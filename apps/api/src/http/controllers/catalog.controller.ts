@@ -29,6 +29,7 @@ import type {
   ProductUpdateRequest,
   ProductResponse,
   ProductListResponse,
+  VariantListResponse,
   CatalogListQuery,
   ProductStatus,
   VariantCreateRequest,
@@ -657,7 +658,7 @@ export class CatalogController {
   public async getVariant(
     @Param('variantId') variantId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<VariantListResponse['data'][number]> {
     this.logger.log(
       `Retrieving variant: ${variantId} for tenant: ${ctx.tenantId}`,
     );
@@ -723,7 +724,7 @@ export class CatalogController {
   public async listVariants(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<VariantListResponse> {
     this.logger.log(
       `Listing variants for product: ${productId} in tenant: ${ctx.tenantId}`,
     );

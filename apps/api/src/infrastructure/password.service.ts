@@ -95,12 +95,8 @@ const CURRENT_HASH_VERSION: PasswordHashVersion = PASSWORD_HASH_VERSIONS[PASSWOR
  */
 @Injectable ()
 export class PasswordService {
-    constructor (
-        private readonly passwordService: DomainPasswordService,
-        private readonly logger: Logger
-    ) {
-        // Logger context is set via injection in NestJS
-    }
+    private readonly logger = new Logger(PasswordService.name);
+    private readonly passwordService = new DomainPasswordService();
 
     /**
      * Hashes a password using Argon2id.

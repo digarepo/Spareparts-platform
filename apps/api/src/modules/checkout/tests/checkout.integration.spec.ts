@@ -464,7 +464,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       expect(customer1Orders).toHaveLength(1);
-      expect(customer1Orders[0].id).toBe(order1.id);
+      expect(customer1Orders[0]?.id).toBe(order1.id);
 
       console.log('✅ Idempotency preventing duplicate orders verified');
     });

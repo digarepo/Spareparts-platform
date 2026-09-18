@@ -28,7 +28,7 @@ export class RequestContextMiddleware implements NestMiddleware {
     const ctx = this.buildContextFromHeaders(req);
 
     // Attach context to request for decorator access
-    req.context = ctx;
+    (req as Request & { context: RequestContext }).context = ctx;
 
     runWithRequestContext(ctx, () => {
       next();
@@ -129,6 +129,13 @@ export class RequestContextMiddleware implements NestMiddleware {
     if (kind === "customer") {
       return {
         kind: "customer",
+        scope: "customer",
+      };
+    }
+
+    if (kind === "public") {
+      return {
+        kind: "public",
         scope: "customer",
       };
     }

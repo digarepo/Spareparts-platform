@@ -22,7 +22,7 @@ import type {
   TaxonomyId,
   VariantId
 } from '@spareparts/contracts';
-import { getTenantPrismaClient } from '../prisma/tenant-prisma.client';
+import { getCatalogPrismaClient, getTenantPrismaClient } from '../prisma/tenant-prisma.client';
 
 // Database entity types
 interface ProductEntity {
@@ -113,12 +113,7 @@ export class CatalogRepository {
         publishedAt: productData.status === 'published' ? new Date() : null,
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -169,12 +164,7 @@ export class CatalogRepository {
         updatedAt: new Date(),
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -212,12 +202,7 @@ export class CatalogRepository {
         tenantId,
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -237,26 +222,21 @@ export class CatalogRepository {
    */
   async findById(
     productId: ProductId,
-    tenantId: string,
+    tenantId: string | undefined,
   ): Promise<any> {
     this.logger.debug(
-      `Finding product by ID: ${productId} for tenant: ${tenantId}`,
+      `Finding product by ID: ${productId} for tenant: ${tenantId ?? 'public'}`,
     );
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = getCatalogPrismaClient({ tenantId } as RequestContext);
 
     const product = await (prisma as any).product.findFirst({
       where: {
         id: productId,
-        tenantId,
+        tenantId: tenantId ?? undefined,
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -287,11 +267,7 @@ export class CatalogRepository {
 
     const variant = await (prisma as any).variant.findUnique({
       where: { sku },
-      include: {
-        price: true,
-        quantity: true,
-      },
-    });
+          });
 
     this.logger.debug(
       `Variant by SKU ${variant ? 'found' : 'not found'}: ${sku} for tenant: ${tenantId}`,
@@ -322,14 +298,14 @@ export class CatalogRepository {
       criteria,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = getCatalogPrismaClient(ctx);
 
     const products = await (prisma as any).product.findMany({
       where: {
-        tenantId: ctx.tenantId,
+        tenantId: ctx.tenantId ?? undefined,
         status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds ? {
-          hasSome: Array.from(criteria.taxonomyIds)
+        taxonomy: criteria.taxonomyIds ? {
+          some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } }
         } : undefined,
         OR: criteria.searchText ? [
           { name: { contains: criteria.searchText, mode: 'insensitive' } },
@@ -337,12 +313,7 @@ export class CatalogRepository {
         ] : undefined
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
       orderBy: {
         createdAt: 'desc'
@@ -383,12 +354,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -427,12 +393,7 @@ export class CatalogRepository {
         updatedAt: new Date()
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -461,7 +422,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient(ctx);
 
-    const taxonomy = await (prisma as any).taxonomyNode.create({
+    const taxonomy = await (prisma as any).taxonomy.create({
       data: {
         ...taxonomyData,
         tenantId: taxonomyData.isPlatformOwned ? null : ctx.tenantId,
@@ -494,7 +455,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
 
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: {
         label,
         parentId,
@@ -663,7 +624,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient(ctx);
 
-    const taxonomy = await (prisma as any).taxonomyNode.update({
+    const taxonomy = await (prisma as any).taxonomy.update({
       where: { id: taxonomyId },
       data: {
         deletedAt: new Date(),
@@ -696,7 +657,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient(ctx);
 
-    await (prisma as any).taxonomyNode.delete({
+    await (prisma as any).taxonomy.delete({
       where: { id: taxonomyId },
     });
   }
@@ -790,12 +751,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -817,28 +773,23 @@ export class CatalogRepository {
    */
   async findVariantById(
     variantId: string,
-    tenantId: string,
+    tenantId: string | undefined,
   ): Promise<any> {
     this.logger.debug(
-      `Finding variant by ID: ${variantId} for tenant: ${tenantId}`,
+      `Finding variant by ID: ${variantId} for tenant: ${tenantId ?? 'public'}`,
     );
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = getCatalogPrismaClient({ tenantId } as RequestContext);
 
     const variant = await (prisma as any).variant.findFirst({
       where: {
         id: variantId,
-        tenantId,
+        tenantId: tenantId ?? undefined,
       },
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -880,12 +831,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -913,16 +859,12 @@ export class CatalogRepository {
       `Listing variants for product: ${productId}`,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = getCatalogPrismaClient(ctx);
 
     const variants = await (prisma as any).variant.findMany({
       where: {
         productId,
-        tenantId: ctx.tenantId,
-      },
-      include: {
-        price: true,
-        quantity: true,
+        tenantId: ctx.tenantId ?? undefined,
       },
     });
 
@@ -950,7 +892,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
 
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: {
         id: taxonomyId,
         OR: [
@@ -979,22 +921,17 @@ export class CatalogRepository {
    */
   async listTaxonomies(ctx: RequestContext): Promise<any> {
     this.logger.debug(
-      `Listing taxonomies for tenant: ${ctx.tenantId}`,
+      `Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = getCatalogPrismaClient(ctx);
 
-    const taxonomies = await (prisma as any).taxonomyNode.findMany({
-      where: {
-        OR: [
-          { tenantId: ctx.tenantId },
-          { tenantId: null }, // Platform taxonomies
-        ],
-      },
+    const taxonomies = await (prisma as any).taxonomy.findMany({
       include: {
         parent: true,
         children: true,
       },
+      orderBy: { sortOrder: 'asc' },
     });
 
     return taxonomies;
@@ -1024,7 +961,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient(ctx);
 
-    const taxonomy = await (prisma as any).taxonomyNode.update({
+    const taxonomy = await (prisma as any).taxonomy.update({
       where: { id: taxonomyId },
       data: {
         ...updateData,
@@ -1063,7 +1000,7 @@ export class CatalogRepository {
     const prisma = getTenantPrismaClient(ctx);
 
     // Simple implementation - in production would use recursive CTE
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: { id: taxonomyId },
       include: { parent: true },
     });
@@ -1152,7 +1089,7 @@ export class CatalogRepository {
 
     const prisma = getTenantPrismaClient(ctx);
 
-    await (prisma as any).taxonomyNode.delete({
+    await (prisma as any).taxonomy.delete({
       where: { id: taxonomyId },
     });
   }
@@ -1209,6 +1146,7 @@ export class CatalogRepository {
   private mapToProductResponse(product: ProductEntity): ProductResponse {
     return {
       id: product.id,
+      tenantId: product.tenantId,
       name: product.name,
       slug: product.slug,
       status: product.status,
@@ -1323,12 +1261,25 @@ export class CatalogRepository {
    * - Includes pricing and inventory information
    */
   private mapToVariantResponse(variant: VariantEntity): VariantResponse {
+    const attrs = variant.attributes as Record<string, unknown> | undefined;
+    const attrPrice = attrs?.['price'];
+    const attrStock = attrs?.['stock'];
     return {
       id: variant.id,
       productId: variant.productId,
       sku: variant.sku,
       name: variant.name,
       attributes: variant.attributes,
+      price:
+        variant.price ??
+        (attrPrice !== undefined && attrPrice !== null && !Number.isNaN(Number(attrPrice))
+          ? Number(attrPrice)
+          : undefined),
+      quantity:
+        variant.quantity ??
+        (attrStock !== undefined && attrStock !== null && !Number.isNaN(Number(attrStock))
+          ? Number(attrStock)
+          : undefined),
     };
   }
 

@@ -7,7 +7,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
  *  - These must match the values used in RLS SQL (`app.actor_kind`).
  *  - Keep stable; changing values rerquires coordinated DB + app rollout.
  */
-export type DbActorKind = 'platform' | 'tenant' | 'customer' | 'anonymous';
+export type DbActorKind = 'platform' | 'tenant' | 'customer' | 'anonymous' | 'public';
 
 export type DbRlsContext = {
     actorKind: DbActorKind;

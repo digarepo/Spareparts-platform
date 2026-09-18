@@ -38,6 +38,40 @@ export function getTenantPrismaClient(ctx: RequestContext): PrismaClient {
 }
 
 /**
+ * Selects a catalog read client based on request context.
+ *
+ * @remarks
+ * - Tenant-scoped requests get the tenant client (RLS tenant isolation).
+ * - Requests without tenant context get the public client (RLS
+ *   `public_read_*` policies: published products + taxonomy only).
+ */
+export function getCatalogPrismaClient(ctx: RequestContext): PrismaClient {
+  return ctx.tenantId ? getTenantPrismaClient(ctx) : getPublicPrismaClient();
+}
+
+/**
+ * Creates a Prisma client for unauthenticated storefront reads.
+ *
+ * @remarks
+ * - Sets `app.actor_kind = 'public'` so RLS public-read policies apply
+ *   (published products and taxonomy navigation only).
+ * - Never sets a tenant id — public reads are marketplace-wide; row
+ *   visibility is enforced by `public_read_*` policies.
+ */
+export function getPublicPrismaClient(): PrismaClient {
+  const prisma = new PrismaClient();
+
+  const publicSessionSql = `
+    SET app.actor_kind = 'public';
+    SET app.tenant_id = '';
+  `;
+
+  prisma.$executeRawUnsafe(publicSessionSql);
+
+  return prisma;
+}
+
+/**
  * Creates a platform-scoped Prisma client for administrative operations.
  *
  * @returns Prisma client with platform-level access

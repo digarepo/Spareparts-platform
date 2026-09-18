@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { CatalogController } from "../http/controllers/catalog.controller";
 import { CatalogService } from "./catalog.service";
+import { CatalogRepository } from "./catalog.repository";
 import { PrismaModule } from "../prisma/prisma.module";
 
 /**
@@ -14,7 +15,7 @@ import { PrismaModule } from "../prisma/prisma.module";
 @Module({
     imports: [PrismaModule],
     controllers: [CatalogController],
-    providers: [CatalogService],
+    providers: [CatalogService, CatalogRepository],
     exports: [CatalogService]
 })
 export class CatalogModule {}
