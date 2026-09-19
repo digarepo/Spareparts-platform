@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "ts-node -P tsconfig.json src/main.ts",
+    "dev": "cross-env DOTENV_CONFIG_PATH=../../.env TS_NODE_TRANSPILE_ONLY=1 TS_NODE_PROJECT=tsconfig.json TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' node -r dotenv/config -r ts-node/register -r tsconfig-paths/register src/main.ts",
     "start:dev": "npm run dev",
     "build": "nest build",
     "start": "node dist/main.js",
