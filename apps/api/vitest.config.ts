@@ -59,6 +59,8 @@ export default defineConfig({
     alias: {
       '@spareparts/contracts': resolve(__dirname, '../../packages/contracts/src'),
       '@spareparts/db': resolve(__dirname, '../../packages/db/src'),
+      '@spareparts/domains/inventory': resolve(__dirname, '../../domains/inventory/src'),
+      '@spareparts/domains': resolve(__dirname, '../../domains/inventory/src'),
       '@': resolve(__dirname, 'src'),
     },
   },

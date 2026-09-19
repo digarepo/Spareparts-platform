@@ -98,7 +98,7 @@ export class CheckoutController {
     @Body() checkoutData: CreateOrderCommand,
     @Request() request: AuthenticatedRequest,
   ): Promise<OrderResponseDto> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
       customerId: request.user.sub,
       tenantId,
@@ -191,7 +191,7 @@ export class CheckoutController {
     eligible: boolean;
     reasons?: string[];
   }> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.debug(`Getting checkout status for cart: ${cartId}`, {
       customerId: request.user.sub,
       tenantId,
@@ -282,7 +282,7 @@ export class CheckoutController {
       reserved: boolean;
     }>;
   }> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Reserving inventory for checkout: ${cartId}`, {
       customerId: request.user.sub,
       tenantId,

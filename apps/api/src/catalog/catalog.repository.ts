@@ -24,6 +24,7 @@ import type {
   TaxonomyId,
   VariantId
 } from '@spareparts/contracts';
+import { generateULID } from '@spareparts/contracts';
 
 // Database entity types
 interface ProductEntity {
@@ -126,6 +127,7 @@ export class CatalogRepository {
 
     const product = await (prisma as any).product.create({
       data: {
+        id: generateULID(),
         ...productData,
         publishedAt: productData.status === 'published' ? new Date() : null,
       },
@@ -436,6 +438,7 @@ export class CatalogRepository {
 
     const taxonomy = await (prisma as any).taxonomy.create({
       data: {
+        id: generateULID(),
         ...taxonomyData,
         tenantId: taxonomyData.isPlatformOwned ? null : ctx.tenantId,
       },
@@ -757,6 +760,7 @@ export class CatalogRepository {
 
     const variant = await (prisma as any).variant.create({
       data: {
+        id: generateULID(),
         ...variantData,
         tenantId: ctx.tenantId,
       },

@@ -82,7 +82,7 @@ export class OrdersController {
     @Query() query: GetOrderQuery,
     @Request() request: AuthenticatedRequest,
   ): Promise<OrderResponseDto> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Retrieving order: ${id} for customer in tenant: ${tenantId}`);
 
     const customerId = request.user.sub;
@@ -155,7 +155,7 @@ export class OrdersController {
     @Query() query: GetCustomerOrdersQuery,
     @Request() request: AuthenticatedRequest,
   ): Promise<ListOrdersResponseDto> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Listing orders for customer in tenant: ${tenantId}`, {
       page: query.page,
       limit: query.limit,
@@ -216,7 +216,7 @@ export class OrdersController {
     @Query() query: GetOrderQuery,
     @Request() request: AuthenticatedRequest,
   ): Promise<OrderResponseDto> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Retrieving tenant order: ${id} in tenant: ${tenantId}`);
 
     // For tenant access, we don't filter by customerId
@@ -295,7 +295,7 @@ export class OrdersController {
     @Query() query: GetTenantOrdersQuery,
     @Request() request: AuthenticatedRequest,
   ): Promise<ListOrdersResponseDto> {
-    const tenantId = request.user.tenantId;
+    const tenantId = request.user.tenantId as string;
     this.logger.log(`Listing tenant orders in tenant: ${tenantId}`, {
       page: query.page,
       limit: query.limit,

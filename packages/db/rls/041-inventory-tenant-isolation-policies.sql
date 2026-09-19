@@ -54,6 +54,7 @@ BEGIN
     END IF;
 
     INSERT INTO inventory_audit_events (
+        id,
         tenant_id,
         inventory_id,
         event_type,
@@ -63,6 +64,7 @@ BEGIN
         initiated_by,
         metadata
     ) VALUES (
+        gen_random_uuid()::text,
         NEW.tenant_id,
         NEW.id,
         CASE TG_OP

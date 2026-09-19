@@ -57,6 +57,18 @@ export class AuthGuard implements CanActivate {
             // Attach authentication context to request
             request.auth = authContext;
 
+            // Project the verified auth context into the legacy
+            // `request.user` view consumed by orders/checkout handlers.
+            // `sub` carries the account ID because those handlers treat it
+            // as the customer/cart owner (Order.customerId = Account.id).
+            request.user = {
+                sub: authContext.accountId,
+                identityId: authContext.identityId,
+                accountId: authContext.accountId,
+                scopes: [authContext.scope],
+                tenantId: authContext.tenantId,
+            };
+
             // Set database context using Prisma extension
             this.setDatabaseContext(authContext);
 

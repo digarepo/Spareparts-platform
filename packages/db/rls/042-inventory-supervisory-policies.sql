@@ -175,6 +175,7 @@ BEGIN
 
     -- Log supervisor access
     INSERT INTO inventory_audit_events (
+        id,
         tenant_id,
         inventory_id,
         event_type,
@@ -182,6 +183,7 @@ BEGIN
         initiated_by,
         metadata
     ) VALUES (
+        gen_random_uuid()::text,
         p_tenant_id,
         (SELECT id FROM inventory_items WHERE tenant_id = p_tenant_id AND catalog_variant_id = p_catalog_variant_id LIMIT 1),
         'supervisor_access',

@@ -15,6 +15,7 @@ import {
   BadRequestException,
   ForbiddenException,
   InternalServerErrorException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -47,6 +48,7 @@ import type {
 } from '@spareparts/contracts';
 import { CatalogService } from '../../catalog/catalog.service';
 import { CurrentRequest } from '../decorators/tenant-context.decorator';
+import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
 import type { RequestContext } from '@spareparts/contracts';
 
 /**
@@ -58,6 +60,7 @@ import type { RequestContext } from '@spareparts/contracts';
  * - **Invariants:** all operations require tenant context and are RLS-enforced
  */
 @ApiTags('catalog')
+@UseGuards(OptionalAuthGuard)
 @Controller('catalog')
 export class CatalogController {
   private readonly logger = new Logger(CatalogController.name);

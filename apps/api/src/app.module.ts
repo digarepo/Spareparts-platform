@@ -10,6 +10,7 @@ import { AuthModule } from "./auth/auth.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { OrdersModule } from './modules/orders/orders.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { RedisModule } from './redis/redis.module';
 
 /**
@@ -28,6 +29,7 @@ import { RedisModule } from './redis/redis.module';
     CatalogModule,
     OrdersModule,
     CheckoutModule,
+    InventoryModule,
     RedisModule,
   ],
   controllers: [HealthController],

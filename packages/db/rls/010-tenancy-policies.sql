@@ -72,9 +72,7 @@ on "Product"
 for select
 using (
   app.current_actor_kind() = 'tenant'
-  and "id" in (
-    select "id" from "Product" where "tenantId" = app.current_tenant_id()
-  )
+  and "tenantId" = app.current_tenant_id()
 );
 
 --Variant: tenant-scoped via product
