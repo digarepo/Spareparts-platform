@@ -1,3 +1,35 @@
-import { type RouteConfig, index } from "@react-router/dev/routes";
+import {
+  type RouteConfig,
+  index,
+  layout,
+  route,
+} from '@react-router/dev/routes';
 
-export default [index("routes/home.tsx")] satisfies RouteConfig;
+/**
+ * Storefront route inventory (STOREUI12-020).
+ *
+ * @remarks
+ * - **Scope:** route configuration only; feature pages live under
+ *   `app/features/*` and route files stay thin.
+ * - **Authority:** matches the Phase-12 navigation inventory exactly;
+ *   `app/shell/nav.ts` derives link targets from the same paths.
+ * - **Invariants:** all routes render inside `StorefrontShell`; the
+ *   taxonomy id stands in for `categorySlug` until catalog slugs exist.
+ */
+export default [
+  layout('shell/storefront-shell.tsx', [
+    index('routes/home.tsx'),
+    route('search', 'routes/search.tsx'),
+    route('categories/:categorySlug', 'routes/category.tsx'),
+    route('products/:productId', 'routes/product.tsx'),
+    route('cart', 'routes/cart.tsx'),
+    route('checkout', 'routes/checkout.tsx'),
+    route('checkout/success', 'routes/checkout-success.tsx'),
+    route('checkout/failure', 'routes/checkout-failure.tsx'),
+    route('account', 'routes/account.tsx'),
+    route('account/orders', 'routes/orders.tsx'),
+    route('account/orders/:orderId', 'routes/order-detail.tsx'),
+    route('account/notifications', 'routes/notifications.tsx'),
+    route('*', 'routes/not-found.tsx'),
+  ]),
+] satisfies RouteConfig;

@@ -47,28 +47,26 @@ export class CheckoutService {
   async processCheckout(
     cartId: string,
     customerId: string,
-    tenantId: string,
     checkoutData: CreateOrderCommand,
     idempotencyKey?: string,
   ): Promise<OrderResponseDto> {
+    // Tenant attribution is read from the cart row — never from the
+    // client. Customer JWTs carry no tenant context.
+    const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
+    if (!cart) {
+      throw new NotFoundException(`Cart not found: ${cartId}`);
+    }
+
+    const tenantId = cart.tenantId;
+
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
       customerId,
       tenantId,
       idempotencyKey,
     });
 
-    // Validate cart exists and customer has access
-    const cart = await this.cartRepository.findById(cartId, tenantId);
-    if (!cart) {
-      throw new NotFoundException(`Cart not found: ${cartId}`);
-    }
-
-    if (cart.customerId !== customerId) {
-      throw new NotFoundException(`Cart access denied for customer: ${customerId}`);
-    }
-
     // Check if cart is already converted
-    if (cart.statusId === 'status_converted') {
+    if (cart.statusId === 'converted') {
       throw new ConflictException(`Cart already converted: ${cartId}`);
     }
 
@@ -124,6 +122,7 @@ export class CheckoutService {
 
     try {
       // Create order from cart using the existing order service
+      checkoutData.tenantId = tenantId;
       const order = await this.orderService.createOrderFromCart(checkoutData);
 
       // Store the successful result for idempotency
@@ -175,12 +174,11 @@ export class CheckoutService {
   async validateCheckoutEligibility(
     cartId: string,
     customerId: string,
-    tenantId: string,
   ): Promise<boolean> {
     this.logger.debug(`Validating checkout eligibility for cart: ${cartId}`);
 
     try {
-      const cart = await this.cartRepository.findById(cartId, tenantId);
+      const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
 
       if (!cart) {
         this.logger.debug(`Cart not found: ${cartId}`);
@@ -192,7 +190,7 @@ export class CheckoutService {
         return false;
       }
 
-      if (cart.statusId !== 'status_active') {
+      if (cart.statusId !== 'active') {
         this.logger.debug(`Cart not active: ${cartId}, status: ${cart.statusId}`);
         return false;
       }
@@ -229,7 +227,6 @@ export class CheckoutService {
   async getCheckoutStatus(
     cartId: string,
     customerId: string,
-    tenantId: string,
   ): Promise<{
     cartId: string;
     status: 'eligible' | 'converted' | 'expired' | 'not_found' | 'access_denied';
@@ -238,7 +235,7 @@ export class CheckoutService {
   }> {
     this.logger.debug(`Getting checkout status for cart: ${cartId}`);
 
-    const cart = await this.cartRepository.findById(cartId, tenantId);
+    const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
 
     if (!cart) {
       return {
@@ -258,7 +255,7 @@ export class CheckoutService {
       };
     }
 
-    if (cart.statusId === 'status_converted') {
+    if (cart.statusId === 'converted') {
       return {
         cartId,
         status: 'converted',
@@ -269,7 +266,7 @@ export class CheckoutService {
 
     const reasons: string[] = [];
 
-    if (cart.statusId !== 'status_active') {
+    if (cart.statusId !== 'active') {
       reasons.push(`Cart status is ${cart.statusId}, not active`);
     }
 
@@ -301,7 +298,6 @@ export class CheckoutService {
   async reserveInventoryForCheckout(
     cartId: string,
     customerId: string,
-    tenantId: string,
     reservationDuration: number = 15, // 15 minutes default
   ): Promise<{
     reservationId: string;
@@ -316,17 +312,16 @@ export class CheckoutService {
   }> {
     this.logger.log(`Reserving inventory for checkout: ${cartId}`, {
       customerId,
-      tenantId,
       reservationDuration,
     });
 
     // Validate checkout eligibility first
-    const isEligible = await this.validateCheckoutEligibility(cartId, customerId, tenantId);
+    const isEligible = await this.validateCheckoutEligibility(cartId, customerId);
     if (!isEligible) {
       throw new ConflictException(`Cart not eligible for checkout: ${cartId}`);
     }
 
-    const cart = await this.cartRepository.findById(cartId, tenantId);
+    const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
 
     // Generate unique reservation identifier
     const reservationId = `res_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;

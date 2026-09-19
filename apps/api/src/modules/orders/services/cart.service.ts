@@ -44,16 +44,23 @@ export class CartService {
     // Get current product information for verification
     const productInfo = await this.getProductInfo(command.catalogVariantId, command.tenantId);
 
+    if (productInfo.price === null) {
+      throw new BadRequestException(
+        `Product is not currently purchasable: ${productInfo.name}`,
+      );
+    }
+    const currentPrice = productInfo.price;
+
     // Verify price within tolerance
     this.verifyPriceTolerance(
       command.observedUnitPrice,
-      productInfo.price,
+      currentPrice,
       command.priceTolerancePercentage,
       command.catalogVariantId,
     );
 
     // Use verified current price and product names
-    const verifiedPrice = productInfo.price;
+    const verifiedPrice = currentPrice;
     const verifiedProductName = productInfo.name || command.productName;
     const verifiedVariantName = productInfo.variantName || command.variantName;
 
@@ -86,7 +93,7 @@ export class CartService {
     const cart = await this.validateCartAccess(query.cartId, query.customerId, query.tenantId);
 
     // Check if expired carts should be included
-    if (!query.includeExpired && cart.statusId === 'status_expired') {
+    if (!query.includeExpired && cart.statusId === 'expired') {
       throw new NotFoundException(`Cart has expired: ${query.cartId}`);
     }
 
@@ -198,7 +205,7 @@ export class CartService {
    * @private
    */
   private validateCartStatus(cart: Cart): void {
-    const invalidStatuses = ['status_expired', 'status_converted'];
+    const invalidStatuses = ['expired', 'converted', 'abandoned', 'deleted'];
 
     if (invalidStatuses.includes(cart.statusId)) {
       throw new ConflictException(`Cannot add items to ${cart.statusId} cart`);
@@ -353,10 +360,11 @@ export class CartService {
    */
   private getStatusLabel(statusId: string): string {
     const statusMap: Record<string, string> = {
-      'status_active': 'active',
-      'status_expired': 'expired',
-      'status_converted': 'converted',
-      'status_abandoned': 'abandoned',
+      'active': 'active',
+      'expired': 'expired',
+      'converted': 'converted',
+      'abandoned': 'abandoned',
+      'deleted': 'deleted',
     };
     return statusMap[statusId] || statusId;
   }

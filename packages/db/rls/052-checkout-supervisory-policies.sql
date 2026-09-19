@@ -82,23 +82,23 @@ BEGIN
     -- Add cart-specific business context
     IF TG_OP = 'UPDATE' THEN
         -- Get status information for business context
-        SELECT isModifiable, isConvertible, isDeleted
+        SELECT "isModifiable", "isConvertible", "isDeleted"
         INTO cart_status_record
-        FROM cart_status WHERE code = NEW.status;
+        FROM "CartStatus" WHERE code = NEW.status;
 
         IF FOUND THEN
             audit_metadata := audit_metadata || jsonb_build_object(
-                'status_modifiable', cart_status_record.isModifiable,
-                'status_convertible', cart_status_record.isConvertible,
-                'status_deleted', cart_status_record.isDeleted
+                'status_modifiable', cart_status_record."isModifiable",
+                'status_convertible', cart_status_record."isConvertible",
+                'status_deleted', cart_status_record."isDeleted"
             );
         END IF;
 
         -- Add cart statistics for analytics
         audit_metadata := audit_metadata || jsonb_build_object(
-            'cart_item_count', (SELECT COUNT(*) FROM cart_items WHERE cartId = NEW.id),
-            'cart_subtotal', NEW.subtotalAmount,
-            'cart_total_items', NEW.totalItems
+            'cart_item_count', (SELECT COUNT(*) FROM cart_items WHERE cart_id = NEW.id),
+            'cart_subtotal', NEW.subtotal_amount,
+            'cart_total_items', NEW.total_items
         );
     END IF;
 
@@ -110,21 +110,23 @@ BEGIN
 
     -- Insert comprehensive history record
     INSERT INTO cart_status_history (
-        cartId,
-        tenantId,
-        previousStatus,
-        newStatus,
-        changedBy,
-        actorType,
+        id,
+        cart_id,
+        tenant_id,
+        previous_status,
+        new_status,
+        changed_by,
+        actor_type,
         reason,
-        changedAt
+        changed_at
     ) VALUES (
+        'csh_' || replace(gen_random_uuid()::text, '-', ''),
         NEW.id,
-        NEW.tenantId,
+        NEW.tenant_id,
         CASE TG_OP WHEN 'UPDATE' THEN OLD.status ELSE NULL END,
         NEW.status,
         audit_initiated_by,
-        app.current_actor_kind(),
+        COALESCE(app.current_actor_kind(), 'system'),
         audit_reason,
         now()
     );
@@ -194,22 +196,22 @@ BEGIN
     -- Add order-specific business context
     IF TG_OP = 'UPDATE' THEN
         -- Get status information for business context
-        SELECT isModifiable, isTerminal, allowsAddressUpdates
+        SELECT "isModifiable", "isTerminal", "allowsAddressUpdates"
         INTO order_status_record
-        FROM order_status WHERE code = NEW.status;
+        FROM "OrderStatus" WHERE code = NEW.status;
 
         IF FOUND THEN
             audit_metadata := audit_metadata || jsonb_build_object(
-                'status_modifiable', order_status_record.isModifiable,
-                'status_terminal', order_status_record.isTerminal,
-                'allows_address_updates', order_status_record.allowsAddressUpdates
+                'status_modifiable', order_status_record."isModifiable",
+                'status_terminal', order_status_record."isTerminal",
+                'allows_address_updates', order_status_record."allowsAddressUpdates"
             );
         END IF;
 
         -- Add order financial context for compliance
         audit_metadata := audit_metadata || jsonb_build_object(
-            'order_total', NEW.totalAmount,
-            'order_item_count', (SELECT COUNT(*) FROM order_items WHERE orderId = NEW.id),
+            'order_total', NEW.total_amount,
+            'order_item_count', (SELECT COUNT(*) FROM order_items WHERE order_id = NEW.id),
             'order_currency', NEW.currency
         );
     END IF;
@@ -222,21 +224,23 @@ BEGIN
 
     -- Insert comprehensive history record
     INSERT INTO order_status_history (
-        orderId,
-        tenantId,
-        previousStatus,
-        newStatus,
-        changedBy,
-        actorType,
+        id,
+        order_id,
+        tenant_id,
+        previous_status,
+        new_status,
+        changed_by,
+        actor_type,
         reason,
-        changedAt
+        changed_at
     ) VALUES (
+        'osh_' || replace(gen_random_uuid()::text, '-', ''),
         NEW.id,
-        NEW.tenantId,
+        NEW.tenant_id,
         CASE TG_OP WHEN 'UPDATE' THEN OLD.status ELSE NULL END,
         NEW.status,
         audit_initiated_by,
-        app.current_actor_kind(),
+        COALESCE(app.current_actor_kind(), 'system'),
         audit_reason,
         now()
     );

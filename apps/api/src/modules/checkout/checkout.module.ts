@@ -6,6 +6,7 @@ import { CartRepository } from '../orders/repositories/cart.repository';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { IdempotencyService } from '../../shared/services/idempotency.service';
 import { OrdersModule } from '../orders/orders.module';
+import { CartsModule } from '../carts/carts.module';
 import { AuthModule } from '../../auth/auth.module';
 import { RedisModule } from '../../redis/redis.module';
 
@@ -29,6 +30,7 @@ import { RedisModule } from '../../redis/redis.module';
   imports: [
     PrismaModule,
     OrdersModule,
+    CartsModule,
     AuthModule,
     RedisModule,
   ],

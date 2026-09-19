@@ -133,6 +133,8 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
+  'create_guest_session',
+  'resolve_guest_session',
 ]);
 
 /**
@@ -521,6 +523,15 @@ async function executeQueryWithContext(
               await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
               await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
               await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
+              if (authContext.scope === 'customer') {
+                // Cart/order RLS keys on app.current_customer_id. For a
+                // real customer this is the Account id; for a guest
+                // possession context it is the synthetic guest:<id>
+                // resolved from the cart session token.
+                await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
+              } else {
+                await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
+              }
             }
           });
 

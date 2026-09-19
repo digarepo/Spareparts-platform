@@ -62,11 +62,14 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
   let ethiopianAddress: EthiopiaAddressCommand;
 
   beforeAll(async () => {
-    // Initialize test database connection
+    // Initialize test database connection. The privileged migration role is
+    // used for fixtures and assertions: this spec exercises service
+    // orchestration, while RLS itself is verified at the HTTP layer with
+    // real request contexts.
     prisma = new PrismaClient({
       datasources: {
         db: {
-          url: process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+          url: ADMIN_DATABASE_URL,
         },
       },
     });
@@ -231,10 +234,10 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     // Create CartStatus records for foreign key constraints
     await prisma.cartStatus.createMany({
       data: [
-        { code: 'ACTIVE', label: 'Active', description: 'Cart is active and can be modified', isModifiable: true, isConvertible: true, isDeleted: false },
-        { code: 'ABANDONED', label: 'Abandoned', description: 'Cart was abandoned by user', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'EXPIRED', label: 'Expired', description: 'Cart has expired', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'CONVERTED', label: 'Converted', description: 'Cart has been converted to order', isModifiable: false, isConvertible: false, isDeleted: false },
+        { code: 'active', label: 'Active', description: 'Cart is active and can be modified', isModifiable: true, isConvertible: true, isDeleted: false },
+        { code: 'abandoned', label: 'Abandoned', description: 'Cart was abandoned by user', isModifiable: true, isConvertible: false, isDeleted: false },
+        { code: 'expired', label: 'Expired', description: 'Cart has expired', isModifiable: true, isConvertible: false, isDeleted: false },
+        { code: 'converted', label: 'Converted', description: 'Cart has been converted to order', isModifiable: false, isConvertible: false, isDeleted: false },
       ],
       skipDuplicates: true,
     });
@@ -338,7 +341,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -363,7 +366,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -408,7 +410,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -425,7 +427,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         checkoutService.processCheckout(
           cart.id,
           customer1Account.id,
-          tenant1.id,
           checkoutCommand,
           `checkout_${cart.id}_${Date.now()}`
         )
@@ -440,7 +441,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -466,7 +467,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order1 = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         idempotencyKey
       );
@@ -478,7 +478,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order2 = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         idempotencyKey
       );
@@ -503,7 +502,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -527,9 +526,9 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
       // Simulate concurrent checkout attempts
       const results = await Promise.allSettled([
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
       ]);
 
       // All should succeed with the same order ID
@@ -556,14 +555,14 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart1 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
       const cart2 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer2Account.id, tenant2.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -587,7 +586,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart1.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand1,
         `checkout_${cart1.id}_${Date.now()}`
       );
@@ -595,7 +593,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart2.id,
         customer2Account.id,
-        tenant2.id,
         checkoutCommand2,
         `checkout_${cart2.id}_${Date.now()}`
       );
@@ -634,7 +631,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart1 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -657,7 +654,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart1.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart1.id}_${Date.now()}`
       );
@@ -692,7 +688,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
           customerId: customer1Account.id, // Account ID reference
         },
       });
@@ -719,7 +715,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const result = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -776,7 +771,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(testAccount.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -799,7 +794,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         testAccount.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -841,7 +835,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -886,7 +880,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );

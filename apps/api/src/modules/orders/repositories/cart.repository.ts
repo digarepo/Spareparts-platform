@@ -62,6 +62,42 @@ export class CartRepository {
   }
 
   /**
+   * Finds a cart by ID for a customer without a tenant filter.
+   *
+   * @remarks Marketplace carts are keyed by (customerId, tenantId) rows;
+   * the owning customer resolves a cart by id alone — tenant attribution
+   * is read from the row, never supplied by the client.
+   *
+   * @param id - Cart identifier
+   * @param customerId - Owning customer context id
+   * @returns Promise<Cart | null> Cart with items or null
+   */
+  async findByIdForCustomer(id: string, customerId: string): Promise<Cart | null> {
+    this.logger.debug(`Finding cart: ${id} for customer: ${customerId}`);
+
+    const cart = await this.prisma.db.cart.findFirst({
+      where: { id, customerId },
+      include: { items: true },
+    });
+
+    if (!cart) {
+      this.logger.debug(`Cart not found: ${id}`, { customerId });
+      return null;
+    }
+
+    return {
+      ...cart,
+      statusId: cart.status,
+      items: (cart.items || []).map((item) => ({
+        ...item,
+        addedAt: item.createdAt,
+        metadata: item.metadata as Record<string, unknown> | undefined,
+      })),
+      expiresAt: cart.expiresAt || undefined,
+    };
+  }
+
+  /**
    * Finds carts by customer ID with optional filtering.
    *
    * @param customerId - Customer identifier
