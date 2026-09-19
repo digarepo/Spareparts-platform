@@ -19,9 +19,9 @@ DECLARE
 BEGIN
     -- Direct query without RLS to check account access rights
     SELECT EXISTS(
-        SELECT 1 FROM "Account"
-        WHERE id = account_id_param
-        AND roleCode = scope_code_param
+        SELECT 1 FROM "Account" a
+        WHERE a.id = account_id_param
+        AND a."scopeCode" = scope_code_param
         AND (tenant_id_param IS NULL OR "tenantId" = tenant_id_param)
     ) INTO account_exists;
 
@@ -37,9 +37,9 @@ SET search_path = public
 AS $$
 BEGIN
     RETURN QUERY
-    SELECT roleCode, "tenantId"
-    FROM "Account"
-    WHERE id = account_id_param;
+    SELECT a."scopeCode", a."tenantId"
+    FROM "Account" a
+    WHERE a.id = account_id_param;
 END;
 $$;
 
@@ -49,16 +49,16 @@ CREATE POLICY account_select ON "Account"
 FOR SELECT
 USING (
   -- Platform actors can see all accounts (supervisory access)
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
+  (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform')
   OR
   -- Tenant actors can only see accounts in their tenant context
   (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
+   AND "scopeCode" = 'tenant'
    AND "tenantId" = app.current_tenant_id())
   OR
   -- Customer actors can only see customer accounts
   (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
+   AND "scopeCode" = 'customer'
    AND "tenantId" = app.current_tenant_id())
 );
 
@@ -67,16 +67,16 @@ CREATE POLICY account_insert ON "Account"
 FOR INSERT
 WITH CHECK (
   -- Platform actors can insert platform-scoped accounts only
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform' AND "tenantId" IS NULL)
+  (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform' AND "tenantId" IS NULL)
   OR
   -- Tenant actors can only insert tenant-scoped accounts for their tenant
   (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
+   AND "scopeCode" = 'tenant'
    AND "tenantId" = app.current_tenant_id())
   OR
   -- Customer actors can only insert customer accounts for their tenant
   (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
+   AND "scopeCode" = 'customer'
    AND "tenantId" = app.current_tenant_id())
 );
 
@@ -85,35 +85,35 @@ CREATE POLICY account_update ON "Account"
 FOR UPDATE
 USING (
   -- Platform actors can update platform accounts only
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
+  (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform')
   OR
   -- Tenant actors can only update tenant accounts in their context
   (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
+   AND "scopeCode" = 'tenant'
    AND "tenantId" = app.current_tenant_id())
   OR
   -- Customer actors can only update customer accounts in their context
   (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
+   AND "scopeCode" = 'customer'
    AND "tenantId" = app.current_tenant_id())
 )
 WITH CHECK (
   -- CRITICAL: Prevent scope or tenant changes that would violate isolation
   -- This ensures accounts cannot be "stolen" by moving them to another tenant
-  "roleCode" = (SELECT "roleCode" FROM "Account" WHERE id = "id")
+  "scopeCode" = (SELECT "scopeCode" FROM "Account" WHERE id = "id")
   AND "tenantId" = (SELECT "tenantId" FROM "Account" WHERE id = "id")
   AND (
     -- Platform actors can only update platform accounts
-    (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform' AND "tenantId" IS NULL)
+    (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform' AND "tenantId" IS NULL)
     OR
     -- Tenant actors can only update tenant accounts in their tenant
     (app.current_actor_kind() = 'tenant'
-     AND "roleCode" = 'tenant'
+     AND "scopeCode" = 'tenant'
      AND "tenantId" = app.current_tenant_id())
     OR
     -- Customer actors can only update customer accounts in their tenant
     (app.current_actor_kind() = 'customer'
-     AND "roleCode" = 'customer'
+     AND "scopeCode" = 'customer'
      AND "tenantId" = app.current_tenant_id())
   )
 );
@@ -126,12 +126,12 @@ CREATE POLICY session_select ON "Session"
 FOR SELECT
 USING (
   -- Platform actors can see platform account sessions
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
+  (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform')
   OR
   -- Tenant actors can only see sessions for accounts in their tenant
   -- AND matching session type to prevent cross-type access
   (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
+   AND "scopeCode" = 'tenant'
    AND "tenantId" = app.current_tenant_id()
    AND (current_setting('app.session_type', true) IS NULL
         OR current_setting('app.session_type', true) = 'tenant'))
@@ -139,7 +139,7 @@ USING (
   -- Customer actors can only see customer sessions in their tenant
   -- AND matching session type to prevent cross-type access
   (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
+   AND "scopeCode" = 'customer'
    AND "tenantId" = app.current_tenant_id()
    AND (current_setting('app.session_type', true) IS NULL
         OR current_setting('app.session_type', true) = 'customer'))
@@ -164,82 +164,78 @@ WITH CHECK (
   )
 );
 
--- AccountRole table policies - role assignments are tenant-scoped
+-- AccountRole table policies - role assignments inherit scope/tenant from
+-- the parent Account (AccountRole has no tenant/scope columns of its own)
 DROP POLICY IF EXISTS account_role_select ON "AccountRole";
 CREATE POLICY account_role_select ON "AccountRole"
 FOR SELECT
 USING (
-  -- Platform actors can see platform role assignments
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
-  OR
-  -- Tenant actors can only see role assignments for accounts in their tenant
-  (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
-   AND "tenantId" = app.current_tenant_id())
-  OR
-  -- Customer actors can only see customer role assignments in their tenant
-  (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
-   AND "tenantId" = app.current_tenant_id())
+  EXISTS (
+    SELECT 1 FROM "Account" a
+    WHERE a.id = "AccountRole"."accountId"
+      AND (
+        -- Platform actors can see platform account role assignments
+        (app.current_actor_kind() = 'platform' AND a."scopeCode" = 'platform')
+        OR
+        -- Tenant actors can only see role assignments in their tenant
+        (app.current_actor_kind() = 'tenant'
+         AND a."scopeCode" = 'tenant'
+         AND a."tenantId" = app.current_tenant_id())
+        OR
+        -- Customer actors can only see customer role assignments in their tenant
+        (app.current_actor_kind() = 'customer'
+         AND a."scopeCode" = 'customer'
+         AND a."tenantId" IS NOT DISTINCT FROM app.current_tenant_id())
+      )
+  )
 );
 
 DROP POLICY IF EXISTS account_role_insert ON "AccountRole";
 CREATE POLICY account_role_insert ON "AccountRole"
 FOR INSERT
 WITH CHECK (
-  -- Use SECURITY DEFINER function to avoid recursive RLS performance issue
-  app.can_access_account(
-    "accountId",
-    (SELECT scope_code FROM app.get_account_tenant_context("accountId")),
-    (SELECT tenant_id FROM app.get_account_tenant_context("accountId"))
-  )
-  AND (
-    -- Role assignments must match the actor's scope and tenant context
-    (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
-    OR
-    (app.current_actor_kind() = 'tenant'
-     AND "roleCode" = 'tenant'
-     AND "tenantId" = app.current_tenant_id())
-    OR
-    (app.current_actor_kind() = 'customer'
-     AND "roleCode" = 'customer'
-     AND "tenantId" = app.current_tenant_id())
+  EXISTS (
+    SELECT 1 FROM "Account" a
+    WHERE a.id = "AccountRole"."accountId"
+      AND (
+        -- Platform actors can only assign roles on platform accounts
+        (app.current_actor_kind() = 'platform' AND a."scopeCode" = 'platform')
+        OR
+        -- Tenant actors can only assign roles in their tenant
+        (app.current_actor_kind() = 'tenant'
+         AND a."scopeCode" = 'tenant'
+         AND a."tenantId" = app.current_tenant_id())
+        OR
+        -- Customer actors can only assign roles in their tenant
+        (app.current_actor_kind() = 'customer'
+         AND a."scopeCode" = 'customer'
+         AND a."tenantId" IS NOT DISTINCT FROM app.current_tenant_id())
+      )
   )
 );
 
--- RolePermission table policies - permission grants are scope-bound
+-- RolePermission table policies - permission grants inherit scope from the
+-- Role they belong to (RolePermission has no tenant/scope columns)
 DROP POLICY IF EXISTS role_permission_select ON "RolePermission";
 CREATE POLICY role_permission_select ON "RolePermission"
 FOR SELECT
 USING (
-  -- Platform actors can see platform role permissions
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
-  OR
-  -- Tenant actors can only see tenant role permissions
-  (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
-   AND "tenantId" = app.current_tenant_id())
-  OR
-  -- Customer actors can only see customer role permissions
-  (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
-   AND "tenantId" = app.current_tenant_id())
+  EXISTS (
+    SELECT 1 FROM "Role" r
+    WHERE r.code = "RolePermission"."roleCode"
+      AND r."scopeCode" = app.current_actor_kind()
+  )
 );
 
 DROP POLICY IF EXISTS role_permission_insert ON "RolePermission";
 CREATE POLICY role_permission_insert ON "RolePermission"
 FOR INSERT
 WITH CHECK (
-  -- Permission grants must match the actor's scope and tenant context
-  (app.current_actor_kind() = 'platform' AND "roleCode" = 'platform')
-  OR
-  (app.current_actor_kind() = 'tenant'
-   AND "roleCode" = 'tenant'
-   AND "tenantId" = app.current_tenant_id())
-  OR
-  (app.current_actor_kind() = 'customer'
-   AND "roleCode" = 'customer'
-   AND "tenantId" = app.current_tenant_id())
+  EXISTS (
+    SELECT 1 FROM "Role" r
+    WHERE r.code = "RolePermission"."roleCode"
+      AND r."scopeCode" = app.current_actor_kind()
+  )
 );
 
 -- Force RLS on all IAM tables to prevent bypass

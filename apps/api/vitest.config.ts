@@ -5,7 +5,34 @@ import { resolve } from 'path';
 process.env.JWT_ACCESS_SECRET = 'test-secret-123';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-456';
 
+import * as swc from '@swc/core';
+
 export default defineConfig({
+  plugins: [
+    {
+      // esbuild does not emit design:paramtypes metadata, which NestJS DI
+      // requires to resolve constructor dependencies. Transform TypeScript
+      // through @swc/core with legacy decorators + decorator metadata so
+      // Test.createTestingModule() wires real providers/controllers.
+      name: 'swc-nest-decorators',
+      enforce: 'pre',
+      async transform(code, id) {
+        if (!id.endsWith('.ts') || id.includes('node_modules')) return null;
+        const result = await swc.transform(code, {
+          filename: id,
+          sourceMaps: true,
+          jsc: {
+            parser: { syntax: 'typescript', decorators: true },
+            transform: { legacyDecorator: true, decoratorMetadata: true },
+            target: 'es2022',
+            keepClassNames: true,
+          },
+          module: { type: 'es6' },
+        });
+        return { code: result.code, map: result.map };
+      },
+    },
+  ],
   test: {
     globals: true,
     environment: 'node',

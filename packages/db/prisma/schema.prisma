@@ -375,6 +375,10 @@ model Session {
   accountId         String
   scopeCode         String
   tenantId          String?
+  /// Refresh-token family binding: the family claim of the refresh token
+  /// minted for this session. Used by the pre-auth refresh boundary to
+  /// resolve the session without granting anonymous table reads.
+  tokenFamily       String?    @unique
   createdAt         DateTime   @default(now())
   expiresAt         DateTime
   revokedAt         DateTime?
