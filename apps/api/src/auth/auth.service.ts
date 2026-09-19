@@ -513,14 +513,12 @@ export class AuthService {
       `;
       const session = { id: inserted[0]?.id ?? authResult.session.id };
 
-      // Revoke old session via the bootstrap revocation function
+      // Revoke old sessions via the bootstrap revocation function. The
+      // function derives identity/account from the successor session row —
+      // callers cannot name an arbitrary victim.
       if (!isRaceCondition) {
         await this.prisma.db.$executeRaw`
-          SELECT app.revoke_auth_sessions(
-            ${authResult.session.identityId},
-            ${authResult.session.accountId},
-            ${authResult.session.id}
-          )
+          SELECT app.revoke_auth_sessions(${authResult.session.id})
         `;
       } else {
         // Race condition - we're in grace period, so the old session is already revoked
@@ -615,9 +613,10 @@ export class AuthService {
     }
   ): Promise<void> {
     try {
-      // Revoke all active sessions for the identity
+      // Revoke all active sessions for the identity that owns this token
+      // family — the function resolves the identity itself.
       await this.prisma.db.$executeRaw`
-        SELECT app.revoke_sessions_by_identity(${tokenPayload.identityId})
+        SELECT app.revoke_sessions_by_token_family(${tokenPayload.tokenFamily})
       `;
 
       // Record logout

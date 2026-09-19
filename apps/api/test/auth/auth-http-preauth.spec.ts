@@ -207,6 +207,64 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
     });
   });
 
+  describe('refresh rotation grace (successor session)', () => {
+    it('replaying a just-rotated token is allowed only while a successor is active', async () => {
+      // Fresh login → token A
+      const login = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer' });
+      const tokenA = login.body.refreshToken as string;
+
+      // Rotate: A revoked, successor session B created
+      const first = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: tokenA });
+      expect(first.status).toBe(200);
+      const tokenB = first.body.refreshToken as string;
+
+      // Replay of A within the grace window succeeds BECAUSE an active
+      // successor exists (covers the refresh race / double-tap retry).
+      const replay = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: tokenA });
+      expect(replay.status).toBe(200);
+
+      // Replaying B after it too was rotated out by the replay still
+      // resolves (its own successor now exists) — then terminate cleanly.
+      const second = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: replay.body.refreshToken });
+      expect(second.status).toBe(200);
+      await request(app.getHttpServer())
+        .post('/auth/logout')
+        .send({ refreshToken: second.body.refreshToken });
+    });
+
+    it('a rotated token whose successor was revoked is rejected', async () => {
+      const login = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer' });
+      const tokenA = login.body.refreshToken as string;
+
+      const first = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: tokenA });
+      const tokenB = first.body.refreshToken as string;
+
+      // Logout via B revokes the whole token family — no active successor.
+      const logout = await request(app.getHttpServer())
+        .post('/auth/logout')
+        .send({ refreshToken: tokenB });
+      expect(logout.status).toBe(204);
+
+      // A's grace cannot apply: its successor (B's session) is revoked.
+      const res = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: tokenA });
+      expect(res.status).toBe(401);
+    });
+  });
+
   describe('anonymous hardening', () => {
     it('rejects unauthenticated access to guarded routes', async () => {
       const res = await request(app.getHttpServer()).get('/auth/validate');

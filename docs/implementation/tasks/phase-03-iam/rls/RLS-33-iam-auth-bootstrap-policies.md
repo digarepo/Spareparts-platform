@@ -24,21 +24,39 @@ The boundary is implemented as a **pre-auth context** in the API
 
 * **No table-level SELECT** on `Account` / `Session` (no IAM enumeration).
 * **Reads and revocations only through narrow `SECURITY DEFINER` functions**
-  in the `app` schema:
-  * `app.lookup_auth_account(identity, scope, tenant)` — account resolution for login.
-  * `app.get_auth_session(tokenFamily)` — session resolution for refresh.
-  * `app.has_active_successor_session(identity, account, createdAt)` — distinguishes a
-    refresh-rotation race (successor exists → 30s grace retry allowed) from explicit
-    revocation such as logout (no successor → deny).
-  * `app.revoke_auth_sessions(identity, account, exceptSession)` — rotation revocation.
-  * `app.revoke_sessions_by_identity(identity)` — logout revocation.
-  * `app.bootstrap_register_customer(...)` — atomic Identity + customer Account +
-    PasswordCredential insert.
-  * `app.insert_auth_session(...)` — session issuance that refuses a scope/tenant
-    which does not exactly match the parent account.
-* **Direct anonymous INSERT** on `Account`/`Session` only via narrow `WITH CHECK`
-  policies (customer scope, no tenant; session must match its account) — retained
-  as defense-in-depth.
+  in the `app` schema. Every function self-validates: it refuses to run
+  unless `app.current_actor_kind() = 'anonymous'`, so EXECUTE privilege
+  alone is not authority.
+  * `app.lookup_auth_account(identity, scope, tenant)` — account resolution
+    for login; bounded to one row, requires knowing the identity ULID.
+  * `app.get_auth_session(tokenFamily)` — session resolution for refresh;
+    keyed on the unguessable token family.
+  * `app.has_active_successor_session(identity, account, createdAt)` —
+    distinguishes a refresh-rotation race (successor exists → 30s grace
+    retry allowed) from explicit revocation such as logout (no successor →
+    deny).
+  * `app.revoke_auth_sessions(successorSessionId)` — rotation revocation.
+    The victim set (identity+account) is derived from the successor session
+    row itself — callers cannot name an arbitrary victim.
+  * `app.revoke_sessions_by_token_family(tokenFamily)` — logout revocation.
+    Possession of the signed token's family is the authorization proof;
+    callers cannot name an arbitrary identity.
+  * `app.bootstrap_register_customer(identityId, email, passwordHash,
+    accountId)` — atomic Identity + customer Account + PasswordCredential
+    insert. Scope is hardcoded `customer` with `tenantId NULL`; non-customer
+    self-registration is impossible at the DB layer.
+  * `app.insert_auth_session(id, identity, account, scope, tenant,
+    tokenFamily, expiresAt)` — session issuance that refuses a scope/tenant
+    which does not exactly match an *active* parent account, and an identity
+    that does not own the account.
+* **EXECUTE on bootstrap functions is granted only to the `spareparts_app`
+  group role** (the application login role holds membership); `PUBLIC`
+  execute is revoked. Helper functions used inside policies
+  (`app.current_actor_kind`, `app.current_tenant_id`, …) keep `PUBLIC`
+  execute because every connection needs them for policy evaluation.
+* **Direct anonymous INSERT** on `Account`/`Session` only via narrow
+  `WITH CHECK` policies (customer scope, no tenant; session must match its
+  account) — retained as defense-in-depth.
 
 ### Why a dedicated `spareparts_bootstrap` role
 
@@ -63,11 +81,39 @@ bootstrap writes go through functions owned by the bootstrap role.
 * The API's fail-closed Prisma extension whitelists only the operations the
   boundary needs under a pre-auth context: `Identity.findUnique/findFirst`
   (scope-agnostic lookup, no RLS by design — see RLS-30), `AuthEvent.create`
-  (audit), and raw `$queryRaw`/`$executeRaw` for the `app.*` functions.
+  (audit), and raw `$queryRaw`/`$executeRaw` — and raw operations are further
+  restricted to statements that exclusively invoke whitelisted `app.*`
+  bootstrap functions (no quoted identifiers, no stacked statements, no
+  direct table access). The extension's own `set_config` plumbing is marked
+  internal and bypasses the whitelist.
 * The pre-auth context is created only inside `AuthService` — never from
-  request data or headers — and carries no identity fields.
+  request data or headers — and carries no identity fields. Client-supplied
+  actor headers (`x-actor-kind`, `x-scope`, `x-tenant-id`, `x-user-id`) are
+  ignored entirely; `RequestContextMiddleware` builds an anonymous actor
+  and `AuthContextInterceptor` upgrades it from the JWT-verified
+  `request.auth` on guarded routes.
 * Self-registration is customer-scope only; platform/tenant accounts are
   provisioned by privileged flows.
+
+## Production DB role model
+
+| Role | LOGIN | SUPERUSER | BYPASSRLS | CREATEROLE | Owns protected tables | Purpose |
+|------|-------|-----------|-----------|------------|----------------------|---------|
+| `spareparts_migrate` | yes | no | no | yes* | yes (owns schema/tables) | Migration & RLS applier — applies DDL, policies, functions; creates `spareparts_bootstrap`/`spareparts_app` at bootstrap time |
+| `spareparts_app` (group) | no | no | no | no | no | Group role holding EXECUTE on `app.*` bootstrap functions + table grants; granted TO the app login role |
+| `spareparts_runtime` | yes | no | no | no | no | Application login role — member of `spareparts_app`; all HTTP traffic runs as this role under enforced RLS |
+| `spareparts_bootstrap` | no | no | no | no | owns only the `app.*` functions | `SECURITY DEFINER` function owner for the pre-auth boundary |
+
+* `SET ROLE spareparts_bootstrap` is impossible for every login role — no
+  membership is ever granted, so `current_user` can only become
+  `spareparts_bootstrap` inside its own definer functions.
+* `spareparts_runtime` owns no protected tables and cannot impersonate the
+  function owner; `CREATEROLE` on the migrate role exists only so the
+  one-time role/function bootstrap can run — it may be revoked after setup.
+* The dev-only `spareparts` role (SUPERUSER + BYPASSRLS) is a local
+  convenience and must never be used as the application role in production —
+  it masks all RLS enforcement. Tests must run as `test_spareparts`
+  (non-superuser, non-bypass, member of `spareparts_app`).
 
 ## Acceptance Criteria
 

@@ -96,7 +96,7 @@ export class CatalogController {
   })
   public async createProduct(
     @Body() request: ProductCreateRequest,
-    ctx: RequestContext,
+    @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
     this.logger.log(
       `Creating product: ${request.slug} for tenant: ${ctx.tenantId}`,

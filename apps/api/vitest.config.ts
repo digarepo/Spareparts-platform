@@ -36,6 +36,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Spec files share the same test database and each performs global
+    // truncation for isolation — parallel files would wipe each other's
+    // fixtures mid-run. Serialize file execution.
+    fileParallelism: false,
     include: ['**/*.spec.ts'],
     exclude: ['node_modules', 'dist'],
     coverage: {

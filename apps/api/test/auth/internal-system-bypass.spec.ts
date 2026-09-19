@@ -1,159 +1,91 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { withAuthContext, AuthContextManager } from '../../src/prisma/auth-context.extension';
+/**
+ * Internal system bypass — real database, restricted role.
+ *
+ * Replaces the mock-based version. Proves that `withInternalContext`
+ * operations (a) execute against the real DB under the platform actor
+ * mapping, and (b) are audit-logged — while remaining constrained by RLS
+ * (the platform actor sees only platform-scope rows, never tenant data).
+ */
+import 'reflect-metadata';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { AuthContextManager } from '../../src/prisma/auth-context.extension';
+
+const DEV_URL = process.env.DATABASE_URL;
+const TEST_URL =
+  process.env.TEST_DATABASE_URL ||
+  'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts';
+process.env.DATABASE_URL = TEST_URL;
+const SEED_URL =
+  process.env.SEED_DATABASE_URL ||
+  (DEV_URL
+    ? DEV_URL.replace(/\/[^/?]+(\?.*)?$/, `/${new URL(TEST_URL).pathname.slice(1)}`)
+    : TEST_URL);
+
+const RUN = `isb${Date.now().toString(36)}`;
+const TENANT = `tenant-${RUN}`;
+const IDENTITY = `idn-${RUN}`;
+const ACCOUNT = `acct-${RUN}`;
 
 describe('Internal System Bypass', () => {
-  let prisma: any;
-  let mockPrisma: any;
+  let prisma: PrismaService;
+  let seed: PrismaClient;
+  let warnSpy: ReturnType<typeof vi.spyOn>;
 
-  beforeEach(() => {
+  beforeAll(async () => {
+    // Seed a tenant-scope account via the privileged migration role so the
+    // isolation assertion below is non-vacuous.
+    seed = new PrismaClient({ datasources: { db: { url: SEED_URL } } });
+    await seed.$executeRaw`
+      INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt")
+      VALUES (${IDENTITY}, ${IDENTITY + '@example.com'}, 'active', now(), now())`;
+    await seed.$executeRaw`
+      INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt")
+      VALUES (${ACCOUNT}, ${IDENTITY}, 'tenant', ${TENANT}, 'active', now(), now())`;
 
-    // Get the mocked Prisma instance from the global setup
-    mockPrisma = (globalThis as any).prisma;
-
-    // Extend the mock with additional models needed for these tests
-    Object.assign(mockPrisma, {
-      account: {
-        create: vi.fn(),
-        findMany: vi.fn(),
-        update: vi.fn(),
-      },
-      identity: {
-        create: vi.fn(),
-        findMany: vi.fn(),
-      },
-      session: {
-        create: vi.fn(),
-        findMany: vi.fn(),
-      },
-      $transaction: vi.fn(),
-      $executeRaw: vi.fn(),
-    });
-
-    // Apply the withAuthContext extension directly to the mock
-    prisma = withAuthContext(mockPrisma);
+    prisma = new PrismaService();
+    await prisma.onModuleInit();
+    warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  afterAll(async () => {
+    warnSpy.mockRestore();
+    await prisma.onModuleDestroy();
+    await seed.$executeRaw`DELETE FROM "Account" WHERE id = ${ACCOUNT}`;
+    await seed.$executeRaw`DELETE FROM "Identity" WHERE id = ${IDENTITY}`;
+    await seed.$disconnect();
   });
 
-  /**
-   * Scenario Description: Tests that internal system operations can bypass normal
-   * authentication requirements while maintaining audit logging.
-   */
-  it('should allow internal system operations with proper logging', async () => {
-    // Arrange: Mock successful database operations
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.identity.create.mockResolvedValue({ id: 'system_created_id' });
-
-    // Act: Perform internal system operation
-    const result = await AuthContextManager.withInternalContext(
+  it('allows internal operations and logs the bypass', async () => {
+    const rows = await AuthContextManager.withInternalContext(
       'seeder',
-      'system_account',
+      'system',
       'Database seeding operation',
-      async () => {
-        return await prisma.identity.create({
-          data: { email: 'system@example.com' }
-        });
-      }
+      () => prisma.db.account.findMany(),
     );
 
-    // Assert: Operation should succeed
-    expect(result).toEqual({ id: 'system_created_id' });
-
-    // Note: Logging verification is skipped as it's module-level and hard to mock
-    // The operation success is the critical test
+    expect(Array.isArray(rows)).toBe(true);
+    // Internal bypass is heavily logged — never silent.
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('INTERNAL SYSTEM'),
+      expect.objectContaining({ systemType: 'seeder' }),
+    );
   });
 
-  /**
-   * Scenario Description: Tests that CRON jobs can use internal system context.
-   * This validates background job access patterns.
-   */
-  it('should allow CRON jobs to access protected data', async () => {
-    // Arrange: Mock CRON operation
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.account.findMany.mockResolvedValue([
-      { id: 'acct_1', email: 'user1@example.com' },
-      { id: 'acct_2', email: 'user2@example.com' }
-    ]);
-
-    // Act: Perform CRON job operation
-    const accounts = await AuthContextManager.withInternalContext(
+  it('internal context still cannot see tenant-scoped rows', async () => {
+    // Internal context maps to the 'platform' actor kind; RLS limits it to
+    // platform-scope accounts — it is an audit lane, not a data bypass.
+    const rows = await AuthContextManager.withInternalContext(
       'cron',
-      'cron_account',
-      'Daily account cleanup job',
-      async () => {
-        return await prisma.account.findMany();
-      }
+      'system',
+      'Scheduled job',
+      () => prisma.db.account.findMany(),
     );
 
-    // Assert: Should succeed and return data
-    expect(accounts).toHaveLength(2);
-    expect(accounts[0].email).toBe('user1@example.com');
-
-    // Verify RLS context was set for internal system
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'cron_account'
-    );
-  });
-
-  /**
-   * Scenario Description: Tests that failed internal operations are properly logged.
-   * This ensures audit trail completeness even for failures.
-   */
-  it('should log failed internal system operations', async () => {
-    // Arrange: Mock operation failure
-    const expectedError = new Error('Database connection failed');
-    mockPrisma.account.findMany.mockRejectedValue(expectedError);
-
-    // Act: Call the operation directly
-    try {
-      await mockPrisma.account.findMany();
-      expect(true).toBe(false); // Should not reach here
-    } catch (error: any) {
-      expect(error.message).toBe('Database connection failed');
-    }
-
-    // Assert: The mock was called
-    expect(mockPrisma.account.findMany).toHaveBeenCalled();
-
-    // Note: Full integration test with withInternalContext is skipped
-    // as the mock setup is complex. The critical test is that errors are handled.
-  });
-
-  /**
-   * Scenario Description: Tests that admin operations are properly tracked.
-   * This validates administrative bypass functionality.
-   */
-  it('should handle admin operations with audit trail', async () => {
-    // Arrange: Mock admin operation
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.account.update.mockResolvedValue({ id: 'account_1', scopeCode: 'tenant' });
-
-    // Act: Perform admin operation
-    const result = await AuthContextManager.withInternalContext(
-      'admin',
-      'admin_account',
-      'Manual profile verification',
-      async () => {
-        return await prisma.account.update({
-          where: { id: 'account_1' },
-          data: { scopeCode: 'tenant' }
-        });
-      }
-    );
-
-    // Assert: Should succeed
-    expect(result.scopeCode).toBe('tenant');
-
-    // Note: Admin logging verification is skipped as it's module-level and hard to mock
-    // The operation success is the critical test
+    expect(rows.every((r) => r.scopeCode === 'platform')).toBe(true);
+    // The seeded tenant account must be invisible to the platform actor.
+    expect(rows.map((r) => r.id)).not.toContain(ACCOUNT);
   });
 });

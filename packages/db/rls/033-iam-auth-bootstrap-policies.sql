@@ -17,20 +17,30 @@
 --     inside those functions — clients cannot SET ROLE into it because no
 --     role membership is ever granted. This remains correct under
 --     FORCE ROW LEVEL SECURITY, where even table owners are subject.
---   * Anonymous INSERT is permitted directly only via the narrow WITH CHECK
---     policies below (customer self-registration); reads of the inserted
---     rows still require the function path.
---   * Revocation (refresh rotation, logout) happens through SECURITY
---     DEFINER functions; anonymous callers receive no UPDATE privilege.
+--   * Every bootstrap function self-enforces the boundary: it refuses to
+--     run unless the session is under the anonymous pre-auth context, and
+--     state-changing functions validate security-sensitive identifiers
+--     (token families / successor sessions) rather than trusting
+--     caller-supplied identity or account IDs.
+--   * EXECUTE on bootstrap functions is granted only to the application
+--     group role `spareparts_app` (the app login role is a member). PUBLIC
+--     execute is revoked. Helper functions such as app.current_actor_kind()
+--     keep PUBLIC execute because RLS policies evaluate them in every
+--     session.
+--   * Anonymous INSERT is additionally permitted via the narrow WITH CHECK
+--     policies below (customer self-registration) as defense-in-depth.
 
 -- ---------------------------------------------------------------------------
--- Dedicated bootstrap function owner
+-- Roles: bootstrap function owner + application group role
 -- ---------------------------------------------------------------------------
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'spareparts_bootstrap') THEN
     CREATE ROLE spareparts_bootstrap NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'spareparts_app') THEN
+    CREATE ROLE spareparts_app NOLOGIN;
   END IF;
 END;
 $$;
@@ -45,12 +55,17 @@ GRANT SELECT, INSERT ON "PasswordCredential" TO spareparts_bootstrap;
 GRANT SELECT, INSERT, UPDATE ON "Account" TO spareparts_bootstrap;
 GRANT SELECT, INSERT, UPDATE ON "Session" TO spareparts_bootstrap;
 
+-- The application role needs schema usage on app to invoke the functions.
+GRANT USAGE ON SCHEMA app TO spareparts_app;
+
 -- ---------------------------------------------------------------------------
 -- Bootstrap lookup functions (SECURITY DEFINER — no anonymous table SELECT)
 -- ---------------------------------------------------------------------------
 
 -- Resolves the account an identity is authenticating against.
 -- Returns the single account matching identity + scope + tenant, or no rows.
+-- Bounded: requires knowing the unguessable identity ULID; returns at most
+-- one account — not an enumeration vector.
 DROP FUNCTION IF EXISTS app.lookup_auth_account(TEXT, TEXT, TEXT) CASCADE;
 CREATE FUNCTION app.lookup_auth_account(
   p_identity_id TEXT,
@@ -71,6 +86,10 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.lookup_auth_account is only callable within the anonymous pre-auth boundary';
+  END IF;
+
   RETURN QUERY
   SELECT a.id, a."identityId", a."scopeCode", a."tenantId",
          a."accountStatusCode", a."createdAt", a."updatedAt"
@@ -85,6 +104,7 @@ ALTER FUNCTION app.lookup_auth_account(TEXT, TEXT, TEXT) OWNER TO spareparts_boo
 
 -- Resolves a session row by refresh-token family for token rotation.
 -- Returns the session or no rows; the application applies expiry/grace logic.
+-- Bounded: token families are unguessable ULIDs.
 DROP FUNCTION IF EXISTS app.get_auth_session(TEXT) CASCADE;
 CREATE FUNCTION app.get_auth_session(p_token_family TEXT)
 RETURNS TABLE(
@@ -103,6 +123,10 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.get_auth_session is only callable within the anonymous pre-auth boundary';
+  END IF;
+
   RETURN QUERY
   SELECT s.id, s."identityId", s."accountId", s."scopeCode", s."tenantId",
          s."createdAt", s."expiresAt", s."revokedAt", s."revokedReasonCode"
@@ -114,7 +138,8 @@ $$;
 ALTER FUNCTION app.get_auth_session(TEXT) OWNER TO spareparts_bootstrap;
 
 -- Validates that a session being inserted exactly matches its parent
--- account's scope and tenant. Prevents forged cross-scope sessions.
+-- account's scope and tenant AND that the account is active.
+-- Prevents forged cross-scope sessions and sessions on dead accounts.
 DROP FUNCTION IF EXISTS app.session_matches_account(TEXT, TEXT, TEXT) CASCADE;
 CREATE FUNCTION app.session_matches_account(
   p_account_id TEXT,
@@ -127,12 +152,17 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.session_matches_account is only callable within the anonymous pre-auth boundary';
+  END IF;
+
   RETURN EXISTS(
     SELECT 1
     FROM "Account" a
     WHERE a.id = p_account_id
       AND a."scopeCode" = p_scope_code
       AND a."tenantId" IS NOT DISTINCT FROM p_tenant_id
+      AND a."accountStatusCode" = 'active'
   );
 END;
 $$;
@@ -154,6 +184,10 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.has_active_successor_session is only callable within the anonymous pre-auth boundary';
+  END IF;
+
   RETURN EXISTS(
     SELECT 1
     FROM "Session" s
@@ -196,6 +230,17 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.bootstrap_register_customer is only callable within the anonymous pre-auth boundary';
+  END IF;
+
+  -- Minimal sanity checks; full validation lives in the contract layer.
+  IF p_identity_id IS NULL OR p_account_id IS NULL
+     OR p_email IS NULL OR p_email !~ '^[^@\s]+@[^@\s]+$'
+     OR p_password_hash IS NULL OR length(p_password_hash) = 0 THEN
+    RAISE EXCEPTION 'invalid registration arguments';
+  END IF;
+
   INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt")
   VALUES (p_identity_id, p_email, 'active', now(), now());
 
@@ -215,7 +260,8 @@ $$;
 ALTER FUNCTION app.bootstrap_register_customer(TEXT, TEXT, TEXT, TEXT) OWNER TO spareparts_bootstrap;
 
 -- Issues a session bound to a refresh-token family. Refuses to insert a
--- session whose scope/tenant do not exactly match the parent account.
+-- session whose scope/tenant do not exactly match an active account.
+-- A forged session row is inert: refresh still requires a signed JWT.
 DROP FUNCTION IF EXISTS app.insert_auth_session(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP) CASCADE;
 CREATE FUNCTION app.insert_auth_session(
   p_id TEXT,
@@ -241,8 +287,20 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.insert_auth_session is only callable within the anonymous pre-auth boundary';
+  END IF;
+
   IF NOT app.session_matches_account(p_account_id, p_scope_code, p_tenant_id) THEN
-    RAISE EXCEPTION 'session scope/tenant does not match account';
+    RAISE EXCEPTION 'session scope/tenant does not match an active account';
+  END IF;
+
+  -- The session must actually belong to the identity being claimed.
+  IF NOT EXISTS (
+    SELECT 1 FROM "Account" a
+    WHERE a.id = p_account_id AND a."identityId" = p_identity_id
+  ) THEN
+    RAISE EXCEPTION 'session identity does not own the account';
   END IF;
 
   RETURN QUERY
@@ -256,54 +314,132 @@ END;
 $$;
 ALTER FUNCTION app.insert_auth_session(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP) OWNER TO spareparts_bootstrap;
 
--- Revokes active sessions for an identity+account, except the new session
--- (refresh-token rotation). Returns the number of revoked rows.
+-- Revokes every other active session belonging to the same identity+account
+-- as the given successor session (refresh-token rotation). The function
+-- derives the identity/account from the successor row itself — callers
+-- cannot name an arbitrary victim.
+DROP FUNCTION IF EXISTS app.revoke_auth_sessions(TEXT) CASCADE;
+-- Remove the earlier caller-supplied-IDs signature; the function now derives
+-- the victim set from the successor session row.
 DROP FUNCTION IF EXISTS app.revoke_auth_sessions(TEXT, TEXT, TEXT) CASCADE;
-CREATE FUNCTION app.revoke_auth_sessions(
-  p_identity_id TEXT,
-  p_account_id TEXT,
-  p_except_session_id TEXT
-)
+CREATE FUNCTION app.revoke_auth_sessions(p_successor_session_id TEXT)
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_identity_id TEXT;
+  v_account_id TEXT;
   revoked_count INTEGER;
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.revoke_auth_sessions is only callable within the anonymous pre-auth boundary';
+  END IF;
+
+  SELECT s."identityId", s."accountId" INTO v_identity_id, v_account_id
+  FROM "Session" s
+  WHERE s.id = p_successor_session_id
+    AND s."revokedAt" IS NULL
+    AND s."expiresAt" > now();
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'successor session not found or not active';
+  END IF;
+
   UPDATE "Session" s
   SET "revokedAt" = now()
-  WHERE s."identityId" = p_identity_id
-    AND s."accountId" = p_account_id
+  WHERE s."identityId" = v_identity_id
+    AND s."accountId" = v_account_id
     AND s."revokedAt" IS NULL
-    AND s.id IS DISTINCT FROM p_except_session_id;
+    AND s.id IS DISTINCT FROM p_successor_session_id;
   GET DIAGNOSTICS revoked_count = ROW_COUNT;
   RETURN revoked_count;
 END;
 $$;
-ALTER FUNCTION app.revoke_auth_sessions(TEXT, TEXT, TEXT) OWNER TO spareparts_bootstrap;
+ALTER FUNCTION app.revoke_auth_sessions(TEXT) OWNER TO spareparts_bootstrap;
 
--- Revokes all active sessions for an identity (logout).
+-- Revokes all active sessions for the identity that owns the given refresh
+-- token family (logout). Possession of a valid, unguessable token family —
+-- already proven by JWT signature validation in the service — is the
+-- authorization proof; callers cannot name an arbitrary victim identity.
 DROP FUNCTION IF EXISTS app.revoke_sessions_by_identity(TEXT) CASCADE;
-CREATE FUNCTION app.revoke_sessions_by_identity(p_identity_id TEXT)
+DROP FUNCTION IF EXISTS app.revoke_sessions_by_token_family(TEXT) CASCADE;
+CREATE FUNCTION app.revoke_sessions_by_token_family(p_token_family TEXT)
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_identity_id TEXT;
   revoked_count INTEGER;
 BEGIN
+  IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
+    RAISE EXCEPTION 'app.revoke_sessions_by_token_family is only callable within the anonymous pre-auth boundary';
+  END IF;
+
+  SELECT s."identityId" INTO v_identity_id
+  FROM "Session" s
+  WHERE s."tokenFamily" = p_token_family;
+
+  IF NOT FOUND THEN
+    RETURN 0;
+  END IF;
+
   UPDATE "Session" s
   SET "revokedAt" = now()
-  WHERE s."identityId" = p_identity_id
+  WHERE s."identityId" = v_identity_id
     AND s."revokedAt" IS NULL;
   GET DIAGNOSTICS revoked_count = ROW_COUNT;
   RETURN revoked_count;
 END;
 $$;
-ALTER FUNCTION app.revoke_sessions_by_identity(TEXT) OWNER TO spareparts_bootstrap;
+ALTER FUNCTION app.revoke_sessions_by_token_family(TEXT) OWNER TO spareparts_bootstrap;
+
+-- ---------------------------------------------------------------------------
+-- EXECUTE privileges: application group role only (no PUBLIC).
+-- ---------------------------------------------------------------------------
+
+REVOKE ALL ON FUNCTION app.lookup_auth_account(TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.get_auth_session(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.session_matches_account(TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.has_active_successor_session(TEXT, TEXT, TIMESTAMP) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.bootstrap_register_customer(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.insert_auth_session(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.revoke_auth_sessions(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.revoke_sessions_by_token_family(TEXT) FROM PUBLIC;
+
+-- ---------------------------------------------------------------------------
+-- Table privileges for the application group role.
+--
+-- The application login role must NOT own protected tables — ownership would
+-- grant ALTER/DROP/TRUNCATE independent of RLS. The migration role owns the
+-- schema; the app group role gets only the DML it needs, still filtered by
+-- RLS policies at execution time.
+-- ---------------------------------------------------------------------------
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  "Identity", "Account", "Session", "PasswordCredential",
+  "AccountRole", "Role", "Permission", "RolePermission",
+  "Tenant", "User", "TenantMembership", auth_events,
+  "Product", "ProductStatus", "ProductStatusHistory",
+  "ProductTaxonomy", "ProductTaxonomyHistory", "Variant", "Taxonomy",
+  inventory_items, inventory_reservations, inventory_allocations,
+  stock_movements, inventory_audit_events,
+  carts, cart_items, cart_status_history,
+  orders, order_items, order_status_history,
+  "CartStatus", "OrderStatus"
+TO spareparts_app;
+
+GRANT EXECUTE ON FUNCTION app.lookup_auth_account(TEXT, TEXT, TEXT) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.get_auth_session(TEXT) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.session_matches_account(TEXT, TEXT, TEXT) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.has_active_successor_session(TEXT, TEXT, TIMESTAMP) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.bootstrap_register_customer(TEXT, TEXT, TEXT, TEXT) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.insert_auth_session(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.revoke_auth_sessions(TEXT) TO spareparts_app;
+GRANT EXECUTE ON FUNCTION app.revoke_sessions_by_token_family(TEXT) TO spareparts_app;
 
 -- ---------------------------------------------------------------------------
 -- Bootstrap-role policies (reachable only inside SECURITY DEFINER functions)
@@ -337,8 +473,8 @@ WITH CHECK (
   AND "tenantId" IS NULL
 );
 
--- Session issuance at the auth boundary: the session must reference a real
--- account and carry exactly that account's scope and tenant.
+-- Session issuance at the auth boundary: the session must reference a real,
+-- active account and carry exactly that account's scope and tenant.
 DROP POLICY IF EXISTS session_bootstrap_insert ON "Session";
 CREATE POLICY session_bootstrap_insert ON "Session"
 FOR INSERT

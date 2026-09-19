@@ -97,6 +97,7 @@ describe('CatalogService', () => {
           status: expectedProduct.status,
           tags: expectedProduct.tags,
           taxonomyIds: expectedProduct.taxonomyIds,
+          tenantId: expectedProduct.tenantId,
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });
@@ -192,6 +193,7 @@ describe('CatalogService', () => {
           status: 'draft',
           tags: [],
           taxonomyIds: [],
+          tenantId: 'test-tenant-id',
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });
@@ -250,6 +252,7 @@ describe('CatalogService', () => {
           description: undefined,
           tags: [],
           taxonomyIds: [],
+          tenantId: 'test-tenant-id',
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });

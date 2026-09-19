@@ -12,8 +12,20 @@ import { AccountFactory } from '../../../../test/factories/account.factory';
 import { CreateOrderCommand } from '../../orders/dto/commands/create-order.command';
 import { EthiopiaAddressCommand } from '../../orders/dto/commands/create-order.command';
 
+// IAM fixture/verification writes run as the privileged migration role —
+// Account is RLS-protected, so the restricted application role cannot
+// seed or read it without an actor context. Same pattern as test/setup.ts.
+const TEST_DB_PATH = new URL(
+  process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+).pathname;
+const ADMIN_DATABASE_URL =
+  process.env.SEED_DATABASE_URL ||
+  (process.env.DATABASE_URL
+    ? process.env.DATABASE_URL.replace(/\/[^/?]+(\?.*)?$/, TEST_DB_PATH)
+    : undefined);
+
 // Import cleanup function from setup
-async function cleanupDatabase(prisma: PrismaClient): Promise<void> {
+async function cleanupDatabase(prisma: PrismaClient, adminPrisma: PrismaClient): Promise<void> {
   try {
     // Clean up in dependency order (foreign key constraints)
     // Use correct table names from @map annotations
@@ -23,8 +35,8 @@ async function cleanupDatabase(prisma: PrismaClient): Promise<void> {
     await prisma.$executeRaw`DELETE FROM "cart_status_history"`;
     await prisma.$executeRaw`DELETE FROM "cart_items"`;
     await prisma.$executeRaw`DELETE FROM "carts"`;
-    await prisma.account.deleteMany();
-    await prisma.identity.deleteMany();
+    await adminPrisma.account.deleteMany();
+    await adminPrisma.identity.deleteMany();
 
     console.log('🧹 Cleaned up test database tables');
   } catch (error) {
@@ -40,6 +52,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
   let idempotencyService: IdempotencyService;
   let redis: Redis;
   let prisma: PrismaClient;
+  let adminPrisma: PrismaClient;
 
   // Test data
   let tenant1: any;
@@ -60,10 +73,16 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
     await prisma.$connect();
 
+    adminPrisma = new PrismaClient({
+      datasources: { db: { url: ADMIN_DATABASE_URL } },
+    });
+    await adminPrisma.$connect();
+
     // Initialize Redis
     redis = new Redis({
       host: 'localhost',
       port: 6379,
+      password: process.env.REDIS_PASSWORD,
       db: 15, // Test database
     });
     await redis.ping();
@@ -191,7 +210,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     checkoutService = new CheckoutService(orderService, cartRepository, idempotencyService);
 
     // Create test tenants
-    tenant1 = await prisma.tenant.create({
+    tenant1 = await adminPrisma.tenant.create({
       data: {
         id: AccountFactory.createAccount().id,
         name: 'Ethiopian Coffee Shop',
@@ -200,7 +219,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       },
     });
 
-    tenant2 = await prisma.tenant.create({
+    tenant2 = await adminPrisma.tenant.create({
       data: {
         id: AccountFactory.createAccount().id,
         name: 'Ethiopian Textile Store',
@@ -220,11 +239,21 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       skipDuplicates: true,
     });
 
+    // Create OrderStatus records for foreign key constraints
+    await prisma.orderStatus.createMany({
+      data: [
+        { code: 'pending', label: 'Pending', description: 'Order received, awaiting confirmation', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 1 },
+        { code: 'confirmed', label: 'Confirmed', description: 'Order confirmed', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 2 },
+        { code: 'cancelled', label: 'Cancelled', description: 'Order cancelled', isModifiable: false, isTerminal: true, allowsAddressUpdates: false, sortOrder: 9 },
+      ],
+      skipDuplicates: true,
+    });
+
     // Create test identities first (required for Account foreign key)
     const identity1Id = AccountFactory.createAccount().id;
     const identity2Id = AccountFactory.createAccount().id;
 
-    await prisma.identity.create({
+    await adminPrisma.identity.create({
       data: {
         id: identity1Id,
         email: 'customer1@ethiopian-coffee.test',
@@ -234,7 +263,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       },
     });
 
-    await prisma.identity.create({
+    await adminPrisma.identity.create({
       data: {
         id: identity2Id,
         email: 'customer2@ethiopian-textile.test',
@@ -245,7 +274,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     });
 
     // Create customer accounts with valid identityId
-    customer1Account = await prisma.account.create({
+    customer1Account = await adminPrisma.account.create({
       data: AccountFactory.createAccount({
         identityId: identity1Id,
         scopeCode: 'customer',
@@ -254,7 +283,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }),
     });
 
-    customer2Account = await prisma.account.create({
+    customer2Account = await adminPrisma.account.create({
       data: AccountFactory.createAccount({
         identityId: identity2Id,
         scopeCode: 'customer',
@@ -286,7 +315,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     }
 
     // Clean up database using utility
-    await cleanupDatabase(prisma);
+    await cleanupDatabase(prisma, adminPrisma);
   });
 
   afterEach(async () => {
@@ -299,6 +328,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
   afterAll(async () => {
     await prisma.$disconnect();
+    await adminPrisma.$disconnect();
     await redis.quit();
   });
 
@@ -705,7 +735,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       expect(order?.customerId).toBe(customer1Account.id);
 
       // Verify Account relationship integrity
-      const account = await prisma.account.findUnique({
+      const account = await adminPrisma.account.findUnique({
         where: { id: customer1Account.id },
       });
 
@@ -723,7 +753,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const testAccountId = AccountFactory.createAccount().id;
 
       // Create identity first
-      const testIdentity = await prisma.identity.create({
+      const testIdentity = await adminPrisma.identity.create({
         data: {
           id: testAccountId,
           email: 'test-integrity@ethiopian.test',
@@ -733,7 +763,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         },
       });
 
-      const testAccount = await prisma.account.create({
+      const testAccount = await adminPrisma.account.create({
         data: AccountFactory.createAccount({
           identityId: testAccountId,
           scopeCode: 'customer',
@@ -792,7 +822,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }
 
       // Verify account integrity
-      const account = await prisma.account.findUnique({
+      const account = await adminPrisma.account.findUnique({
         where: { id: testAccount.id },
       });
 

@@ -92,7 +92,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
     // Fail-closed data-access denials are deliberate authorization outcomes.
     // They surface as 403 without leaking model names or internals.
     const denialReason = (exception as { meta?: { reason?: unknown } })?.meta?.reason;
-    if (denialReason === "AUTH_CONTEXT_REQUIRED" || denialReason === "PRE_AUTH_OPERATION_DENIED") {
+    if (
+      denialReason === "AUTH_CONTEXT_REQUIRED" ||
+      denialReason === "PRE_AUTH_OPERATION_DENIED" ||
+      denialReason === "PUBLIC_READ_OPERATION_DENIED"
+    ) {
       return {
         status: HttpStatus.FORBIDDEN,
         apiError: {
