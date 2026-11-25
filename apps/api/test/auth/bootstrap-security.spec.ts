@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 
 const databaseUrl = process.env.SEED_DATABASE_URL;
 const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -9,7 +10,7 @@ describe('Fresh database security foundations', () => {
 
   beforeAll(async () => {
     if (!databaseUrl) throw new Error('SEED_DATABASE_URL is required for bootstrap verification');
-    admin = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+    admin = createPrismaClient(databaseUrl);
     await admin.$connect();
   });
 

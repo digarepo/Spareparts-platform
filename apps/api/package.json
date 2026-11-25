@@ -18,7 +18,7 @@
     "@nestjs/core": "^11.1.17",
     "@nestjs/platform-express": "^11.1.17",
     "@nestjs/swagger": "^11.2.6",
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "7.10.1",
     "@spareparts/contracts": "^0.1.0",
     "@spareparts/db": "^0.1.0",
     "class-transformer": "^0.5.1",

@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import { withAuthContext, PrismaAuthContext } from './auth-context.extension';
 
 /**
@@ -30,7 +31,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   private prismaWithAuth!: ExtendedPrismaClient;
 
   constructor() {
-    this.prisma = new PrismaClient();
+    this.prisma = createPrismaClient(process.env.DATABASE_URL);
   }
 
   /**

@@ -132,9 +132,9 @@ migration owner, then apply every numerically prefixed RLS file in lexical order
 ```sh
 export SEED_DATABASE_URL='postgresql://spareparts:spareparts@127.0.0.1:5544/test_spareparts'
 DATABASE_URL="$SEED_DATABASE_URL" npm run migrate:deploy --workspace=@spareparts/db
-npx prisma migrate diff --from-url "$SEED_DATABASE_URL" --to-schema-datamodel packages/db/prisma/schema.prisma --exit-code
+DATABASE_URL="$SEED_DATABASE_URL" npx prisma migrate diff --config packages/db/prisma.config.ts --from-config-datasource --to-schema packages/db/prisma/schema.prisma --exit-code
 for policy in packages/db/rls/[0-9]*.sql; do
-  npx prisma db execute --url "$SEED_DATABASE_URL" --file "$policy" || exit 1
+  DATABASE_URL="$SEED_DATABASE_URL" npx prisma db execute --config packages/db/prisma.config.ts --file "$policy" || exit 1
 done
 ```
 
@@ -170,6 +170,32 @@ For an existing database previously synchronized with `db push`, inspect and
 back up its schema before deploying the restored checkout migration: tables may
 already exist without migration records. Never reset it or mark migrations as
 applied without first verifying that their SQL matches the existing schema.
+
+### Prisma 7 connection boundaries
+
+Prisma CLI commands use `packages/db/prisma.config.ts` and an explicitly exported
+`DATABASE_URL`; they do not infer administration credentials. Client generation
+works without a database URL or a live connection. Existing client imports stay
+stable through the supported `prisma-client-js` generator during this migration.
+
+Application, seed, and test clients use `createPrismaClient` from
+`@spareparts/db/client` with an explicit PostgreSQL URL containing the database
+user, host, and database name. The factory creates no global client and grants no
+privileges. Existing transaction helpers still establish RLS context. Each owner
+must disconnect its client. The legacy `runInTransaction` helper now requires its
+caller-owned client as its first argument rather than creating a global pool.
+
+The pg adapter defaults to ten connections, a five-second connection/acquisition
+timeout, and a five-minute idle lifetime. URL settings `schema`, `connection_limit`,
+`connect_timeout`, and `max_idle_connection_lifetime` are mapped explicitly. Pool
+limits and timeout values must be positive integers; if supplied, `pool_timeout`
+must equal `connect_timeout` because pg uses one timeout for both behaviors. Do
+not assume other Rust-engine URL parameters carry over. TLS certificate checking
+is not disabled; configure trusted certificates instead of bypassing validation.
+
+The Prisma config's pinned Effect dependency receives a scoped, mature same-major
+security patch. Verify both CLI operations and application tests after changing
+that override; a Prisma major upgrade alone does not clear that advisory.
 
 ### Explicit development seeding
 

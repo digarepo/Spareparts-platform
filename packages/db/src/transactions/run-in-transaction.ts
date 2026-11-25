@@ -1,12 +1,12 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 
 /**
- * Shared Prisma client instance.
+ * Keeps Prisma client ownership with the calling service.
  *
- * In most architectures this is created once per service
- * and reused across requests to avoid connection exhaustion.
+ * The caller supplies its context-bound client and manages its lifecycle.
+ * This helper does not create a global connection pool.
  */
-const prisma = new PrismaClient();
 
 /**
  * Options used to configure a database transaction.
@@ -59,7 +59,7 @@ export interface TransactionOptions {
  * Example:
  *
  * ```ts
- * await runInTransaction(async (tx) => {
+ * await runInTransaction(prisma, async (tx) => {
  *   const inventory = await tx.inventory.findUnique({
  *     where: { variant_id: variantId }
  *   });
@@ -83,6 +83,7 @@ export interface TransactionOptions {
  *
  * @typeParam T - The return type of the transaction callback.
  *
+ * @param prisma - Caller-owned client with the required database context.
  * @param operation
  * The async function that will run inside the transaction.
  * Receives the Prisma transaction client.
@@ -97,6 +98,7 @@ export interface TransactionOptions {
  * Re-throws any error produced inside the transaction.
  */
 export async function runInTransaction<T>(
+  prisma: PrismaClient,
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
   options: TransactionOptions = {},
 ): Promise<T> {
@@ -124,7 +126,7 @@ export async function runInTransaction<T>(
      * - retry policies
      */
     console.error('Transaction failed', {
-      error,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
       isolationLevel,
       timeout,
       maxWait,

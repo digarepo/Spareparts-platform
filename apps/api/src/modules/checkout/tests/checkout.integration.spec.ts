@@ -5,7 +5,8 @@ import { CartRepository } from '../../orders/repositories/cart.repository';
 import { IdempotencyService } from '../../../shared/services/idempotency.service';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import Redis from 'ioredis';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import { CartFactory, CartItemFactory } from '../../../../test/factories/cart.factory';
 import { OrderFactory, OrderItemFactory } from '../../../../test/factories/order.factory';
 import { AccountFactory } from '../../../../test/factories/account.factory';
@@ -67,19 +68,11 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     // used for fixtures and assertions: this spec exercises service
     // orchestration, while RLS itself is verified at the HTTP layer with
     // real request contexts.
-    prisma = new PrismaClient({
-      datasources: {
-        db: {
-          url: ADMIN_DATABASE_URL,
-        },
-      },
-    });
+    prisma = createPrismaClient(ADMIN_DATABASE_URL);
 
     await prisma.$connect();
 
-    adminPrisma = new PrismaClient({
-      datasources: { db: { url: ADMIN_DATABASE_URL } },
-    });
+    adminPrisma = createPrismaClient(ADMIN_DATABASE_URL);
     await adminPrisma.$connect();
 
     // Initialize Redis

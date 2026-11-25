@@ -9,7 +9,8 @@
  * - RLS cart possession (own vs cross-customer) under the restricted role
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import { CartsService } from '../carts.service';
 import { generateULID } from '@spareparts/contracts';
 
@@ -38,8 +39,8 @@ describe('Server Cart Integration', () => {
   const customerId = `guest:test-${generateULID()}`;
 
   beforeAll(async () => {
-    admin = new PrismaClient({ datasources: { db: { url: ADMIN_DATABASE_URL } } });
-    restricted = new PrismaClient({ datasources: { db: { url: RESTRICTED_DATABASE_URL } } });
+    admin = createPrismaClient(ADMIN_DATABASE_URL);
+    restricted = createPrismaClient(RESTRICTED_DATABASE_URL);
     await admin.$connect();
     await restricted.$connect();
 

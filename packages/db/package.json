@@ -14,16 +14,17 @@
     "migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
     "db:seed": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\",\"allowImportingTsExtensions\":false}' src/seed/index.ts",
     "db:seed:fixtures": "npm run db:seed -- --fixtures",
-    "test": "vitest run src/seed/seed.spec.ts"
+    "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "ioredis": "5.9.2"
   },
   "devDependencies": {
     "@types/node": "^20.6.0",
     "argon2": "0.44.0",
-    "prisma": "^6.19.0",
+    "prisma": "7.10.1",
     "ts-node": "^10.9.1",
     "vitest": "4.1.12"
   }

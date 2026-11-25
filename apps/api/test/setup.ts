@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import Redis from 'ioredis';
 
 // Test infrastructure configuration
@@ -56,13 +57,7 @@ async function initializeRedis(): Promise<Redis> {
  * Initialize Prisma client for tests
  */
 async function initializePrisma(): Promise<PrismaClient> {
-  const testPrisma = new PrismaClient({
-    datasources: {
-      db: {
-        url: TEST_DATABASE_URL,
-      },
-    },
-  });
+  const testPrisma = createPrismaClient(TEST_DATABASE_URL);
 
   try {
     await testPrisma.$connect();
@@ -169,7 +164,7 @@ beforeAll(async () => {
 
     // Initialize Prisma (test database)
     prisma = await initializePrisma();
-    adminPrisma = new PrismaClient({ datasources: { db: { url: CLEANUP_DATABASE_URL } } });
+    adminPrisma = createPrismaClient(CLEANUP_DATABASE_URL);
     await adminPrisma.$connect();
     (globalThis as any).prisma = prisma;
     (globalThis as any).redis = redis;

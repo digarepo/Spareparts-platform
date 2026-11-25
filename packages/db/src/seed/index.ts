@@ -7,7 +7,7 @@
  * - Invariants: no implicit application URL, production execution, destructive reset, or secret logging.
  */
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../client';
 import { getSeedOptions, seedDatabase, seedFailure, SeedSafetyError } from './seed';
 
 const runId = randomUUID();
@@ -30,7 +30,7 @@ async function main() {
       mode: fixtures ? 'development-fixtures' : 'reference',
     }),
   );
-  const db = new PrismaClient({ datasources: { db: { url: options.url } } });
+  const db = createPrismaClient(options.url);
   try {
     return await seedDatabase(db, process.env, fixtures);
   } finally {

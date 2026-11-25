@@ -31,16 +31,11 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
 
     // Manual Prisma connection verification
     try {
-      const { PrismaClient } = await import('@prisma/client');
-      const testPrisma = new PrismaClient({
-        datasources: {
-          db: {
-            url:
-              process.env.TEST_DATABASE_URL ||
-              'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
-          },
-        },
-      });
+      const { createPrismaClient } = await import('@spareparts/db/client');
+      const testPrisma = createPrismaClient(
+        process.env.TEST_DATABASE_URL ||
+          'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+      );
 
       await testPrisma.$connect();
       const queryResult = await testPrisma.$queryRaw`SELECT 1 as test`;

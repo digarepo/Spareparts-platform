@@ -9,7 +9,8 @@
 import 'reflect-metadata';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { AuthContextManager } from '../../src/prisma/auth-context.extension';
 
@@ -37,7 +38,7 @@ describe('Internal System Bypass', () => {
   beforeAll(async () => {
     // Seed a tenant-scope account via the privileged migration role so the
     // isolation assertion below is non-vacuous.
-    seed = new PrismaClient({ datasources: { db: { url: SEED_URL } } });
+    seed = createPrismaClient(SEED_URL);
     await seed.$executeRaw`
       INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt")
       VALUES (${IDENTITY}, ${IDENTITY + '@example.com'}, 'active', now(), now())`;

@@ -10,9 +10,15 @@
  */
 import 'reflect-metadata';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
-import { AuthContextManager, AuthContext } from '../../src/prisma/auth-context.extension';
+import {
+  AuthContextManager,
+  AuthContext,
+  withAuthContext,
+} from '../../src/prisma/auth-context.extension';
+import { withRlsTransaction } from '@spareparts/db/rls/transaction';
 
 // Capture the privileged dev URL (sourced from .env) BEFORE overriding it —
 // the seed connection uses the migration role's credentials on the test DB.
@@ -53,7 +59,7 @@ describe('Tenant isolation (real RLS, restricted role)', () => {
 
   beforeAll(async () => {
     // Arrange fixtures as the privileged migration role.
-    seed = new PrismaClient({ datasources: { db: { url: SEED_URL } } });
+    seed = createPrismaClient(SEED_URL);
     await seed.$executeRaw`
       INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt")
       VALUES (${IDENTITY_A}, ${IDENTITY_A + '@example.com'}, 'active', now(), now()),
@@ -128,6 +134,43 @@ describe('Tenant isolation (real RLS, restricted role)', () => {
         }),
       ),
     ).rejects.toBeTruthy();
+  });
+
+  it('isolates concurrent tenants and rollback state on one reused pg connection', async () => {
+    const url = new URL(TEST_URL);
+    url.searchParams.set('connection_limit', '1');
+    const raw = createPrismaClient(url.toString());
+    const scoped = withAuthContext(raw);
+    const where = { id: { in: [ACCOUNT_A, ACCOUNT_B] } };
+    try {
+      const [before] = await raw.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      const results = await Promise.all(
+        Array.from({ length: 16 }, (_, index) => {
+          const isA = index % 2 === 0;
+          return AuthContextManager.withContext(
+            tenantContext(isA ? TENANT_A : TENANT_B, isA ? ACCOUNT_A : ACCOUNT_B),
+            () => scoped.account.findMany({ where }),
+          );
+        }),
+      );
+      results.forEach((rows, index) => {
+        expect(rows.map((row) => row.id)).toEqual([index % 2 === 0 ? ACCOUNT_A : ACCOUNT_B]);
+      });
+      await expect(
+        withRlsTransaction(raw, { actorKind: 'tenant', tenantId: TENANT_A }, async (tx) => {
+          expect((await tx.account.findMany({ where })).map((row) => row.id)).toEqual([ACCOUNT_A]);
+          throw new Error('ROLLBACK_ISOLATION_PROBE');
+        }),
+      ).rejects.toThrow('ROLLBACK_ISOLATION_PROBE');
+      const [after] = await raw.$queryRaw<{ pid: number; actor: string; tenant: string }[]>`
+        SELECT pg_backend_pid() AS pid,
+               coalesce(current_setting('app.actor_kind', true), '') AS actor,
+               coalesce(current_setting('app.tenant_id', true), '') AS tenant`;
+      expect(after).toEqual({ pid: before.pid, actor: '', tenant: '' });
+      expect(await raw.account.findMany({ where })).toEqual([]);
+    } finally {
+      await raw.$disconnect();
+    }
   });
 
   it('denies all access without an auth context (fail-closed)', async () => {

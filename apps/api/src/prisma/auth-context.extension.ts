@@ -316,7 +316,7 @@ const internalRlsOpTracker = new AsyncLocalStorage<boolean>();
  *
  * @example
  * ```typescript
- * const prisma = new PrismaClient().$extends(withAuthContext);
+ * const prisma = createPrismaClient(process.env.DATABASE_URL).$extends(withAuthContext);
  *
  * // Set context for request
  * authContextStorage.run({ accountId: '...', tenantId: '...', scope: 'tenant', identityId: '...' }, async () => {
