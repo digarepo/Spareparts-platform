@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
+import { URL } from 'node:url';
 import { ESLint } from 'eslint';
 
 const eslint = new ESLint();
@@ -34,6 +35,17 @@ test('resolves compatible AJV majors for ESLint and modern consumers', () => {
   const eslintRequire = createRequire(require.resolve('eslint'));
   assert.match(eslintRequire('ajv/package.json').version, /^6\./);
   assert.match(require('ajv/package.json').version, /^8\./);
+});
+
+test('keeps frontend Node typings aligned with the root declaration', () => {
+  const require = createRequire(import.meta.url);
+  const expected = require('@types/node/package.json').version;
+  for (const workspace of ['storefront', 'platform-admin', 'merchant-dashboard']) {
+    const workspaceRequire = createRequire(
+      new URL(`../apps/${workspace}/package.json`, import.meta.url),
+    );
+    assert.equal(workspaceRequire('@types/node/package.json').version, expected, workspace);
+  }
 });
 
 test('preserves the core prefer-const error', async () => {

@@ -25,11 +25,15 @@ describe('Fresh database security foundations', () => {
   });
 
   it('generates unique canonical ULIDs with the current millisecond timestamp', async () => {
-    const before = Date.now();
+    const [{ timestamp: before }] = await admin.$queryRaw<{ timestamp: bigint }[]>`
+      SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS timestamp
+    `;
     const ids = await admin.$queryRaw<{ id: string }[]>`
       SELECT public.generate_ulid() AS id FROM generate_series(1, 512)
     `;
-    const after = Date.now();
+    const [{ timestamp: after }] = await admin.$queryRaw<{ timestamp: bigint }[]>`
+      SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS timestamp
+    `;
     expect(new Set(ids.map(({ id }) => id)).size).toBe(512);
     for (const { id } of ids) {
       expect(id).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
@@ -37,8 +41,8 @@ describe('Fresh database security foundations', () => {
         (value, char) => value * 32 + alphabet.indexOf(char),
         0,
       );
-      expect(timestamp).toBeGreaterThanOrEqual(before);
-      expect(timestamp).toBeLessThanOrEqual(after);
+      expect(BigInt(timestamp)).toBeGreaterThanOrEqual(before);
+      expect(BigInt(timestamp)).toBeLessThanOrEqual(after);
     }
   });
 
