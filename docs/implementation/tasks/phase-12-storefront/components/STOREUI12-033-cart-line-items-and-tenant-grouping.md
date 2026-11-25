@@ -7,11 +7,13 @@ Render cart contents grouped by tenant seller with clear per-seller subtotals an
 ## Implementation Notes
 
 Implement components:
+
 - `CartLineItem`
 - `CartTenantGroup`
 - `CartSummary`
 
 Rules (Domain N):
+
 - cart is intent; allow staleness
 - never silently adjust; reconciliation must be explicit
 

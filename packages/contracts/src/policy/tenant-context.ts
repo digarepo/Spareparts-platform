@@ -1,5 +1,5 @@
-import { type Actor } from "../actor";
-import { type RequestContext } from "../context";
+import { type Actor } from '../actor';
+import { type RequestContext } from '../context';
 
 /**
  * Asserts that tenant context is consistent with the actor and scope rules.
@@ -16,20 +16,20 @@ import { type RequestContext } from "../context";
  *      - tenantId cannot change mid-request and cannot be infferred from payload.
  */
 export function assertTenantContextConsistency(ctx: RequestContext): RequestContext {
-    const actor: Actor = ctx.actor;
+  const actor: Actor = ctx.actor;
 
-    if(actor.kind === 'tenant') {
-        if(!ctx.tenantId) {
-            throw new Error('SCOPE_VIOLATION: tenant-scoped actor requires ctx.tenantId');
-        }
-        if(ctx.tenantId !== actor.tenantId) {
-            throw new Error('SCOPE_VIOLATION: ctx.tenantId must match actor.tenantId');
-        }
-        return ctx;
+  if (actor.kind === 'tenant') {
+    if (!ctx.tenantId) {
+      throw new Error('SCOPE_VIOLATION: tenant-scoped actor requires ctx.tenantId');
     }
-
-    if(ctx.tenantId) {
-        throw new Error('SCOPE_VIOLATION: non-tenant actor must not include ctx.tenantId');
+    if (ctx.tenantId !== actor.tenantId) {
+      throw new Error('SCOPE_VIOLATION: ctx.tenantId must match actor.tenantId');
     }
     return ctx;
+  }
+
+  if (ctx.tenantId) {
+    throw new Error('SCOPE_VIOLATION: non-tenant actor must not include ctx.tenantId');
+  }
+  return ctx;
 }

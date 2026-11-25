@@ -1,4 +1,5 @@
 # Blueprint Domain V — Search Relevance, Governance & Failure Behavior
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -30,9 +31,10 @@ Rules:
 - Relevance must be explainable at a conceptual level
 
 Relevance answers:
+
 > “How closely does this result match what was asked?”
 
-Relevance must not answer what *should* be sold, promoted, or favored.
+Relevance must not answer what _should_ be sold, promoted, or favored.
 
 ---
 

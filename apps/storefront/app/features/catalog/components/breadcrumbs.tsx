@@ -45,10 +45,7 @@ export function Breadcrumbs({
 }
 
 /** Builds the ancestor trail for a taxonomy (root first, self excluded). */
-export function buildTaxonomyTrail(
-  taxonomies: TaxonomyView[],
-  taxonomyId: string,
-): TaxonomyView[] {
+export function buildTaxonomyTrail(taxonomies: TaxonomyView[], taxonomyId: string): TaxonomyView[] {
   const byId = new Map(taxonomies.map((t) => [t.id, t]));
   const trail: TaxonomyView[] = [];
   let cursor = byId.get(taxonomyId)?.parentId ?? null;

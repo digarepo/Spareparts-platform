@@ -1,4 +1,11 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import type {
@@ -22,7 +29,7 @@ import type {
   CatalogFilterCriteria,
   ProductId,
   TaxonomyId,
-  VariantId
+  VariantId,
 } from '@spareparts/contracts';
 import { generateULID } from '@spareparts/contracts';
 
@@ -115,10 +122,7 @@ export class CatalogRepository {
    * - Database triggers handle audit trail creation
    * - PublishedAt is set to null for draft products
    */
-  async create(
-    productData: ProductCreateRequest,
-    ctx: RequestContext,
-  ): Promise<ProductEntity> {
+  async create(productData: ProductCreateRequest, ctx: RequestContext): Promise<ProductEntity> {
     this.logger.debug(
       `Creating product in database: ${productData.slug} for tenant: ${ctx.tenantId}`,
     );
@@ -136,9 +140,7 @@ export class CatalogRepository {
       },
     });
 
-    this.logger.debug(
-      `Product created in database: ${product.id} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Product created in database: ${product.id} for tenant: ${ctx.tenantId}`);
 
     return product;
   }
@@ -161,9 +163,7 @@ export class CatalogRepository {
     updateData: ProductUpdateRequest,
     ctx: RequestContext,
   ): Promise<ProductEntity> {
-    this.logger.debug(
-      `Updating product in database: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Updating product in database: ${productId} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -187,9 +187,7 @@ export class CatalogRepository {
       },
     });
 
-    this.logger.debug(
-      `Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`);
 
     return product;
   }
@@ -205,13 +203,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes variants and related data
    */
-  async findBySlug(
-    slug: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding product by slug: ${slug} for tenant: ${tenantId}`,
-    );
+  async findBySlug(slug: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding product by slug: ${slug} for tenant: ${tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -239,13 +232,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes variants and related data
    */
-  async findById(
-    productId: ProductId,
-    tenantId: string | undefined,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding product by ID: ${productId} for tenant: ${tenantId ?? 'public'}`,
-    );
+  async findById(productId: ProductId, tenantId: string | undefined): Promise<any> {
+    this.logger.debug(`Finding product by ID: ${productId} for tenant: ${tenantId ?? 'public'}`);
 
     return this.readScoped(tenantId, (db) =>
       (db as any).product.findFirst({
@@ -271,19 +259,14 @@ export class CatalogRepository {
    * - Used for SKU uniqueness validation
    * - Tenant-scoped via RLS policies
    */
-  async findBySku(
-    sku: string,
-    tenantId: string,
-  ): Promise<any | null> {
-    this.logger.debug(
-      `Finding variant by SKU: ${sku} for tenant: ${tenantId}`,
-    );
+  async findBySku(sku: string, tenantId: string): Promise<any | null> {
+    this.logger.debug(`Finding variant by SKU: ${sku} for tenant: ${tenantId}`);
 
     const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.findUnique({
       where: { sku },
-          });
+    });
 
     this.logger.debug(
       `Variant by SKU ${variant ? 'found' : 'not found'}: ${sku} for tenant: ${tenantId}`,
@@ -291,7 +274,6 @@ export class CatalogRepository {
 
     return variant;
   }
-
 
   /**
    * Lists products with filtering and pagination.
@@ -305,36 +287,34 @@ export class CatalogRepository {
    * - Supports status, taxonomy, and search filters
    * - Pagination uses offset/limit for database efficiency
    */
-  async list(
-    criteria: CatalogFilterCriteria,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing products for tenant: ${ctx.tenantId} with criteria:`,
-      criteria,
-    );
+  async list(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
     return this.readScoped(ctx.tenantId, (db) =>
       (db as any).product.findMany({
         where: {
           tenantId: ctx.tenantId ?? undefined,
           status: criteria.status,
-          taxonomy: criteria.taxonomyIds ? {
-            some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } }
-          } : undefined,
-          OR: criteria.searchText ? [
-            { name: { contains: criteria.searchText, mode: 'insensitive' } },
-            { description: { contains: criteria.searchText, mode: 'insensitive' } }
-          ] : undefined
+          taxonomy: criteria.taxonomyIds
+            ? {
+                some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } },
+              }
+            : undefined,
+          OR: criteria.searchText
+            ? [
+                { name: { contains: criteria.searchText, mode: 'insensitive' } },
+                { description: { contains: criteria.searchText, mode: 'insensitive' } },
+              ]
+            : undefined,
         },
         include: {
           variants: true,
         },
         orderBy: {
-          createdAt: 'desc'
+          createdAt: 'desc',
         },
         skip: criteria.pagination.offset,
-        take: criteria.pagination.limit
+        take: criteria.pagination.limit,
       }),
     );
   }
@@ -350,13 +330,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes product information
    */
-  async findByVariantSku(
-    sku: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding variant by SKU: ${sku} for tenant: ${tenantId}`,
-    );
+  async findByVariantSku(sku: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding variant by SKU: ${sku} for tenant: ${tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -389,13 +364,8 @@ export class CatalogRepository {
    * - Sets publishedAt timestamp
    * - Records publication event in audit trail
    */
-  async publish(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Publishing product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+  async publish(productId: ProductId, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Publishing product: ${productId} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -404,7 +374,7 @@ export class CatalogRepository {
       data: {
         status: 'published',
         publishedAt: new Date(),
-        updatedAt: new Date()
+        updatedAt: new Date(),
       },
       include: {
         variants: true,
@@ -430,9 +400,7 @@ export class CatalogRepository {
     taxonomyData: TaxonomyCreateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
-    this.logger.debug(
-      `Creating taxonomy: ${taxonomyData.label} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Creating taxonomy: ${taxonomyData.label} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -594,13 +562,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes taxonomy information
    */
-  async listClassificationAssignments(
-    productId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing classification assignments for product: ${productId}`,
-    );
+  async listClassificationAssignments(productId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing classification assignments for product: ${productId}`);
 
     const prisma = this.prisma.db;
 
@@ -629,13 +592,8 @@ export class CatalogRepository {
    * - Sets deletedAt timestamp
    * - Validates permissions
    */
-  async softDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Soft deleting taxonomy: ${taxonomyId}`,
-    );
+  async softDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Soft deleting taxonomy: ${taxonomyId}`);
 
     const prisma = this.prisma.db;
 
@@ -662,13 +620,8 @@ export class CatalogRepository {
    * - Permanently removes the taxonomy
    * - Requires platform operator permissions
    */
-  async hardDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting taxonomy: ${taxonomyId}`,
-    );
+  async hardDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting taxonomy: ${taxonomyId}`);
 
     const prisma = this.prisma.db;
 
@@ -688,13 +641,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Sets deletedAt timestamp
    */
-  async softDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Soft deleting variant: ${variantId}`,
-    );
+  async softDeleteVariant(variantId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Soft deleting variant: ${variantId}`);
 
     const prisma = this.prisma.db;
 
@@ -721,13 +669,8 @@ export class CatalogRepository {
    * - Permanently removes the variant
    * - Requires platform operator permissions
    */
-  async hardDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting variant: ${variantId}`,
-    );
+  async hardDeleteVariant(variantId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting variant: ${variantId}`);
 
     const prisma = this.prisma.db;
 
@@ -752,9 +695,7 @@ export class CatalogRepository {
     variantData: VariantCreateRequest,
     ctx: RequestContext,
   ): Promise<VariantEntity> {
-    this.logger.debug(
-      `Creating variant: ${variantData.sku} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Creating variant: ${variantData.sku} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -787,13 +728,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes product information
    */
-  async findVariantById(
-    variantId: string,
-    tenantId: string | undefined,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding variant by ID: ${variantId} for tenant: ${tenantId ?? 'public'}`,
-    );
+  async findVariantById(variantId: string, tenantId: string | undefined): Promise<any> {
+    this.logger.debug(`Finding variant by ID: ${variantId} for tenant: ${tenantId ?? 'public'}`);
 
     return this.readScoped(tenantId, (db) =>
       (db as any).variant.findFirst({
@@ -830,9 +766,7 @@ export class CatalogRepository {
     updateData: VariantUpdateRequest,
     ctx: RequestContext,
   ): Promise<VariantEntity> {
-    this.logger.debug(
-      `Updating variant: ${variantId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Updating variant: ${variantId} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -865,13 +799,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes pricing and inventory information
    */
-  async listVariants(
-    productId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing variants for product: ${productId}`,
-    );
+  async listVariants(productId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing variants for product: ${productId}`);
 
     return this.readScoped(ctx.tenantId, (db) =>
       (db as any).variant.findMany({
@@ -894,13 +823,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes hierarchy information
    */
-  async findTaxonomyById(
-    taxonomyId: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding taxonomy by ID: ${taxonomyId} for tenant: ${tenantId}`,
-    );
+  async findTaxonomyById(taxonomyId: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding taxonomy by ID: ${taxonomyId} for tenant: ${tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -932,9 +856,7 @@ export class CatalogRepository {
    * - Includes both tenant and platform taxonomies
    */
   async listTaxonomies(ctx: RequestContext): Promise<any> {
-    this.logger.debug(
-      `Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`,
-    );
+    this.logger.debug(`Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`);
 
     return this.readScoped(ctx.tenantId, (db) =>
       (db as any).taxonomy.findMany({
@@ -965,9 +887,7 @@ export class CatalogRepository {
     updateData: TaxonomyUpdateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
-    this.logger.debug(
-      `Updating taxonomy: ${taxonomyId}`,
-    );
+    this.logger.debug(`Updating taxonomy: ${taxonomyId}`);
 
     const prisma = this.prisma.db;
 
@@ -1003,9 +923,7 @@ export class CatalogRepository {
     ancestorId: string,
     ctx: RequestContext,
   ): Promise<boolean> {
-    this.logger.debug(
-      `Checking if taxonomy: ${taxonomyId} is descendant of: ${ancestorId}`,
-    );
+    this.logger.debug(`Checking if taxonomy: ${taxonomyId} is descendant of: ${ancestorId}`);
 
     const prisma = this.prisma.db;
 
@@ -1037,13 +955,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Cascades to variants and assignments
    */
-  async delete(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+  async delete(productId: ProductId, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting product: ${productId} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -1063,13 +976,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Removes variant and associated data
    */
-  async deleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting variant: ${variantId} for tenant: ${ctx.tenantId}`,
-    );
+  async deleteVariant(variantId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting variant: ${variantId} for tenant: ${ctx.tenantId}`);
 
     const prisma = this.prisma.db;
 
@@ -1089,13 +997,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Validates no descendants exist
    */
-  async deleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting taxonomy: ${taxonomyId}`,
-    );
+  async deleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting taxonomy: ${taxonomyId}`);
 
     const prisma = this.prisma.db;
 
@@ -1115,14 +1018,8 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Used for pagination calculations
    */
-  async count(
-    criteria: CatalogFilterCriteria,
-    ctx: RequestContext,
-  ): Promise<number> {
-    this.logger.debug(
-      `Counting products for tenant: ${ctx.tenantId} with criteria:`,
-      criteria,
-    );
+  async count(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<number> {
+    this.logger.debug(`Counting products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
     const prisma = this.prisma.db;
 
@@ -1130,13 +1027,17 @@ export class CatalogRepository {
       where: {
         tenantId: ctx.tenantId,
         status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds ? {
-          hasSome: Array.from(criteria.taxonomyIds)
-        } : undefined,
-        OR: criteria.searchText ? [
-          { name: { contains: criteria.searchText, mode: 'insensitive' } },
-          { description: { contains: criteria.searchText, mode: 'insensitive' } }
-        ] : undefined
+        taxonomyIds: criteria.taxonomyIds
+          ? {
+              hasSome: Array.from(criteria.taxonomyIds),
+            }
+          : undefined,
+        OR: criteria.searchText
+          ? [
+              { name: { contains: criteria.searchText, mode: 'insensitive' } },
+              { description: { contains: criteria.searchText, mode: 'insensitive' } },
+            ]
+          : undefined,
       },
     });
 
@@ -1198,7 +1099,9 @@ export class CatalogRepository {
    * - Transforms database fields to API format
    * - Includes related taxonomy information
    */
-  private mapToClassificationAssignmentResponse(assignment: ClassificationAssignmentEntity): ClassificationAssignmentResponse {
+  private mapToClassificationAssignmentResponse(
+    assignment: ClassificationAssignmentEntity,
+  ): ClassificationAssignmentResponse {
     return {
       id: assignment.id,
       productId: assignment.productId,
@@ -1219,9 +1122,13 @@ export class CatalogRepository {
    * - Transforms database fields to API format
    * - Includes taxonomy information for each assignment
    */
-  private mapToClassificationListResponse(assignments: ClassificationAssignmentEntity[]): ClassificationListResponse {
+  private mapToClassificationListResponse(
+    assignments: ClassificationAssignmentEntity[],
+  ): ClassificationListResponse {
     return {
-      assignments: assignments.map(assignment => this.mapToClassificationAssignmentResponse(assignment)),
+      assignments: assignments.map((assignment) =>
+        this.mapToClassificationAssignmentResponse(assignment),
+      ),
       total: assignments.length,
     };
   }
@@ -1238,7 +1145,7 @@ export class CatalogRepository {
    */
   private mapToTaxonomyListResponse(taxonomies: TaxonomyEntity[]): TaxonomyListResponse {
     return {
-      taxonomies: taxonomies.map(taxonomy => this.mapToTaxonomyResponse(taxonomy)),
+      taxonomies: taxonomies.map((taxonomy) => this.mapToTaxonomyResponse(taxonomy)),
       total: taxonomies.length,
     };
   }
@@ -1256,7 +1163,7 @@ export class CatalogRepository {
    */
   private mapToProductListResponse(products: ProductEntity[]): ProductListResponse {
     return {
-      products: products.map(product => this.mapToProductResponse(product)),
+      products: products.map((product) => this.mapToProductResponse(product)),
     };
   }
 
@@ -1305,7 +1212,7 @@ export class CatalogRepository {
    */
   private mapToVariantListResponse(variants: VariantEntity[]): VariantListResponse {
     return {
-      data: variants.map(variant => this.mapToVariantResponse(variant)),
+      data: variants.map((variant) => this.mapToVariantResponse(variant)),
       pagination: {
         page: 1,
         limit: variants.length,

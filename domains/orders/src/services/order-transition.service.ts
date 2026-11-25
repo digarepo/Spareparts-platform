@@ -118,14 +118,17 @@ export class OrderTransitionService {
 
     // FIXED: Use isTerminal() instead of canBeModified() for proper logic
     // Terminal orders cannot transition at all (except for special cases)
-    if (order.status.isTerminal() && targetStatus !== 'FAILED') { // Allow retry from FAILED to PENDING
+    if (order.status.isTerminal() && targetStatus !== 'FAILED') {
+      // Allow retry from FAILED to PENDING
       return {
         canTransition: false,
         reason: `Order cannot be modified from terminal status: ${order.status.value}`,
-        requirements: [{
-          type: 'invalid_state',
-          description: 'Order is in a terminal state and cannot be modified',
-        }],
+        requirements: [
+          {
+            type: 'invalid_state',
+            description: 'Order is in a terminal state and cannot be modified',
+          },
+        ],
       };
     }
 
@@ -217,73 +220,86 @@ export class OrderTransitionService {
 
     switch (order.status.value) {
       case 'PENDING':
-        transitions.push({
-          status: 'CONFIRMED',
-          label: 'Confirm Order',
-          description: 'Confirm the order and begin processing',
-          requiresReason: false,
-          requiresPermission: 'order.confirm',
-        }, {
-          status: 'CANCELLED',
-          label: 'Cancel Order',
-          description: 'Cancel the order and release inventory',
-          requiresReason: true,
-          requiresPermission: 'order.cancel',
-        });
+        transitions.push(
+          {
+            status: 'CONFIRMED',
+            label: 'Confirm Order',
+            description: 'Confirm the order and begin processing',
+            requiresReason: false,
+            requiresPermission: 'order.confirm',
+          },
+          {
+            status: 'CANCELLED',
+            label: 'Cancel Order',
+            description: 'Cancel the order and release inventory',
+            requiresReason: true,
+            requiresPermission: 'order.cancel',
+          },
+        );
         break;
 
       case 'CONFIRMED':
-        transitions.push({
-          status: 'IN_PROGRESS',
-          label: 'Start Processing',
-          description: 'Begin processing the order',
-          requiresReason: false,
-          requiresPermission: 'order.process',
-        }, {
-          status: 'CANCELLED',
-          label: 'Cancel Order',
-          description: 'Cancel the order and release inventory',
-          requiresReason: true,
-          requiresPermission: 'order.cancel',
-        });
+        transitions.push(
+          {
+            status: 'IN_PROGRESS',
+            label: 'Start Processing',
+            description: 'Begin processing the order',
+            requiresReason: false,
+            requiresPermission: 'order.process',
+          },
+          {
+            status: 'CANCELLED',
+            label: 'Cancel Order',
+            description: 'Cancel the order and release inventory',
+            requiresReason: true,
+            requiresPermission: 'order.cancel',
+          },
+        );
         break;
 
       case 'IN_PROGRESS':
-        transitions.push({
-          status: 'SHIPPED',
-          label: 'Ship Order',
-          description: 'Mark the order as shipped',
-          requiresReason: false,
-          requiresPermission: 'order.ship',
-        }, {
-          status: 'CANCELLED',
-          label: 'Cancel Order',
-          description: 'Cancel the order and handle returns',
-          requiresReason: true,
-          requiresPermission: 'order.cancel',
-        }, {
-          status: 'FAILED',
-          label: 'Mark as Failed',
-          description: 'Mark the order as failed due to issues',
-          requiresReason: true,
-          requiresPermission: 'order.fail',
-        });
+        transitions.push(
+          {
+            status: 'SHIPPED',
+            label: 'Ship Order',
+            description: 'Mark the order as shipped',
+            requiresReason: false,
+            requiresPermission: 'order.ship',
+          },
+          {
+            status: 'CANCELLED',
+            label: 'Cancel Order',
+            description: 'Cancel the order and handle returns',
+            requiresReason: true,
+            requiresPermission: 'order.cancel',
+          },
+          {
+            status: 'FAILED',
+            label: 'Mark as Failed',
+            description: 'Mark the order as failed due to issues',
+            requiresReason: true,
+            requiresPermission: 'order.fail',
+          },
+        );
         break;
 
       case 'SHIPPED':
-        transitions.push({
-          status: 'COMPLETED',
-          label: 'Complete Order',
-          description: 'Mark the order as successfully delivered',
-          requiresReason: false,
-          requiresPermission: 'order.complete',
-        }, {
-          status: 'FAILED',
-          label: 'Mark as Failed',
-          description: 'Mark the order as failed due to delivery issues',
-          requiresReason: true,
-          requiresPermission: 'order.fail',
-        });
+        transitions.push(
+          {
+            status: 'COMPLETED',
+            label: 'Complete Order',
+            description: 'Mark the order as successfully delivered',
+            requiresReason: false,
+            requiresPermission: 'order.complete',
+          },
+          {
+            status: 'FAILED',
+            label: 'Mark as Failed',
+            description: 'Mark the order as failed due to delivery issues',
+            requiresReason: true,
+            requiresPermission: 'order.fail',
+          },
+        );
         break;
 
       case 'FAILED':

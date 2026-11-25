@@ -18,12 +18,7 @@ export function HomePage() {
   const taxonomies = useTaxonomies();
 
   if (products.isError) {
-    return (
-      <AppErrorState
-        error={products.error}
-        onRetry={() => products.refetch()}
-      />
-    );
+    return <AppErrorState error={products.error} onRetry={() => products.refetch()} />;
   }
 
   return (
@@ -46,9 +41,7 @@ export function HomePage() {
       )}
 
       <section aria-label="Products">
-        <h2 className="mb-4 text-lg font-semibold text-foreground">
-          Available parts
-        </h2>
+        <h2 className="mb-4 text-lg font-semibold text-foreground">Available parts</h2>
         {products.isPending ? (
           <ProductGridSkeleton />
         ) : products.data && products.data.products.length > 0 ? (

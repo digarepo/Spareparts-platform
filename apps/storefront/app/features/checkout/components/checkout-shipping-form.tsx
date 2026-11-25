@@ -26,9 +26,7 @@ export function CheckoutShippingForm({
 }) {
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="text-sm font-semibold text-foreground">
-        Shipping address
-      </legend>
+      <legend className="text-sm font-semibold text-foreground">Shipping address</legend>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="street">Street address</Label>
         <Input

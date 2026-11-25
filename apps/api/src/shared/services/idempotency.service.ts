@@ -64,7 +64,9 @@ export class IdempotencyService {
    * @param key - Idempotency key to check and mark
    * @returns Promise<{ isNew: boolean; result?: IdempotencyResult }> Whether key was new and any existing result
    */
-  async checkAndMarkProcessing(key: string): Promise<{ isNew: boolean; result?: IdempotencyResult }> {
+  async checkAndMarkProcessing(
+    key: string,
+  ): Promise<{ isNew: boolean; result?: IdempotencyResult }> {
     try {
       // Atomic operation: SET key processing_state NX EX ttl
       // This prevents race conditions - only one request can set the key
@@ -78,7 +80,7 @@ export class IdempotencyService {
         JSON.stringify(processingResult),
         'EX',
         this.processingTTL,
-        'NX' // Only set if key doesn't exist
+        'NX', // Only set if key doesn't exist
       );
 
       if (setResult === 'OK') {
@@ -98,20 +100,41 @@ export class IdempotencyService {
             error: parseError instanceof Error ? parseError.message : String(parseError),
           });
           // Treat as failed state if we can't parse
-          return { isNew: false, result: { state: IdempotencyState.FAILED, error: 'Corrupted result', timestamp: Date.now() } };
+          return {
+            isNew: false,
+            result: {
+              state: IdempotencyState.FAILED,
+              error: 'Corrupted result',
+              timestamp: Date.now(),
+            },
+          };
         }
       }
 
       // Should not happen, but fail closed
       this.logger.warn(`Unexpected state for idempotency key: ${key}`);
-      return { isNew: false, result: { state: IdempotencyState.FAILED, error: 'Unexpected state', timestamp: Date.now() } };
+      return {
+        isNew: false,
+        result: {
+          state: IdempotencyState.FAILED,
+          error: 'Unexpected state',
+          timestamp: Date.now(),
+        },
+      };
     } catch (error) {
       this.logger.error(`Failed to check and mark idempotency key: ${key}`, {
         error: error instanceof Error ? error.message : String(error),
       });
 
       // Fail closed - if Redis is down, we don't want to allow duplicate processing
-      return { isNew: false, result: { state: IdempotencyState.FAILED, error: 'Redis unavailable', timestamp: Date.now() } };
+      return {
+        isNew: false,
+        result: {
+          state: IdempotencyState.FAILED,
+          error: 'Redis unavailable',
+          timestamp: Date.now(),
+        },
+      };
     }
   }
 
@@ -160,7 +183,9 @@ export class IdempotencyService {
 
       // Store failures for shorter TTL to allow retry after some time
       await this.redis.setex(key, 60 * 60, JSON.stringify(failureResult)); // 1 hour for failures
-      this.logger.debug(`Saved failure result for idempotency key: ${key}`, { error: errorMessage });
+      this.logger.debug(`Saved failure result for idempotency key: ${key}`, {
+        error: errorMessage,
+      });
     } catch (redisError) {
       this.logger.error(`Failed to save failure result for idempotency key: ${key}`, {
         error: redisError instanceof Error ? redisError.message : String(redisError),

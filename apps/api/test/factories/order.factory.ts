@@ -1,4 +1,9 @@
-import { generateUlid, createEthiopianAmount, createPriceTimestamp, createEthiopianAddress } from './index';
+import {
+  generateUlid,
+  createEthiopianAmount,
+  createPriceTimestamp,
+  createEthiopianAddress,
+} from './index';
 
 /**
  * Factory for creating Order test data matching the Prisma schema.
@@ -9,9 +14,9 @@ export class OrderFactory {
     const subtotalAmount = createEthiopianAmount('200.00');
     const taxAmount = createEthiopianAmount('30.00'); // 15% VAT
     const shippingAmount = createEthiopianAmount('20.00');
-    const totalAmount = createEthiopianAmount(String(
-      parseFloat(subtotalAmount) + parseFloat(taxAmount) + parseFloat(shippingAmount)
-    ));
+    const totalAmount = createEthiopianAmount(
+      String(parseFloat(subtotalAmount) + parseFloat(taxAmount) + parseFloat(shippingAmount)),
+    );
 
     return {
       id: generateUlid(),
@@ -32,18 +37,14 @@ export class OrderFactory {
     };
   }
 
-  static createOrderForCustomer(
-    customerId: string, 
-    tenantId: string, 
-    items: OrderItem[]
-  ): Order {
+  static createOrderForCustomer(customerId: string, tenantId: string, items: OrderItem[]): Order {
     const subtotal = items.reduce((sum, item) => sum + parseFloat(item.totalPrice), 0);
     const subtotalAmount = createEthiopianAmount(String(subtotal));
     const taxAmount = createEthiopianAmount(String(subtotal * 0.15)); // 15% Ethiopian VAT
     const shippingAmount = createEthiopianAmount('20.00');
-    const totalAmount = createEthiopianAmount(String(
-      subtotal + parseFloat(taxAmount) + parseFloat(shippingAmount)
-    ));
+    const totalAmount = createEthiopianAmount(
+      String(subtotal + parseFloat(taxAmount) + parseFloat(shippingAmount)),
+    );
 
     return this.createOrder({
       customerId,
@@ -175,11 +176,11 @@ export class OrderItemFactory {
       price: string;
       quantity: number;
       reservationId?: string;
-    }
+    },
   ): OrderItem {
     const now = new Date();
     const totalPrice = createEthiopianAmount(
-      String(parseFloat(productInfo.price) * productInfo.quantity)
+      String(parseFloat(productInfo.price) * productInfo.quantity),
     );
 
     return this.createOrderItem({
@@ -198,20 +199,19 @@ export class OrderItemFactory {
     });
   }
 
-  static createEthiopianOrderItem(orderId: string, customerId: string, tenantId: string): OrderItem {
-    return this.createOrderItemForOrder(
-      orderId,
-      customerId,
-      tenantId,
-      {
-        variantId: generateUlid(),
-        name: 'Ethiopian Coffee - Yirgacheffe',
-        variantName: 'Premium Grade - 500g',
-        price: createEthiopianAmount('280.00'),
-        quantity: 2,
-        reservationId: generateUlid(),
-      }
-    );
+  static createEthiopianOrderItem(
+    orderId: string,
+    customerId: string,
+    tenantId: string,
+  ): OrderItem {
+    return this.createOrderItemForOrder(orderId, customerId, tenantId, {
+      variantId: generateUlid(),
+      name: 'Ethiopian Coffee - Yirgacheffe',
+      variantName: 'Premium Grade - 500g',
+      price: createEthiopianAmount('280.00'),
+      quantity: 2,
+      reservationId: generateUlid(),
+    });
   }
 
   static createMultipleOrderItems(
@@ -224,18 +224,13 @@ export class OrderItemFactory {
       variantName: string;
       price: string;
       quantity: number;
-    }>
+    }>,
   ): OrderItem[] {
     return products.map((product, index) =>
-      this.createOrderItemForOrder(
-        orderId,
-        customerId,
-        tenantId,
-        {
-          ...product,
-          reservationId: generateUlid(),
-        }
-      )
+      this.createOrderItemForOrder(orderId, customerId, tenantId, {
+        ...product,
+        reservationId: generateUlid(),
+      }),
     );
   }
 }

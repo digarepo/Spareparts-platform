@@ -4,10 +4,7 @@ import type { Route } from './+types/search';
 
 import { prefetchForRoute } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
-import {
-  productsQueryOptions,
-  taxonomiesQueryOptions,
-} from '../features/catalog/queries';
+import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
 import { SearchPage } from '../features/catalog/pages/search-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 

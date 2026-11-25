@@ -1,6 +1,15 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { CartRepository, Cart, CartStatus } from '../repositories/cart.repository';
-import { ProductCatalogService, ProductVariantInfo } from '../../catalog/services/product-catalog.service';
+import {
+  ProductCatalogService,
+  ProductVariantInfo,
+} from '../../catalog/services/product-catalog.service';
 import { AddCartItemCommand } from '../dto/commands/add-cart-item.command';
 import { GetCartQuery, GetCustomerCartsQuery } from '../dto/queries/get-cart.query';
 import { CartResponseDto } from '../dto/responses/cart-response.dto';
@@ -38,16 +47,18 @@ export class CartService {
     this.logger.debug(`Adding item to cart: ${command.cartId} for customer: ${command.customerId}`);
 
     // Validate cart exists and belongs to customer
-    const cart = await this.validateCartAccess(command.cartId, command.customerId, command.tenantId);
+    const cart = await this.validateCartAccess(
+      command.cartId,
+      command.customerId,
+      command.tenantId,
+    );
     this.validateCartStatus(cart);
 
     // Get current product information for verification
     const productInfo = await this.getProductInfo(command.catalogVariantId, command.tenantId);
 
     if (productInfo.price === null) {
-      throw new BadRequestException(
-        `Product is not currently purchasable: ${productInfo.name}`,
-      );
+      throw new BadRequestException(`Product is not currently purchasable: ${productInfo.name}`);
     }
     const currentPrice = productInfo.price;
 
@@ -110,17 +121,13 @@ export class CartService {
   async getCustomerCarts(query: GetCustomerCartsQuery): Promise<CartResponseDto[]> {
     this.logger.debug(`Retrieving carts for customer: ${query.customerId}`);
 
-    const carts = await this.cartRepository.findByCustomerId(
-      query.customerId,
-      query.tenantId,
-      {
-        status: query.status,
-        limit: query.limit,
-      },
-    );
+    const carts = await this.cartRepository.findByCustomerId(query.customerId, query.tenantId, {
+      status: query.status,
+      limit: query.limit,
+    });
 
     this.logger.debug(`Retrieved ${carts.length} carts for customer: ${query.customerId}`);
-    return carts.map(cart => this.mapToResponseDto(cart));
+    return carts.map((cart) => this.mapToResponseDto(cart));
   }
 
   /**
@@ -221,10 +228,7 @@ export class CartService {
    * @throws {NotFoundException} When product variant not found
    * @private
    */
-  private async getProductInfo(
-    variantId: string,
-    tenantId: string,
-  ): Promise<ProductVariantInfo> {
+  private async getProductInfo(variantId: string, tenantId: string): Promise<ProductVariantInfo> {
     const productInfo = await this.productCatalogService.getVariantPrice(variantId, tenantId);
 
     if (!productInfo) {
@@ -259,12 +263,12 @@ export class CartService {
     if (priceDifference.greaterThan(toleranceAmount)) {
       this.logger.warn(
         `Price verification failed for variant ${variantId}: ` +
-        `observed=${observedPrice}, current=${currentPrice}, tolerance=${tolerance}%`
+          `observed=${observedPrice}, current=${currentPrice}, tolerance=${tolerance}%`,
       );
 
       throw new BadRequestException(
         `Product price has changed significantly. ` +
-        `Current price: ${currentPrice}. Please refresh and try again.`
+          `Current price: ${currentPrice}. Please refresh and try again.`,
       );
     }
   }
@@ -306,7 +310,7 @@ export class CartService {
       customerId: cart.customerId,
       statusId: cart.statusId,
       statusLabel: this.getStatusLabel(cart.statusId),
-      items: cart.items.map(item => ({
+      items: cart.items.map((item) => ({
         id: item.id,
         cartId: item.cartId,
         tenantId: item.tenantId,
@@ -337,13 +341,10 @@ export class CartService {
   private calculateCartTotals(items: Cart['items']): CartTotals {
     const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
-    const subtotalAmount = items.reduce(
-      (sum, item) => {
-        const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
-        return sum.plus(itemTotal);
-      },
-      new Decimal(0)
-    );
+    const subtotalAmount = items.reduce((sum, item) => {
+      const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
+      return sum.plus(itemTotal);
+    }, new Decimal(0));
 
     return {
       itemCount,
@@ -360,11 +361,11 @@ export class CartService {
    */
   private getStatusLabel(statusId: string): string {
     const statusMap: Record<string, string> = {
-      'active': 'active',
-      'expired': 'expired',
-      'converted': 'converted',
-      'abandoned': 'abandoned',
-      'deleted': 'deleted',
+      active: 'active',
+      expired: 'expired',
+      converted: 'converted',
+      abandoned: 'abandoned',
+      deleted: 'deleted',
     };
     return statusMap[statusId] || statusId;
   }

@@ -3,6 +3,7 @@
 This phase operationalizes the security hardening and trust-boundary requirements from the architecture blueprints.
 
 Primary blueprints:
+
 - Domain AC — Security Hardening & Threat Boundaries
 - Domain C/D/E/F — IAM boundaries (hardening + verification posture)
 - Domain AE — secrets/ops posture aspects (implementation; deep ops isolation is Phase 15)
@@ -11,7 +12,7 @@ Primary blueprints:
 
 - Hardening must **not** mutate domain semantics.
 - All trust boundaries must be explicit and fail-closed.
-- Protective controls (rate limiting, abuse prevention) constrain *frequency* not *meaning*.
+- Protective controls (rate limiting, abuse prevention) constrain _frequency_ not _meaning_.
 - Detection signals must not become enforcement logic.
 
 ## MVP-complete (definition for this phase)

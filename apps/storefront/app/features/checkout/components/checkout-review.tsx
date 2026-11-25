@@ -35,17 +35,11 @@ export function CheckoutReview({
             </p>
             <ul className="mt-1 space-y-1">
               {group.lines.map((line) => (
-                <li
-                  key={line.lineId}
-                  className="flex justify-between gap-2 text-sm"
-                >
+                <li key={line.lineId} className="flex justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate text-foreground">
                     {line.quantity} × {line.productName}
                   </span>
-                  <PriceDisplay
-                    amount={line.observedUnitPrice * line.quantity}
-                    muted
-                  />
+                  <PriceDisplay amount={line.observedUnitPrice * line.quantity} muted />
                 </li>
               ))}
             </ul>

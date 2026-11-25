@@ -19,7 +19,7 @@ export class CartStatus {
 
   constructor(
     public readonly value: string,
-    public readonly timestamp: Date = new Date()
+    public readonly timestamp: Date = new Date(),
   ) {
     this.validateStatusCode(value);
   }
@@ -81,7 +81,7 @@ export class CartStatus {
       // SECURITY: Sanitize initiatedBy to prevent PII in error logs
       const sanitizedInitiator = this.sanitizeForLogging(initiatedBy);
       throw new Error(
-        `Invalid cart status transition from ${this.value} to ${newStatusCode}. Initiator: ${sanitizedInitiator}`
+        `Invalid cart status transition from ${this.value} to ${newStatusCode}. Initiator: ${sanitizedInitiator}`,
       );
     }
 

@@ -48,7 +48,7 @@ describe('InventoryController (E2E)', () => {
     // Create controller directly with mocked services
     controller = new InventoryController(
       mockStockAdjustmentService as any,
-      mockReservationService as any
+      mockReservationService as any,
     );
 
     mockContext = {
@@ -116,7 +116,7 @@ describe('InventoryController (E2E)', () => {
             notes: 'Test adjustment',
           },
         },
-        mockContext
+        mockContext,
       );
     });
 
@@ -132,11 +132,11 @@ describe('InventoryController (E2E)', () => {
       // In direct controller testing, validation happens at the service layer
       // This test verifies the controller passes through the request
       mockStockAdjustmentService.adjustStock.mockRejectedValue(
-        new Error('Invalid adjustment type')
+        new Error('Invalid adjustment type'),
       );
 
       await expect(controller.adjustStock(invalidRequest as any)).rejects.toThrow(
-        'Invalid adjustment type'
+        'Invalid adjustment type',
       );
     });
 
@@ -149,12 +149,10 @@ describe('InventoryController (E2E)', () => {
         },
       };
 
-      mockStockAdjustmentService.adjustStock.mockRejectedValue(
-        new Error('Invalid quantity')
-      );
+      mockStockAdjustmentService.adjustStock.mockRejectedValue(new Error('Invalid quantity'));
 
       await expect(controller.adjustStock(invalidRequest as any)).rejects.toThrow(
-        'Invalid quantity'
+        'Invalid quantity',
       );
     });
 
@@ -167,13 +165,9 @@ describe('InventoryController (E2E)', () => {
         },
       };
 
-      mockStockAdjustmentService.adjustStock.mockRejectedValue(
-        new Error('Invalid reason')
-      );
+      mockStockAdjustmentService.adjustStock.mockRejectedValue(new Error('Invalid reason'));
 
-      await expect(controller.adjustStock(invalidRequest as any)).rejects.toThrow(
-        'Invalid reason'
-      );
+      await expect(controller.adjustStock(invalidRequest as any)).rejects.toThrow('Invalid reason');
     });
 
     it('should handle validation errors for invalid reference ID', async () => {
@@ -185,12 +179,10 @@ describe('InventoryController (E2E)', () => {
         },
       };
 
-      mockStockAdjustmentService.adjustStock.mockRejectedValue(
-        new Error('Invalid reference ID')
-      );
+      mockStockAdjustmentService.adjustStock.mockRejectedValue(new Error('Invalid reference ID'));
 
       await expect(controller.adjustStock(invalidRequest as any)).rejects.toThrow(
-        'Invalid reference ID'
+        'Invalid reference ID',
       );
     });
   });
@@ -247,7 +239,7 @@ describe('InventoryController (E2E)', () => {
             notes: 'Cart reservation',
           },
         },
-        mockContext
+        mockContext,
       );
     });
 
@@ -258,7 +250,7 @@ describe('InventoryController (E2E)', () => {
       mockReservationService.createReservation.mockRejectedValue(conflictError);
 
       await expect(controller.createReservation(validReservationRequest)).rejects.toThrow(
-        'Insufficient stock available'
+        'Insufficient stock available',
       );
     });
 
@@ -268,12 +260,10 @@ describe('InventoryController (E2E)', () => {
         quantity: 0, // Invalid: must be at least 1
       };
 
-      mockReservationService.createReservation.mockRejectedValue(
-        new Error('Invalid quantity')
-      );
+      mockReservationService.createReservation.mockRejectedValue(new Error('Invalid quantity'));
 
       await expect(controller.createReservation(invalidRequest as any)).rejects.toThrow(
-        'Invalid quantity'
+        'Invalid quantity',
       );
     });
 
@@ -283,12 +273,10 @@ describe('InventoryController (E2E)', () => {
         purpose: 'invalid' as any, // Invalid: must be one of enum values
       };
 
-      mockReservationService.createReservation.mockRejectedValue(
-        new Error('Invalid purpose')
-      );
+      mockReservationService.createReservation.mockRejectedValue(new Error('Invalid purpose'));
 
       await expect(controller.createReservation(invalidRequest as any)).rejects.toThrow(
-        'Invalid purpose'
+        'Invalid purpose',
       );
     });
 
@@ -299,11 +287,11 @@ describe('InventoryController (E2E)', () => {
       };
 
       mockReservationService.createReservation.mockRejectedValue(
-        new Error('Invalid expiration date')
+        new Error('Invalid expiration date'),
       );
 
       await expect(controller.createReservation(invalidRequest as any)).rejects.toThrow(
-        'Invalid expiration date'
+        'Invalid expiration date',
       );
     });
 
@@ -313,12 +301,10 @@ describe('InventoryController (E2E)', () => {
         referenceId: 'invalid-uuid', // Invalid: must be valid UUID v4
       };
 
-      mockReservationService.createReservation.mockRejectedValue(
-        new Error('Invalid reference ID')
-      );
+      mockReservationService.createReservation.mockRejectedValue(new Error('Invalid reference ID'));
 
       await expect(controller.createReservation(invalidRequest as any)).rejects.toThrow(
-        'Invalid reference ID'
+        'Invalid reference ID',
       );
     });
 
@@ -328,12 +314,10 @@ describe('InventoryController (E2E)', () => {
         metadata: undefined as any, // Invalid: metadata is required
       };
 
-      mockReservationService.createReservation.mockRejectedValue(
-        new Error('Invalid metadata')
-      );
+      mockReservationService.createReservation.mockRejectedValue(new Error('Invalid metadata'));
 
       await expect(controller.createReservation(invalidRequest as any)).rejects.toThrow(
-        'Invalid metadata'
+        'Invalid metadata',
       );
     });
   });

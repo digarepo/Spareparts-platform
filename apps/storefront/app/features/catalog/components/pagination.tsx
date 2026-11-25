@@ -9,13 +9,7 @@ import { useSearchParams } from 'react-router';
  *   hydration agree. The catalog list endpoint returns no total count —
  *   "Next" is offered when the current page came back full.
  */
-export function Pagination({
-  pageSize,
-  resultCount,
-}: {
-  pageSize: number;
-  resultCount: number;
-}) {
+export function Pagination({ pageSize, resultCount }: { pageSize: number; resultCount: number }) {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
   const hasPrev = page > 1;

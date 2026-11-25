@@ -6,11 +6,7 @@
  * - **Invariants:** badges reflect product truth only (status, recency);
  *   they never imply stock or price guarantees.
  */
-export function ProductBadge({
-  kind,
-}: {
-  kind: 'new' | 'sale' | 'unavailable';
-}) {
+export function ProductBadge({ kind }: { kind: 'new' | 'sale' | 'unavailable' }) {
   const styles = {
     new: 'bg-info/15 text-info border-info/30',
     sale: 'bg-success/15 text-success border-success/30',

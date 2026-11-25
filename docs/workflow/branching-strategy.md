@@ -62,6 +62,7 @@ git push origin feat/phase-1-foundations
 ### 4. Merge to `dev`
 
 **Pull Request (reviewed)**
+
 - Open PR: `feat/phase-1-foundations` → `dev`
 - Require review/approval
 - Use merge (not squash) on GitHub GUI

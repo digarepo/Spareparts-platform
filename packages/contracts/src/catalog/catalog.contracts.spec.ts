@@ -21,12 +21,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        name: z.string().min(1).max(255),
-        slug: z.string().min(1).max(255),
-        description: z.string().max(2000).optional(),
-        status: z.enum(['draft', 'published', 'inactive']).default('draft'),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          name: z.string().min(1).max(255),
+          slug: z.string().min(1).max(255),
+          description: z.string().max(2000).optional(),
+          status: z.enum(['draft', 'published', 'inactive']).default('draft'),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -47,12 +49,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        name: z.string().min(1).max(255),
-        sku: z.string().min(1).max(100),
-        description: z.string().max(2000).optional(),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          name: z.string().min(1).max(255),
+          sku: z.string().min(1).max(100),
+          description: z.string().max(2000).optional(),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -72,12 +76,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        name: z.string().min(1).max(255),
-        slug: z.string().min(1).max(255),
-        description: z.string().max(2000).optional(),
-        status: z.enum(['draft', 'published', 'inactive']).default('draft'),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          name: z.string().min(1).max(255),
+          slug: z.string().min(1).max(255),
+          description: z.string().max(2000).optional(),
+          status: z.enum(['draft', 'published', 'inactive']).default('draft'),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -97,11 +103,13 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        name: z.string().min(1).max(255).optional(),
-        description: z.string().max(2000).optional(),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          name: z.string().min(1).max(255).optional(),
+          description: z.string().max(2000).optional(),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -116,11 +124,13 @@ describe('Catalog Contracts Validation', () => {
       const emptyRequest = {};
 
       // Act
-      const result = z.object({
-        name: z.string().min(1).max(255).optional(),
-        description: z.string().max(2000).optional(),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-      }).safeParse(emptyRequest);
+      const result = z
+        .object({
+          name: z.string().min(1).max(255).optional(),
+          description: z.string().max(2000).optional(),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+        })
+        .safeParse(emptyRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -141,12 +151,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        parentId: z.string().ulid().nullable(),
-        label: z.string().min(1).max(255),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-        isPlatformOwned: z.boolean().optional(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          parentId: z.string().ulid().nullable(),
+          label: z.string().min(1).max(255),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+          isPlatformOwned: z.boolean().optional(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -168,12 +180,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        parentId: z.string().ulid().nullable(),
-        label: z.string().min(1).max(255),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-        isPlatformOwned: z.boolean().optional(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          parentId: z.string().ulid().nullable(),
+          label: z.string().min(1).max(255),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+          isPlatformOwned: z.boolean().optional(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -191,12 +205,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        parentId: z.string().ulid().nullable(),
-        label: z.string().min(1).max(255),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-        isPlatformOwned: z.boolean().optional(),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          parentId: z.string().ulid().nullable(),
+          label: z.string().min(1).max(255),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+          isPlatformOwned: z.boolean().optional(),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -217,12 +233,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        parentId: z.string().ulid().nullable().optional(),
-        label: z.string().min(1).max(255).optional(),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-        isPlatformOwned: z.boolean().optional(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          parentId: z.string().ulid().nullable().optional(),
+          label: z.string().min(1).max(255).optional(),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+          isPlatformOwned: z.boolean().optional(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -238,12 +256,14 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        parentId: z.string().ulid().nullable().optional(),
-        label: z.string().min(1).max(255).optional(),
-        metadata: z.record(z.string(), z.unknown().optional()).optional(),
-        isPlatformOwned: z.boolean().optional(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          parentId: z.string().ulid().nullable().optional(),
+          label: z.string().min(1).max(255).optional(),
+          metadata: z.record(z.string(), z.unknown().optional()).optional(),
+          isPlatformOwned: z.boolean().optional(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -259,10 +279,12 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        productId: z.string().ulid(),
-        taxonomyId: z.string().ulid(),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          productId: z.string().ulid(),
+          taxonomyId: z.string().ulid(),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -280,10 +302,12 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        productId: z.string().ulid(),
-        taxonomyId: z.string().ulid(),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          productId: z.string().ulid(),
+          taxonomyId: z.string().ulid(),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -300,10 +324,12 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        productId: z.string().ulid(),
-        taxonomyId: z.string().ulid(),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          productId: z.string().ulid(),
+          taxonomyId: z.string().ulid(),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -330,12 +356,16 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        assignments: z.array(z.object({
-          productId: z.string().ulid(),
-          taxonomyId: z.string().ulid(),
-        })),
-      }).safeParse(validRequest);
+      const result = z
+        .object({
+          assignments: z.array(
+            z.object({
+              productId: z.string().ulid(),
+              taxonomyId: z.string().ulid(),
+            }),
+          ),
+        })
+        .safeParse(validRequest);
 
       // Assert
       expect(result.success).toBe(true);
@@ -353,12 +383,18 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        assignments: z.array(z.object({
-          productId: z.string().ulid(),
-          taxonomyId: z.string().ulid(),
-        })).min(1),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          assignments: z
+            .array(
+              z.object({
+                productId: z.string().ulid(),
+                taxonomyId: z.string().ulid(),
+              }),
+            )
+            .min(1),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);
@@ -384,12 +420,16 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act
-      const result = z.object({
-        assignments: z.array(z.object({
-          productId: z.string().ulid(),
-          taxonomyId: z.string().ulid(),
-        })),
-      }).safeParse(invalidRequest);
+      const result = z
+        .object({
+          assignments: z.array(
+            z.object({
+              productId: z.string().ulid(),
+              taxonomyId: z.string().ulid(),
+            }),
+          ),
+        })
+        .safeParse(invalidRequest);
 
       // Assert
       expect(result.success).toBe(false);

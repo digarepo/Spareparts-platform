@@ -43,11 +43,15 @@ export const VariantSchema = z.object({
   /** Available quantity when the backend exposes it. */
   quantity: z.number().int().nonnegative().optional(),
   // TODO: Add product images with alt text and sorting
-  images: z.array(z.object({
-    url: z.string().url(),
-    alt: z.string().optional(),
-    sortOrder: z.number().int().nonnegative().default(0),
-  })).optional(),
+  images: z
+    .array(
+      z.object({
+        url: z.string().url(),
+        alt: z.string().optional(),
+        sortOrder: z.number().int().nonnegative().default(0),
+      }),
+    )
+    .optional(),
 });
 export type Variant = z.infer<typeof VariantSchema>;
 
@@ -62,7 +66,11 @@ export const ProductWithVariantsSchema = ProductSchema.extend({
 export type ProductWithVariants = z.infer<typeof ProductWithVariantsSchema>;
 
 // TODO: Request/Response schemas for API layer
-export const CreateProductRequestSchema = ProductSchema.omit({ id: true, createdAt: true, updatedAt: true });
+export const CreateProductRequestSchema = ProductSchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 export type CreateProductRequest = z.infer<typeof CreateProductRequestSchema>;
 
 export const CreateVariantRequestSchema = VariantSchema.omit({ id: true }).extend({

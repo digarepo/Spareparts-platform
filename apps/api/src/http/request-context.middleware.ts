@@ -1,10 +1,10 @@
-import { Injectable, NestMiddleware } from "@nestjs/common";
-import { randomUUID } from "crypto";
-import type { NextFunction, Request, Response } from "express";
+import { Injectable, NestMiddleware } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import type { NextFunction, Request, Response } from 'express';
 
-import type { RequestContext } from "@spareparts/contracts";
+import type { RequestContext } from '@spareparts/contracts';
 
-import { runWithRequestContext } from "../infrastructure/request-context";
+import { runWithRequestContext } from '../infrastructure/request-context';
 
 /**
  * Builds a canonical `RequestContext` at the HTTP trust boundary.
@@ -27,8 +27,8 @@ export class RequestContextMiddleware implements NestMiddleware {
    */
   use(req: Request, _res: Response, next: NextFunction): void {
     const ctx: RequestContext = {
-      correlationId: req.header("x-correlation-id") ?? randomUUID(),
-      actor: { kind: "anonymous", scope: "customer" },
+      correlationId: req.header('x-correlation-id') ?? randomUUID(),
+      actor: { kind: 'anonymous', scope: 'customer' },
       tenantId: undefined,
     };
 

@@ -61,7 +61,7 @@ export type CorrelationId = z.infer<typeof CorrelationIdSchema>;
  * ULIDs are sortable by generation time and URL-safe.
  * They're perfect for database primary keys and public identifiers.
  */
-export const ULIDSchema = z.string().regex(/^[0-9A-HJKMNP-TV-z]{26}$/, "Invalid ULID format");
+export const ULIDSchema = z.string().regex(/^[0-9A-HJKMNP-TV-z]{26}$/, 'Invalid ULID format');
 export type ULID = z.infer<typeof ULIDSchema>;
 
 /**
@@ -75,5 +75,5 @@ export type ULID = z.infer<typeof ULIDSchema>;
  * @returns A new ULID string
  */
 export function generateULID(): ULID {
-    return ulid();
+  return ulid();
 }

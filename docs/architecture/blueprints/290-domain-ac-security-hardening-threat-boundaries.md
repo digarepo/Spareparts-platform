@@ -1,4 +1,5 @@
 # Blueprint Domain AC — Security Hardening & Threat Boundaries
+
 **(Authoritative Source of Truth)**
 
 ---

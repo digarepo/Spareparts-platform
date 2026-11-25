@@ -1,5 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsObject, IsNotEmpty, ValidateNested, IsOptional, Matches } from 'class-validator';
+import {
+  IsString,
+  IsObject,
+  IsNotEmpty,
+  ValidateNested,
+  IsOptional,
+  Matches,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 /**
@@ -75,7 +82,7 @@ export class EthiopiaAddressCommand {
   @IsString({ message: 'Phone number must be a string' })
   @IsNotEmpty({ message: 'Phone number is required for delivery' })
   @Matches(/^\+251[79][0-9]{8}$/, {
-    message: 'Phone number must be in Ethiopia format: +2519XXXXXXXX'
+    message: 'Phone number must be in Ethiopia format: +2519XXXXXXXX',
   })
   phoneNumber!: string;
 
@@ -86,7 +93,7 @@ export class EthiopiaAddressCommand {
   @IsOptional()
   @IsString({ message: 'Alternative phone number must be a string' })
   @Matches(/^\+251[79][0-9]{8}$/, {
-    message: 'Alternative phone number must be in Ethiopia format (+2519XXXXXXXX or +2517XXXXXXXX)'
+    message: 'Alternative phone number must be in Ethiopia format (+2519XXXXXXXX or +2517XXXXXXXX)',
   })
   alternativePhoneNumber?: string;
 }

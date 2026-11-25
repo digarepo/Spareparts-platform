@@ -3,10 +3,7 @@ import { Link } from 'react-router';
 
 import { api, ApiError } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
-import {
-  OrderListViewSchema,
-  type OrderListView,
-} from '../../lib/contracts';
+import { OrderListViewSchema, type OrderListView } from '../../lib/contracts';
 import { formatDate, formatMoney } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
 import { AppErrorState } from '../../shared/components/app-error-state';
@@ -26,19 +23,14 @@ export function OrdersPage() {
   const query = useQuery({
     queryKey: queryKeys.orders(session?.label ?? 'me'),
     enabled: isAuthenticated,
-    queryFn: () =>
-      api.get<OrderListView>('/orders', {}, OrderListViewSchema),
+    queryFn: () => api.get<OrderListView>('/orders', {}, OrderListViewSchema),
   });
 
   if (!isAuthenticated) {
     return (
       <div className="mx-auto flex max-w-sm flex-col gap-3 py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">
-          Sign in to see your orders
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Order history is tied to your account.
-        </p>
+        <h1 className="text-xl font-semibold text-foreground">Sign in to see your orders</h1>
+        <p className="text-sm text-muted-foreground">Order history is tied to your account.</p>
         <Link
           to={ROUTES.account}
           className="mx-auto mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
@@ -55,9 +47,7 @@ export function OrdersPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">
-        Orders
-      </h1>
+      <h1 className="text-xl font-semibold tracking-tight text-foreground">Orders</h1>
       {query.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : query.data && query.data.orders.length > 0 ? (
@@ -69,12 +59,9 @@ export function OrdersPage() {
                 className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-accent"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-xs text-muted-foreground">
-                    {order.id}
-                  </p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">{order.id}</p>
                   <p className="text-sm text-foreground">
-                    {formatDate(order.timestamps.createdAt)} ·{' '}
-                    {order.items.length}{' '}
+                    {formatDate(order.timestamps.createdAt)} · {order.items.length}{' '}
                     {order.items.length === 1 ? 'item' : 'items'}
                   </p>
                 </div>

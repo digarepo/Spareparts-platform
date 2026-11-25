@@ -7,6 +7,7 @@ Ensure the platform is observable enough on day one to detect risks to correctne
 ## Implementation Notes
 
 Minimum capabilities must allow operators to:
+
 - detect unavailability or unsafe degradation
 - detect invariant enforcement failures
 - detect abnormal error conditions affecting correctness

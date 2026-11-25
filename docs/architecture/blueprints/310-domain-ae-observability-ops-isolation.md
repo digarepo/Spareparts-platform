@@ -1,4 +1,5 @@
 # Blueprint Domain AE — Observability, Operations & Environment Isolation
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -25,8 +26,8 @@ Observability exists to **describe system behavior**, not to influence it.
 
 Rules:
 
-- Observability reports *what happened*
-- Observability must not decide *what should happen*
+- Observability reports _what happened_
+- Observability must not decide _what should happen_
 - Observability must not influence execution paths
 
 Observation is **passive**; control is **explicitly separate**.

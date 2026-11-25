@@ -23,10 +23,10 @@ import { IdentityIdSchema, AccountIdSchema, SessionIdSchema } from './iam.identi
  * These are descriptive codes only; behavior is enforced elsewhere.
  */
 export const IdentityStatusSchema = z.union([
-    z.literal("active"),
-    z.literal("suspended"),
-    z.literal("deactivated"),
-    z.literal("terminated"),
+  z.literal('active'),
+  z.literal('suspended'),
+  z.literal('deactivated'),
+  z.literal('terminated'),
 ]);
 export type IdentityStatus = z.infer<typeof IdentityStatusSchema>;
 
@@ -41,9 +41,9 @@ export type IdentityStatus = z.infer<typeof IdentityStatusSchema>;
  * These are descriptive codes only; behavior is enforced elsewhere.
  */
 export const AccountStatusSchema = z.union([
-    z.literal("active"),
-    z.literal("suspended"),
-    z.literal("closed"),
+  z.literal('active'),
+  z.literal('suspended'),
+  z.literal('closed'),
 ]);
 export type AccountStatus = z.infer<typeof AccountStatusSchema>;
 
@@ -61,12 +61,12 @@ export type AccountStatus = z.infer<typeof AccountStatusSchema>;
  * These are descriptive codes only; behavior is enforced elsewhere.
  */
 export const AuthEventTypeSchema = z.union([
-    z.literal("login_success"),
-    z.literal("login_failure"),
-    z.literal("refresh"),
-    z.literal("logout"),
-    z.literal("session_expired"),
-    z.literal("session_revoked"),
+  z.literal('login_success'),
+  z.literal('login_failure'),
+  z.literal('refresh'),
+  z.literal('logout'),
+  z.literal('session_expired'),
+  z.literal('session_revoked'),
 ]);
 export type AuthEventType = z.infer<typeof AuthEventTypeSchema>;
 
@@ -80,11 +80,11 @@ export type AuthEventType = z.infer<typeof AuthEventTypeSchema>;
  *  - Email must be globally unique where applicable
  */
 export const IdentityEntitySchema = z.object({
-    id: IdentityIdSchema,
-    email: z.email().max(255),
-    lifecycleStatusCode: IdentityStatusSchema,
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime()
+  id: IdentityIdSchema,
+  email: z.email().max(255),
+  lifecycleStatusCode: IdentityStatusSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 });
 export type IdentityEntity = z.infer<typeof IdentityEntitySchema>;
 
@@ -98,13 +98,13 @@ export type IdentityEntity = z.infer<typeof IdentityEntitySchema>;
  *  - Platform-scoped accounts forbid tenantId
  */
 export const AccountEntitySchema = z.object({
-    id: AccountIdSchema,
-    identityId: IdentityIdSchema,
-    scopeCode: ScopeSchema,
-    tenantId: z.string().optional(),
-    accountStatusCode: AccountStatusSchema,
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime()
+  id: AccountIdSchema,
+  identityId: IdentityIdSchema,
+  scopeCode: ScopeSchema,
+  tenantId: z.string().optional(),
+  accountStatusCode: AccountStatusSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 });
 export type AccountEntity = z.infer<typeof AccountEntitySchema>;
 
@@ -118,14 +118,14 @@ export type AccountEntity = z.infer<typeof AccountEntitySchema>;
  *  - Can be revoked administratively
  */
 export const SessionEntitySchema = z.object({
-    id: SessionIdSchema,
-    identityId: IdentityIdSchema,
-    accountId: AccountIdSchema,
-    scopeCode: ScopeSchema,
-    tenantId: z.string().optional(),
-    createdAt: z.iso.datetime(),
-    expiresAt: z.iso.datetime(),
-    revokedAt: z.iso.datetime().optional(),
-    revokedReasonCode: z.string().optional()
+  id: SessionIdSchema,
+  identityId: IdentityIdSchema,
+  accountId: AccountIdSchema,
+  scopeCode: ScopeSchema,
+  tenantId: z.string().optional(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  revokedAt: z.iso.datetime().optional(),
+  revokedReasonCode: z.string().optional(),
 });
 export type SessionEntity = z.infer<typeof SessionEntitySchema>;

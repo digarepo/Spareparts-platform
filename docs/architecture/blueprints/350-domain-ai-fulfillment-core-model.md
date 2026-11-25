@@ -1,4 +1,5 @@
 # Blueprint Domain AI — Fulfillment Core Model & Ownership
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -50,7 +51,7 @@ Fulfillment is not:
 - A delivery confirmation
 - A customer-facing promise
 
-If fulfillment is used to answer *who ordered*, *how much was paid*, or *how much stock exists*, the model is broken.
+If fulfillment is used to answer _who ordered_, _how much was paid_, or _how much stock exists_, the model is broken.
 
 ---
 

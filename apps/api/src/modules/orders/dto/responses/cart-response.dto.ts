@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsString, IsNumber, IsDate, IsObject, IsArray, IsOptional, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsDate,
+  IsObject,
+  IsArray,
+  IsOptional,
+  ValidateNested,
+} from 'class-validator';
 import type { CartResponse as CartResponseContract } from '@spareparts/contracts/checkout';
 
 /**

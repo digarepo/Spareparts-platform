@@ -1,13 +1,6 @@
 import type { Route } from './+types/home';
 import { Welcome } from '../welcome/welcome';
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  ComponentExample,
-} from '@spareparts/ui';
+import { Button, Card, CardContent, CardHeader, CardTitle, ComponentExample } from '@spareparts/ui';
 
 export function meta(_: Route.MetaArgs) {
   return [

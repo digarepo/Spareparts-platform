@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { api, getStoredAccessToken, setStoredAccessToken } from '../api';
 
@@ -38,9 +31,10 @@ function decodeJwtLabel(token: string): string | undefined {
   try {
     const payload = token.split('.')[1];
     if (!payload) return undefined;
-    const decoded = JSON.parse(
-      atob(payload.replace(/-/g, '+').replace(/_/g, '/')),
-    ) as Record<string, unknown>;
+    const decoded = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Record<
+      string,
+      unknown
+    >;
     return (decoded.email as string) ?? (decoded.sub as string) ?? undefined;
   } catch {
     return undefined;
@@ -50,9 +44,7 @@ function decodeJwtLabel(token: string): string | undefined {
 export function CustomerProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<CustomerSession | null>(() => {
     const token = getStoredAccessToken();
-    return token
-      ? { accessToken: token, label: decodeJwtLabel(token) }
-      : null;
+    return token ? { accessToken: token, label: decodeJwtLabel(token) } : null;
   });
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -69,9 +61,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     const token = getStoredAccessToken();
     if (token) {
-      void api
-        .post('/auth/logout', undefined, { accessToken: token })
-        .catch(() => undefined);
+      void api.post('/auth/logout', undefined, { accessToken: token }).catch(() => undefined);
     }
     setStoredAccessToken(null);
     setSession(null);
@@ -87,11 +77,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     [session, signIn, signOut],
   );
 
-  return (
-    <CustomerContext.Provider value={value}>
-      {children}
-    </CustomerContext.Provider>
-  );
+  return <CustomerContext.Provider value={value}>{children}</CustomerContext.Provider>;
 }
 
 export function useCustomer(): CustomerContextValue {

@@ -1,4 +1,4 @@
-import type { ProductSlug } from "@spareparts/contracts";
+import type { ProductSlug } from '@spareparts/contracts';
 
 /**
  * Generates a URL-safe product slug from a name.
@@ -15,20 +15,20 @@ import type { ProductSlug } from "@spareparts/contracts";
  */
 export function generateProductSlug(name: string): ProductSlug {
   if (!name?.trim()) {
-    throw new Error("Product name is required for slug generation");
+    throw new Error('Product name is required for slug generation');
   }
 
   const normalized = name
     .toLowerCase()
     .trim()
     // Replace spaces and special chars with hyphens
-    .replace(/[^\w\s-]/g, "")
-    .replace(/[\s_-]+/g, "-")
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
     // Remove leading/trailing hyphens
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|-+$/g, '');
 
   if (!normalized) {
-    throw new Error("Unable to generate slug from provided name");
+    throw new Error('Unable to generate slug from provided name');
   }
 
   // Enforce max length

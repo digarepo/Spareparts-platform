@@ -6,23 +6,11 @@ import { api, ApiError } from '../../lib/api';
 import { useCart, groupLinesByTenant } from '../../lib/cart';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
-import {
-  CheckoutStepper,
-  type CheckoutStep,
-} from './components/checkout-stepper';
-import {
-  CheckoutContactForm,
-  type ContactFields,
-} from './components/checkout-contact-form';
-import {
-  CheckoutShippingForm,
-  type ShippingFields,
-} from './components/checkout-shipping-form';
+import { CheckoutStepper, type CheckoutStep } from './components/checkout-stepper';
+import { CheckoutContactForm, type ContactFields } from './components/checkout-contact-form';
+import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
 import { CheckoutReview } from './components/checkout-review';
-import {
-  CheckoutPaymentSection,
-  type PaymentMethod,
-} from './components/checkout-payment-section';
+import { CheckoutPaymentSection, type PaymentMethod } from './components/checkout-payment-section';
 
 /**
  * Guest-first checkout (STOREUI12-090, boundary per STOREUI12-007/008).
@@ -54,20 +42,15 @@ export function CheckoutPage() {
     country: 'ET',
     deliveryNotes: '',
   });
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>('cash_on_delivery');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash_on_delivery');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
 
   if (lines.length === 0) {
     return (
       <div className="mx-auto max-w-md py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">
-          Nothing to check out
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Add parts to your cart first.
-        </p>
+        <h1 className="text-xl font-semibold text-foreground">Nothing to check out</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Add parts to your cart first.</p>
         <Button asChild className="mt-4">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
@@ -79,8 +62,7 @@ export function CheckoutPage() {
     contact.fullName.trim() !== '' &&
     contact.phone.trim() !== '' &&
     /^\S+@\S+\.\S+$/.test(contact.email);
-  const shippingValid =
-    shipping.street.trim() !== '' && shipping.city.trim() !== '';
+  const shippingValid = shipping.street.trim() !== '' && shipping.city.trim() !== '';
 
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,9 +113,7 @@ export function CheckoutPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Checkout
-        </h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Checkout</h1>
         <CheckoutStepper current={step} />
       </div>
 
@@ -196,17 +176,10 @@ export function CheckoutPage() {
 
         {step === 'review' && (
           <>
-            <CheckoutReview
-              groups={groups}
-              itemCount={itemCount}
-              subtotal={subtotal}
-            />
+            <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
 
             <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-              <CheckoutPaymentSection
-                value={paymentMethod}
-                onChange={setPaymentMethod}
-              />
+              <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
             </div>
 
             {submitError && (
@@ -218,9 +191,7 @@ export function CheckoutPage() {
                 <p className="mt-0.5 text-muted-foreground">
                   {submitError.message}
                   {submitError.correlationId && (
-                    <span className="mt-1 block font-mono">
-                      Ref: {submitError.correlationId}
-                    </span>
+                    <span className="mt-1 block font-mono">Ref: {submitError.correlationId}</span>
                   )}
                 </p>
               </div>
@@ -240,8 +211,7 @@ export function CheckoutPage() {
               </Button>
             </div>
             <p className="text-center text-[0.625rem] text-muted-foreground">
-              Placing an order creates a purchase obligation with each seller
-              above.
+              Placing an order creates a purchase obligation with each seller above.
             </p>
           </>
         )}

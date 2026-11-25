@@ -49,18 +49,12 @@ describe('cartTotals', () => {
 
 describe('diffCartAgainstTruth', () => {
   it('returns no diffs when observed state matches truth', () => {
-    const diffs = diffCartAgainstTruth(
-      [line({})],
-      new Map([['v1', { price: 100, quantity: 5 }]]),
-    );
+    const diffs = diffCartAgainstTruth([line({})], new Map([['v1', { price: 100, quantity: 5 }]]));
     expect(diffs).toEqual([]);
   });
 
   it('flags price_changed when current price differs from observed', () => {
-    const diffs = diffCartAgainstTruth(
-      [line({})],
-      new Map([['v1', { price: 120, quantity: 5 }]]),
-    );
+    const diffs = diffCartAgainstTruth([line({})], new Map([['v1', { price: 120, quantity: 5 }]]));
     expect(diffs).toEqual([
       {
         lineId: 'l1',
@@ -74,10 +68,7 @@ describe('diffCartAgainstTruth', () => {
 
   it('flags unavailable when the variant is gone or unpriced', () => {
     const missing = diffCartAgainstTruth([line({})], new Map());
-    const unpriced = diffCartAgainstTruth(
-      [line({})],
-      new Map([['v1', { quantity: 5 }]]),
-    );
+    const unpriced = diffCartAgainstTruth([line({})], new Map([['v1', { quantity: 5 }]]));
     expect(missing[0]!.kind).toBe('unavailable');
     expect(unpriced[0]!.kind).toBe('unavailable');
   });

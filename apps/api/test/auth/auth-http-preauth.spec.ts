@@ -153,9 +153,7 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
     });
 
     it('rotates a valid refresh token', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/refresh')
-        .send({ refreshToken });
+      const res = await request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
       expect(res.status).toBe(200);
       expect(res.body.accessToken).toBeTruthy();
       expect(res.body.refreshToken).toBeTruthy();
@@ -177,7 +175,9 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
       // validation but fails signature verification → 401.
       const forged =
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' +
-        Buffer.from(JSON.stringify({ sub: 'x', family: 'x', scope: 'customer' })).toString('base64url') +
+        Buffer.from(JSON.stringify({ sub: 'x', family: 'x', scope: 'customer' })).toString(
+          'base64url',
+        ) +
         '.forgedsignature';
       const res = await request(app.getHttpServer())
         .post('/auth/refresh')
@@ -195,14 +195,10 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
     });
 
     it('logout revokes the session and the token cannot be replayed', async () => {
-      const logout = await request(app.getHttpServer())
-        .post('/auth/logout')
-        .send({ refreshToken });
+      const logout = await request(app.getHttpServer()).post('/auth/logout').send({ refreshToken });
       expect(logout.status).toBe(204);
 
-      const res = await request(app.getHttpServer())
-        .post('/auth/refresh')
-        .send({ refreshToken });
+      const res = await request(app.getHttpServer()).post('/auth/refresh').send({ refreshToken });
       expect(res.status).toBe(401);
     });
   });

@@ -1,4 +1,11 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import type {
   RequestContext,
   ProductResponse,
@@ -23,7 +30,7 @@ import type {
   ProductId,
   TaxonomyId,
   VariantId,
-  ProductStatus
+  ProductStatus,
 } from '@spareparts/contracts';
 
 // Database entity types
@@ -53,7 +60,10 @@ interface TaxonomyEntity {
 }
 
 import { CatalogRepository } from './catalog.repository';
-import { applyCatalogFilters, validateCatalogFilters } from '../../../../domains/catalog/filters/catalog-listing';
+import {
+  applyCatalogFilters,
+  validateCatalogFilters,
+} from '../../../../domains/catalog/filters/catalog-listing';
 import { generateProductSlug } from '../../../../domains/catalog/functions/slug-generation';
 import { canPublishProduct } from '../../../../domains/catalog/functions/publication-rules';
 
@@ -105,20 +115,13 @@ export class CatalogService {
     request: ProductCreateRequest,
     ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.debug(
-      `Creating product: ${request.slug} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Creating product: ${request.slug} for tenant: ${ctx.tenantId!}`);
 
     // Validate slug uniqueness within tenant
     const tenantId = this.requireTenantId(ctx);
-    const existingProduct = await this.catalogRepository.findBySlug(
-      request.slug,
-      tenantId,
-    );
+    const existingProduct = await this.catalogRepository.findBySlug(request.slug, tenantId);
     if (existingProduct) {
-      throw new ConflictException(
-        `Product with slug '${request.slug}' already exists in tenant`,
-      );
+      throw new ConflictException(`Product with slug '${request.slug}' already exists in tenant`);
     }
 
     // Generate and validate slug if not provided
@@ -133,9 +136,7 @@ export class CatalogService {
 
     const product = await this.catalogRepository.create(productData, ctx);
 
-    this.logger.debug(
-      `Product created: ${product.id} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Product created: ${product.id} for tenant: ${ctx.tenantId!}`);
 
     return this.mapToProductResponse(product);
   }
@@ -162,52 +163,30 @@ export class CatalogService {
     request: ProductUpdateRequest,
     ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.debug(
-      `Updating product: ${productId} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Updating product: ${productId} for tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
-    const existingProduct = await this.catalogRepository.findById(
-      productId,
-      tenantId,
-    );
+    const existingProduct = await this.catalogRepository.findById(productId, tenantId);
     if (!existingProduct) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found in tenant`);
     }
 
     // Validate slug uniqueness if slug is being changed
     if (request.slug && request.slug !== existingProduct.slug) {
-      const slugConflict = await this.catalogRepository.findBySlug(
-        request.slug,
-        tenantId,
-      );
+      const slugConflict = await this.catalogRepository.findBySlug(request.slug, tenantId);
       if (slugConflict && slugConflict.id !== productId) {
-        throw new ConflictException(
-          `Product with slug '${request.slug}' already exists in tenant`,
-        );
+        throw new ConflictException(`Product with slug '${request.slug}' already exists in tenant`);
       }
     }
 
     // Validate status transition if status is being changed
     if (request.status && request.status !== existingProduct.status) {
-      this.validateStatusTransition(
-        existingProduct.status,
-        request.status,
-        existingProduct,
-      );
+      this.validateStatusTransition(existingProduct.status, request.status, existingProduct);
     }
 
-    const updatedProduct = await this.catalogRepository.update(
-      productId,
-      request,
-      ctx,
-    );
+    const updatedProduct = await this.catalogRepository.update(productId, request, ctx);
 
-    this.logger.debug(
-      `Product updated: ${productId} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Product updated: ${productId} for tenant: ${ctx.tenantId!}`);
 
     return this.mapToProductResponse(updatedProduct);
   }
@@ -226,10 +205,7 @@ export class CatalogService {
    * - Pagination uses zero-based page indexing
    * - Search supports name and description matching
    */
-  async listProducts(
-    query: CatalogListQuery,
-    ctx: RequestContext,
-  ): Promise<ProductListResponse> {
+  async listProducts(query: CatalogListQuery, ctx: RequestContext): Promise<ProductListResponse> {
     this.logger.debug(
       `Listing products for tenant: ${ctx.tenantId!} with query: ${JSON.stringify(query)}`,
     );
@@ -250,7 +226,8 @@ export class CatalogService {
       },
       filter: {
         status: (q.filter?.status ?? q.status ?? 'published') as CatalogFilterCriteria['status'],
-        taxonomyId: (q.filter?.taxonomyId ?? q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
+        taxonomyId: (q.filter?.taxonomyId ??
+          q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
         search: q.filter?.search ?? q.search,
       },
     };
@@ -268,9 +245,7 @@ export class CatalogService {
 
     const products = await this.catalogRepository.list(filterCriteria, ctx);
 
-    this.logger.debug(
-      `Found ${products.length} products for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Found ${products.length} products for tenant: ${ctx.tenantId!}`);
 
     return {
       products: products.map(this.mapToProductResponse),
@@ -293,19 +268,12 @@ export class CatalogService {
    * - Sets publishedAt timestamp
    * - Records publication event in audit trail
    */
-  async publishProduct(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<ProductResponse> {
-    this.logger.debug(
-      `Publishing product: ${productId} for tenant: ${ctx.tenantId!}`,
-    );
+  async publishProduct(productId: ProductId, ctx: RequestContext): Promise<ProductResponse> {
+    this.logger.debug(`Publishing product: ${productId} for tenant: ${ctx.tenantId!}`);
 
     const product = await this.catalogRepository.findById(productId, ctx.tenantId!);
     if (!product) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found in tenant`);
     }
 
     if (product.status === 'published') {
@@ -326,9 +294,7 @@ export class CatalogService {
 
     const updatedProduct = await this.catalogRepository.publish(productId, ctx);
 
-    this.logger.debug(
-      `Product published: ${productId} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Product published: ${productId} for tenant: ${ctx.tenantId!}`);
 
     return this.mapToProductResponse(updatedProduct);
   }
@@ -346,19 +312,12 @@ export class CatalogService {
    * - Returns product regardless of status (tenant-scoped access)
    * - Includes variants and current inventory levels
    */
-  async getProduct(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<ProductResponse> {
-    this.logger.debug(
-      `Retrieving product: ${productId} for tenant: ${ctx.tenantId!}`,
-    );
+  async getProduct(productId: ProductId, ctx: RequestContext): Promise<ProductResponse> {
+    this.logger.debug(`Retrieving product: ${productId} for tenant: ${ctx.tenantId!}`);
 
     const product = await this.catalogRepository.findById(productId, ctx.tenantId);
     if (!product || (!ctx.tenantId && product.status !== 'published')) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
     return this.mapToProductResponse(product);
@@ -509,17 +468,13 @@ export class CatalogService {
     // Validate product exists in tenant
     const product = await this.catalogRepository.findById(request.productId, ctx.tenantId!);
     if (!product) {
-      throw new NotFoundException(
-        `Product with ID '${request.productId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Product with ID '${request.productId}' not found in tenant`);
     }
 
     // Validate SKU uniqueness within tenant
     const existingVariant = await this.catalogRepository.findBySku(request.sku, ctx.tenantId!);
     if (existingVariant) {
-      throw new ConflictException(
-        `Variant with SKU '${request.sku}' already exists in tenant`,
-      );
+      throw new ConflictException(`Variant with SKU '${request.sku}' already exists in tenant`);
     }
 
     const variant = await this.catalogRepository.createVariant(request, ctx);
@@ -555,32 +510,24 @@ export class CatalogService {
     request: VariantUpdateRequest,
     ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.debug(
-      `Updating variant: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Updating variant: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     const existingVariant = await this.catalogRepository.findVariantById(variantId, ctx.tenantId!);
     if (!existingVariant) {
-      throw new NotFoundException(
-        `Variant with ID '${variantId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Variant with ID '${variantId}' not found in tenant`);
     }
 
     // Validate SKU uniqueness if SKU is being changed
     if (request.sku && request.sku !== existingVariant.sku) {
       const skuConflict = await this.catalogRepository.findBySku(request.sku, ctx.tenantId!);
       if (skuConflict && skuConflict.id !== variantId) {
-        throw new ConflictException(
-          `Variant with SKU '${request.sku}' already exists in tenant`,
-        );
+        throw new ConflictException(`Variant with SKU '${request.sku}' already exists in tenant`);
       }
     }
 
     await this.catalogRepository.updateVariant(variantId, request, ctx);
 
-    this.logger.debug(
-      `Variant updated: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Variant updated: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     // Return updated product with variants
     const product = await this.catalogRepository.findById(existingVariant.productId, ctx.tenantId!);
@@ -604,15 +551,11 @@ export class CatalogService {
     variantId: string,
     ctx: RequestContext,
   ): Promise<VariantListResponse['data'][number]> {
-    this.logger.debug(
-      `Retrieving variant: ${variantId} for tenant: ${ctx.tenantId ?? 'public'}`,
-    );
+    this.logger.debug(`Retrieving variant: ${variantId} for tenant: ${ctx.tenantId ?? 'public'}`);
 
     const variant = await this.catalogRepository.findVariantById(variantId, ctx.tenantId);
     if (!variant || (!ctx.tenantId && variant.product?.status !== 'published')) {
-      throw new NotFoundException(
-        `Variant with ID '${variantId}' not found`,
-      );
+      throw new NotFoundException(`Variant with ID '${variantId}' not found`);
     }
 
     return this.mapToVariantResponse(variant);
@@ -632,19 +575,12 @@ export class CatalogService {
    * - Includes pricing and inventory information if available
    * - Results are tenant-scoped and RLS-enforced
    */
-  async listVariants(
-    productId: string,
-    ctx: RequestContext,
-  ): Promise<VariantListResponse> {
-    this.logger.debug(
-      `Listing variants for product: ${productId} in tenant: ${ctx.tenantId!}`,
-    );
+  async listVariants(productId: string, ctx: RequestContext): Promise<VariantListResponse> {
+    this.logger.debug(`Listing variants for product: ${productId} in tenant: ${ctx.tenantId!}`);
 
     const product = await this.catalogRepository.findById(productId, ctx.tenantId);
     if (!product || (!ctx.tenantId && product.status !== 'published')) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
     const variants = (product.variants ?? []).map(this.mapToVariantResponse);
@@ -683,9 +619,7 @@ export class CatalogService {
     request: TaxonomyCreateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.debug(
-      `Creating taxonomy: ${request.label} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Creating taxonomy: ${request.label} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
 
@@ -718,9 +652,7 @@ export class CatalogService {
 
     const taxonomy = await this.catalogRepository.createTaxonomy(request, ctx);
 
-    this.logger.debug(
-      `Taxonomy created: ${taxonomy.id} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Taxonomy created: ${taxonomy.id} in tenant: ${ctx.tenantId!}`);
 
     return {
       id: taxonomy.id,
@@ -753,16 +685,12 @@ export class CatalogService {
     request: TaxonomyUpdateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.debug(
-      `Updating taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Updating taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
     const existingTaxonomy = await this.catalogRepository.findTaxonomyById(taxonomyId, tenantId);
     if (!existingTaxonomy) {
-      throw new NotFoundException(
-        `Taxonomy with ID '${taxonomyId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Taxonomy with ID '${taxonomyId}' not found in tenant`);
     }
 
     // Validate parent exists in tenant if being changed
@@ -801,7 +729,8 @@ export class CatalogService {
 
     // Validate label uniqueness if label is being changed
     if (request.label && request.label !== existingTaxonomy.label) {
-      const parentId = request.parentId !== undefined ? request.parentId : existingTaxonomy.parentId;
+      const parentId =
+        request.parentId !== undefined ? request.parentId : existingTaxonomy.parentId;
       const labelConflict = await this.catalogRepository.findTaxonomyByLabelAndParent(
         request.label,
         parentId,
@@ -816,9 +745,7 @@ export class CatalogService {
 
     const updatedTaxonomy = await this.catalogRepository.updateTaxonomy(taxonomyId, request, ctx);
 
-    this.logger.debug(
-      `Taxonomy updated: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Taxonomy updated: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
 
     return {
       id: updatedTaxonomy.id,
@@ -842,25 +769,16 @@ export class CatalogService {
    * - Returns node with complete hierarchy information
    * - Includes metadata for navigation and faceting
    */
-  async getTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<TaxonomyResponse> {
-    this.logger.debug(
-      `Retrieving taxonomy: ${taxonomyId} for tenant: ${ctx.tenantId!}`,
-    );
+  async getTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<TaxonomyResponse> {
+    this.logger.debug(`Retrieving taxonomy: ${taxonomyId} for tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
     const taxonomy = await this.catalogRepository.findTaxonomyById(taxonomyId, tenantId);
     if (!taxonomy) {
-      throw new NotFoundException(
-        `Taxonomy with ID '${taxonomyId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Taxonomy with ID '${taxonomyId}' not found in tenant`);
     }
 
-    this.logger.debug(
-      `Taxonomy retrieved: ${taxonomyId} for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Taxonomy retrieved: ${taxonomyId} for tenant: ${ctx.tenantId!}`);
 
     return {
       id: taxonomy.id,
@@ -883,15 +801,11 @@ export class CatalogService {
    * - Results are tenant-scoped and RLS-enforced
    */
   async listTaxonomies(ctx: RequestContext): Promise<TaxonomyListResponse> {
-    this.logger.debug(
-      `Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`,
-    );
+    this.logger.debug(`Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`);
 
     const taxonomies = await this.catalogRepository.listTaxonomies(ctx);
 
-    this.logger.debug(
-      `Listed ${taxonomies.length} taxonomies for tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Listed ${taxonomies.length} taxonomies for tenant: ${ctx.tenantId!}`);
 
     return {
       taxonomies,
@@ -928,17 +842,13 @@ export class CatalogService {
     // Validate product exists in tenant
     const product = await this.catalogRepository.findById(productId, tenantId);
     if (!product) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found in tenant`);
     }
 
     // Validate taxonomy exists (tenant or platform)
     const taxonomy = await this.catalogRepository.findTaxonomyById(request.taxonomyId, tenantId);
     if (!taxonomy) {
-      throw new NotFoundException(
-        `Taxonomy with ID '${request.taxonomyId}' not found`,
-      );
+      throw new NotFoundException(`Taxonomy with ID '${request.taxonomyId}' not found`);
     }
 
     // Check if assignment already exists
@@ -1038,15 +948,10 @@ export class CatalogService {
     // Validate product exists in tenant
     const product = await this.catalogRepository.findById(productId, tenantId);
     if (!product) {
-      throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Product with ID '${productId}' not found in tenant`);
     }
 
-    const assignments = await this.catalogRepository.listClassificationAssignments(
-      productId,
-      ctx,
-    );
+    const assignments = await this.catalogRepository.listClassificationAssignments(productId, ctx);
 
     this.logger.debug(
       `Listed ${assignments.length} classifications for product ${productId} in tenant: ${ctx.tenantId!}`,
@@ -1102,7 +1007,7 @@ export class CatalogService {
       }
     }
 
-    const totalSucceeded = results.filter(r => r.success).length;
+    const totalSucceeded = results.filter((r) => r.success).length;
     const totalFailed = results.length - totalSucceeded;
 
     this.logger.debug(
@@ -1131,29 +1036,20 @@ export class CatalogService {
    * - Prevents new assignments to deleted taxonomy
    * - Existing assignments remain for historical orders
    */
-  async softDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<TaxonomyResponse> {
-    this.logger.debug(
-      `Soft deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+  async softDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<TaxonomyResponse> {
+    this.logger.debug(`Soft deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
 
     // Validate taxonomy exists in tenant
     const taxonomy = await this.catalogRepository.findTaxonomyById(taxonomyId, tenantId);
     if (!taxonomy) {
-      throw new NotFoundException(
-        `Taxonomy with ID '${taxonomyId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Taxonomy with ID '${taxonomyId}' not found in tenant`);
     }
 
     const softDeletedTaxonomy = await this.catalogRepository.softDeleteTaxonomy(taxonomyId, ctx);
 
-    this.logger.debug(
-      `Taxonomy soft deleted: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Taxonomy soft deleted: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
 
     return softDeletedTaxonomy;
   }
@@ -1173,13 +1069,8 @@ export class CatalogService {
    * - Removes all associated data including assignments
    * - Cannot be undone
    */
-  async hardDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+  async hardDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
 
@@ -1191,16 +1082,12 @@ export class CatalogService {
     // Validate taxonomy exists in tenant
     const taxonomy = await this.catalogRepository.findTaxonomyById(taxonomyId, tenantId);
     if (!taxonomy) {
-      throw new NotFoundException(
-        `Taxonomy with ID '${taxonomyId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Taxonomy with ID '${taxonomyId}' not found in tenant`);
     }
 
     await this.catalogRepository.hardDeleteTaxonomy(taxonomyId, ctx);
 
-    this.logger.debug(
-      `Taxonomy hard deleted: ${taxonomyId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Taxonomy hard deleted: ${taxonomyId} in tenant: ${ctx.tenantId!}`);
   }
 
   /**
@@ -1217,29 +1104,20 @@ export class CatalogService {
    * - Prevents new orders with deleted variant
    * - Inventory tracking preserved
    */
-  async softDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Soft deleting variant: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+  async softDeleteVariant(variantId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Soft deleting variant: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
 
     // Validate variant exists in tenant
     const variant = await this.catalogRepository.findVariantById(variantId, tenantId);
     if (!variant) {
-      throw new NotFoundException(
-        `Variant with ID '${variantId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Variant with ID '${variantId}' not found in tenant`);
     }
 
     const softDeletedVariant = await this.catalogRepository.softDeleteVariant(variantId, ctx);
 
-    this.logger.debug(
-      `Variant soft deleted: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Variant soft deleted: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     return softDeletedVariant;
   }
@@ -1259,13 +1137,8 @@ export class CatalogService {
    * - Removes all associated data including inventory
    * - Cannot be undone
    */
-  async hardDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting variant: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+  async hardDeleteVariant(variantId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting variant: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     const tenantId = this.requireTenantId(ctx);
 
@@ -1277,15 +1150,11 @@ export class CatalogService {
     // Validate variant exists in tenant
     const variant = await this.catalogRepository.findVariantById(variantId, tenantId);
     if (!variant) {
-      throw new NotFoundException(
-        `Variant with ID '${variantId}' not found in tenant`,
-      );
+      throw new NotFoundException(`Variant with ID '${variantId}' not found in tenant`);
     }
 
     await this.catalogRepository.hardDeleteVariant(variantId, ctx);
 
-    this.logger.debug(
-      `Variant hard deleted: ${variantId} in tenant: ${ctx.tenantId!}`,
-    );
+    this.logger.debug(`Variant hard deleted: ${variantId} in tenant: ${ctx.tenantId!}`);
   }
 }

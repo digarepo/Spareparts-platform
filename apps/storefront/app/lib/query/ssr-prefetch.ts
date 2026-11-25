@@ -1,8 +1,4 @@
-import {
-  dehydrate,
-  type DehydratedState,
-  type FetchQueryOptions,
-} from '@tanstack/react-query';
+import { dehydrate, type DehydratedState, type FetchQueryOptions } from '@tanstack/react-query';
 
 import { createStorefrontQueryClient } from './query-client';
 

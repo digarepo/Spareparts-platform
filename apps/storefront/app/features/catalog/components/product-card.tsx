@@ -12,13 +12,7 @@ import { ROUTES } from '../../../shell/nav';
  * Price is rendered only when a variant price is available — the card
  * never fabricates one.
  */
-export function ProductCard({
-  product,
-  price,
-}: {
-  product: ProductView;
-  price?: number;
-}) {
+export function ProductCard({ product, price }: { product: ProductView; price?: number }) {
   return (
     <Link to={ROUTES.product(product.id)} className="group block">
       <Card className="h-full transition-shadow group-hover:shadow-md">
@@ -41,13 +35,9 @@ export function ProductCard({
                 }).format(price)}
               </span>
             ) : (
-              <span className="text-xs text-muted-foreground">
-                See options
-              </span>
+              <span className="text-xs text-muted-foreground">See options</span>
             )}
-            {product.status !== 'published' && (
-              <StatusPill status={product.status} />
-            )}
+            {product.status !== 'published' && <StatusPill status={product.status} />}
           </div>
         </CardContent>
       </Card>

@@ -19,10 +19,10 @@ import { z } from 'zod';
  *  - Maximum 100 characters
  */
 export const ProductSlugSchema = z
-    .string()
-    .min(1)
-    .max(100)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Invalid slug format");
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Invalid slug format');
 export type ProductSlug = z.infer<typeof ProductSlugSchema>;
 
 /**
@@ -36,8 +36,8 @@ export type ProductSlug = z.infer<typeof ProductSlugSchema>;
  * These are descriptive codes only; behavior is enforced elsewhere.
  */
 export const ProductStatusSchema = z.union([
-    z.literal("draft"),
-    z.literal("published"),
-    z.literal("inactive"),
+  z.literal('draft'),
+  z.literal('published'),
+  z.literal('inactive'),
 ]);
 export type ProductStatus = z.infer<typeof ProductStatusSchema>;

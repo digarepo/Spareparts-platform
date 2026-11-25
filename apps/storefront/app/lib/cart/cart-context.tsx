@@ -8,18 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 
-import {
-  cartTotals,
-  reconcileLines,
-  type CartLine,
-  type CartState,
-} from './cart-model';
-import {
-  clearStoredCart,
-  getOrCreateSessionId,
-  loadCart,
-  saveCart,
-} from './cart-storage';
+import { cartTotals, reconcileLines, type CartLine, type CartState } from './cart-model';
+import { clearStoredCart, getOrCreateSessionId, loadCart, saveCart } from './cart-storage';
 
 interface AddLineInput {
   tenantId: string;
@@ -43,9 +33,7 @@ interface CartContextValue {
   removeLine: (lineId: string) => void;
   clear: () => void;
   /** Customer-confirmed staleness reconciliation (STOREUI12-006). */
-  applyReconciliation: (
-    truth: Map<string, { price?: number; quantity?: number }>,
-  ) => void;
+  applyReconciliation: (truth: Map<string, { price?: number; quantity?: number }>) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -83,15 +71,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (existing) {
         return {
           lines: prev.lines.map((l) =>
-            l.lineId === existing.lineId
-              ? { ...l, quantity: l.quantity + input.quantity }
-              : l,
+            l.lineId === existing.lineId ? { ...l, quantity: l.quantity + input.quantity } : l,
           ),
         };
       }
       const line: CartLine = {
-        lineId:
-          globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+        lineId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
         addedAt: new Date().toISOString(),
         ...input,
       };
@@ -104,9 +89,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       lines:
         quantity <= 0
           ? prev.lines.filter((l) => l.lineId !== lineId)
-          : prev.lines.map((l) =>
-              l.lineId === lineId ? { ...l, quantity } : l,
-            ),
+          : prev.lines.map((l) => (l.lineId === lineId ? { ...l, quantity } : l)),
     }));
   }, []);
 

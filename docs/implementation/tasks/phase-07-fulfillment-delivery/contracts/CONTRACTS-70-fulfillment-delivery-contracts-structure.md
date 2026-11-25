@@ -1,4 +1,5 @@
 # Task: CONTRACTS-70 — Fulfillment & delivery contracts structure
+
 Blueprint: Domain AI (Fulfillment Core Model & Ownership), Domain AJ (Shipment Logistics Model), Domain AK (Delivery & Tracking Governance)
 Phase: 07 Fulfillment & Delivery
 
@@ -15,6 +16,7 @@ packages/contracts/src/fulfillment-delivery
 Establish the contracts module structure for Fulfillment, Shipment, Tracking, and Delivery confirmation.
 
 This phase must enforce:
+
 - stable ULID identifiers
 - tenant isolation (fulfillment/shipment are tenant-scoped)
 - append-only event semantics for tracking
@@ -22,25 +24,25 @@ This phase must enforce:
 
 ## Implementation Location
 
-* packages/contracts/src/fulfillment-delivery/
+- packages/contracts/src/fulfillment-delivery/
 
 ## Implementation Notes
 
-* Use grouped modules:
-  * identifiers
-  * fulfillment (create/query/state transitions)
-  * shipment (create/query/state transitions)
-  * tracking + delivery confirmation (append-only)
-* Ensure contracts do not embed payment/order business meaning beyond references.
+- Use grouped modules:
+  - identifiers
+  - fulfillment (create/query/state transitions)
+  - shipment (create/query/state transitions)
+  - tracking + delivery confirmation (append-only)
+- Ensure contracts do not embed payment/order business meaning beyond references.
 
 ## Acceptance Criteria
 
-* Folder and grouped-module plan is defined.
-* ULID enforcement is required for all identifiers.
+- Folder and grouped-module plan is defined.
+- ULID enforcement is required for all identifiers.
 
 ## Dependencies
 
-* CONTRACTS-51/53 (Order identifiers/contracts) for references
+- CONTRACTS-51/53 (Order identifiers/contracts) for references
 
 ## Estimated Effort
 

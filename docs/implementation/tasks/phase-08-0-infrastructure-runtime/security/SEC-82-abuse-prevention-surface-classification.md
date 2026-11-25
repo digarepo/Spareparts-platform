@@ -1,4 +1,5 @@
 # Task: SEC-82 — Abuse-prevention surface classification (public vs internal)
+
 Blueprint: Domain AC (abuse prevention, non-semantic enforcement)
 Phase: 08 Infrastructure & Runtime
 
@@ -16,24 +17,24 @@ Classify API surfaces so protective controls can be applied consistently and can
 
 ## Implementation Location
 
-* docs/architecture/api-surface-classification.md
+- docs/architecture/api-surface-classification.md
 
 ## Implementation Notes
 
-* Define route groups:
-  * public unauthenticated
-  * customer authenticated
-  * tenant authenticated
-  * platform staff
-* Map each group to baseline rate limits and throttles.
+- Define route groups:
+  - public unauthenticated
+  - customer authenticated
+  - tenant authenticated
+  - platform staff
+- Map each group to baseline rate limits and throttles.
 
 ## Acceptance Criteria
 
-* Classification document exists and is used by rate limiting middleware.
+- Classification document exists and is used by rate limiting middleware.
 
 ## Dependencies
 
-* SEC-80
+- SEC-80
 
 ## Estimated Effort
 

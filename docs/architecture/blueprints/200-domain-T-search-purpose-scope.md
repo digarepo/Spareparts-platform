@@ -1,4 +1,5 @@
 # Blueprint Domain T — Search Purpose, Scope & Index Boundaries
+
 **(Authoritative Source of Truth)**
 
 ---

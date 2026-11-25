@@ -1,4 +1,5 @@
 # Task: RLS-20 — Enable RLS on taxonomy tables
+
 Blueprint: Domain B (Data & Environment Enforcement)
 Phase: 02 Catalog
 
@@ -21,23 +22,22 @@ PostgreSQL schema (migrations or SQL files under `packages/db/rls`)
 
 ## Implementation Notes
 
-* Enable RLS on:
-  * Taxonomy table
-  * Product↔Taxonomy join table (classification assignment)
-  * Any taxonomy history tables (if present in this phase)
-* Use `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`.
+- Enable RLS on:
+  - Taxonomy table
+  - Product↔Taxonomy join table (classification assignment)
+  - Any taxonomy history tables (if present in this phase)
+- Use `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`.
 
 ## Acceptance Criteria
 
-* RLS is enabled for taxonomy and classification tables
-* Verification via `pg_catalog` views confirms RLS is ON
+- RLS is enabled for taxonomy and classification tables
+- Verification via `pg_catalog` views confirms RLS is ON
 
 ## Dependencies
 
-* DB-22 — Add taxonomy models and relations
-* DB-23 — Catalog Phase 2 migration applied (taxonomy tables exist)
+- DB-22 — Add taxonomy models and relations
+- DB-23 — Catalog Phase 2 migration applied (taxonomy tables exist)
 
 ## Estimated Effort
 
 15–30 minutes
-

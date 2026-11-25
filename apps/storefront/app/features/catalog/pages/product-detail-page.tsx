@@ -57,31 +57,21 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
       <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {product.name}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{product.name}</h1>
           {selected?.sku && (
-            <p className="mt-1 font-mono text-xs text-muted-foreground">
-              SKU {selected.sku}
-            </p>
+            <p className="mt-1 font-mono text-xs text-muted-foreground">SKU {selected.sku}</p>
           )}
         </div>
 
-        {product.status !== 'published' && (
-          <StatusPill status={product.status} className="w-fit" />
-        )}
+        {product.status !== 'published' && <StatusPill status={product.status} className="w-fit" />}
 
         {product.description && (
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {product.description}
-          </p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
         )}
 
         {variants.length > 1 && (
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-xs font-medium text-muted-foreground">
-              Options
-            </legend>
+            <legend className="text-xs font-medium text-muted-foreground">Options</legend>
             <div className="flex flex-wrap gap-2">
               {variants.map((v) => (
                 <button
@@ -108,15 +98,11 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               {formatMoney(selected.price)}
             </span>
           ) : (
-            <span className="text-sm text-muted-foreground">
-              Price unavailable
-            </span>
+            <span className="text-sm text-muted-foreground">Price unavailable</span>
           )}
           {selected?.quantity !== undefined && selected.quantity <= 5 && (
             <span className="text-xs text-warning">
-              {selected.quantity === 0
-                ? 'Out of stock'
-                : `Only ${selected.quantity} left`}
+              {selected.quantity === 0 ? 'Out of stock' : `Only ${selected.quantity} left`}
             </span>
           )}
         </div>
@@ -126,8 +112,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             type="button"
             disabled={!purchasable || !selected}
             onClick={() => {
-              if (!sellerTenantId || !selected || selected.price === undefined)
-                return;
+              if (!sellerTenantId || !selected || selected.price === undefined) return;
               addLine({
                 tenantId: sellerTenantId,
                 catalogVariantId: selected.id,
@@ -155,9 +140,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         </div>
 
         {!purchasable && (
-          <p className="text-xs text-muted-foreground">
-            This option isn't purchasable right now.
-          </p>
+          <p className="text-xs text-muted-foreground">This option isn't purchasable right now.</p>
         )}
       </div>
     </div>

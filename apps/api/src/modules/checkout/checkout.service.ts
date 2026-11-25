@@ -1,4 +1,10 @@
-import { Injectable, Logger, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { OrderService } from '../orders/services/order.service';
 import { CartRepository } from '../orders/repositories/cart.repository';
 import { CreateOrderCommand } from '../orders/dto/commands/create-order.command';
@@ -72,7 +78,8 @@ export class CheckoutService {
 
     // Handle idempotency with atomic operations
     if (idempotencyKey) {
-      const idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+      const idempotencyResult =
+        await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
 
       if (!idempotencyResult.isNew) {
         // Key already exists - handle based on state
@@ -96,7 +103,9 @@ export class CheckoutService {
             tenantId,
           });
 
-          throw new BadRequestException('Checkout is currently being processed. Please wait a moment and try again.');
+          throw new BadRequestException(
+            'Checkout is currently being processed. Please wait a moment and try again.',
+          );
         }
 
         if (existingResult?.state === IdempotencyState.FAILED) {
@@ -107,7 +116,9 @@ export class CheckoutService {
             error: existingResult.error,
           });
 
-          throw new BadRequestException(`Previous checkout attempt failed: ${existingResult.error}. Please try again.`);
+          throw new BadRequestException(
+            `Previous checkout attempt failed: ${existingResult.error}. Please try again.`,
+          );
         }
 
         // If no valid result, allow retry (might be corrupted data)
@@ -171,10 +182,7 @@ export class CheckoutService {
    * @param tenantId - Tenant identifier
    * @returns Promise<boolean> Whether cart is eligible for checkout
    */
-  async validateCheckoutEligibility(
-    cartId: string,
-    customerId: string,
-  ): Promise<boolean> {
+  async validateCheckoutEligibility(cartId: string, customerId: string): Promise<boolean> {
     this.logger.debug(`Validating checkout eligibility for cart: ${cartId}`);
 
     try {
@@ -335,7 +343,9 @@ export class CheckoutService {
 
       // Validate item data integrity
       if (!cartItemId || !variantId || !quantity || quantity <= 0) {
-        throw new BadRequestException(`Invalid cart item data: ${JSON.stringify({ cartItemId, variantId, quantity })}`);
+        throw new BadRequestException(
+          `Invalid cart item data: ${JSON.stringify({ cartItemId, variantId, quantity })}`,
+        );
       }
 
       return {

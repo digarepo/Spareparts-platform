@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
-  CallHandler,
-} from '@nestjs/common';
+import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { AuthContext, AuthContextManager } from '../../prisma/auth-context.extension';
 import type { Actor, RequestContext } from '@spareparts/contracts';
@@ -38,9 +33,9 @@ export class AuthContextInterceptor implements NestInterceptor {
    * @returns Observable with auth context set
    */
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const request = context.switchToHttp().getRequest<
-      Request & { auth?: AuthContext; context?: RequestContext }
-    >();
+    const request = context
+      .switchToHttp()
+      .getRequest<Request & { auth?: AuthContext; context?: RequestContext }>();
     const authContext = request.auth;
 
     if (!authContext) {

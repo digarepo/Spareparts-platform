@@ -61,9 +61,7 @@ describe('Catalog API Boundary E2E', () => {
     });
 
     it('forces status=published even when a draft filter is requested', async () => {
-      const response = await request(server)
-        .get('/catalog/products?status=draft')
-        .expect(200);
+      const response = await request(server).get('/catalog/products?status=draft').expect(200);
       for (const p of response.body.products) {
         expect(p.status).toBe('published');
       }
@@ -93,11 +91,7 @@ describe('Catalog API Boundary E2E', () => {
     });
 
     it('rejects product creation with forged tenant headers', async () => {
-      await request(server)
-        .post('/catalog/products')
-        .set(FORGED_HEADERS)
-        .send(product)
-        .expect(400);
+      await request(server).post('/catalog/products').set(FORGED_HEADERS).send(product).expect(400);
     });
 
     it('rejects taxonomy creation with forged tenant headers', async () => {

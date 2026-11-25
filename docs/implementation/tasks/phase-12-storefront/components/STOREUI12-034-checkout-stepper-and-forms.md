@@ -7,6 +7,7 @@ Provide checkout UI with guest-first flow while allowing optional account sign-i
 ## Implementation Notes
 
 Implement components:
+
 - `CheckoutStepper`
 - `CheckoutContactForm` (guest email required)
 - `CheckoutShippingForm`
@@ -14,6 +15,7 @@ Implement components:
 - `CheckoutPaymentSection`
 
 Rules:
+
 - order creation is explicit
 - show per-tenant breakdown at review
 

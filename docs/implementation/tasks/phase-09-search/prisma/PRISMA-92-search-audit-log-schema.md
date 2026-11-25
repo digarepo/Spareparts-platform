@@ -1,4 +1,5 @@
 # Task: PRISMA-92 — Search governance audit log schema
+
 Blueprint: Domain V (auditability)
 Phase: 09 Search
 
@@ -16,24 +17,24 @@ Create an immutable audit log for changes to search relevance/ranking rules, syn
 
 ## Implementation Location
 
-* packages/db/prisma/schema.prisma
+- packages/db/prisma/schema.prisma
 
 ## Implementation Notes
 
-* Audit records must include:
-  * actor_id
-  * scope
-  * change type
-  * before/after references
-  * timestamp
+- Audit records must include:
+  - actor_id
+  - scope
+  - change type
+  - before/after references
+  - timestamp
 
 ## Acceptance Criteria
 
-* Audit log schema exists.
+- Audit log schema exists.
 
 ## Dependencies
 
-* PRISMA-91
+- PRISMA-91
 
 ## Estimated Effort
 

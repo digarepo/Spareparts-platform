@@ -31,8 +31,11 @@ export class GuestSessionService {
    * @returns The plaintext token (shown once), synthetic customer id, expiry
    */
   async createSession(): Promise<{ token: string; customerId: string; expiresAt: Date }> {
-    const rows = await AuthContextManager.withPreAuthContext('customer', undefined, () =>
-      this.prisma.db.$queryRaw<Array<{ token: string; customerId: string; expiresAt: Date }>>`
+    const rows = await AuthContextManager.withPreAuthContext(
+      'customer',
+      undefined,
+      () =>
+        this.prisma.db.$queryRaw<Array<{ token: string; customerId: string; expiresAt: Date }>>`
         SELECT * FROM app.create_guest_session()
       `,
     );
@@ -53,8 +56,11 @@ export class GuestSessionService {
    * @returns The guest customer id, or null when unknown/expired
    */
   async resolveSession(token: string): Promise<string | null> {
-    const rows = await AuthContextManager.withPreAuthContext('customer', undefined, () =>
-      this.prisma.db.$queryRaw<Array<{ customerId: string }>>`
+    const rows = await AuthContextManager.withPreAuthContext(
+      'customer',
+      undefined,
+      () =>
+        this.prisma.db.$queryRaw<Array<{ customerId: string }>>`
         SELECT * FROM app.resolve_guest_session(${token})
       `,
     );

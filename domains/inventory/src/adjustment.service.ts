@@ -5,7 +5,7 @@ import type {
   BulkStockAdjustmentResponse,
   QuantityAdjustment,
   InventoryQuantityBreakdown,
-  StockMovementId
+  StockMovementId,
 } from '@spareparts/contracts';
 import { InventoryAggregate, InventoryQuantityCalculator } from './inventory.aggregate';
 
@@ -42,13 +42,15 @@ export class InventoryAdjustmentService {
 
     const adjustmentAmount = this.calculateAdjustmentAmount(request.adjustment);
 
-    if (!InventoryQuantityCalculator.canAdjustStock(inventory.quantities.onHand, adjustmentAmount)) {
+    if (
+      !InventoryQuantityCalculator.canAdjustStock(inventory.quantities.onHand, adjustmentAmount)
+    ) {
       throw new Error('Stock adjustment would result in negative on-hand quantity');
     }
 
     const updatedQuantities = InventoryQuantityCalculator.applyStockAdjustment(
       inventory.quantities,
-      adjustmentAmount
+      adjustmentAmount,
     );
 
     const movementId: StockMovementId = `mov_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
@@ -111,7 +113,6 @@ export class InventoryAdjustmentService {
         });
 
         inventory.quantities = result.quantities;
-
       } catch (error) {
         results.push({
           catalogVariantId: adjustment.catalogVariantId,
@@ -258,7 +259,7 @@ export class InventoryAdjustmentService {
       quantity: number;
       reason: string;
       referenceId?: string;
-    }
+    },
   ): {
     isValid: boolean;
     errors: string[];
@@ -330,7 +331,7 @@ export class InventoryAdjustmentService {
   static calculateNewQuantities(
     inventory: InventoryAggregate,
     adjustmentType: 'increase' | 'decrease' | 'adjustment',
-    quantity: number
+    quantity: number,
   ): {
     onHandQuantity: number;
     reservedQuantity: number;
@@ -378,7 +379,7 @@ export class StockMovementValidator {
    */
   static validateMovementSemantics(
     adjustment: QuantityAdjustment,
-    currentQuantities: InventoryQuantityBreakdown
+    currentQuantities: InventoryQuantityBreakdown,
   ): void {
     switch (adjustment.adjustmentType) {
       case 'increase':
@@ -402,7 +403,7 @@ export class StockMovementValidator {
    */
   private static validateIncrease(
     adjustment: QuantityAdjustment,
-    currentQuantities: InventoryQuantityBreakdown
+    currentQuantities: InventoryQuantityBreakdown,
   ): void {
     if (adjustment.quantity <= 0) {
       throw new Error('Increase quantity must be positive');
@@ -422,7 +423,7 @@ export class StockMovementValidator {
    */
   private static validateDecrease(
     adjustment: QuantityAdjustment,
-    currentQuantities: InventoryQuantityBreakdown
+    currentQuantities: InventoryQuantityBreakdown,
   ): void {
     if (adjustment.quantity <= 0) {
       throw new Error('Decrease quantity must be positive');
@@ -446,7 +447,7 @@ export class StockMovementValidator {
    */
   private static validateAdjustment(
     adjustment: QuantityAdjustment,
-    currentQuantities: InventoryQuantityBreakdown
+    currentQuantities: InventoryQuantityBreakdown,
   ): void {
     const newOnHand = currentQuantities.onHand + adjustment.quantity;
 

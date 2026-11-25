@@ -19,8 +19,7 @@ export function CheckoutStepper({ current }: { current: CheckoutStep }) {
   return (
     <ol aria-label="Checkout progress" className="flex items-center gap-2">
       {CHECKOUT_STEPS.map((step, i) => {
-        const state =
-          i < currentIndex ? 'done' : i === currentIndex ? 'current' : 'todo';
+        const state = i < currentIndex ? 'done' : i === currentIndex ? 'current' : 'todo';
         return (
           <li key={step.id} className="flex items-center gap-2">
             <span
@@ -37,18 +36,13 @@ export function CheckoutStepper({ current }: { current: CheckoutStep }) {
             </span>
             <span
               className={`text-xs sm:text-sm ${
-                state === 'current'
-                  ? 'font-medium text-foreground'
-                  : 'text-muted-foreground'
+                state === 'current' ? 'font-medium text-foreground' : 'text-muted-foreground'
               }`}
             >
               {step.label}
             </span>
             {i < CHECKOUT_STEPS.length - 1 && (
-              <span
-                className="mx-1 h-px w-4 shrink bg-border sm:w-6"
-                aria-hidden
-              />
+              <span className="mx-1 h-px w-4 shrink bg-border sm:w-6" aria-hidden />
             )}
           </li>
         );

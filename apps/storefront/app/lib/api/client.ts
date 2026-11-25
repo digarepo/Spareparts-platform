@@ -87,8 +87,7 @@ async function request<T>(
     throw normalizeApiError(error);
   }
 
-  const echoedCorrelationId =
-    response.headers.get('x-correlation-id') ?? correlationId;
+  const echoedCorrelationId = response.headers.get('x-correlation-id') ?? correlationId;
 
   if (!response.ok) {
     let code = `HTTP_${response.status}`;
@@ -138,18 +137,10 @@ async function request<T>(
 export const api = {
   get: <T>(path: string, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
     request<T>(path, { ...options, method: 'GET' }, schema),
-  post: <T>(
-    path: string,
-    body?: unknown,
-    options: RequestOptions = {},
-    schema?: z.ZodType<T>,
-  ) => request<T>(path, { ...options, method: 'POST', body }, schema),
-  patch: <T>(
-    path: string,
-    body?: unknown,
-    options: RequestOptions = {},
-    schema?: z.ZodType<T>,
-  ) => request<T>(path, { ...options, method: 'PATCH', body }, schema),
+  post: <T>(path: string, body?: unknown, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
+    request<T>(path, { ...options, method: 'POST', body }, schema),
+  patch: <T>(path: string, body?: unknown, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
+    request<T>(path, { ...options, method: 'PATCH', body }, schema),
   delete: <T>(path: string, options: RequestOptions = {}) =>
     request<T>(path, { ...options, method: 'DELETE' }),
 };

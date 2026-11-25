@@ -1,4 +1,5 @@
 # Task: OPS-91 — Search change log (ranking/relevance governance)
+
 Blueprint: Domain V (auditability, change control)
 Phase: 09 Search
 
@@ -16,24 +17,24 @@ Create an operational change log standard for search behavior changes (synonyms,
 
 ## Implementation Location
 
-* docs/ops/search-change-log.md
+- docs/ops/search-change-log.md
 
 ## Implementation Notes
 
-* Must record:
-  * who approved
-  * what changed
-  * why
-  * expected impact
-  * rollback plan
+- Must record:
+  - who approved
+  - what changed
+  - why
+  - expected impact
+  - rollback plan
 
 ## Acceptance Criteria
 
-* Change log format exists and is adopted.
+- Change log format exists and is adopted.
 
 ## Dependencies
 
-* PRISMA-92
+- PRISMA-92
 
 ## Estimated Effort
 

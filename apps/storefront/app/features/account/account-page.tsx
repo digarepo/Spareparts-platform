@@ -42,12 +42,7 @@ export function AccountPage() {
             Notifications
           </Link>
         </nav>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-fit"
-          onClick={signOut}
-        >
+        <Button type="button" variant="outline" className="w-fit" onClick={signOut}>
           Sign out
         </Button>
       </div>
@@ -59,8 +54,8 @@ export function AccountPage() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Optional — you can browse and check out as a guest. An account keeps
-          your order history and details.
+          Optional — you can browse and check out as a guest. An account keeps your order history
+          and details.
         </p>
       </div>
 

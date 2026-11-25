@@ -1,6 +1,6 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { withAuthContext, PrismaAuthContext } from "./auth-context.extension";
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import { withAuthContext, PrismaAuthContext } from './auth-context.extension';
 
 /**
  * Extended Prisma client with auth context capabilities.

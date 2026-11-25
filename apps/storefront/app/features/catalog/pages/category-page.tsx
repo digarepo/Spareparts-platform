@@ -21,13 +21,7 @@ const PAGE_SIZE = 24;
  *   work without any search infrastructure. Sort/page state lives in the
  *   URL.
  */
-export function CategoryPage({
-  taxonomyId,
-  page,
-}: {
-  taxonomyId: string;
-  page: number;
-}) {
+export function CategoryPage({ taxonomyId, page }: { taxonomyId: string; page: number }) {
   const [params] = useSearchParams();
   const sort = (params.get('sort') as SearchSortValue) ?? 'relevance';
   const taxonomies = useTaxonomies();
@@ -43,33 +37,22 @@ export function CategoryPage({
   const sorted = useMemo(() => {
     const list = products.data?.products;
     if (!list) return [];
-    if (sort === 'name-asc')
-      return [...list].sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === 'name-desc')
-      return [...list].sort((a, b) => b.name.localeCompare(a.name));
+    if (sort === 'name-asc') return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'name-desc') return [...list].sort((a, b) => b.name.localeCompare(a.name));
     return list;
   }, [products.data, sort]);
 
   if (products.isError) {
-    return (
-      <AppErrorState
-        error={products.error}
-        onRetry={() => products.refetch()}
-      />
-    );
+    return <AppErrorState error={products.error} onRetry={() => products.refetch()} />;
   }
 
   if (taxonomies.data && !taxonomy) {
     return <NotFoundState title="Category not found" />;
   }
 
-  const trail = taxonomy
-    ? buildTaxonomyTrail(taxonomies.data?.taxonomies ?? [], taxonomy.id)
-    : [];
+  const trail = taxonomy ? buildTaxonomyTrail(taxonomies.data?.taxonomies ?? [], taxonomy.id) : [];
   const children = taxonomy
-    ? (taxonomies.data?.taxonomies ?? []).filter(
-        (t) => t.parentId === taxonomy.id,
-      )
+    ? (taxonomies.data?.taxonomies ?? []).filter((t) => t.parentId === taxonomy.id)
     : [];
 
   return (
@@ -78,9 +61,7 @@ export function CategoryPage({
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Category
-          </p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Category</p>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
             {taxonomy?.label ?? 'Browse'}
           </h1>
@@ -88,9 +69,7 @@ export function CategoryPage({
         <SearchSort />
       </div>
 
-      {children.length > 0 && (
-        <CategoryNav taxonomies={children} activeId={taxonomy?.id} />
-      )}
+      {children.length > 0 && <CategoryNav taxonomies={children} activeId={taxonomy?.id} />}
 
       {products.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>

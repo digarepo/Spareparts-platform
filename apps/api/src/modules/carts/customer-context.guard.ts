@@ -37,9 +37,9 @@ export class CustomerContextGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<
-      Request & { auth?: AuthContext; user?: Record<string, unknown> }
-    >();
+    const request = context
+      .switchToHttp()
+      .getRequest<Request & { auth?: AuthContext; user?: Record<string, unknown> }>();
 
     const bearer = this.extractBearer(request);
     if (bearer) {
@@ -69,12 +69,16 @@ export class CustomerContextGuard implements CanActivate {
       throw new ForbiddenException('Customer scope required');
     }
 
-    this.establish(request, {
-      identityId: payload.identityId,
-      accountId: payload.accountId,
-      scope: 'customer',
-      tenantId: payload.tenantId,
-    }, false);
+    this.establish(
+      request,
+      {
+        identityId: payload.identityId,
+        accountId: payload.accountId,
+        scope: 'customer',
+        tenantId: payload.tenantId,
+      },
+      false,
+    );
     return true;
   }
 
@@ -87,11 +91,15 @@ export class CustomerContextGuard implements CanActivate {
       throw new UnauthorizedException('Invalid or expired cart session');
     }
 
-    this.establish(request, {
-      identityId: customerId,
-      accountId: customerId,
-      scope: 'customer',
-    }, true);
+    this.establish(
+      request,
+      {
+        identityId: customerId,
+        accountId: customerId,
+        scope: 'customer',
+      },
+      true,
+    );
     return true;
   }
 

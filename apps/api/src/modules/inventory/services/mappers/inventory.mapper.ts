@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { InventoryItem } from '@prisma/client';
-import type {
-  InventorySnapshot,
-  InventoryQuantityBreakdown
-} from '@spareparts/contracts';
+import type { InventorySnapshot, InventoryQuantityBreakdown } from '@spareparts/contracts';
 
 /**
  * Mapper for transforming inventory entities to DTOs.
@@ -26,7 +23,8 @@ export class InventoryMapper {
       onHand: inventory.onHandQuantity,
       reserved: inventory.reservedQuantity,
       allocated: inventory.allocatedQuantity,
-      available: inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity,
+      available:
+        inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity,
     };
 
     return {
@@ -56,7 +54,7 @@ export class InventoryMapper {
    * @returns Array of inventory snapshots
    */
   toSnapshotList(inventories: InventoryItem[]): InventorySnapshot[] {
-    return inventories.map(inventory => this.toSnapshot(inventory));
+    return inventories.map((inventory) => this.toSnapshot(inventory));
   }
 
   /**
@@ -65,12 +63,15 @@ export class InventoryMapper {
    * @param inventory - Prisma inventory entity
    * @returns Inventory status
    */
-  private getInventoryStatus(inventory: InventoryItem): 'in_stock' | 'low_stock' | 'out_of_stock' | 'discontinued' {
+  private getInventoryStatus(
+    inventory: InventoryItem,
+  ): 'in_stock' | 'low_stock' | 'out_of_stock' | 'discontinued' {
     if (!inventory.isActive) {
       return 'discontinued';
     }
 
-    const available = inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity;
+    const available =
+      inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity;
 
     if (available <= 0) {
       return 'out_of_stock';
@@ -97,7 +98,8 @@ export class InventoryMapper {
         onHand: inventory.onHandQuantity,
         reserved: inventory.reservedQuantity,
         allocated: inventory.allocatedQuantity,
-        available: inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity,
+        available:
+          inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity,
       },
       status: this.getInventoryStatus(inventory),
       isActive: inventory.isActive,
@@ -122,7 +124,7 @@ export class InventoryMapper {
     totalPages: number;
   }) {
     return {
-      items: result.items.map(item => this.toListItem(item)),
+      items: result.items.map((item) => this.toListItem(item)),
       pagination: {
         page: result.page,
         limit: result.limit,

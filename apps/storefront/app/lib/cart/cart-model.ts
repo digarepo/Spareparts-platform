@@ -137,12 +137,8 @@ export function reconcileLines(
     const current = truth.get(line.catalogVariantId);
     if (!current || current.price === undefined) return [];
     const quantity =
-      current.quantity !== undefined
-        ? Math.min(line.quantity, current.quantity)
-        : line.quantity;
+      current.quantity !== undefined ? Math.min(line.quantity, current.quantity) : line.quantity;
     if (quantity <= 0) return [];
-    return [
-      { ...line, quantity, observedUnitPrice: current.price },
-    ];
+    return [{ ...line, quantity, observedUnitPrice: current.price }];
   });
 }

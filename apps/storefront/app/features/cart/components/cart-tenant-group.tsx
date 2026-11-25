@@ -43,8 +43,7 @@ export function CartTenantGroup({
       </ul>
       <footer className="flex justify-end border-t border-border px-4 py-2 text-sm">
         <span className="text-muted-foreground">
-          Seller subtotal:{' '}
-          <PriceDisplay amount={group.subtotal} className="ml-1" />
+          Seller subtotal: <PriceDisplay amount={group.subtotal} className="ml-1" />
         </span>
       </footer>
     </section>

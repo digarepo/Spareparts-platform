@@ -19,7 +19,7 @@ export function validateScopeOperation(
   actorScope: Scope,
   targetScope: Scope,
   actorTenantId?: string,
-  targetTenantId?: string
+  targetTenantId?: string,
 ): boolean {
   // Platform actors can access any scope
   if (actorScope === 'platform') {
@@ -38,7 +38,7 @@ export function validateScopeOperation(
 
   // For tenant and customer scopes, tenant ID must match
   if (actorTenantId !== targetTenantId) {
-        return false;
+    return false;
   }
 
   return true;

@@ -10,11 +10,7 @@ import type { TaxonomyView } from '../../../lib/contracts';
  * - **Invariants:** filter state lives in the URL — the component only
  *   reads/writes `searchParams`, so SSR and hydration stay consistent.
  */
-export function SearchFilters({
-  taxonomies,
-}: {
-  taxonomies: TaxonomyView[];
-}) {
+export function SearchFilters({ taxonomies }: { taxonomies: TaxonomyView[] }) {
   const [params, setParams] = useSearchParams();
   const active = params.get('category') ?? '';
 

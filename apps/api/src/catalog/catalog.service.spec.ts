@@ -1,8 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CatalogService } from './catalog.service';
 import { CatalogRepository } from './catalog.repository';
-import { NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import type { RequestContext, ProductCreateRequest, TaxonomyCreateRequest, ClassificationAssignRequest } from '@spareparts/contracts';
+import {
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import type {
+  RequestContext,
+  ProductCreateRequest,
+  TaxonomyCreateRequest,
+  ClassificationAssignRequest,
+} from '@spareparts/contracts';
 
 describe('CatalogService', () => {
   let service: CatalogService;
@@ -101,11 +111,17 @@ describe('CatalogService', () => {
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });
-        expect(repository.findBySlug).toHaveBeenCalledWith(productRequest.slug, mockContext.tenantId!);
-        expect(repository.create).toHaveBeenCalledWith({
-          ...productRequest,
-          tenantId: mockContext.tenantId!,
-        }, mockContext);
+        expect(repository.findBySlug).toHaveBeenCalledWith(
+          productRequest.slug,
+          mockContext.tenantId!,
+        );
+        expect(repository.create).toHaveBeenCalledWith(
+          {
+            ...productRequest,
+            tenantId: mockContext.tenantId!,
+          },
+          mockContext,
+        );
       });
 
       it('should throw ConflictException when slug already exists', async () => {
@@ -126,8 +142,9 @@ describe('CatalogService', () => {
         } as any);
 
         // Act & Assert
-        await expect(service.createProduct(productRequest, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(service.createProduct(productRequest, mockContext)).rejects.toThrow(
+          ConflictException,
+        );
       });
 
       it('should throw BadRequestException when tenant context is missing', async () => {
@@ -145,8 +162,9 @@ describe('CatalogService', () => {
         };
 
         // Act & Assert
-        await expect(service.createProduct(productRequest, invalidContext))
-          .rejects.toThrow(BadRequestException);
+        await expect(service.createProduct(productRequest, invalidContext)).rejects.toThrow(
+          BadRequestException,
+        );
       });
     });
 
@@ -209,8 +227,9 @@ describe('CatalogService', () => {
         vi.spyOn(repository, 'findById').mockResolvedValue(null);
 
         // Act & Assert
-        await expect(service.updateProduct(productId, updateRequest, mockContext))
-          .rejects.toThrow(NotFoundException);
+        await expect(service.updateProduct(productId, updateRequest, mockContext)).rejects.toThrow(
+          NotFoundException,
+        );
       });
     });
 
@@ -273,8 +292,9 @@ describe('CatalogService', () => {
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
 
         // Act & Assert
-        await expect(service.publishProduct(productId, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(service.publishProduct(productId, mockContext)).rejects.toThrow(
+          ConflictException,
+        );
       });
     });
   });
@@ -314,7 +334,7 @@ describe('CatalogService', () => {
         expect(repository.findTaxonomyByLabelAndParent).toHaveBeenCalledWith(
           'Test Category',
           null,
-          'test-tenant-id'
+          'test-tenant-id',
         );
       });
 
@@ -332,8 +352,9 @@ describe('CatalogService', () => {
         } as any);
 
         // Act & Assert
-        await expect(service.createTaxonomy(taxonomyRequest, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(service.createTaxonomy(taxonomyRequest, mockContext)).rejects.toThrow(
+          ConflictException,
+        );
       });
 
       it('should throw ForbiddenException when non-platform operator tries to create platform-owned taxonomy', async () => {
@@ -347,8 +368,9 @@ describe('CatalogService', () => {
         vi.spyOn(repository, 'findTaxonomyByLabelAndParent').mockResolvedValue(null);
 
         // Act & Assert
-        await expect(service.createTaxonomy(taxonomyRequest, mockContext))
-          .rejects.toThrow(ForbiddenException);
+        await expect(service.createTaxonomy(taxonomyRequest, mockContext)).rejects.toThrow(
+          ForbiddenException,
+        );
       });
     });
 
@@ -409,8 +431,9 @@ describe('CatalogService', () => {
         vi.spyOn(repository, 'findTaxonomyById').mockResolvedValue(platformTaxonomy);
 
         // Act & Assert
-        await expect(service.updateTaxonomy(taxonomyId, updateRequest, mockContext))
-          .rejects.toThrow(ForbiddenException);
+        await expect(
+          service.updateTaxonomy(taxonomyId, updateRequest, mockContext),
+        ).rejects.toThrow(ForbiddenException);
       });
     });
   });
@@ -449,21 +472,30 @@ describe('CatalogService', () => {
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
         vi.spyOn(repository, 'findTaxonomyById').mockResolvedValue(existingTaxonomy);
         vi.spyOn(repository, 'findClassificationAssignment').mockResolvedValue(null);
-        vi.spyOn(repository, 'createClassificationAssignment').mockResolvedValue(expectedAssignment);
+        vi.spyOn(repository, 'createClassificationAssignment').mockResolvedValue(
+          expectedAssignment,
+        );
 
         // Act
-        const result = await service.assignProductToTaxonomy(productId, assignmentRequest, mockContext);
+        const result = await service.assignProductToTaxonomy(
+          productId,
+          assignmentRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result).toEqual(expectedAssignment);
         expect(repository.findById).toHaveBeenCalledWith(productId, 'test-tenant-id');
-        expect(repository.findTaxonomyById).toHaveBeenCalledWith('test-taxonomy-id', 'test-tenant-id');
+        expect(repository.findTaxonomyById).toHaveBeenCalledWith(
+          'test-taxonomy-id',
+          'test-tenant-id',
+        );
         expect(repository.createClassificationAssignment).toHaveBeenCalledWith(
           {
             productId,
             taxonomyId: 'test-taxonomy-id',
           },
-          mockContext
+          mockContext,
         );
       });
 
@@ -476,14 +508,17 @@ describe('CatalogService', () => {
         };
 
         vi.spyOn(repository, 'findById').mockResolvedValue({ id: productId } as any);
-        vi.spyOn(repository, 'findTaxonomyById').mockResolvedValue({ id: 'test-taxonomy-id' } as any);
+        vi.spyOn(repository, 'findTaxonomyById').mockResolvedValue({
+          id: 'test-taxonomy-id',
+        } as any);
         vi.spyOn(repository, 'findClassificationAssignment').mockResolvedValue({
           id: 'existing-assignment-id',
         } as any);
 
         // Act & Assert
-        await expect(service.assignProductToTaxonomy(productId, assignmentRequest, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(
+          service.assignProductToTaxonomy(productId, assignmentRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
       });
     });
   });
@@ -552,8 +587,9 @@ describe('CatalogService', () => {
         const taxonomyId = 'test-taxonomy-id';
 
         // Act & Assert
-        await expect(service.hardDeleteTaxonomy(taxonomyId, mockContext))
-          .rejects.toThrow(ForbiddenException);
+        await expect(service.hardDeleteTaxonomy(taxonomyId, mockContext)).rejects.toThrow(
+          ForbiddenException,
+        );
       });
     });
   });
@@ -576,8 +612,7 @@ describe('CatalogService', () => {
         };
 
         // Act & Assert
-        expect(() => (service as any).requireTenantId(invalidContext))
-          .toThrow(BadRequestException);
+        expect(() => (service as any).requireTenantId(invalidContext)).toThrow(BadRequestException);
       });
     });
   });

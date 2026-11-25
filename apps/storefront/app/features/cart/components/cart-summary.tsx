@@ -35,9 +35,7 @@ export function CartSummary({
       </div>
       <div className="flex flex-col items-end gap-1">
         <Button asChild disabled={hasStaleDiffs || checking}>
-          <Link to={ROUTES.checkout}>
-            {checking ? 'Checking prices…' : 'Proceed to checkout'}
-          </Link>
+          <Link to={ROUTES.checkout}>{checking ? 'Checking prices…' : 'Proceed to checkout'}</Link>
         </Button>
         {hasStaleDiffs && (
           <p className="text-center text-xs text-muted-foreground">

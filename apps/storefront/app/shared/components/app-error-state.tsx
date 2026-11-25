@@ -21,8 +21,7 @@ export function AppErrorState({
       ? error.correlationId
       : undefined;
 
-  const message =
-    error instanceof Error ? error.message : 'An unexpected error occurred.';
+  const message = error instanceof Error ? error.message : 'An unexpected error occurred.';
 
   return (
     <div
@@ -32,9 +31,7 @@ export function AppErrorState({
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       <p className="text-sm text-muted-foreground">{message}</p>
       {correlationId && (
-        <p className="font-mono text-xs text-muted-foreground">
-          Reference: {correlationId}
-        </p>
+        <p className="font-mono text-xs text-muted-foreground">Reference: {correlationId}</p>
       )}
       {onRetry && (
         <button

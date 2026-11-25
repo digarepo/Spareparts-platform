@@ -27,27 +27,16 @@ export function CartLineItem({
           <span aria-hidden>⚙</span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">
-            {line.productName}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {line.variantName}
-          </p>
+          <p className="truncate text-sm font-medium text-foreground">{line.productName}</p>
+          <p className="truncate text-xs text-muted-foreground">{line.variantName}</p>
           {diff?.kind === 'price_changed' && (
             <p className="mt-0.5 text-xs text-warning">
-              Was{' '}
-              <PriceDisplay
-                amount={line.observedUnitPrice}
-                muted
-                strikethrough
-              />{' '}
-              → now <PriceDisplay amount={diff.currentPrice} />
+              Was <PriceDisplay amount={line.observedUnitPrice} muted strikethrough /> → now{' '}
+              <PriceDisplay amount={diff.currentPrice} />
             </p>
           )}
           {diff?.kind === 'unavailable' && (
-            <p className="mt-0.5 text-xs text-destructive">
-              No longer available
-            </p>
+            <p className="mt-0.5 text-xs text-destructive">No longer available</p>
           )}
           {diff?.kind === 'quantity_reduced' && (
             <p className="mt-0.5 text-xs text-warning">
@@ -65,9 +54,7 @@ export function CartLineItem({
           type="number"
           min={1}
           value={line.quantity}
-          onChange={(e) =>
-            onUpdateQuantity(line.lineId, Number(e.target.value))
-          }
+          onChange={(e) => onUpdateQuantity(line.lineId, Number(e.target.value))}
           className="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-center text-sm"
         />
         <PriceDisplay

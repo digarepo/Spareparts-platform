@@ -20,20 +20,19 @@ export function PaymentOutcomeTimeline({ order }: { order: OrderView }) {
   const metadata = order.metadata ?? {};
   const method =
     typeof metadata['paymentMethod'] === 'string'
-      ? METHOD_LABELS[metadata['paymentMethod']] ?? metadata['paymentMethod']
+      ? (METHOD_LABELS[metadata['paymentMethod']] ?? metadata['paymentMethod'])
       : undefined;
 
   return (
     <div className="flex flex-col gap-2">
       {method ? (
         <p className="text-sm text-muted-foreground">
-          Payment method:{' '}
-          <span className="font-medium text-foreground">{method}</span>
+          Payment method: <span className="font-medium text-foreground">{method}</span>
         </p>
       ) : null}
       <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-        No payment attempts recorded yet. Payment outcomes appear here as
-        they happen — a failed attempt does not cancel the order.
+        No payment attempts recorded yet. Payment outcomes appear here as they happen — a failed
+        attempt does not cancel the order.
       </p>
     </div>
   );

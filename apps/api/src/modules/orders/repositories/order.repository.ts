@@ -1,7 +1,14 @@
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { ulid } from 'ulid';
-import { PrismaClient, Prisma, Order, OrderItem, Cart, CartItem as PrismaCartItem } from '@prisma/client';
+import {
+  PrismaClient,
+  Prisma,
+  Order,
+  OrderItem,
+  Cart,
+  CartItem as PrismaCartItem,
+} from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -124,8 +131,8 @@ export class OrderRepository {
             },
             createdAt: new Date(),
           },
-        })
-      )
+        }),
+      ),
     );
 
     // Update cart status to converted
@@ -268,7 +275,9 @@ export class OrderRepository {
 
     const totalPages = Math.ceil(total / limit);
 
-    this.logger.debug(`Found ${orders.length} orders for customer: ${customerId} (page ${page}/${totalPages})`);
+    this.logger.debug(
+      `Found ${orders.length} orders for customer: ${customerId} (page ${page}/${totalPages})`,
+    );
 
     const ordersWithItems = orders.map((order: Order & { items: OrderItem[] }) => ({
       ...order,
@@ -297,10 +306,7 @@ export class OrderRepository {
    * @throws {NotFoundException} When order not found
    * @throws {ConflictException} When status transition is invalid
    */
-  async updateOrderStatus(
-    data: UpdateOrderStatusData,
-    tx?: PrismaClient,
-  ): Promise<Order> {
+  async updateOrderStatus(data: UpdateOrderStatusData, tx?: PrismaClient): Promise<Order> {
     const client = tx || this.prisma;
     this.logger.log(`Updating order status: ${data.orderId} to ${data.newStatus}`);
 
@@ -325,7 +331,7 @@ export class OrderRepository {
         status: data.newStatus,
         updatedAt: new Date(),
         metadata: {
-          ...(order.metadata as Record<string, unknown> || {}),
+          ...((order.metadata as Record<string, unknown>) || {}),
           lastStatusUpdate: {
             previousStatus: order.status,
             newStatus: data.newStatus,
@@ -364,10 +370,7 @@ export class OrderRepository {
    * @returns Promise<Order> Updated order with shipping info
    * @throws {NotFoundException} When order not found
    */
-  async updateShippingInfo(
-    data: UpdateShippingData,
-    tx?: PrismaClient,
-  ): Promise<Order> {
+  async updateShippingInfo(data: UpdateShippingData, tx?: PrismaClient): Promise<Order> {
     const client = tx || this.prisma;
     this.logger.log(`Updating shipping info for order: ${data.orderId}`);
 
@@ -385,9 +388,11 @@ export class OrderRepository {
     const updatedOrder = await client.order.update({
       where: { id: data.orderId },
       data: {
-        shippingAddress: data.shippingAddress ? data.shippingAddress as Prisma.InputJsonValue : (order.shippingAddress || undefined),
+        shippingAddress: data.shippingAddress
+          ? (data.shippingAddress as Prisma.InputJsonValue)
+          : order.shippingAddress || undefined,
         metadata: {
-          ...(order.metadata as Record<string, unknown> || {}),
+          ...((order.metadata as Record<string, unknown>) || {}),
           shipping: {
             provider: data.provider,
             trackingNumber: data.trackingNumber,
@@ -416,13 +421,10 @@ export class OrderRepository {
    */
   private calculateOrderTotals(items: PrismaCartItem[], vatIncluded: boolean): OrderTotals {
     // Calculate subtotal from items (using Decimal for precision)
-    const subtotal = items.reduce(
-      (sum, item) => {
-        const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
-        return sum.plus(itemTotal);
-      },
-      new Decimal(0),
-    );
+    const subtotal = items.reduce((sum, item) => {
+      const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
+      return sum.plus(itemTotal);
+    }, new Decimal(0));
 
     // Calculate VAT based on price context
     let taxAmount: Decimal;
@@ -515,7 +517,7 @@ export class OrderRepository {
     if (!allowedTransitions.includes(newStatus)) {
       throw new ConflictException(
         `Invalid status transition from ${currentStatus} to ${newStatus}. ` +
-        `Allowed transitions: ${allowedTransitions.join(', ')}`
+          `Allowed transitions: ${allowedTransitions.join(', ')}`,
       );
     }
   }
@@ -529,7 +531,6 @@ export class OrderRepository {
   private generateULID(): string {
     return ulid();
   }
-
 }
 
 // Type definitions for the repository

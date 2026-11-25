@@ -6,7 +6,7 @@ import type {
   InventoryReservationId,
   CatalogVariantId,
   InventoryTenantId,
-  InventoryQuantityBreakdown
+  InventoryQuantityBreakdown,
 } from '@spareparts/contracts';
 import { InventoryAggregate, InventoryQuantityCalculator } from './inventory.aggregate';
 
@@ -47,7 +47,7 @@ export class InventoryReservationService {
 
     const updatedQuantities = InventoryQuantityCalculator.applyReservation(
       inventory.quantities,
-      request.quantity
+      request.quantity,
     );
 
     const reservationId: InventoryReservationId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
@@ -98,7 +98,7 @@ export class InventoryReservationService {
 
     const updatedQuantities = InventoryQuantityCalculator.releaseReservation(
       inventory.quantities,
-      currentReservationQuantity
+      currentReservationQuantity,
     );
 
     return {
@@ -128,12 +128,12 @@ export class InventoryReservationService {
 
     const releasedQuantities = InventoryQuantityCalculator.releaseReservation(
       inventory.quantities,
-      reservationQuantity
+      reservationQuantity,
     );
 
     const allocatedQuantities = InventoryQuantityCalculator.applyAllocation(
       releasedQuantities,
-      reservationQuantity
+      reservationQuantity,
     );
 
     return allocatedQuantities;
@@ -238,10 +238,10 @@ export class ReservationStateMachine {
    */
   static isValidTransition(fromState: string, toState: string): boolean {
     const validTransitions: Record<string, string[]> = {
-      'active': ['released', 'expired', 'converted'],
-      'released': [],
-      'expired': [],
-      'converted': [],
+      active: ['released', 'expired', 'converted'],
+      released: [],
+      expired: [],
+      converted: [],
     };
 
     return validTransitions[fromState]?.includes(toState) || false;
@@ -255,10 +255,10 @@ export class ReservationStateMachine {
    */
   static getNextValidStates(currentState: string): string[] {
     const validTransitions: Record<string, string[]> = {
-      'active': ['released', 'expired', 'converted'],
-      'released': [],
-      'expired': [],
-      'converted': [],
+      active: ['released', 'expired', 'converted'],
+      released: [],
+      expired: [],
+      converted: [],
     };
 
     return validTransitions[currentState] || [];
@@ -275,7 +275,7 @@ export class ReservationStateMachine {
   static determineState(
     createdAt: Date,
     releasedAt?: Date,
-    expiresAt?: Date
+    expiresAt?: Date,
   ): 'active' | 'released' | 'expired' {
     if (releasedAt) {
       return 'released';

@@ -165,11 +165,16 @@ export class InventorySellabilityService {
    */
   private static calculateSellabilityDecision(
     inventory: InventoryAggregate,
-    config: SellabilityRuleConfig
-  ): { decision: SellabilityDecision; reason: SellabilityReason; warnings?: string[]; estimatedRestockDate?: Date } {
+    config: SellabilityRuleConfig,
+  ): {
+    decision: SellabilityDecision;
+    reason: SellabilityReason;
+    warnings?: string[];
+    estimatedRestockDate?: Date;
+  } {
     // Check for rule overrides first
     const override = config.ruleOverrides?.find(
-      override => override.catalogVariantId === inventory.catalogVariantId
+      (override) => override.catalogVariantId === inventory.catalogVariantId,
     );
 
     if (override) {
@@ -235,10 +240,15 @@ export class InventorySellabilityService {
    * @param config - Sellability configuration
    * @returns Whether immediate fulfillment is possible
    */
-  private static canFulfillImmediately(inventory: InventoryAggregate, config: SellabilityRuleConfig): boolean {
-    return inventory.quantities.available >= config.minimumAvailableQuantity &&
-           inventory.status.isActive &&
-           inventory.status.isSellable;
+  private static canFulfillImmediately(
+    inventory: InventoryAggregate,
+    config: SellabilityRuleConfig,
+  ): boolean {
+    return (
+      inventory.quantities.available >= config.minimumAvailableQuantity &&
+      inventory.status.isActive &&
+      inventory.status.isSellable
+    );
   }
 
   /**
@@ -248,8 +258,13 @@ export class InventorySellabilityService {
    * @param config - Sellability configuration
    * @returns Maximum order quantity
    */
-  private static calculateMaximumOrderQuantity(inventory: InventoryAggregate, config: SellabilityRuleConfig): number {
-    const maxByPercentage = Math.floor(inventory.quantities.onHand * (config.maxOrderPercentage / 100));
+  private static calculateMaximumOrderQuantity(
+    inventory: InventoryAggregate,
+    config: SellabilityRuleConfig,
+  ): number {
+    const maxByPercentage = Math.floor(
+      inventory.quantities.onHand * (config.maxOrderPercentage / 100),
+    );
     const maxByAvailable = inventory.quantities.available;
 
     return Math.min(maxByPercentage, maxByAvailable);
@@ -335,7 +350,9 @@ export class InventorySellabilityService {
     return {
       ...this.defaultConfig,
       ruleOverrides: [
-        ...(this.defaultConfig.ruleOverrides || []).filter(o => o.catalogVariantId !== params.catalogVariantId),
+        ...(this.defaultConfig.ruleOverrides || []).filter(
+          (o) => o.catalogVariantId !== params.catalogVariantId,
+        ),
         override,
       ],
     };
@@ -350,7 +367,9 @@ export class InventorySellabilityService {
   static removeRuleOverride(catalogVariantId: CatalogVariantId): SellabilityRuleConfig {
     return {
       ...this.defaultConfig,
-      ruleOverrides: (this.defaultConfig.ruleOverrides || []).filter(o => o.catalogVariantId !== catalogVariantId),
+      ruleOverrides: (this.defaultConfig.ruleOverrides || []).filter(
+        (o) => o.catalogVariantId !== catalogVariantId,
+      ),
     };
   }
 }

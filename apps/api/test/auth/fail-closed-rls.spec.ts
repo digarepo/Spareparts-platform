@@ -52,9 +52,8 @@ describe('Fail-Closed RLS Validation', () => {
 
   it('rejects requests with an invalid AuthContext shape', async () => {
     await expect(
-      AuthContextManager.withContext(
-        { scope: 'invalid-scope' } as never,
-        () => prisma.db.account.findMany(),
+      AuthContextManager.withContext({ scope: 'invalid-scope' } as never, () =>
+        prisma.db.account.findMany(),
       ),
     ).rejects.toBeTruthy();
   });

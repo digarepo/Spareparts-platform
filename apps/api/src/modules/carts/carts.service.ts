@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { generateULID } from '@spareparts/contracts';
 import { Decimal } from 'decimal.js';
@@ -239,7 +235,12 @@ export class CartsService {
         };
 
         if (!variant || variant.product.status !== 'published') {
-          reportLines.push({ ...base, status: 'unavailable', currentPrice: null, issues: ['no longer available'] });
+          reportLines.push({
+            ...base,
+            status: 'unavailable',
+            currentPrice: null,
+            issues: ['no longer available'],
+          });
           continue;
         }
 
@@ -252,7 +253,12 @@ export class CartsService {
             : null;
 
         if (currentPrice === null) {
-          reportLines.push({ ...base, status: 'unavailable', currentPrice: null, issues: ['not purchasable'] });
+          reportLines.push({
+            ...base,
+            status: 'unavailable',
+            currentPrice: null,
+            issues: ['not purchasable'],
+          });
           continue;
         }
 
@@ -339,7 +345,10 @@ export class CartsService {
     const grandTotal = cartViews
       .reduce((sum, c) => sum.plus(new Decimal(c.subtotal)), new Decimal(0))
       .toFixed(2);
-    const itemCount = cartViews.reduce((n, c) => n + c.items.reduce((q, i) => q + i.quantity, 0), 0);
+    const itemCount = cartViews.reduce(
+      (n, c) => n + c.items.reduce((q, i) => q + i.quantity, 0),
+      0,
+    );
 
     return { customerId, carts: cartViews, itemCount, grandTotal };
   }

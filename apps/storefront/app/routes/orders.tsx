@@ -4,10 +4,7 @@ import { OrdersPage } from '../features/account/orders-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [
-    { title: 'Orders — Spareparts' },
-    { name: 'robots', content: 'noindex' },
-  ];
+  return [{ title: 'Orders — Spareparts' }, { name: 'robots', content: 'noindex' }];
 }
 
 export default function Orders() {

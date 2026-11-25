@@ -23,50 +23,50 @@ import type { Request } from 'express';
  */
 @Injectable()
 export class OptionalAuthGuard implements CanActivate {
-    constructor(
-        private readonly tokenService: TokenService,
-        private readonly prisma: PrismaService,
-    ) {}
+  constructor(
+    private readonly tokenService: TokenService,
+    private readonly prisma: PrismaService,
+  ) {}
 
-    async canActivate(context: ExecutionContext): Promise<boolean> {
-        const request = context.switchToHttp().getRequest<Request & { auth?: AuthContext }>();
-        const token = this.extractTokenFromRequest(request);
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request & { auth?: AuthContext }>();
+    const token = this.extractTokenFromRequest(request);
 
-        if (!token) {
-            return true;
-        }
-
-        try {
-            const payload = await this.tokenService.validateAccessToken(token);
-
-            const authContext: AuthContext = {
-                identityId: payload.identityId,
-                accountId: payload.accountId,
-                scope: payload.scope,
-                tenantId: payload.tenantId,
-            };
-
-            request.auth = authContext;
-            request.user = {
-                sub: authContext.accountId,
-                identityId: authContext.identityId,
-                accountId: authContext.accountId,
-                scopes: [authContext.scope],
-                tenantId: authContext.tenantId,
-            };
-
-            this.prisma.setAuthContext(authContext);
-            return true;
-        } catch (error) {
-            throw new UnauthorizedException('Invalid or expired authentication token');
-        }
+    if (!token) {
+      return true;
     }
 
-    private extractTokenFromRequest(request: Request): string | null {
-        const authHeader = request.headers.authorization;
-        if (authHeader && authHeader.startsWith('Bearer ')) {
-            return authHeader.substring(7);
-        }
-        return null;
+    try {
+      const payload = await this.tokenService.validateAccessToken(token);
+
+      const authContext: AuthContext = {
+        identityId: payload.identityId,
+        accountId: payload.accountId,
+        scope: payload.scope,
+        tenantId: payload.tenantId,
+      };
+
+      request.auth = authContext;
+      request.user = {
+        sub: authContext.accountId,
+        identityId: authContext.identityId,
+        accountId: authContext.accountId,
+        scopes: [authContext.scope],
+        tenantId: authContext.tenantId,
+      };
+
+      this.prisma.setAuthContext(authContext);
+      return true;
+    } catch (error) {
+      throw new UnauthorizedException('Invalid or expired authentication token');
     }
+  }
+
+  private extractTokenFromRequest(request: Request): string | null {
+    const authHeader = request.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      return authHeader.substring(7);
+    }
+    return null;
+  }
 }

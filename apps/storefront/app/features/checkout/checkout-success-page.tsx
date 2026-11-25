@@ -18,14 +18,10 @@ export function CheckoutSuccessPage({ orderId }: { orderId?: string }) {
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
         Thank you — your order is in
       </h1>
-      {orderId && (
-        <p className="font-mono text-xs text-muted-foreground">
-          Order {orderId}
-        </p>
-      )}
+      {orderId && <p className="font-mono text-xs text-muted-foreground">Order {orderId}</p>}
       <p className="text-sm text-muted-foreground">
-        The seller will confirm availability and arrange delivery. You'll pay
-        on delivery or by bank transfer as selected.
+        The seller will confirm availability and arrange delivery. You'll pay on delivery or by bank
+        transfer as selected.
       </p>
       <div className="flex gap-2">
         <Button asChild>

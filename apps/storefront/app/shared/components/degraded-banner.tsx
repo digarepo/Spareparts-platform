@@ -7,13 +7,7 @@ import type { ReactNode } from 'react';
  * Used when a non-authoritative subsystem (e.g. search) is down but the
  * purchase path still works. Never implies data that isn't there.
  */
-export function DegradedBanner({
-  children,
-  message,
-}: {
-  children?: ReactNode;
-  message: string;
-}) {
+export function DegradedBanner({ children, message }: { children?: ReactNode; message: string }) {
   return (
     <div
       role="status"

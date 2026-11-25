@@ -28,7 +28,10 @@ export class AddressValidationPipe implements PipeTransform {
    * @returns Promise<EthiopiaAddressDto> Validated address
    * @throws {BadRequestException} When validation fails
    */
-  async transform(value: Record<string, unknown>, metadata: ArgumentMetadata): Promise<Record<string, unknown>> {
+  async transform(
+    value: Record<string, unknown>,
+    metadata: ArgumentMetadata,
+  ): Promise<Record<string, unknown>> {
     if (!value || typeof value !== 'object') {
       throw new BadRequestException('Address must be a valid object');
     }
@@ -49,7 +52,7 @@ export class AddressValidationPipe implements PipeTransform {
       const validationErrors = await validate(addressDto);
 
       if (validationErrors.length > 0) {
-        const errorMessages = validationErrors.map(error => {
+        const errorMessages = validationErrors.map((error) => {
           const constraints = Object.values(error.constraints || {});
           return `${key}.${error.property}: ${constraints.join(', ')}`;
         });

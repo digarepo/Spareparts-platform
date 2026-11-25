@@ -1,4 +1,5 @@
 # Task: RLS-043 — Create platform finance policy
+
 Blueprint: Domain S (Payment Settlement)
 Phase: 06 Payments
 
@@ -20,11 +21,11 @@ packages/db/rls/payments.sql
 
 ## Implementation Notes
 
-* role-based bypass for finance role
+- role-based bypass for finance role
 
 ## Acceptance Criteria
 
-* finance role access enabled
+- finance role access enabled
 
 ## Dependencies
 

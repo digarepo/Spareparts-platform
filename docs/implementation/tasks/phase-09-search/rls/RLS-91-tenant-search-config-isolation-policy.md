@@ -1,4 +1,5 @@
 # Task: RLS-91 — Tenant search config isolation policy
+
 Blueprint: Domain U (tenant isolation), Domain V (governance authority)
 Phase: 09 Search
 
@@ -16,23 +17,23 @@ Ensure tenant-scoped search configuration is readable/mutable only within the ow
 
 ## Implementation Location
 
-* packages/db/rls/search.sql
+- packages/db/rls/search.sql
 
 ## Implementation Notes
 
-* Tenant staff may:
-  * read tenant-scoped config
-  * request changes that are subject to governance controls (if applicable)
-* Tenants must not:
-  * modify global ranking semantics
+- Tenant staff may:
+  - read tenant-scoped config
+  - request changes that are subject to governance controls (if applicable)
+- Tenants must not:
+  - modify global ranking semantics
 
 ## Acceptance Criteria
 
-* Policies enforce strict tenant_id scoping.
+- Policies enforce strict tenant_id scoping.
 
 ## Dependencies
 
-* RLS-90
+- RLS-90
 
 ## Estimated Effort
 

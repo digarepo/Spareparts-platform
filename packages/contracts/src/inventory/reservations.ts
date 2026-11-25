@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {
   CatalogVariantIdSchema,
   InventoryTenantIdSchema,
-  InventoryReservationIdSchema
+  InventoryReservationIdSchema,
 } from './identifiers';
 import { InventoryQuantitySchema } from './quantities';
 
@@ -133,17 +133,19 @@ export type QueryReservationsRequest = z.infer<typeof QueryReservationsRequestSc
  * - Provides reservation details and status
  */
 export const QueryReservationsResponseSchema = z.object({
-  reservations: z.array(z.object({
-    id: InventoryReservationIdSchema,
-    catalogVariantId: CatalogVariantIdSchema,
-    quantity: InventoryQuantitySchema,
-    purpose: z.string(),
-    status: z.enum(['active', 'released', 'expired']),
-    createdAt: z.date(),
-    expiresAt: z.date().nullable(),
-    releasedAt: z.date().nullable(),
-    referenceId: z.ulid().nullable(),
-  })),
+  reservations: z.array(
+    z.object({
+      id: InventoryReservationIdSchema,
+      catalogVariantId: CatalogVariantIdSchema,
+      quantity: InventoryQuantitySchema,
+      purpose: z.string(),
+      status: z.enum(['active', 'released', 'expired']),
+      createdAt: z.date(),
+      expiresAt: z.date().nullable(),
+      releasedAt: z.date().nullable(),
+      referenceId: z.ulid().nullable(),
+    }),
+  ),
   pagination: z.object({
     page: z.number().int(),
     limit: z.number().int(),

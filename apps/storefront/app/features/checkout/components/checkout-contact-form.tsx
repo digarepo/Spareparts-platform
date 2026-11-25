@@ -23,12 +23,8 @@ export function CheckoutContactForm({
 }) {
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="text-sm font-semibold text-foreground">
-        Contact
-      </legend>
-      <p className="text-xs text-muted-foreground">
-        We'll use this to reach you about your order.
-      </p>
+      <legend className="text-sm font-semibold text-foreground">Contact</legend>
+      <p className="text-xs text-muted-foreground">We'll use this to reach you about your order.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="fullName">Full name</Label>

@@ -1,4 +1,5 @@
 # Task: RLS-73 — Platform supervisor observability policy (read-only)
+
 Blueprint: Domain AI (Fulfillment Core Model & Ownership)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,22 +17,22 @@ Allow platform supervisory staff to observe fulfillment and shipment state acros
 
 ## Implementation Location
 
-* packages/db/rls/fulfillment-delivery.sql
+- packages/db/rls/fulfillment-delivery.sql
 
 ## Implementation Notes
 
-* Platform supervisor:
-  * SELECT across tenants
-  * no operational writes to tenant-owned fulfillment/shipment
+- Platform supervisor:
+  - SELECT across tenants
+  - no operational writes to tenant-owned fulfillment/shipment
 
 ## Acceptance Criteria
 
-* Platform can read across tenants.
-* Policies are read-only for operational tables.
+- Platform can read across tenants.
+- Policies are read-only for operational tables.
 
 ## Dependencies
 
-* RLS-70
+- RLS-70
 
 ## Estimated Effort
 

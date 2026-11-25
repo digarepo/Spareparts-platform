@@ -1,7 +1,4 @@
-import type {
-  TenantId,
-  CheckoutCatalogVariantId as CatalogVariantId,
-} from '@spareparts/contracts';
+import type { TenantId, CheckoutCatalogVariantId as CatalogVariantId } from '@spareparts/contracts';
 import { CurrencyAmount } from '@spareparts/contracts';
 
 /**
@@ -108,7 +105,7 @@ export class PricingSnapshotService {
             taxRate,
           },
         };
-      })
+      }),
     );
 
     // Step 2: Calculate totals using cents for precision
@@ -208,9 +205,10 @@ export class PricingSnapshotService {
     });
 
     // Validate totals sum correctly
-    const calculatedSubtotal = snapshot.items.reduce((sum, item) => {
-      return sum + Math.round(parseFloat(item.totalPrice) * 100);
-    }, 0) / 100;
+    const calculatedSubtotal =
+      snapshot.items.reduce((sum, item) => {
+        return sum + Math.round(parseFloat(item.totalPrice) * 100);
+      }, 0) / 100;
 
     if (snapshot.totals.subtotalAmount !== calculatedSubtotal.toFixed(2)) {
       errors.push({

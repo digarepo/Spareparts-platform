@@ -21,18 +21,18 @@ import { ScopeSchema } from '../../scope';
  *  - Never contains sensitive credential data
  */
 export const AuthResponseSchema = z.object({
-    accessToken: z.string().min(32).max(512),
-    refreshToken: z.string().min(32).max(512),
-    tokenType: z.literal("Bearer"),
-    expiresIn: z.number().positive(),
-    refreshExpires: z.number().positive(),
-    user: z.object({
-        identityId: IdentityIdSchema,
-        accountId: AccountIdSchema,
-        sessionId: SessionIdSchema,
-        scopeCode: ScopeSchema,
-        tenantId: z.string().optional(),
-    }),
+  accessToken: z.string().min(32).max(512),
+  refreshToken: z.string().min(32).max(512),
+  tokenType: z.literal('Bearer'),
+  expiresIn: z.number().positive(),
+  refreshExpires: z.number().positive(),
+  user: z.object({
+    identityId: IdentityIdSchema,
+    accountId: AccountIdSchema,
+    sessionId: SessionIdSchema,
+    scopeCode: ScopeSchema,
+    tenantId: z.string().optional(),
+  }),
 });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 
@@ -55,7 +55,7 @@ export type RefreshTokenResponse = z.infer<typeof RefreshTokenResponseSchema>;
  *  - Minimal response for security
  */
 export const LogoutResponseSchema = z.object({
-    success: z.literal(true),
-    message: z.string(),
+  success: z.literal(true),
+  message: z.string(),
 });
 export type LogoutResponse = z.infer<typeof LogoutResponseSchema>;

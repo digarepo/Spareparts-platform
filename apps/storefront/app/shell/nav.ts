@@ -17,8 +17,7 @@ export const ROUTES = {
   search: '/search',
   cart: '/cart',
   checkout: '/checkout',
-  checkoutSuccess: (orderId: string) =>
-    `/checkout/success?order=${encodeURIComponent(orderId)}`,
+  checkoutSuccess: (orderId: string) => `/checkout/success?order=${encodeURIComponent(orderId)}`,
   checkoutFailure: '/checkout/failure',
   account: '/account',
   orders: '/account/orders',

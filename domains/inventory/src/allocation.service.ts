@@ -8,7 +8,7 @@ import type {
   InventoryAllocationId,
   CatalogVariantId,
   InventoryTenantId,
-  InventoryQuantityBreakdown
+  InventoryQuantityBreakdown,
 } from '@spareparts/contracts';
 import { InventoryAggregate, InventoryQuantityCalculator } from './inventory.aggregate';
 
@@ -49,7 +49,7 @@ export class InventoryAllocationService {
 
     const updatedQuantities = InventoryQuantityCalculator.applyAllocation(
       inventory.quantities,
-      request.quantity
+      request.quantity,
     );
 
     const allocationId: InventoryAllocationId = `alloc_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
@@ -92,7 +92,7 @@ export class InventoryAllocationService {
 
     const updatedQuantities = InventoryQuantityCalculator.reverseAllocation(
       inventory.quantities,
-      currentAllocationQuantity
+      currentAllocationQuantity,
     );
 
     return {
@@ -160,7 +160,6 @@ export class InventoryAllocationService {
 
         // Update inventory in map
         inventory.quantities = result.quantities;
-
       } catch (error) {
         results.push({
           catalogVariantId: allocation.catalogVariantId,
@@ -293,8 +292,8 @@ export class InventoryAllocationService {
    */
   static canReverseAllocation(allocationPurpose: string, reversalReason: string): boolean {
     const allowedReversals: Record<string, string[]> = {
-      'order': ['cancelled', 'returned', 'correction', 'manual'],
-      'fulfillment': ['returned', 'correction', 'manual'],
+      order: ['cancelled', 'returned', 'correction', 'manual'],
+      fulfillment: ['returned', 'correction', 'manual'],
     };
 
     return allowedReversals[allocationPurpose]?.includes(reversalReason) || false;
@@ -343,7 +342,7 @@ export class AllocationPolicyValidator {
    */
   static validateAllocationPolicy(
     request: CreateAllocationRequest,
-    inventory: InventoryAggregate
+    inventory: InventoryAggregate,
   ): void {
     this.validateAllocationLimits(request, inventory);
     this.validateBusinessRules(request, inventory);
@@ -359,7 +358,7 @@ export class AllocationPolicyValidator {
    */
   private static validateAllocationLimits(
     request: CreateAllocationRequest,
-    inventory: InventoryAggregate
+    inventory: InventoryAggregate,
   ): void {
     // Check if allocation would exceed available quantity
     if (request.quantity > inventory.quantities.available) {
@@ -375,7 +374,7 @@ export class AllocationPolicyValidator {
     }
   }
 
-   /**
+  /**
    * Validates business rules.
    *
    * @param request - Allocation request
@@ -384,7 +383,7 @@ export class AllocationPolicyValidator {
    */
   private static validateBusinessRules(
     request: CreateAllocationRequest,
-    inventory: InventoryAggregate
+    inventory: InventoryAggregate,
   ): void {
     // Check if inventory is active
     if (!inventory.status.isActive) {

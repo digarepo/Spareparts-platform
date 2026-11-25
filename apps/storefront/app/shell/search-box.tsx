@@ -3,10 +3,7 @@ import { Form, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
 import { api } from '../lib/api';
-import {
-  ProductListViewSchema,
-  type ProductListView,
-} from '../lib/contracts';
+import { ProductListViewSchema, type ProductListView } from '../lib/contracts';
 import { queryKeys } from '../lib/query';
 import { ROUTES } from './nav';
 
@@ -43,10 +40,7 @@ export function SearchBox() {
     staleTime: 30_000,
   });
 
-  const items = useMemo(
-    () => suggestions.data?.products ?? [],
-    [suggestions.data],
-  );
+  const items = useMemo(() => suggestions.data?.products ?? [], [suggestions.data]);
 
   // Close on outside interaction.
   useEffect(() => {
@@ -67,12 +61,7 @@ export function SearchBox() {
 
   return (
     <div ref={boxRef} className="relative flex-1">
-      <Form
-        action={ROUTES.search}
-        method="get"
-        role="search"
-        onSubmit={() => setOpen(false)}
-      >
+      <Form action={ROUTES.search} method="get" role="search" onSubmit={() => setOpen(false)}>
         <label htmlFor="header-search" className="sr-only">
           Search parts
         </label>
@@ -86,9 +75,7 @@ export function SearchBox() {
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
-          aria-activedescendant={
-            activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
-          }
+          aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);

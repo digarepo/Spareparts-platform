@@ -7,6 +7,7 @@ Create reusable page shell components to standardize layout and reduce duplicati
 ## Implementation Notes
 
 Create components:
+
 - `AdminPage`
 - `AdminPageHeader`
 - `AdminSection`

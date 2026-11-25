@@ -7,11 +7,13 @@ Provide reusable order status UI for confirmation and account order detail.
 ## Implementation Notes
 
 Implement components:
+
 - `OrderStatusPill`
 - `OrderTimeline`
 - `PaymentOutcomeTimeline`
 
 Rules (Domain S):
+
 - do not infer order truth from payment attempts
 - show intent vs outcome where applicable
 

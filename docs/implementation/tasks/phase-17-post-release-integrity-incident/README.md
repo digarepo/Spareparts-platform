@@ -3,6 +3,7 @@
 This phase operationalizes day-one readiness, post-release validation, incident response boundaries, and integrity/recovery drills.
 
 Primary blueprints:
+
 - Domain AH — Post-Release Validation & Incident Readiness
 - Domain AD — Data Integrity, Consistency & Recovery Semantics
 

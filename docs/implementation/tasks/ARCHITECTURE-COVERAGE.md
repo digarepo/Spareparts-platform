@@ -3,6 +3,7 @@
 This document is a pragmatic coverage map from architecture blueprints to implementation task phases.
 
 Legend:
+
 - Covered: explicitly addressed by implementation task sets (backend phases and UI phases 10–12)
 - Remaining: not yet fully operationalized; tracked as post-MVP hardening/ops phases 13–17
 

@@ -47,8 +47,20 @@ describe('Server Cart Integration', () => {
 
     await admin.cartStatus.createMany({
       data: [
-        { code: 'active', label: 'Active', isModifiable: true, isConvertible: true, isDeleted: false },
-        { code: 'converted', label: 'Converted', isModifiable: false, isConvertible: false, isDeleted: false },
+        {
+          code: 'active',
+          label: 'Active',
+          isModifiable: true,
+          isConvertible: true,
+          isDeleted: false,
+        },
+        {
+          code: 'converted',
+          label: 'Converted',
+          isModifiable: false,
+          isConvertible: false,
+          isDeleted: false,
+        },
       ],
       skipDuplicates: true,
     });
@@ -61,10 +73,20 @@ describe('Server Cart Integration', () => {
     });
 
     tenantA = await admin.tenant.create({
-      data: { id: `t_${generateULID()}`, name: 'Cart Spec Tenant A', createdAt: new Date(), updatedAt: new Date() },
+      data: {
+        id: `t_${generateULID()}`,
+        name: 'Cart Spec Tenant A',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
     });
     tenantB = await admin.tenant.create({
-      data: { id: `t_${generateULID()}`, name: 'Cart Spec Tenant B', createdAt: new Date(), updatedAt: new Date() },
+      data: {
+        id: `t_${generateULID()}`,
+        name: 'Cart Spec Tenant B',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
     });
 
     const mkProduct = async (tenantId: string, status: string, name: string) =>
@@ -170,7 +192,9 @@ describe('Server Cart Integration', () => {
     it('reports unavailable when the product is unpublished', async () => {
       await carts.syncLines(customerId, [{ variantId: variantPriced, quantity: 1 }]);
       await admin.product.update({
-        where: { id: (await admin.variant.findUnique({ where: { id: variantPriced } }))!.productId },
+        where: {
+          id: (await admin.variant.findUnique({ where: { id: variantPriced } }))!.productId,
+        },
         data: { status: 'draft' },
       });
 
@@ -190,21 +214,28 @@ describe('Server Cart Integration', () => {
       });
 
     it('mints and resolves a guest session under the anonymous boundary', async () => {
-      const [{ token, customerId: guestId }] = await asAnonymous((tx) =>
-        tx.$queryRaw<[{ token: string; customerId: string }]>`SELECT * FROM app.create_guest_session()`,
+      const [{ token, customerId: guestId }] = await asAnonymous(
+        (tx) =>
+          tx.$queryRaw<
+            [{ token: string; customerId: string }]
+          >`SELECT * FROM app.create_guest_session()`,
       );
       expect(token).toMatch(/^gst_/);
       expect(guestId).toMatch(/^guest:/);
 
-      const resolved = await asAnonymous((tx) =>
-        tx.$queryRaw<[{ customerId: string }]>`SELECT * FROM app.resolve_guest_session(${token})`,
+      const resolved = await asAnonymous(
+        (tx) =>
+          tx.$queryRaw<[{ customerId: string }]>`SELECT * FROM app.resolve_guest_session(${token})`,
       );
       expect(resolved[0]?.customerId).toBe(guestId);
     });
 
     it('rejects unknown tokens and non-anonymous callers', async () => {
-      const resolved = await asAnonymous((tx) =>
-        tx.$queryRaw<[{ customerId: string }]>`SELECT * FROM app.resolve_guest_session('gst_deadbeef')`,
+      const resolved = await asAnonymous(
+        (tx) =>
+          tx.$queryRaw<
+            [{ customerId: string }]
+          >`SELECT * FROM app.resolve_guest_session('gst_deadbeef')`,
       );
       expect(resolved).toHaveLength(0);
 
@@ -214,14 +245,18 @@ describe('Server Cart Integration', () => {
     });
 
     it('does not resolve expired sessions', async () => {
-      const [{ token }] = await asAnonymous((tx) =>
-        tx.$queryRaw<[{ token: string; customerId: string }]>`SELECT * FROM app.create_guest_session()`,
+      const [{ token }] = await asAnonymous(
+        (tx) =>
+          tx.$queryRaw<
+            [{ token: string; customerId: string }]
+          >`SELECT * FROM app.create_guest_session()`,
       );
       await admin.$executeRaw`
         UPDATE guest_sessions SET expires_at = now() - interval '1 day'
         WHERE token_hash = encode(digest(${token}, 'sha256'), 'hex')`;
-      const resolved = await asAnonymous((tx) =>
-        tx.$queryRaw<[{ customerId: string }]>`SELECT * FROM app.resolve_guest_session(${token})`,
+      const resolved = await asAnonymous(
+        (tx) =>
+          tx.$queryRaw<[{ customerId: string }]>`SELECT * FROM app.resolve_guest_session(${token})`,
       );
       expect(resolved).toHaveLength(0);
     });
@@ -245,16 +280,19 @@ describe('Server Cart Integration', () => {
 
       const other = `cart_rls_${generateULID()}`;
       await expect(
-        asCustomer('guest:rls-owner', (tx) =>
-          tx.$executeRaw`
+        asCustomer(
+          'guest:rls-owner',
+          (tx) =>
+            tx.$executeRaw`
             INSERT INTO carts (id, customer_id, tenant_id, status, updated_at)
             VALUES (${other}, 'guest:someone-else', 't1', 'active', now())`,
         ),
       ).rejects.toThrow(/row-level security/i);
 
       // Visibility: the owner sees only their own cart
-      const visible = await asCustomer('guest:rls-owner', (tx) =>
-        tx.$queryRaw<{ id: string }[]>`SELECT id FROM carts`,
+      const visible = await asCustomer(
+        'guest:rls-owner',
+        (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM carts`,
       );
       expect(visible.map((c) => c.id)).toContain(own);
       expect(visible.every((c) => c.id !== other)).toBe(true);

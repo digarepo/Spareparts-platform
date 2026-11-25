@@ -45,13 +45,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      exclude: [
-        'node_modules/',
-        'dist/',
-        '**/*.spec.ts',
-        '**/*.config.ts',
-        '**/index.ts',
-      ],
+      exclude: ['node_modules/', 'dist/', '**/*.spec.ts', '**/*.config.ts', '**/index.ts'],
     },
     setupFiles: ['./test/setup.ts'],
   },

@@ -1,4 +1,5 @@
 # Task: DOMAIN-74 — Implement tracking event append-only semantics
+
 Blueprint: Domain AK (Delivery & Tracking Governance)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,23 +17,23 @@ Implement tracking as append-only observational events describing shipment movem
 
 ## Implementation Location
 
-* domains/logistics/src/tracking/tracking.service.ts
+- domains/logistics/src/tracking/tracking.service.ts
 
 ## Implementation Notes
 
-* Tracking events do not grant authority.
-* Tracking must not mutate shipment state automatically.
-* Corrections are new events.
+- Tracking events do not grant authority.
+- Tracking must not mutate shipment state automatically.
+- Corrections are new events.
 
 ## Acceptance Criteria
 
-* Tracking events are append-only.
-* Attempts to modify past tracking are rejected.
+- Tracking events are append-only.
+- Attempts to modify past tracking are rejected.
 
 ## Dependencies
 
-* DOMAIN-72
-* PRISMA-74
+- DOMAIN-72
+- PRISMA-74
 
 ## Estimated Effort
 

@@ -1,4 +1,5 @@
 # Blueprint Domain P — Order Transitions, Governance & Failure Semantics
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -180,6 +181,7 @@ Failure:
 - Does not rewrite original commitment
 
 Failure answers:
+
 > “Why could this order not continue?”
 
 ---
@@ -209,6 +211,7 @@ Cancellation:
 - Does not imply system failure
 
 Cancellation answers:
+
 > “Why was this order intentionally ended?”
 
 ---

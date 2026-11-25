@@ -16,7 +16,8 @@ import { EthiopiaAddressCommand } from '../../orders/dto/commands/create-order.c
 // Account is RLS-protected, so the restricted application role cannot
 // seed or read it without an actor context. Same pattern as test/setup.ts.
 const TEST_DB_PATH = new URL(
-  process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+  process.env.TEST_DATABASE_URL ||
+    'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
 ).pathname;
 const ADMIN_DATABASE_URL =
   process.env.SEED_DATABASE_URL ||
@@ -131,10 +132,12 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         // Calculate totals from cart items
         let subtotalAmount = '0.00';
         if (cart.items && cart.items.length > 0) {
-          subtotalAmount = cart.items.reduce((sum, item) => {
-            const price = parseFloat(item.observedUnitPrice || '0'); // Use observedUnitPrice for CartItem
-            return sum + (price * item.quantity);
-          }, 0).toFixed(2);
+          subtotalAmount = cart.items
+            .reduce((sum, item) => {
+              const price = parseFloat(item.observedUnitPrice || '0'); // Use observedUnitPrice for CartItem
+              return sum + price * item.quantity;
+            }, 0)
+            .toFixed(2);
         }
 
         const taxAmount = (parseFloat(subtotalAmount) * 0.15).toFixed(2); // 15% VAT
@@ -180,7 +183,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
                 tenantId: command.tenantId,
               },
             });
-          })
+          }),
         );
 
         // Return OrderResponseDto structure
@@ -189,7 +192,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
           customerId: order.customerId,
           statusId: order.status,
           statusLabel: order.status,
-          items: orderItems.map(item => ({
+          items: orderItems.map((item) => ({
             id: item.id,
             orderId: item.orderId,
             catalogVariantId: item.catalogVariantId,
@@ -234,10 +237,38 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     // Create CartStatus records for foreign key constraints
     await prisma.cartStatus.createMany({
       data: [
-        { code: 'active', label: 'Active', description: 'Cart is active and can be modified', isModifiable: true, isConvertible: true, isDeleted: false },
-        { code: 'abandoned', label: 'Abandoned', description: 'Cart was abandoned by user', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'expired', label: 'Expired', description: 'Cart has expired', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'converted', label: 'Converted', description: 'Cart has been converted to order', isModifiable: false, isConvertible: false, isDeleted: false },
+        {
+          code: 'active',
+          label: 'Active',
+          description: 'Cart is active and can be modified',
+          isModifiable: true,
+          isConvertible: true,
+          isDeleted: false,
+        },
+        {
+          code: 'abandoned',
+          label: 'Abandoned',
+          description: 'Cart was abandoned by user',
+          isModifiable: true,
+          isConvertible: false,
+          isDeleted: false,
+        },
+        {
+          code: 'expired',
+          label: 'Expired',
+          description: 'Cart has expired',
+          isModifiable: true,
+          isConvertible: false,
+          isDeleted: false,
+        },
+        {
+          code: 'converted',
+          label: 'Converted',
+          description: 'Cart has been converted to order',
+          isModifiable: false,
+          isConvertible: false,
+          isDeleted: false,
+        },
       ],
       skipDuplicates: true,
     });
@@ -245,9 +276,33 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     // Create OrderStatus records for foreign key constraints
     await prisma.orderStatus.createMany({
       data: [
-        { code: 'pending', label: 'Pending', description: 'Order received, awaiting confirmation', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 1 },
-        { code: 'confirmed', label: 'Confirmed', description: 'Order confirmed', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 2 },
-        { code: 'cancelled', label: 'Cancelled', description: 'Order cancelled', isModifiable: false, isTerminal: true, allowsAddressUpdates: false, sortOrder: 9 },
+        {
+          code: 'pending',
+          label: 'Pending',
+          description: 'Order received, awaiting confirmation',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 1,
+        },
+        {
+          code: 'confirmed',
+          label: 'Confirmed',
+          description: 'Order confirmed',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 2,
+        },
+        {
+          code: 'cancelled',
+          label: 'Cancelled',
+          description: 'Order cancelled',
+          isModifiable: false,
+          isTerminal: true,
+          allowsAddressUpdates: false,
+          sortOrder: 9,
+        },
       ],
       skipDuplicates: true,
     });
@@ -347,11 +402,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
       // Add Ethiopian coffee items
       await prisma.cartItem.create({
-        data: CartItemFactory.createEthiopianCartItem(
-          cart.id,
-          customer1Account.id,
-          tenant1.id
-        ),
+        data: CartItemFactory.createEthiopianCartItem(cart.id, customer1Account.id, tenant1.id),
       });
 
       const checkoutCommand: CreateOrderCommand = {
@@ -367,7 +418,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         customer1Account.id,
         checkoutCommand,
-        `checkout_${cart.id}_${Date.now()}`
+        `checkout_${cart.id}_${Date.now()}`,
       );
 
       // Verify order creation
@@ -389,7 +440,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
       // Verify Ethiopian VAT calculation (15%)
       if (createdOrder?.taxAmount) {
-        expect(parseFloat(createdOrder.taxAmount)).toBeCloseTo(135.00, 2); // 15% of 900.00 (450.00 × 2)
+        expect(parseFloat(createdOrder.taxAmount)).toBeCloseTo(135.0, 2); // 15% of 900.00 (450.00 × 2)
       }
 
       // Verify financial totals in OrderResponseDto structure
@@ -428,8 +479,8 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
           cart.id,
           customer1Account.id,
           checkoutCommand,
-          `checkout_${cart.id}_${Date.now()}`
-        )
+          `checkout_${cart.id}_${Date.now()}`,
+        ),
       ).rejects.toThrow('Phone number must be in Ethiopia format');
 
       console.log('✅ Ethiopian phone number validation verified');
@@ -446,11 +497,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       await prisma.cartItem.create({
-        data: CartItemFactory.createEthiopianCartItem(
-          cart.id,
-          customer1Account.id,
-          tenant1.id
-        ),
+        data: CartItemFactory.createEthiopianCartItem(cart.id, customer1Account.id, tenant1.id),
       });
 
       const checkoutCommand: CreateOrderCommand = {
@@ -468,7 +515,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         customer1Account.id,
         checkoutCommand,
-        idempotencyKey
+        idempotencyKey,
       );
 
       expect(order1).toBeDefined();
@@ -479,7 +526,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         customer1Account.id,
         checkoutCommand,
-        idempotencyKey
+        idempotencyKey,
       );
 
       expect(order2.id).toBe(order1.id);
@@ -488,7 +535,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const customer1Orders = await prisma.order.findMany({
         where: {
           customerId: customer1Account.id,
-          tenantId: tenant1.id
+          tenantId: tenant1.id,
         },
       });
 
@@ -507,11 +554,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       await prisma.cartItem.create({
-        data: CartItemFactory.createEthiopianCartItem(
-          cart.id,
-          customer1Account.id,
-          tenant1.id
-        ),
+        data: CartItemFactory.createEthiopianCartItem(cart.id, customer1Account.id, tenant1.id),
       });
 
       const checkoutCommand: CreateOrderCommand = {
@@ -527,8 +570,12 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       // Simulate concurrent checkout attempts while the first order is explicitly in flight
       let releaseOrder!: () => void;
       let signalStarted!: () => void;
-      const orderGate = new Promise<void>((resolve) => { releaseOrder = resolve; });
-      const orderStarted = new Promise<void>((resolve) => { signalStarted = resolve; });
+      const orderGate = new Promise<void>((resolve) => {
+        releaseOrder = resolve;
+      });
+      const orderStarted = new Promise<void>((resolve) => {
+        signalStarted = resolve;
+      });
       const createOrder = vi.mocked(orderService.createOrderFromCart);
       const originalCreateOrder = createOrder.getMockImplementation();
       if (!originalCreateOrder) throw new Error('Expected the configured order service mock');
@@ -539,17 +586,33 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         return originalCreateOrder(command);
       });
       const ownerResult = Promise.allSettled([
-        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(
+          cart.id,
+          customer1Account.id,
+          checkoutCommand,
+          idempotencyKey,
+        ),
       ]);
       try {
         await orderStarted;
         const competingResults = await Promise.allSettled([
-          checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
-          checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+          checkoutService.processCheckout(
+            cart.id,
+            customer1Account.id,
+            checkoutCommand,
+            idempotencyKey,
+          ),
+          checkoutService.processCheckout(
+            cart.id,
+            customer1Account.id,
+            checkoutCommand,
+            idempotencyKey,
+          ),
         ]);
         for (const result of competingResults) {
           expect(result.status).toBe('rejected');
-          if (result.status !== 'rejected') throw new Error('An in-flight duplicate unexpectedly succeeded');
+          if (result.status !== 'rejected')
+            throw new Error('An in-flight duplicate unexpectedly succeeded');
           expect(result.reason).toBeInstanceOf(BadRequestException);
           expect((result.reason as BadRequestException).getStatus()).toBe(400);
           expect((result.reason as BadRequestException).message).toBe(
@@ -561,12 +624,23 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         await ownerResult;
       }
       const [owner] = await ownerResult;
-      if (!owner || owner.status !== 'fulfilled') throw new Error('The owning checkout did not complete');
+      if (!owner || owner.status !== 'fulfilled')
+        throw new Error('The owning checkout did not complete');
 
       // Completed retries should succeed with the same order ID
       const retries = await Promise.all([
-        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
-        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(
+          cart.id,
+          customer1Account.id,
+          checkoutCommand,
+          idempotencyKey,
+        ),
+        checkoutService.processCheckout(
+          cart.id,
+          customer1Account.id,
+          checkoutCommand,
+          idempotencyKey,
+        ),
       ]);
       const orderIds = [owner.value.id, ...retries.map((order) => order.id)];
 
@@ -622,14 +696,14 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart1.id,
         customer1Account.id,
         checkoutCommand1,
-        `checkout_${cart1.id}_${Date.now()}`
+        `checkout_${cart1.id}_${Date.now()}`,
       );
 
       await checkoutService.processCheckout(
         cart2.id,
         customer2Account.id,
         checkoutCommand2,
-        `checkout_${cart2.id}_${Date.now()}`
+        `checkout_${cart2.id}_${Date.now()}`,
       );
 
       // Verify tenant isolation - each tenant should only see their own orders
@@ -652,7 +726,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const crossTenantAccess = await prisma.order.findMany({
         where: {
           tenantId: tenant1.id,
-          customerId: customer2Account.id // Wrong customer for this tenant
+          customerId: customer2Account.id, // Wrong customer for this tenant
         },
       });
 
@@ -671,11 +745,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       await prisma.cartItem.create({
-        data: CartItemFactory.createEthiopianCartItem(
-          cart1.id,
-          customer1Account.id,
-          tenant1.id
-        ),
+        data: CartItemFactory.createEthiopianCartItem(cart1.id, customer1Account.id, tenant1.id),
       });
 
       const checkoutCommand: CreateOrderCommand = {
@@ -690,7 +760,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart1.id,
         customer1Account.id,
         checkoutCommand,
-        `checkout_${cart1.id}_${Date.now()}`
+        `checkout_${cart1.id}_${Date.now()}`,
       );
 
       // Verify order items are tenant-isolated
@@ -707,7 +777,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const crossTenantItems = await prisma.orderItem.findMany({
         where: {
           tenantId: tenant1.id,
-          customerId: customer2Account.id
+          customerId: customer2Account.id,
         },
       });
 
@@ -730,11 +800,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
       await prisma.cartItem.create({
         data: {
-          ...CartItemFactory.createEthiopianCartItem(
-            cart.id,
-            customer1Account.id,
-            tenant1.id
-          ),
+          ...CartItemFactory.createEthiopianCartItem(cart.id, customer1Account.id, tenant1.id),
           customerId: customer1Account.id, // Account ID reference
         },
       });
@@ -751,7 +817,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         customer1Account.id,
         checkoutCommand,
-        `checkout_${cart.id}_${Date.now()}`
+        `checkout_${cart.id}_${Date.now()}`,
       );
 
       // Verify order uses Account model references
@@ -811,11 +877,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       await prisma.cartItem.create({
-        data: CartItemFactory.createEthiopianCartItem(
-          cart.id,
-          testAccount.id,
-          tenant1.id
-        ),
+        data: CartItemFactory.createEthiopianCartItem(cart.id, testAccount.id, tenant1.id),
       });
 
       const checkoutCommand: CreateOrderCommand = {
@@ -830,7 +892,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         testAccount.id,
         checkoutCommand,
-        `checkout_${cart.id}_${Date.now()}`
+        `checkout_${cart.id}_${Date.now()}`,
       );
 
       // Verify account relationship is maintained throughout the chain
@@ -877,30 +939,20 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       // Add multiple Ethiopian items with different prices
       await prisma.cartItem.createMany({
         data: [
-          CartItemFactory.createCartItemForCart(
-            cart.id,
-            customer1Account.id,
-            tenant1.id,
-            {
-              variantId: generateUlid(),
-              name: 'Ethiopian Coffee',
-              variantName: 'Premium Grade - 1kg',
-              price: '450.00',
-              quantity: 2,
-            }
-          ),
-          CartItemFactory.createCartItemForCart(
-            cart.id,
-            customer1Account.id,
-            tenant1.id,
-            {
-              variantId: generateUlid(),
-              name: 'Ethiopian Honey',
-              variantName: 'Pure Wild Honey - 500g',
-              price: '280.00',
-              quantity: 1,
-            }
-          ),
+          CartItemFactory.createCartItemForCart(cart.id, customer1Account.id, tenant1.id, {
+            variantId: generateUlid(),
+            name: 'Ethiopian Coffee',
+            variantName: 'Premium Grade - 1kg',
+            price: '450.00',
+            quantity: 2,
+          }),
+          CartItemFactory.createCartItemForCart(cart.id, customer1Account.id, tenant1.id, {
+            variantId: generateUlid(),
+            name: 'Ethiopian Honey',
+            variantName: 'Pure Wild Honey - 500g',
+            price: '280.00',
+            quantity: 1,
+          }),
         ],
       });
 
@@ -916,7 +968,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         cart.id,
         customer1Account.id,
         checkoutCommand,
-        `checkout_${cart.id}_${Date.now()}`
+        `checkout_${cart.id}_${Date.now()}`,
       );
 
       // Verify financial calculations
@@ -930,9 +982,9 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         // Subtotal: 1180.00
         // VAT (15%): 177.00
         // Total: 1357.00
-        expect(parseFloat(order.totals.subtotalAmount)).toBeCloseTo(1180.00, 2);
-        expect(parseFloat(order.totals.taxAmount)).toBeCloseTo(177.00, 2); // 15% VAT
-        expect(parseFloat(order.totals.totalAmount)).toBeCloseTo(1357.00, 2);
+        expect(parseFloat(order.totals.subtotalAmount)).toBeCloseTo(1180.0, 2);
+        expect(parseFloat(order.totals.taxAmount)).toBeCloseTo(177.0, 2); // 15% VAT
+        expect(parseFloat(order.totals.totalAmount)).toBeCloseTo(1357.0, 2);
       }
 
       console.log('✅ Ethiopian VAT and financial calculations verified');
@@ -942,5 +994,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
 // Helper function to generate ULID
 function generateUlid(): string {
-  return '01' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+  return (
+    '01' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
+  );
 }

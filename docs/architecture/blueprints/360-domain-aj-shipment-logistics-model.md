@@ -1,4 +1,5 @@
 # Blueprint Domain AJ — Shipment Logistics Model
+
 **(Authoritative Source of Truth)**
 
 ---

@@ -1,4 +1,5 @@
 # Task: CONTRACTS-60 — Payments contracts structure (money-safe, provider-agnostic)
+
 Blueprint: Domain Q (Payment Core Model & Meaning), Domain R (Payment Authority, Control & Escrow Semantics), Domain S (Payment–Order Integrity & Failure Semantics)
 Phase: 06 Payments
 
@@ -13,6 +14,7 @@ packages/contracts/src/payments
 ## Purpose
 
 Establish a coherent, grouped-module contracts structure for Payments that enforces:
+
 - ULID identifiers
 - safe money representation (minor units)
 - explicit state/role modeling
@@ -21,29 +23,29 @@ Establish a coherent, grouped-module contracts structure for Payments that enfor
 
 ## Implementation Location
 
-* packages/contracts/src/payments/
+- packages/contracts/src/payments/
 
 ## Implementation Notes
 
-* Group contracts by semantic concept, not endpoint:
-  * identifiers + money primitives
-  * payment intent/attempt
-  * provider webhooks + provider event envelope
-  * refund + reversal
-  * coverage evaluation per tenant obligation
-* Keep payment semantics independent of Orders and Inventory meaning:
-  * payments must not create, cancel, or redefine orders
-  * holds/escrow must not be treated as payment success
+- Group contracts by semantic concept, not endpoint:
+  - identifiers + money primitives
+  - payment intent/attempt
+  - provider webhooks + provider event envelope
+  - refund + reversal
+  - coverage evaluation per tenant obligation
+- Keep payment semantics independent of Orders and Inventory meaning:
+  - payments must not create, cancel, or redefine orders
+  - holds/escrow must not be treated as payment success
 
 ## Acceptance Criteria
 
-* New grouped modules are planned and named consistently with Phases 01–03 style.
-* Contracts enforce ULID strings and money in minor units.
-* Each module includes production-grade JSDoc per established conventions.
+- New grouped modules are planned and named consistently with Phases 01–03 style.
+- Contracts enforce ULID strings and money in minor units.
+- Each module includes production-grade JSDoc per established conventions.
 
 ## Dependencies
 
-* None
+- None
 
 ## Estimated Effort
 

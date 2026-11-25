@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  ProductListViewSchema,
-  TaxonomyListViewSchema,
-  VariantViewSchema,
-} from './catalog.views';
+import { ProductListViewSchema, TaxonomyListViewSchema, VariantViewSchema } from './catalog.views';
 
 /**
  * Contract-boundary regression tests (STOREUI12-003).
@@ -72,9 +68,7 @@ describe('VariantViewSchema', () => {
 describe('TaxonomyListViewSchema', () => {
   it('accepts null metadata and parentId', () => {
     const parsed = TaxonomyListViewSchema.safeParse({
-      taxonomies: [
-        { id: 't1', parentId: null, label: 'Brakes', metadata: null },
-      ],
+      taxonomies: [{ id: 't1', parentId: null, label: 'Brakes', metadata: null }],
       total: 1,
     });
     expect(parsed.success).toBe(true);

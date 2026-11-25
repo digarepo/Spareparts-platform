@@ -10,16 +10,10 @@ import { ContractValidationError } from '../api/errors';
  *   never fabricated fallbacks.
  */
 
-export function parseOrThrow<T>(
-  schema: z.ZodType<T>,
-  data: unknown,
-  context: string,
-): T {
+export function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, context: string): T {
   const result = schema.safeParse(data);
   if (!result.success) {
-    throw new ContractValidationError(
-      `Contract validation failed at ${context}`,
-    );
+    throw new ContractValidationError(`Contract validation failed at ${context}`);
   }
   return result.data;
 }

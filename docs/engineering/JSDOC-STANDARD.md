@@ -52,7 +52,7 @@ helpers: static lint rules cannot establish these semantic requirements.
 
 ## 3. File (Module) Header Template
 
-Use this at the top of *domain modules*, *adapters*, *contracts*, and *services*.
+Use this at the top of _domain modules_, _adapters_, _contracts_, and _services_.
 
 ```ts
 /**
@@ -69,7 +69,7 @@ Use this at the top of *domain modules*, *adapters*, *contracts*, and *services*
 
 ## 4. Function Template
 
-```ts
+````ts
 /**
  * <One sentence summary>.
  *
@@ -86,7 +86,7 @@ Use this at the top of *domain modules*, *adapters*, *contracts*, and *services*
  * const result = await fn(input);
  * ```
  */
-```
+````
 
 Notes:
 

@@ -62,15 +62,15 @@ describe('PreAuthContext capability boundary', () => {
     });
 
     it('denies arbitrary Account reads', async () => {
-      await expect(
-        inBoundary(() => prisma.db.account.findFirst()),
-      ).rejects.toSatisfy((e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'));
+      await expect(inBoundary(() => prisma.db.account.findFirst())).rejects.toSatisfy((e) =>
+        isDenied(e, 'PRE_AUTH_OPERATION_DENIED'),
+      );
     });
 
     it('denies arbitrary Session reads', async () => {
-      await expect(
-        inBoundary(() => prisma.db.session.findFirst()),
-      ).rejects.toSatisfy((e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'));
+      await expect(inBoundary(() => prisma.db.session.findFirst())).rejects.toSatisfy((e) =>
+        isDenied(e, 'PRE_AUTH_OPERATION_DENIED'),
+      );
     });
 
     it('denies arbitrary Account writes', async () => {
@@ -107,9 +107,7 @@ describe('PreAuthContext capability boundary', () => {
 
     it('denies stacked statements', async () => {
       await expect(
-        inBoundary(() =>
-          prisma.db.$queryRaw`SELECT app.get_auth_session(${'x'}::text); SELECT 1`,
-        ),
+        inBoundary(() => prisma.db.$queryRaw`SELECT app.get_auth_session(${'x'}::text); SELECT 1`),
       ).rejects.toSatisfy((e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'));
     });
 
@@ -120,15 +118,17 @@ describe('PreAuthContext capability boundary', () => {
     });
 
     it('denies $executeRawUnsafe entirely', async () => {
-      await expect(
-        inBoundary(() => prisma.db.$executeRawUnsafe('SELECT 1')),
-      ).rejects.toSatisfy((e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'));
+      await expect(inBoundary(() => prisma.db.$executeRawUnsafe('SELECT 1'))).rejects.toSatisfy(
+        (e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'),
+      );
     });
 
     it('denies arbitrary set_config — session vars cannot be smuggled', async () => {
       await expect(
         inBoundary(
-          () => prisma.db.$queryRaw`SELECT set_config(${'app.actor_kind'}::text, ${'platform'}::text, ${true})`,
+          () =>
+            prisma.db
+              .$queryRaw`SELECT set_config(${'app.actor_kind'}::text, ${'platform'}::text, ${true})`,
         ),
       ).rejects.toSatisfy((e) => isDenied(e, 'PRE_AUTH_OPERATION_DENIED'));
     });
@@ -193,14 +193,14 @@ describe('PreAuthContext capability boundary', () => {
 
     it('public read context cannot reach IAM models or invoke bootstrap functions', async () => {
       await expect(
-        AuthContextManager.withPublicReadContext(() =>
-          prisma.db.account.findFirst(),
-        ),
+        AuthContextManager.withPublicReadContext(() => prisma.db.account.findFirst()),
       ).rejects.toSatisfy((e) => isDenied(e, 'PUBLIC_READ_OPERATION_DENIED'));
 
       await expect(
-        AuthContextManager.withPublicReadContext(() =>
-          prisma.db.$queryRaw`SELECT * FROM app.lookup_auth_account(${'x'}::text, ${'customer'}::text, ${null}::text)`,
+        AuthContextManager.withPublicReadContext(
+          () =>
+            prisma.db
+              .$queryRaw`SELECT * FROM app.lookup_auth_account(${'x'}::text, ${'customer'}::text, ${null}::text)`,
         ),
       ).rejects.toSatisfy((e) => isDenied(e, 'PUBLIC_READ_OPERATION_DENIED'));
     });
@@ -210,8 +210,12 @@ describe('PreAuthContext capability boundary', () => {
       // this raw call reaches the DB with actor_kind='platform' — proving
       // the function's own guard is the real authority, not the app gate.
       await expect(
-        AuthContextManager.withInternalContext('admin', 'test', 'db-guard-probe', () =>
-          prisma.db.$queryRaw`
+        AuthContextManager.withInternalContext(
+          'admin',
+          'test',
+          'db-guard-probe',
+          () =>
+            prisma.db.$queryRaw`
             SELECT app.bootstrap_register_customer(${'i'}::text, ${'e@e.com'}::text, ${'h'}::text, ${'a'}::text)`,
         ),
       ).rejects.toThrow(/anonymous pre-auth boundary/);

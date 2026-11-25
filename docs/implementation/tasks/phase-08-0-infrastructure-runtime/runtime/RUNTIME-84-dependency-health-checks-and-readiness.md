@@ -1,4 +1,5 @@
 # Task: RUNTIME-84 — Dependency health checks + readiness gating
+
 Blueprint: Domain AD (failure handling), Domain AC (fail closed under uncertainty)
 Phase: 08 Infrastructure & Runtime
 
@@ -16,23 +17,23 @@ Expose health/readiness endpoints and ensure the app can fail closed when critic
 
 ## Implementation Location
 
-* apps/api/src/modules/health/health.controller.ts
-* apps/api/src/modules/health/health.service.ts
+- apps/api/src/modules/health/health.controller.ts
+- apps/api/src/modules/health/health.service.ts
 
 ## Implementation Notes
 
-* Health endpoint (liveness): process is up.
-* Readiness endpoint: critical deps reachable.
-* Must not leak tenant data.
+- Health endpoint (liveness): process is up.
+- Readiness endpoint: critical deps reachable.
+- Must not leak tenant data.
 
 ## Acceptance Criteria
 
-* Health endpoints exist.
-* Readiness correctly reflects DB/Redis connectivity.
+- Health endpoints exist.
+- Readiness correctly reflects DB/Redis connectivity.
 
 ## Dependencies
 
-* REDIS-81
+- REDIS-81
 
 ## Estimated Effort
 

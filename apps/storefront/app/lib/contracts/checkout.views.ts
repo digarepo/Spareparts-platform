@@ -79,13 +79,7 @@ export type OrderListView = z.infer<typeof OrderListViewSchema>;
 
 export const CheckoutStatusViewSchema = z.object({
   cartId: z.string(),
-  status: z.enum([
-    'eligible',
-    'converted',
-    'expired',
-    'not_found',
-    'access_denied',
-  ]),
+  status: z.enum(['eligible', 'converted', 'expired', 'not_found', 'access_denied']),
   eligible: z.boolean(),
   reasons: z.array(z.string()).optional(),
 });
@@ -97,12 +91,7 @@ export const PlaceOrderViewSchema = z.object({
   billingAddress: AddressViewSchema,
   metadata: z
     .object({
-      paymentMethod: z.enum([
-        'mobile_money',
-        'bank_transfer',
-        'cash_on_delivery',
-        'card',
-      ]),
+      paymentMethod: z.enum(['mobile_money', 'bank_transfer', 'cash_on_delivery', 'card']),
       deliveryNotes: z.string().max(500).optional(),
       promoCode: z.string().max(50).optional(),
     })

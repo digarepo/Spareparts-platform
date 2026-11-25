@@ -2,8 +2,23 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from '../../catalog/catalog.service';
 import { Logger } from '@nestjs/common';
-import { NotFoundException, ConflictException, BadRequestException, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
-import type { RequestContext, ProductCreateRequest, TaxonomyCreateRequest, ClassificationAssignRequest, ProductUpdateRequest, VariantCreateRequest, VariantUpdateRequest, ClassificationBulkAssignRequest } from '@spareparts/contracts';
+import {
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import type {
+  RequestContext,
+  ProductCreateRequest,
+  TaxonomyCreateRequest,
+  ClassificationAssignRequest,
+  ProductUpdateRequest,
+  VariantCreateRequest,
+  VariantUpdateRequest,
+  ClassificationBulkAssignRequest,
+} from '@spareparts/contracts';
 
 describe('CatalogController', () => {
   let controller: CatalogController;
@@ -100,8 +115,9 @@ describe('CatalogController', () => {
         vi.spyOn(service, 'createProduct').mockRejectedValue(badRequestException);
 
         // Act & Assert
-        await expect(controller.createProduct(productRequest, mockContext))
-          .rejects.toThrow(BadRequestException);
+        await expect(controller.createProduct(productRequest, mockContext)).rejects.toThrow(
+          BadRequestException,
+        );
       });
 
       it('should pass through ConflictException', async () => {
@@ -117,8 +133,9 @@ describe('CatalogController', () => {
         vi.spyOn(service, 'createProduct').mockRejectedValue(conflictException);
 
         // Act & Assert
-        await expect(controller.createProduct(productRequest, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(controller.createProduct(productRequest, mockContext)).rejects.toThrow(
+          ConflictException,
+        );
       });
     });
 
@@ -153,8 +170,9 @@ describe('CatalogController', () => {
         vi.spyOn(service, 'getProduct').mockRejectedValue(notFoundException);
 
         // Act & Assert
-        await expect(controller.getProduct(productId, mockContext))
-          .rejects.toThrow(NotFoundException);
+        await expect(controller.getProduct(productId, mockContext)).rejects.toThrow(
+          NotFoundException,
+        );
       });
     });
 
@@ -283,12 +301,15 @@ describe('CatalogController', () => {
           isPlatformOwned: true,
         };
 
-        const forbiddenException = new ForbiddenException('Only platform operators can create platform-owned taxonomies');
+        const forbiddenException = new ForbiddenException(
+          'Only platform operators can create platform-owned taxonomies',
+        );
         vi.spyOn(service, 'createTaxonomy').mockRejectedValue(forbiddenException);
 
         // Act & Assert
-        await expect(controller.createTaxonomy(taxonomyRequest, mockContext))
-          .rejects.toThrow(InternalServerErrorException);
+        await expect(controller.createTaxonomy(taxonomyRequest, mockContext)).rejects.toThrow(
+          InternalServerErrorException,
+        );
       });
     });
   });
@@ -315,11 +336,19 @@ describe('CatalogController', () => {
         vi.spyOn(service, 'assignProductToTaxonomy').mockResolvedValue(expectedAssignment);
 
         // Act
-        const result = await controller.assignProductToTaxonomy(productId, assignRequest, mockContext);
+        const result = await controller.assignProductToTaxonomy(
+          productId,
+          assignRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result).toEqual(expectedAssignment);
-        expect(service.assignProductToTaxonomy).toHaveBeenCalledWith(productId, assignRequest, mockContext);
+        expect(service.assignProductToTaxonomy).toHaveBeenCalledWith(
+          productId,
+          assignRequest,
+          mockContext,
+        );
       });
 
       it('should pass through ConflictException for existing assignment', async () => {
@@ -334,8 +363,9 @@ describe('CatalogController', () => {
         vi.spyOn(service, 'assignProductToTaxonomy').mockRejectedValue(conflictException);
 
         // Act & Assert
-        await expect(controller.assignProductToTaxonomy(productId, assignRequest, mockContext))
-          .rejects.toThrow(ConflictException);
+        await expect(
+          controller.assignProductToTaxonomy(productId, assignRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
       });
     });
 
@@ -442,12 +472,15 @@ describe('CatalogController', () => {
       it('should pass through ForbiddenException for non-platform operators', async () => {
         // Arrange
         const taxonomyId = 'test-taxonomy-id';
-        const forbiddenException = new ForbiddenException('Hard delete requires platform operator permissions');
+        const forbiddenException = new ForbiddenException(
+          'Hard delete requires platform operator permissions',
+        );
         vi.spyOn(service, 'hardDeleteTaxonomy').mockRejectedValue(forbiddenException);
 
         // Act & Assert
-        await expect(controller.hardDeleteTaxonomy(taxonomyId, mockContext))
-          .rejects.toThrow(ForbiddenException);
+        await expect(controller.hardDeleteTaxonomy(taxonomyId, mockContext)).rejects.toThrow(
+          ForbiddenException,
+        );
       });
     });
 
@@ -498,12 +531,15 @@ describe('CatalogController', () => {
       it('should pass through ForbiddenException for non-platform operators', async () => {
         // Arrange
         const variantId = 'test-variant-id';
-        const forbiddenException = new ForbiddenException('Hard delete requires platform operator permissions');
+        const forbiddenException = new ForbiddenException(
+          'Hard delete requires platform operator permissions',
+        );
         vi.spyOn(service, 'hardDeleteVariant').mockRejectedValue(forbiddenException);
 
         // Act & Assert
-        await expect(controller.hardDeleteVariant(variantId, mockContext))
-          .rejects.toThrow(ForbiddenException);
+        await expect(controller.hardDeleteVariant(variantId, mockContext)).rejects.toThrow(
+          ForbiddenException,
+        );
       });
     });
   });

@@ -1,5 +1,5 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-import type { RequestContext } from "@spareparts/contracts";
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { RequestContext } from '@spareparts/contracts';
 
 /**
  * Represents contextual information associated with the current request.
@@ -28,10 +28,7 @@ const requestContextStorage = new AsyncLocalStorage<RequestContext>();
  * @param context - Request context metadata
  * @param fn - Function to execute within the context
  */
-export function runWithRequestContext<T>(
-  context: RequestContext,
-  fn: () => T
-): T {
+export function runWithRequestContext<T>(context: RequestContext, fn: () => T): T {
   return requestContextStorage.run(context, fn);
 }
 
@@ -46,9 +43,7 @@ export function getRequestContext(): RequestContext {
   const ctx = requestContextStorage.getStore();
 
   if (!ctx) {
-    throw new Error(
-      "RequestContext unavailable. Ensure runWithRequestContext() was called."
-    );
+    throw new Error('RequestContext unavailable. Ensure runWithRequestContext() was called.');
   }
 
   return ctx;

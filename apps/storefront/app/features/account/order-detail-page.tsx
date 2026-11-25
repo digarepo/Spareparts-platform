@@ -28,22 +28,14 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const query = useQuery({
     queryKey: queryKeys.order(session?.label ?? 'me', orderId),
     enabled: isAuthenticated && Boolean(orderId),
-    queryFn: () =>
-      api.get<OrderView>(`/orders/${orderId}`, {}, OrderViewSchema),
+    queryFn: () => api.get<OrderView>(`/orders/${orderId}`, {}, OrderViewSchema),
   });
 
   if (!isAuthenticated) {
-    return (
-      <NotFoundState
-        title="Sign in required"
-        message="Sign in to view this order."
-      />
-    );
+    return <NotFoundState title="Sign in required" message="Sign in to view this order." />;
   }
   if (query.isError) {
-    return (
-      <AppErrorState error={query.error} onRetry={() => query.refetch()} />
-    );
+    return <AppErrorState error={query.error} onRetry={() => query.refetch()} />;
   }
   if (query.isPending) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -68,12 +60,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Order
-          </h1>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-            {order.id}
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Order</h1>
+          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{order.id}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Placed {formatDate(order.timestamps.createdAt)}
           </p>
@@ -101,10 +89,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </p>
             <ul className="divide-y divide-border">
               {items.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex justify-between gap-4 px-4 py-3"
-                >
+                <li key={item.id} className="flex justify-between gap-4 px-4 py-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">
                       {item.productName}
@@ -160,11 +145,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <h2 className="text-sm font-semibold text-foreground">Delivery</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {order.addresses.shipping.street}
-          {order.addresses.shipping.subCity &&
-            `, ${order.addresses.shipping.subCity}`}
-          {order.addresses.shipping.woreda &&
-            `, Woreda ${order.addresses.shipping.woreda}`}
-          , {order.addresses.shipping.city}, {order.addresses.shipping.country}
+          {order.addresses.shipping.subCity && `, ${order.addresses.shipping.subCity}`}
+          {order.addresses.shipping.woreda && `, Woreda ${order.addresses.shipping.woreda}`},{' '}
+          {order.addresses.shipping.city}, {order.addresses.shipping.country}
         </p>
       </section>
     </div>

@@ -23,10 +23,7 @@ export default function StorefrontShell() {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0">
-          <Link
-            to={ROUTES.home}
-            className="text-base font-semibold tracking-tight text-foreground"
-          >
+          <Link to={ROUTES.home} className="text-base font-semibold tracking-tight text-foreground">
             Spareparts
           </Link>
 
@@ -36,9 +33,7 @@ export default function StorefrontShell() {
               className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-foreground hover:bg-accent"
             >
               <User className="size-4" aria-hidden />
-              <span className="hidden sm:inline">
-                {isAuthenticated ? 'Account' : 'Sign in'}
-              </span>
+              <span className="hidden sm:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
             </Link>
             <Link
               to={ROUTES.cart}

@@ -4,8 +4,10 @@
     "**/*",
     "**/.server/**/*",
     "**/.client/**/*",
-    ".react-router/types/**/*"
-, "../../packages/ui/src/component-example.tsx", "../../packages/ui/src/example.tsx"  ],
+    ".react-router/types/**/*",
+    "../../packages/ui/src/component-example.tsx",
+    "../../packages/ui/src/example.tsx"
+  ],
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "types": ["node", "vite/client"],

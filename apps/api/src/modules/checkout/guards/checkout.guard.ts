@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { validateUlid } from '../../../shared/utils/ulid.validator';
@@ -69,9 +75,10 @@ export class CheckoutGuard implements CanActivate {
       const requiredScopes = this.reflector.get<string[]>('scopes', context.getHandler()) || [];
       const userScopes = user.scopes || [];
 
-      const hasCheckoutScope = requiredScopes.some(scope =>
-        userScopes.includes(scope) ||
-        (scope.startsWith('checkout:') && userScopes.includes('checkout:all'))
+      const hasCheckoutScope = requiredScopes.some(
+        (scope) =>
+          userScopes.includes(scope) ||
+          (scope.startsWith('checkout:') && userScopes.includes('checkout:all')),
       );
 
       if (!hasCheckoutScope) {

@@ -77,10 +77,7 @@ export class CartsController {
 
   @Put('lines')
   @UseGuards(CustomerContextGuard)
-  async syncLines(
-    @Request() request: AuthedRequest,
-    @Body() body: { lines?: CartLineInput[] },
-  ) {
+  async syncLines(@Request() request: AuthedRequest, @Body() body: { lines?: CartLineInput[] }) {
     if (!body || !Array.isArray(body.lines)) {
       throw new BadRequestException('Request body must include a lines array');
     }

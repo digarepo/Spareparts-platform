@@ -25,23 +25,9 @@ import { CatalogModule } from '../../catalog/catalog.module';
  * - Production-grade error handling and logging
  */
 @Module({
-  imports: [
-    PrismaModule,
-    AuthModule,
-    CatalogModule,
-  ],
-  controllers: [
-    OrdersController,
-  ],
-  providers: [
-    OrderService,
-    OrderRepository,
-    CartRepository,
-    ProductCatalogService,
-  ],
-  exports: [
-    OrderService,
-    OrderRepository,
-  ],
+  imports: [PrismaModule, AuthModule, CatalogModule],
+  controllers: [OrdersController],
+  providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService],
+  exports: [OrderService, OrderRepository],
 })
 export class OrdersModule {}

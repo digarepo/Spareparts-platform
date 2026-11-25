@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { OrderService } from '../services/order.service';
@@ -27,22 +33,22 @@ export class OrderTransitionGuard implements CanActivate {
 
   // Valid order status transitions
   private readonly validTransitions: Record<string, string[]> = {
-    'pending': ['confirmed', 'cancelled'],
-    'confirmed': ['processing', 'cancelled'],
-    'processing': ['shipped', 'cancelled'],
-    'shipped': ['delivered', 'cancelled'],
-    'delivered': [], // Terminal state
-    'cancelled': [], // Terminal state
+    pending: ['confirmed', 'cancelled'],
+    confirmed: ['processing', 'cancelled'],
+    processing: ['shipped', 'cancelled'],
+    shipped: ['delivered', 'cancelled'],
+    delivered: [], // Terminal state
+    cancelled: [], // Terminal state
   };
 
   // Customer-allowed transitions (more restrictive)
   private readonly customerAllowedTransitions: Record<string, string[]> = {
-    'pending': ['cancelled'],
-    'confirmed': ['cancelled'],
-    'processing': [], // Customer cannot cancel once processing
-    'shipped': [], // Customer cannot cancel once shipped
-    'delivered': [], // Terminal state
-    'cancelled': [], // Terminal state
+    pending: ['cancelled'],
+    confirmed: ['cancelled'],
+    processing: [], // Customer cannot cancel once processing
+    shipped: [], // Customer cannot cancel once shipped
+    delivered: [], // Terminal state
+    cancelled: [], // Terminal state
   };
 
   constructor(
@@ -92,9 +98,10 @@ export class OrderTransitionGuard implements CanActivate {
       const requiredScopes = this.reflector.get<string[]>('scopes', context.getHandler()) || [];
       const userScopes = user.scopes || [];
 
-      const hasOrderScope = requiredScopes.some(scope =>
-        userScopes.includes(scope) ||
-        (scope.startsWith('orders:') && userScopes.includes('orders:all'))
+      const hasOrderScope = requiredScopes.some(
+        (scope) =>
+          userScopes.includes(scope) ||
+          (scope.startsWith('orders:') && userScopes.includes('orders:all')),
       );
 
       if (!hasOrderScope) {
@@ -278,7 +285,8 @@ export class OrderTransitionGuard implements CanActivate {
 
     const currentStatus = currentOrder.statusId;
     const userScopes = request.user?.scopes || [];
-    const isCustomerRequest = !userScopes.includes('orders:admin') && !userScopes.includes('orders:tenant:admin');
+    const isCustomerRequest =
+      !userScopes.includes('orders:admin') && !userScopes.includes('orders:tenant:admin');
 
     // Validate transition is allowed
     const allowedTransitions = isCustomerRequest
@@ -299,7 +307,7 @@ export class OrderTransitionGuard implements CanActivate {
       });
 
       throw new ForbiddenException(
-        `Invalid status transition from ${currentStatus} to ${newStatus}. Allowed transitions: ${validTransitionsFromCurrent.join(', ')}`
+        `Invalid status transition from ${currentStatus} to ${newStatus}. Allowed transitions: ${validTransitionsFromCurrent.join(', ')}`,
       );
     }
 
@@ -330,12 +338,15 @@ export class OrderTransitionGuard implements CanActivate {
   ): void {
     // Customers can only cancel orders in certain states
     if (newStatus !== 'cancelled') {
-      this.logger.warn(`Order transition access denied: customer cannot set status to ${newStatus}`, {
-        orderId,
-        customerId,
-        tenantId,
-        newStatus,
-      });
+      this.logger.warn(
+        `Order transition access denied: customer cannot set status to ${newStatus}`,
+        {
+          orderId,
+          customerId,
+          tenantId,
+          newStatus,
+        },
+      );
 
       throw new ForbiddenException('Customers can only cancel orders');
     }
@@ -364,7 +375,14 @@ export class OrderTransitionGuard implements CanActivate {
     tenantId: string,
   ): void {
     // Validate that the status is a valid order status
-    const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+    const validStatuses = [
+      'pending',
+      'confirmed',
+      'processing',
+      'shipped',
+      'delivered',
+      'cancelled',
+    ];
     if (!validStatuses.includes(newStatus)) {
       this.logger.warn(`Order transition access denied: invalid status ${newStatus}`, {
         orderId,
@@ -402,14 +420,18 @@ export class OrderTransitionGuard implements CanActivate {
     tenantId: string,
   ): Promise<void> {
     const userScopes = request.user?.scopes || [];
-    const isCustomerRequest = !userScopes.includes('orders:admin') && !userScopes.includes('orders:tenant:admin');
+    const isCustomerRequest =
+      !userScopes.includes('orders:admin') && !userScopes.includes('orders:tenant:admin');
 
     if (isCustomerRequest) {
-      this.logger.warn(`Order transition access denied: customer cannot update shipping information`, {
-        orderId,
-        customerId,
-        tenantId,
-      });
+      this.logger.warn(
+        `Order transition access denied: customer cannot update shipping information`,
+        {
+          orderId,
+          customerId,
+          tenantId,
+        },
+      );
 
       throw new ForbiddenException('Customers cannot update shipping information');
     }
@@ -457,7 +479,7 @@ export class OrderTransitionGuard implements CanActivate {
 
     // Required address fields
     const requiredFields = ['street', 'city', 'country'];
-    const missingFields = requiredFields.filter(field => !address[field]);
+    const missingFields = requiredFields.filter((field) => !address[field]);
 
     if (missingFields.length > 0) {
       this.logger.warn(`Order transition access denied: missing ${type} address fields`, {
@@ -468,7 +490,9 @@ export class OrderTransitionGuard implements CanActivate {
         missingFields,
       });
 
-      throw new ForbiddenException(`Missing required ${type} address fields: ${missingFields.join(', ')}`);
+      throw new ForbiddenException(
+        `Missing required ${type} address fields: ${missingFields.join(', ')}`,
+      );
     }
 
     this.logger.debug(`Address format validation passed`, {

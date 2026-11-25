@@ -1,4 +1,5 @@
 # Task: PRISMA-91 — Search relevance config: synonyms + weights (governed)
+
 Blueprint: Domain V (governance, change control)
 Phase: 09 Search
 
@@ -16,23 +17,23 @@ Store governed search configuration that influences relevance (synonyms/weights)
 
 ## Implementation Location
 
-* packages/db/prisma/schema.prisma
+- packages/db/prisma/schema.prisma
 
 ## Implementation Notes
 
-* Config must be:
-  * explicit
-  * auditable
-  * change-controlled
-* Must not enable tenant manipulation of global ranking.
+- Config must be:
+  - explicit
+  - auditable
+  - change-controlled
+- Must not enable tenant manipulation of global ranking.
 
 ## Acceptance Criteria
 
-* Prisma models exist for synonyms and relevance weight config.
+- Prisma models exist for synonyms and relevance weight config.
 
 ## Dependencies
 
-* Domain V
+- Domain V
 
 ## Estimated Effort
 

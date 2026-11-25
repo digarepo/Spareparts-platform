@@ -177,16 +177,23 @@ function isPreAuthRawAllowed(args: unknown): boolean {
   if (!sql) return false;
   const trimmed = sql.trim();
   if (!/^select\b/i.test(trimmed)) return false;
-  if (trimmed.includes(';') || trimmed.includes('"') || trimmed.includes('--') || trimmed.includes('/*')) {
+  if (
+    trimmed.includes(';') ||
+    trimmed.includes('"') ||
+    trimmed.includes('--') ||
+    trimmed.includes('/*')
+  ) {
     return false;
   }
   // Every call expression must be app.<whitelisted fn>. Bare identifiers
   // (set_config, now, ...) and non-app schemas are rejected outright.
-  const callRefs = [...trimmed.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s*\(/g)]
-    .map((m) => m[1]);
+  const callRefs = [
+    ...trimmed.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s*\(/g),
+  ].map((m) => m[1]);
   if (callRefs.length === 0) return false;
   return callRefs.every(
-    (fn) => fn !== undefined && fn.startsWith('app.') && PRE_AUTH_ALLOWED_FUNCTIONS.has(fn.slice(4)),
+    (fn) =>
+      fn !== undefined && fn.startsWith('app.') && PRE_AUTH_ALLOWED_FUNCTIONS.has(fn.slice(4)),
   );
 }
 
@@ -345,14 +352,16 @@ export const withAuthContext = (client: PrismaClient) => {
           }
 
           // Fail-closed: Block access to protected models without auth context
-          const error = new Error(`Access denied: Model '${model}' requires authentication context`);
+          const error = new Error(
+            `Access denied: Model '${model}' requires authentication context`,
+          );
           error.name = 'PrismaClientKnownRequestError';
           (error as any).code = 'P2002'; // Unique constraint violation (for consistency)
           (error as any).meta = {
             model,
             operation,
             reason: 'AUTH_CONTEXT_REQUIRED',
-            timestamp: new Date().toISOString()
+            timestamp: new Date().toISOString(),
           };
           throw error;
         }
@@ -380,12 +389,15 @@ export const withAuthContext = (client: PrismaClient) => {
             throw error;
           }
 
-          rlsLogger.log(`PRE-AUTH OPERATION: ${model ?? 'raw'}.${operation} (scope=${authContext.scope})`, {
-            scope: authContext.scope,
-            model,
-            operation,
-            timestamp: new Date().toISOString(),
-          });
+          rlsLogger.log(
+            `PRE-AUTH OPERATION: ${model ?? 'raw'}.${operation} (scope=${authContext.scope})`,
+            {
+              scope: authContext.scope,
+              model,
+              operation,
+              timestamp: new Date().toISOString(),
+            },
+          );
 
           if (transactionState?.hasRlsContext) {
             return query(args);
@@ -399,7 +411,14 @@ export const withAuthContext = (client: PrismaClient) => {
             return query(args);
           }
 
-          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
+          return executeQueryWithContext(
+            client,
+            query as (args: Record<string, unknown>) => Promise<unknown>,
+            args,
+            authContext,
+            model,
+            operation,
+          );
         }
 
         // PUBLIC READ BOUNDARY: anonymous storefront catalog access. No
@@ -424,19 +443,29 @@ export const withAuthContext = (client: PrismaClient) => {
             return query(args);
           }
 
-          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
+          return executeQueryWithContext(
+            client,
+            query as (args: Record<string, unknown>) => Promise<unknown>,
+            args,
+            authContext,
+            model,
+            operation,
+          );
         }
 
         // Log internal system bypasses heavily
         if (authContext.isInternalSystem) {
           const internalCtx = authContext as InternalSystemContext;
-          rlsLogger.warn(`INTERNAL SYSTEM BYPASS: ${internalCtx.systemType} accessing ${model}.${operation} - Reason: ${internalCtx.reason}`, {
-            systemType: internalCtx.systemType,
-            model,
-            operation,
-            accountId: internalCtx.accountId,
-            timestamp: new Date().toISOString()
-          });
+          rlsLogger.warn(
+            `INTERNAL SYSTEM BYPASS: ${internalCtx.systemType} accessing ${model}.${operation} - Reason: ${internalCtx.reason}`,
+            {
+              systemType: internalCtx.systemType,
+              model,
+              operation,
+              accountId: internalCtx.accountId,
+              timestamp: new Date().toISOString(),
+            },
+          );
         }
 
         // Check if we need to set RLS context (transaction optimization)
@@ -447,7 +476,14 @@ export const withAuthContext = (client: PrismaClient) => {
             return query(args);
           }
 
-          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
+          return executeQueryWithContext(
+            client,
+            query as (args: Record<string, unknown>) => Promise<unknown>,
+            args,
+            authContext,
+            model,
+            operation,
+          );
         }
 
         return query(args);
@@ -482,7 +518,7 @@ async function executeQueryWithContext(
   args: Record<string, unknown>,
   authContext: PrismaAuthContext,
   model: string | undefined,
-  operation: string
+  operation: string,
 ): Promise<unknown> {
   // Get current recursion depth from shared tracker
   const currentDepth = rlsRecursionTracker.getStore() || 0;
@@ -499,58 +535,55 @@ async function executeQueryWithContext(
 
   // Execute with incremented recursion depth and transaction state
   return await rlsRecursionTracker.run(currentDepth + 1, async () => {
-    return await transactionStateTracker.run(
-      { hasRlsContext: true, transactionId },
-      async () => {
-        // Use transaction to ensure context is set atomically
-        return await client.$transaction(async (tx: PrismaTransactionContext) => {
-          await internalRlsOpTracker.run(true, async () => {
-            if (isPreAuthContext(authContext)) {
-              // Pre-auth bootstrap maps to the 'anonymous' actor kind defined in
-              // packages/db/rls/000-context.sql. RLS bootstrap policies grant the
-              // minimum IAM access; everything else remains denied.
-              await tx.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
-              await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
-            } else if (isPublicReadContext(authContext)) {
-              // Storefront catalog reads map to the 'public' actor kind
-              // consumed by the public_read_* policies.
-              await tx.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
-              await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+    return await transactionStateTracker.run({ hasRlsContext: true, transactionId }, async () => {
+      // Use transaction to ensure context is set atomically
+      return await client.$transaction(async (tx: PrismaTransactionContext) => {
+        await internalRlsOpTracker.run(true, async () => {
+          if (isPreAuthContext(authContext)) {
+            // Pre-auth bootstrap maps to the 'anonymous' actor kind defined in
+            // packages/db/rls/000-context.sql. RLS bootstrap policies grant the
+            // minimum IAM access; everything else remains denied.
+            await tx.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
+            await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+          } else if (isPublicReadContext(authContext)) {
+            // Storefront catalog reads map to the 'public' actor kind
+            // consumed by the public_read_* policies.
+            await tx.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
+            await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+          } else {
+            // Map the authenticated context onto the canonical RLS session
+            // variables consumed by the policies in packages/db/rls/*.sql.
+            const tenantId = authContext.tenantId ?? '';
+            await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
+            await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+            await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
+            if (authContext.scope === 'customer') {
+              // Cart/order RLS keys on app.current_customer_id. For a
+              // real customer this is the Account id; for a guest
+              // possession context it is the synthetic guest:<id>
+              // resolved from the cart session token.
+              await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
             } else {
-              // Map the authenticated context onto the canonical RLS session
-              // variables consumed by the policies in packages/db/rls/*.sql.
-              const tenantId = authContext.tenantId ?? '';
-              await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
-              await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-              await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
-              if (authContext.scope === 'customer') {
-                // Cart/order RLS keys on app.current_customer_id. For a
-                // real customer this is the Account id; for a guest
-                // possession context it is the synthetic guest:<id>
-                // resolved from the cart session token.
-                await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
-              } else {
-                await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
-              }
+              await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
             }
-          });
-
-          // Execute the original operation ON the transaction client.
-          // Calling the extension `query` continuation here would run
-          // OUTSIDE this transaction on a different pooled connection,
-          // losing the session variables — a known Prisma extension
-          // limitation — so the operation is re-dispatched on `tx`.
-          const txAny = tx as unknown as Record<string, unknown>;
-          if (model === undefined) {
-            const rawOp = txAny[operation] as (a: unknown) => Promise<unknown>;
-            return await rawOp.call(tx, args);
           }
-          const delegate = model.charAt(0).toLowerCase() + model.slice(1);
-          const modelOps = txAny[delegate] as Record<string, (a: unknown) => Promise<unknown>>;
-          return await modelOps[operation]!(args);
         });
-      }
-    );
+
+        // Execute the original operation ON the transaction client.
+        // Calling the extension `query` continuation here would run
+        // OUTSIDE this transaction on a different pooled connection,
+        // losing the session variables — a known Prisma extension
+        // limitation — so the operation is re-dispatched on `tx`.
+        const txAny = tx as unknown as Record<string, unknown>;
+        if (model === undefined) {
+          const rawOp = txAny[operation] as (a: unknown) => Promise<unknown>;
+          return await rawOp.call(tx, args);
+        }
+        const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+        const modelOps = txAny[delegate] as Record<string, (a: unknown) => Promise<unknown>>;
+        return await modelOps[operation]!(args);
+      });
+    });
   });
 }
 
@@ -644,10 +677,7 @@ export class AuthContextManager {
    * @param operation - Operation to run
    * @returns Result of the operation
    */
-  static async withContext<T>(
-    context: PrismaAuthContext,
-    operation: () => Promise<T>
-  ): Promise<T> {
+  static async withContext<T>(context: PrismaAuthContext, operation: () => Promise<T>): Promise<T> {
     this.validateContext(context);
     // The operation must be awaited INSIDE the run scope: PrismaPromises
     // are lazy — if the caller's promise is awaited outside `run`, the
@@ -675,7 +705,7 @@ export class AuthContextManager {
   static async withPreAuthContext<T>(
     scope: string,
     tenantId: string | undefined,
-    operation: () => Promise<T>
+    operation: () => Promise<T>,
   ): Promise<T> {
     const context: PreAuthContext = { isPreAuth: true, scope, tenantId };
     this.validateContext(context);
@@ -710,9 +740,7 @@ export class AuthContextManager {
    * - Server-side code establishes this for unauthenticated catalog reads;
    *   it must never be installed from request data.
    */
-  static async withPublicReadContext<T>(
-    operation: () => Promise<T>
-  ): Promise<T> {
+  static async withPublicReadContext<T>(operation: () => Promise<T>): Promise<T> {
     const context: PublicReadContext = { isPublicRead: true };
     // Await inside `run` — see withContext for why the lazy PrismaPromise
     // must resolve within the AsyncLocalStorage scope.
@@ -740,7 +768,7 @@ export class AuthContextManager {
    */
   static async withRlsTransaction<T>(
     client: PrismaClient,
-    operation: (tx: unknown) => Promise<T>
+    operation: (tx: unknown) => Promise<T>,
   ): Promise<T> {
     const context = authContextStorage.getStore();
     if (!context) {
@@ -751,29 +779,26 @@ export class AuthContextManager {
     const transactionId = `tx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
     return await rlsRecursionTracker.run(1, async () => {
-      return await transactionStateTracker.run(
-        { hasRlsContext: true, transactionId },
-        async () => {
-          return await client.$transaction(async (tx) => {
-            const txClient = tx as unknown as PrismaTransactionContext;
-            await internalRlsOpTracker.run(true, async () => {
-              if (isPreAuthContext(context)) {
-                await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
-                await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
-              } else if (isPublicReadContext(context)) {
-                await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
-                await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
-              } else {
-                const tenantId = context.tenantId ?? '';
-                await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
-                await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-                await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
-              }
-            });
-            return operation(tx);
+      return await transactionStateTracker.run({ hasRlsContext: true, transactionId }, async () => {
+        return await client.$transaction(async (tx) => {
+          const txClient = tx as unknown as PrismaTransactionContext;
+          await internalRlsOpTracker.run(true, async () => {
+            if (isPreAuthContext(context)) {
+              await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
+              await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+            } else if (isPublicReadContext(context)) {
+              await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
+              await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+            } else {
+              const tenantId = context.tenantId ?? '';
+              await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
+              await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+              await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+            }
           });
-        }
-      );
+          return operation(tx);
+        });
+      });
     });
   }
 
@@ -847,7 +872,7 @@ export class AuthContextManager {
                 tenantId: context.tenantId,
               }
         : undefined,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     };
   }
 
@@ -862,7 +887,7 @@ export class AuthContextManager {
   static createInternalContext(
     systemType: 'cron' | 'seeder' | 'migration' | 'admin',
     accountId: string,
-    reason: string
+    reason: string,
   ): InternalSystemContext {
     const context: InternalSystemContext = {
       accountId,
@@ -870,7 +895,7 @@ export class AuthContextManager {
       identityId: 'system', // System identity
       isInternalSystem: true,
       systemType,
-      reason
+      reason,
     };
 
     this.validateContext(context);
@@ -890,7 +915,7 @@ export class AuthContextManager {
     systemType: 'cron' | 'seeder' | 'migration' | 'admin',
     accountId: string,
     reason: string,
-    operation: () => Promise<T>
+    operation: () => Promise<T>,
   ): Promise<T> {
     const context = this.createInternalContext(systemType, accountId, reason);
 
@@ -898,7 +923,7 @@ export class AuthContextManager {
       systemType,
       accountId,
       reason,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     });
 
     try {
@@ -908,7 +933,7 @@ export class AuthContextManager {
         systemType,
         accountId,
         success: true,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       });
 
       return result;
@@ -917,7 +942,7 @@ export class AuthContextManager {
         systemType,
         accountId,
         error: error instanceof Error ? error.message : 'Unknown error',
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       });
       throw error;
     }

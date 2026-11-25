@@ -20,9 +20,9 @@ import { RoleCodeSchema } from '../shared/iam.identifiers';
  *  - Audited for security compliance
  */
 export const RoleAssignmentRequestSchema = z.object({
-    accountId: z.string(),
-    roleCode: RoleCodeSchema,
-    reason: z.string().max(500).optional(),
+  accountId: z.string(),
+  roleCode: RoleCodeSchema,
+  reason: z.string().max(500).optional(),
 });
 export type RoleAssignmentRequest = z.infer<typeof RoleAssignmentRequestSchema>;
 
@@ -36,9 +36,9 @@ export type RoleAssignmentRequest = z.infer<typeof RoleAssignmentRequestSchema>;
  *  - Audited for security compliance
  */
 export const RoleRemovalRequestSchema = z.object({
-    accountId: z.string(),
-    roleCode: RoleCodeSchema,
-    reason: z.string().max(500).optional(),
+  accountId: z.string(),
+  roleCode: RoleCodeSchema,
+  reason: z.string().max(500).optional(),
 });
 export type RoleRemovalRequest = z.infer<typeof RoleRemovalRequestSchema>;
 
@@ -52,10 +52,10 @@ export type RoleRemovalRequest = z.infer<typeof RoleRemovalRequestSchema>;
  *  - Supports resource-specific checks
  */
 export const PermissionCheckRequestSchema = z.object({
-    accountId: z.string(),
-    permissionCode: z.string(),
-    resourceId: z.string().optional(),
-    context: z.record(z.string(), z.unknown().optional()),
+  accountId: z.string(),
+  permissionCode: z.string(),
+  resourceId: z.string().optional(),
+  context: z.record(z.string(), z.unknown().optional()),
 });
 export type PermissionCheckRequest = z.infer<typeof PermissionCheckRequestSchema>;
 
@@ -69,10 +69,10 @@ export type PermissionCheckRequest = z.infer<typeof PermissionCheckRequestSchema
  *  - Supports audit and debugging
  */
 export const PermissionCheckResponseSchema = z.object({
-    granted: z.boolean(),
-    permissionCode: z.string(),
-    resourceId: z.string().optional(),
-    checkedAt: z.iso.datetime(),
-    metadata: z.record(z.string(), z.unknown().optional()),
+  granted: z.boolean(),
+  permissionCode: z.string(),
+  resourceId: z.string().optional(),
+  checkedAt: z.iso.datetime(),
+  metadata: z.record(z.string(), z.unknown().optional()),
 });
 export type PermissionCheckResponse = z.infer<typeof PermissionCheckRequestSchema>;

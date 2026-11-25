@@ -4,7 +4,7 @@ import {
   InventoryTenantIdSchema,
   InventoryReservationIdSchema,
   InventoryAllocationIdSchema,
-  StockMovementIdSchema
+  StockMovementIdSchema,
 } from './identifiers';
 import { InventoryQuantityBreakdownSchema } from './quantities';
 
@@ -168,10 +168,12 @@ export const EventQueryRequestSchema = z.object({
   tenantId: InventoryTenantIdSchema,
   catalogVariantId: CatalogVariantIdSchema.optional(),
   eventTypes: z.array(InventoryEventTypeSchema).optional(),
-  dateRange: z.object({
-    startDate: z.date(),
-    endDate: z.date(),
-  }).optional(),
+  dateRange: z
+    .object({
+      startDate: z.date(),
+      endDate: z.date(),
+    })
+    .optional(),
   referenceId: z.ulid().optional(),
   pagination: z.object({
     page: z.number().int().min(1).default(1),

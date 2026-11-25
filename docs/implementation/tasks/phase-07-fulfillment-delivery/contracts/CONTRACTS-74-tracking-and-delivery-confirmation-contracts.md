@@ -1,4 +1,5 @@
 # Task: CONTRACTS-74 — Tracking + delivery confirmation contracts (append-only)
+
 Blueprint: Domain AK (Delivery & Tracking Governance)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,28 +17,28 @@ Define append-only tracking event contracts and immutable delivery confirmation 
 
 ## Implementation Location
 
-* packages/contracts/src/fulfillment-delivery/tracking.schema.ts
-* packages/contracts/src/fulfillment-delivery/delivery-confirmation.schema.ts
+- packages/contracts/src/fulfillment-delivery/tracking.schema.ts
+- packages/contracts/src/fulfillment-delivery/delivery-confirmation.schema.ts
 
 ## Implementation Notes
 
-* Tracking events:
-  * represent visibility only
-  * must be append-only
-  * corrections are new events
-* Delivery confirmation:
-  * references a shipment
-  * includes timestamp
-  * immutable
+- Tracking events:
+  - represent visibility only
+  - must be append-only
+  - corrections are new events
+- Delivery confirmation:
+  - references a shipment
+  - includes timestamp
+  - immutable
 
 ## Acceptance Criteria
 
-* Tracking event schemas exist.
-* Delivery confirmation schemas exist.
+- Tracking event schemas exist.
+- Delivery confirmation schemas exist.
 
 ## Dependencies
 
-* CONTRACTS-71
+- CONTRACTS-71
 
 ## Estimated Effort
 

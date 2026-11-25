@@ -99,7 +99,7 @@ describe('Tenant isolation (real RLS, restricted role)', () => {
     expect(row).toBeNull();
   });
 
-  it('a tenant actor cannot mutate another tenant\'s account', async () => {
+  it("a tenant actor cannot mutate another tenant's account", async () => {
     await expect(
       AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
         prisma.db.account.update({

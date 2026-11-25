@@ -31,17 +31,13 @@ export function CheckoutPaymentSection({
 }) {
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="text-sm font-semibold text-foreground">
-        Payment
-      </legend>
+      <legend className="text-sm font-semibold text-foreground">Payment</legend>
       <div className="flex flex-col gap-2">
         {OPTIONS.map((opt) => (
           <label
             key={opt.value}
             className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm ${
-              value === opt.value
-                ? 'border-primary bg-accent/50'
-                : 'border-border bg-card'
+              value === opt.value ? 'border-primary bg-accent/50' : 'border-border bg-card'
             }`}
           >
             <input
@@ -53,18 +49,14 @@ export function CheckoutPaymentSection({
               className="mt-0.5"
             />
             <span>
-              <span className="block font-medium text-foreground">
-                {opt.label}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {opt.hint}
-              </span>
+              <span className="block font-medium text-foreground">{opt.label}</span>
+              <span className="block text-xs text-muted-foreground">{opt.hint}</span>
             </span>
           </label>
         ))}
         <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          Card and mobile money aren't available yet — they'll appear here
-          when the shop enables them.
+          Card and mobile money aren't available yet — they'll appear here when the shop enables
+          them.
         </p>
       </div>
     </fieldset>

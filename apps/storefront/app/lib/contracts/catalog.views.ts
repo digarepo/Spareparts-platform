@@ -13,11 +13,7 @@ import { z } from 'zod';
 export const MoneySchema = z.string().regex(/^\d{1,11}(\.\d{1,2})?$/);
 export type Money = z.infer<typeof MoneySchema>;
 
-export const ProductStatusViewSchema = z.enum([
-  'draft',
-  'published',
-  'archived',
-]);
+export const ProductStatusViewSchema = z.enum(['draft', 'published', 'archived']);
 export type ProductStatusView = z.infer<typeof ProductStatusViewSchema>;
 
 export const ProductViewSchema = z.object({

@@ -1,7 +1,7 @@
-import { z } from "zod";
-import { ProductIdSchema, VariantIdSchema } from "./identifiers";
-import type { ProductId, VariantId } from "./identifiers";
-import { QuantitySchema, type Quantity } from "./quantity";
+import { z } from 'zod';
+import { ProductIdSchema, VariantIdSchema } from './identifiers';
+import type { ProductId, VariantId } from './identifiers';
+import { QuantitySchema, type Quantity } from './quantity';
 
 /**
  * Variant mutation request contracts.

@@ -41,10 +41,8 @@ export function SearchPage({ query }: { query: string }) {
   const sorted = useMemo(() => {
     const list = products.data?.products;
     if (!list) return [];
-    if (sort === 'name-asc')
-      return [...list].sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === 'name-desc')
-      return [...list].sort((a, b) => b.name.localeCompare(a.name));
+    if (sort === 'name-asc') return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'name-desc') return [...list].sort((a, b) => b.name.localeCompare(a.name));
     return list;
   }, [products.data, sort]);
 
@@ -52,9 +50,7 @@ export function SearchPage({ query }: { query: string }) {
     return (
       <div className="flex flex-col gap-6">
         <DegradedBanner message="Search is unavailable — you can still browse by category." />
-        {taxonomies.data && (
-          <CategoryNav taxonomies={taxonomies.data.taxonomies} />
-        )}
+        {taxonomies.data && <CategoryNav taxonomies={taxonomies.data.taxonomies} />}
         <AppErrorState
           error={products.error}
           title="Search failed"
@@ -73,9 +69,7 @@ export function SearchPage({ query }: { query: string }) {
           {query ? `Results for “${query}”` : 'Browse parts'}
         </h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {taxonomies.data && (
-            <SearchFilters taxonomies={taxonomies.data.taxonomies} />
-          )}
+          {taxonomies.data && <SearchFilters taxonomies={taxonomies.data.taxonomies} />}
           <SearchSort />
         </div>
       </div>
@@ -92,10 +86,7 @@ export function SearchPage({ query }: { query: string }) {
           <Pagination pageSize={PAGE_SIZE} resultCount={results.length} />
         </>
       ) : (
-        <EmptySearchState
-          query={query}
-          taxonomies={taxonomies.data?.taxonomies ?? []}
-        />
+        <EmptySearchState query={query} taxonomies={taxonomies.data?.taxonomies ?? []} />
       )}
     </div>
   );
@@ -113,8 +104,7 @@ function EmptySearchState({
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border border-dashed border-border px-6 py-10 text-center">
         <p className="text-sm text-muted-foreground">
-          Nothing matched “{query}”. Try a different term or browse by category
-          below.
+          Nothing matched “{query}”. Try a different term or browse by category below.
         </p>
       </div>
       {taxonomies.length > 0 && (
@@ -122,11 +112,7 @@ function EmptySearchState({
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Browse categories
           </p>
-          <CategoryNav
-            taxonomies={
-              taxonomies as Parameters<typeof CategoryNav>[0]['taxonomies']
-            }
-          />
+          <CategoryNav taxonomies={taxonomies as Parameters<typeof CategoryNav>[0]['taxonomies']} />
         </div>
       )}
     </div>

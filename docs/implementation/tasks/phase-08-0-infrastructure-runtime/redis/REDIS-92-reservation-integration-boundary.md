@@ -1,4 +1,5 @@
 # Task: REDIS-92 — Define reservation integration boundary (where Redis reservations are allowed)
+
 Blueprint: TECH_STACK (short-lived reservations), Domain AD (source of truth), Phase 04/05 boundaries
 Phase: 08 Infrastructure & Runtime
 
@@ -16,22 +17,22 @@ Define where Redis “short-lived reservations” are allowed so they do not rei
 
 ## Implementation Location
 
-* docs/architecture/redis-reservations-boundary.md
+- docs/architecture/redis-reservations-boundary.md
 
 ## Implementation Notes
 
-* Must be explicit that:
-  * inventory authority remains in Postgres
-  * Redis reservations are safety/coordination only
-  * any reservation affecting customer-visible outcomes must have an authoritative record
+- Must be explicit that:
+  - inventory authority remains in Postgres
+  - Redis reservations are safety/coordination only
+  - any reservation affecting customer-visible outcomes must have an authoritative record
 
 ## Acceptance Criteria
 
-* Document exists and is referenced by inventory/checkout/payment tasks.
+- Document exists and is referenced by inventory/checkout/payment tasks.
 
 ## Dependencies
 
-* REDIS-80
+- REDIS-80
 
 ## Estimated Effort
 

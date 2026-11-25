@@ -5,7 +5,7 @@ import type {
   OrderId,
   OrderItemId,
   OrderQuantity,
-  CheckoutCatalogVariantId as CatalogVariantId
+  CheckoutCatalogVariantId as CatalogVariantId,
 } from '@spareparts/contracts';
 import { OrderStatus } from './value-objects/order-status';
 import { DomainIdGenerator } from './value-objects/id-generator';
@@ -190,7 +190,10 @@ export class OrderAggregateFactory {
     const taxAmount = '0.00'; // Placeholder
     const shippingAmount = '0.00'; // Placeholder
 
-    const totalCents = subtotalCents + Math.round(parseFloat(taxAmount) * 100) + Math.round(parseFloat(shippingAmount) * 100);
+    const totalCents =
+      subtotalCents +
+      Math.round(parseFloat(taxAmount) * 100) +
+      Math.round(parseFloat(shippingAmount) * 100);
     const totalAmount = (totalCents / 100).toFixed(2);
 
     const totals: OrderTotals = {
@@ -360,9 +363,15 @@ export class OrderAggregateFactory {
    * - Updates status and timestamps
    * - Records failure details for troubleshooting
    */
-  static markAsFailed(order: OrderAggregate, failureReason: string, initiatedBy: string): OrderAggregate {
+  static markAsFailed(
+    order: OrderAggregate,
+    failureReason: string,
+    initiatedBy: string,
+  ): OrderAggregate {
     if (!order.status.canTransitionTo(new OrderStatus('FAILED'))) {
-      throw new Error(`Order ${order.id} cannot be marked as failed from status: ${order.status.value}`);
+      throw new Error(
+        `Order ${order.id} cannot be marked as failed from status: ${order.status.value}`,
+      );
     }
 
     const updatedStatus = order.status.transitionTo('FAILED', initiatedBy);
@@ -405,7 +414,7 @@ export class OrderAggregateFactory {
    * - Enforces tenant isolation
    */
   static getTenantItems(order: OrderAggregate, tenantId: TenantId): OrderItem[] {
-    return order.items.filter(item => item.tenantId === tenantId);
+    return order.items.filter((item) => item.tenantId === tenantId);
   }
 
   /**
@@ -419,7 +428,10 @@ export class OrderAggregateFactory {
    * - Used for tenant reporting and payments
    * - Maintains financial accuracy per tenant
    */
-  static calculateTenantTotals(order: OrderAggregate, tenantId: TenantId): {
+  static calculateTenantTotals(
+    order: OrderAggregate,
+    tenantId: TenantId,
+  ): {
     itemCount: number;
     subtotalAmount: CurrencyAmount;
   } {

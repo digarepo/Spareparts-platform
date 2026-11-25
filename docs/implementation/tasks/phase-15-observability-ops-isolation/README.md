@@ -3,6 +3,7 @@
 This phase operationalizes Domain AE rules for observability (descriptive-only), operational access boundaries, secrets handling, and strict environment isolation.
 
 Primary blueprint:
+
 - Domain AE — Observability, Operations & Environment Isolation
 
 ## Principles (authoritative)

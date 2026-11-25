@@ -21,12 +21,12 @@ import { RoleCodeSchema, PermissionCodeSchema } from '../shared/iam.identifiers'
  *  - Stable codes for referential integrity
  */
 export const RoleEntitySchema = z.object({
-    code: RoleCodeSchema,
-    scopeCode: ScopeSchema,
-    name: z.string().min(1).max(100),
-    description: z.string().max(500).optional(),
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
+  code: RoleCodeSchema,
+  scopeCode: ScopeSchema,
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 });
 export type RoleEntity = z.infer<typeof RoleEntitySchema>;
 
@@ -40,12 +40,12 @@ export type RoleEntity = z.infer<typeof RoleEntitySchema>;
  *  - Descriptive for audit and management
  */
 export const PermissionEntitySchema = z.object({
-    code: PermissionCodeSchema,
-    scopeCode: ScopeSchema,
-    action: z.string().min(1).max(50),
-    description: z.string().max(500).optional(),
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
+  code: PermissionCodeSchema,
+  scopeCode: ScopeSchema,
+  action: z.string().min(1).max(50),
+  description: z.string().max(500).optional(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 });
 export type PermissionEntity = z.infer<typeof PermissionEntitySchema>;
 
@@ -59,11 +59,11 @@ export type PermissionEntity = z.infer<typeof PermissionEntitySchema>;
  *  - Supports multiple roles per account
  */
 export const AccountRoleEntitySchema = z.object({
-    accountId: z.string(),
-    roleCode: RoleCodeSchema,
-    assignedAt: z.iso.datetime(),
-    assignedBy: z.string(),
-    reason: z.string().max(500).optional(),
+  accountId: z.string(),
+  roleCode: RoleCodeSchema,
+  assignedAt: z.iso.datetime(),
+  assignedBy: z.string(),
+  reason: z.string().max(500).optional(),
 });
 export type AccountRoleEntity = z.infer<typeof AccountRoleEntitySchema>;
 
@@ -77,9 +77,9 @@ export type AccountRoleEntity = z.infer<typeof AccountRoleEntitySchema>;
  *  - Supports many-to-many relationships
  */
 export const RolePermissionEntitySchema = z.object({
-    roleCode: RoleCodeSchema,
-    permissionCode: PermissionCodeSchema,
-    grantedAt: z.iso.datetime(),
-    reason: z.string().max(500).optional(),
+  roleCode: RoleCodeSchema,
+  permissionCode: PermissionCodeSchema,
+  grantedAt: z.iso.datetime(),
+  reason: z.string().max(500).optional(),
 });
 export type RolePermissionEntity = z.infer<typeof RolePermissionEntitySchema>;

@@ -4,13 +4,13 @@ import {
   OrderItemIdSchema,
   CheckoutCustomerIdSchema,
   CheckoutTenantIdSchema,
-  CatalogVariantIdSchema
+  CatalogVariantIdSchema,
 } from './identifiers';
 import {
   OrderQuantitySchema,
   CurrencyAmountSchema,
   OrderStatusCodeSchema,
-  PricingMetadataSchema
+  PricingMetadataSchema,
 } from './value-objects';
 import { CartIdSchema } from './identifiers';
 

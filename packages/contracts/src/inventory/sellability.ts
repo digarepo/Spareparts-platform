@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  CatalogVariantIdSchema,
-  InventoryTenantIdSchema
-} from './identifiers';
+import { CatalogVariantIdSchema, InventoryTenantIdSchema } from './identifiers';
 import { InventoryQuantityBreakdownSchema } from './quantities';
 
 /**
@@ -74,12 +71,14 @@ export const SellabilityEvaluationResponseSchema = z.object({
   decision: SellabilityDecisionSchema,
   reason: SellabilityReasonSchema,
   inventoryState: InventoryQuantityBreakdownSchema,
-  context: z.object({
-    canFulfillImmediately: z.boolean(),
-    estimatedRestockDate: z.date().optional(),
-    minimumOrderQuantity: z.number().int().min(1).optional(),
-    maximumOrderQuantity: z.number().int().min(1).optional(),
-  }).optional(),
+  context: z
+    .object({
+      canFulfillImmediately: z.boolean(),
+      estimatedRestockDate: z.date().optional(),
+      minimumOrderQuantity: z.number().int().min(1).optional(),
+      maximumOrderQuantity: z.number().int().min(1).optional(),
+    })
+    .optional(),
   evaluatedAt: z.date(),
   validUntil: z.date().optional(),
   warnings: z.array(z.string()).optional(),
@@ -96,7 +95,8 @@ export type SellabilityEvaluationResponse = z.infer<typeof SellabilityEvaluation
  */
 export const BulkSellabilityEvaluationRequestSchema = z.object({
   tenantId: InventoryTenantIdSchema,
-  catalogVariantIds: z.array(CatalogVariantIdSchema)
+  catalogVariantIds: z
+    .array(CatalogVariantIdSchema)
     .min(1, 'At least one variant ID is required')
     .max(50, 'Cannot exceed 50 variants per request'),
   context: z.object({
@@ -104,7 +104,9 @@ export const BulkSellabilityEvaluationRequestSchema = z.object({
     metadata: z.record(z.string(), z.unknown()).optional(),
   }),
 });
-export type BulkSellabilityEvaluationRequest = z.infer<typeof BulkSellabilityEvaluationRequestSchema>;
+export type BulkSellabilityEvaluationRequest = z.infer<
+  typeof BulkSellabilityEvaluationRequestSchema
+>;
 
 /**
  * Bulk sellability evaluation response schema.
@@ -115,14 +117,16 @@ export type BulkSellabilityEvaluationRequest = z.infer<typeof BulkSellabilityEva
  * - Optimized for catalog display
  */
 export const BulkSellabilityEvaluationResponseSchema = z.object({
-  results: z.array(z.object({
-    catalogVariantId: CatalogVariantIdSchema,
-    decision: SellabilityDecisionSchema,
-    reason: SellabilityReasonSchema,
-    inventoryState: InventoryQuantityBreakdownSchema,
-    canFulfillImmediately: z.boolean(),
-    warnings: z.array(z.string()).optional(),
-  })),
+  results: z.array(
+    z.object({
+      catalogVariantId: CatalogVariantIdSchema,
+      decision: SellabilityDecisionSchema,
+      reason: SellabilityReasonSchema,
+      inventoryState: InventoryQuantityBreakdownSchema,
+      canFulfillImmediately: z.boolean(),
+      warnings: z.array(z.string()).optional(),
+    }),
+  ),
   summary: z.object({
     totalVariants: z.number().int(),
     sellableCount: z.number().int(),
@@ -132,7 +136,9 @@ export const BulkSellabilityEvaluationResponseSchema = z.object({
   }),
   evaluatedAt: z.date(),
 });
-export type BulkSellabilityEvaluationResponse = z.infer<typeof BulkSellabilityEvaluationResponseSchema>;
+export type BulkSellabilityEvaluationResponse = z.infer<
+  typeof BulkSellabilityEvaluationResponseSchema
+>;
 
 /**
  * Sellability rule configuration schema.
@@ -147,11 +153,15 @@ export const SellabilityRuleConfigSchema = z.object({
   lowStockThreshold: z.number().int().min(0).default(5),
   maxOrderPercentage: z.number().int().min(1).max(100).default(100),
   allowBackorders: z.boolean().default(false),
-  ruleOverrides: z.array(z.object({
-    catalogVariantId: CatalogVariantIdSchema,
-    decision: SellabilityDecisionSchema,
-    reason: SellabilityReasonSchema,
-    expiresAt: z.date().optional(),
-  })).optional(),
+  ruleOverrides: z
+    .array(
+      z.object({
+        catalogVariantId: CatalogVariantIdSchema,
+        decision: SellabilityDecisionSchema,
+        reason: SellabilityReasonSchema,
+        expiresAt: z.date().optional(),
+      }),
+    )
+    .optional(),
 });
 export type SellabilityRuleConfig = z.infer<typeof SellabilityRuleConfigSchema>;

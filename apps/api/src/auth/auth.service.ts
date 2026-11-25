@@ -2,7 +2,10 @@ import { Injectable, UnauthorizedException, ConflictException, Logger } from '@n
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import { AuditService } from './audit.service';
-import { AuthService as DomainAuthService, AuthenticationResult } from '../../../../domains/iam/auth/auth.functions';
+import {
+  AuthService as DomainAuthService,
+  AuthenticationResult,
+} from '../../../../domains/iam/auth/auth.functions';
 import { IdentityModel, AccountModel } from '../../../../domains/iam/models';
 import { canIdentityAuthenticate, canAccountAuthenticate } from '../../../../domains/iam/models';
 import { generateULID } from '@spareparts/contracts';
@@ -56,7 +59,7 @@ export class AuthService {
     userAgent?: string;
   }): Promise<AuthResponse> {
     return await AuthContextManager.withPreAuthContext(params.scope, params.tenantId, () =>
-      this.registerInBoundary(params)
+      this.registerInBoundary(params),
     );
   }
 
@@ -103,18 +106,22 @@ export class AuthService {
       // SECURITY DEFINER bootstrap function. Anonymous callers have no
       // table-level INSERT/SELECT on Account; the function (owned by the
       // dedicated bootstrap role) is the only write path.
-      const passwordHash = await this.domainAuthService['passwordService'].hashPassword(params.password);
+      const passwordHash = await this.domainAuthService['passwordService'].hashPassword(
+        params.password,
+      );
       const identityId = generateULID();
       const accountId = generateULID();
-      const created = await this.prisma.db.$queryRaw<Array<{
-        identity_id: string;
-        email: string;
-        identity_created_at: Date;
-        identity_updated_at: Date;
-        account_id: string;
-        account_created_at: Date;
-        account_updated_at: Date;
-      }>>`
+      const created = await this.prisma.db.$queryRaw<
+        Array<{
+          identity_id: string;
+          email: string;
+          identity_created_at: Date;
+          identity_updated_at: Date;
+          account_id: string;
+          account_created_at: Date;
+          account_updated_at: Date;
+        }>
+      >`
         SELECT * FROM app.bootstrap_register_customer(
           ${identityId},
           ${params.email},
@@ -152,7 +159,7 @@ export class AuthService {
         params.password,
         identityModel,
         accountModel,
-        await this.domainAuthService['passwordService'].hashPassword(params.password)
+        await this.domainAuthService['passwordService'].hashPassword(params.password),
       );
 
       // Create the session bound to the issued refresh-token family via
@@ -224,7 +231,7 @@ export class AuthService {
   }): Promise<AuthResponse> {
     const effectiveScope = params.scope || 'customer';
     return await AuthContextManager.withPreAuthContext(effectiveScope, params.tenantId, () =>
-      this.loginInBoundary({ ...params, scope: effectiveScope })
+      this.loginInBoundary({ ...params, scope: effectiveScope }),
     );
   }
 
@@ -272,15 +279,17 @@ export class AuthService {
       }
 
       // Find account for scope via the bootstrap lookup function
-      const accounts = await this.prisma.db.$queryRaw<Array<{
-        id: string;
-        identityId: string;
-        scopeCode: string;
-        tenantId: string | null;
-        accountStatusCode: string;
-        createdAt: Date;
-        updatedAt: Date;
-      }>>`
+      const accounts = await this.prisma.db.$queryRaw<
+        Array<{
+          id: string;
+          identityId: string;
+          scopeCode: string;
+          tenantId: string | null;
+          accountStatusCode: string;
+          createdAt: Date;
+          updatedAt: Date;
+        }>
+      >`
         SELECT * FROM app.lookup_auth_account(
           ${identity.id},
           ${effectiveScope},
@@ -306,7 +315,11 @@ export class AuthService {
       const identityModel: IdentityModel = {
         id: identity.id as string,
         email: identity.email,
-        lifecycleStatusCode: identity.lifecycleStatusCode as 'active' | 'suspended' | 'deactivated' | 'terminated',
+        lifecycleStatusCode: identity.lifecycleStatusCode as
+          | 'active'
+          | 'suspended'
+          | 'deactivated'
+          | 'terminated',
         createdAt: identity.createdAt,
         updatedAt: identity.updatedAt,
       };
@@ -327,7 +340,7 @@ export class AuthService {
         params.password,
         identityModel,
         accountModel,
-        identity.passwordCredentials[0]!.passwordHash
+        identity.passwordCredentials[0]!.passwordHash,
       );
 
       // Create session record bound to the issued refresh-token family.
@@ -405,13 +418,17 @@ export class AuthService {
       tokenFamily: string;
     };
     try {
-      tokenPayload = await this.domainAuthService['tokenService'].validateRefreshToken(params.refreshToken);
+      tokenPayload = await this.domainAuthService['tokenService'].validateRefreshToken(
+        params.refreshToken,
+      );
     } catch {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    return await AuthContextManager.withPreAuthContext(tokenPayload.scope, tokenPayload.tenantId, () =>
-      this.refreshTokenInBoundary(params, tokenPayload)
+    return await AuthContextManager.withPreAuthContext(
+      tokenPayload.scope,
+      tokenPayload.tenantId,
+      () => this.refreshTokenInBoundary(params, tokenPayload),
     );
   }
 
@@ -435,28 +452,30 @@ export class AuthService {
       scope: string;
       tenantId?: string;
       tokenFamily: string;
-    }
+    },
   ): Promise<AuthResponse> {
     try {
-
       // Find the current session via the bootstrap lookup function
-      const sessions = await this.prisma.db.$queryRaw<Array<{
-        id: string;
-        identityId: string;
-        accountId: string;
-        scopeCode: string;
-        tenantId: string | null;
-        createdAt: Date;
-        expiresAt: Date;
-        revokedAt: Date | null;
-        revokedReasonCode: string | null;
-      }>>`
+      const sessions = await this.prisma.db.$queryRaw<
+        Array<{
+          id: string;
+          identityId: string;
+          accountId: string;
+          scopeCode: string;
+          tenantId: string | null;
+          createdAt: Date;
+          expiresAt: Date;
+          revokedAt: Date | null;
+          revokedReasonCode: string | null;
+        }>
+      >`
         SELECT * FROM app.get_auth_session(${tokenPayload.tokenFamily})
       `;
       const currentSession = sessions[0] ?? null;
 
       // Session must exist, match the token's identity, and be unexpired.
-      const sessionIsUsable = currentSession &&
+      const sessionIsUsable =
+        currentSession &&
         currentSession.identityId === tokenPayload.identityId &&
         currentSession.expiresAt > new Date();
 
@@ -470,9 +489,10 @@ export class AuthService {
       // succeeded). Revocation without a successor — e.g. logout — is final.
       let isRaceCondition = false;
       if (currentSession.revokedAt) {
-        const recentlyRevoked =
-          Date.now() - currentSession.revokedAt.getTime() < 30000;
-        const successor = await this.prisma.db.$queryRaw<[{ has_active_successor_session: boolean }]>`
+        const recentlyRevoked = Date.now() - currentSession.revokedAt.getTime() < 30000;
+        const successor = await this.prisma.db.$queryRaw<
+          [{ has_active_successor_session: boolean }]
+        >`
           SELECT app.has_active_successor_session(
             ${currentSession.identityId},
             ${currentSession.accountId},
@@ -488,14 +508,14 @@ export class AuthService {
         this.logger.warn('Refresh token race condition detected, allowing retry', {
           sessionId: currentSession.id,
           revokedAt: currentSession.revokedAt,
-          timeSinceRevocation: Date.now() - currentSession.revokedAt.getTime()
+          timeSinceRevocation: Date.now() - currentSession.revokedAt.getTime(),
         });
       }
 
       // Use domain service for token rotation with proper family
       const authResult = await this.domainAuthService.rotateRefreshToken(
         params.refreshToken,
-        tokenPayload.tokenFamily
+        tokenPayload.tokenFamily,
       );
 
       // Create new session record bound to the rotated refresh-token family
@@ -524,7 +544,7 @@ export class AuthService {
         // Race condition - we're in grace period, so the old session is already revoked
         this.logger.log('Skipping session revocation due to race condition grace period', {
           newSessionId: session.id,
-          oldSessionId: currentSession.id
+          oldSessionId: currentSession.id,
         });
       }
 
@@ -579,7 +599,9 @@ export class AuthService {
       tokenFamily: string;
     };
     try {
-      tokenPayload = await this.domainAuthService['tokenService'].validateRefreshToken(params.refreshToken);
+      tokenPayload = await this.domainAuthService['tokenService'].validateRefreshToken(
+        params.refreshToken,
+      );
     } catch (error) {
       // Invalid token — logout stays a no-op (graceful by contract).
       this.logger.warn('Logout called with invalid refresh token', error);
@@ -587,7 +609,7 @@ export class AuthService {
     }
 
     await AuthContextManager.withPreAuthContext(tokenPayload.scope, tokenPayload.tenantId, () =>
-      this.logoutInBoundary(params, tokenPayload)
+      this.logoutInBoundary(params, tokenPayload),
     );
   }
 
@@ -610,7 +632,7 @@ export class AuthService {
       scope: string;
       tenantId?: string;
       tokenFamily: string;
-    }
+    },
   ): Promise<void> {
     try {
       // Revoke all active sessions for the identity that owns this token
@@ -645,7 +667,7 @@ export class AuthService {
     return {
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
-      tokenType: "Bearer",
+      tokenType: 'Bearer',
       expiresIn: 900, // 15 minutes
       refreshExpires: 604800, // 7 days
       user: {
@@ -704,9 +726,7 @@ export class AuthService {
    */
   private validateSelfRegistrationScope(scope: string, tenantId?: string): void {
     if (scope !== 'customer' || tenantId) {
-      throw new UnauthorizedException(
-        'Self-registration is only available for customer accounts',
-      );
+      throw new UnauthorizedException('Self-registration is only available for customer accounts');
     }
   }
 }

@@ -1,7 +1,4 @@
-import type {
-  TenantId,
-  CheckoutCatalogVariantId as CatalogVariantId,
-} from '@spareparts/contracts';
+import type { TenantId, CheckoutCatalogVariantId as CatalogVariantId } from '@spareparts/contracts';
 import { CartAggregate, CartAggregateFactory, PriceFreshnessResult } from '../cart.aggregate';
 import { OrderAggregate, OrderAggregateFactory } from '../order.aggregate';
 
@@ -73,7 +70,10 @@ export class CartOrderConversionService {
     }>;
     cancelInventoryReservation: (reservationId: string) => Promise<void>;
     getCurrentPrice: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<string>;
-    getItemMetadata: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<{
+    getItemMetadata: (
+      tenantId: TenantId,
+      catalogVariantId: CatalogVariantId,
+    ) => Promise<{
       productCategory: string;
       isImported: boolean;
       supplierReliability: number;
@@ -101,13 +101,13 @@ export class CartOrderConversionService {
     const priceFreshnessResults = await CartAggregateFactory.validatePriceFreshness(
       cart,
       params.getCurrentPrice,
-      params.getItemMetadata
+      params.getItemMetadata,
     );
 
     if (!CartAggregateFactory.canBeConverted(cart, priceFreshnessResults)) {
-      const blockedItems = priceFreshnessResults.filter(r => r.recommendedAction === 'block');
+      const blockedItems = priceFreshnessResults.filter((r) => r.recommendedAction === 'block');
       throw new Error(
-        `Cannot convert cart to order. ${blockedItems.length} items have stale prices or other issues.`
+        `Cannot convert cart to order. ${blockedItems.length} items have stale prices or other issues.`,
       );
     }
 
@@ -153,19 +153,19 @@ export class CartOrderConversionService {
                 // Log the cancellation error but don't fail the main operation
                 console.error(`Failed to cancel reservation ${reservationId}:`, cancelError);
               }
-            })
+            }),
           );
 
           throw new Error(
-            `Failed to create inventory reservation for item ${item.catalogVariantId}: ${(error as Error).message}. All reservations have been cancelled.`
+            `Failed to create inventory reservation for item ${item.catalogVariantId}: ${(error as Error).message}. All reservations have been cancelled.`,
           );
         }
       }
 
       // Step 4: Create order with reservation links
       const orderItems = cart.items.map((item) => {
-        const reservation = reservations.find(r =>
-          r.tenantId === item.tenantId && r.catalogVariantId === item.catalogVariantId
+        const reservation = reservations.find(
+          (r) => r.tenantId === item.tenantId && r.catalogVariantId === item.catalogVariantId,
         );
 
         return {
@@ -210,9 +210,12 @@ export class CartOrderConversionService {
             try {
               await params.cancelInventoryReservation(reservationId);
             } catch (cancelError) {
-              console.error(`Failed to cancel reservation ${reservationId} during error cleanup:`, cancelError);
+              console.error(
+                `Failed to cancel reservation ${reservationId} during error cleanup:`,
+                cancelError,
+              );
             }
-          })
+          }),
         );
       }
       throw error;
@@ -233,7 +236,10 @@ export class CartOrderConversionService {
   static async validateConversionReadiness(params: {
     cart: CartAggregate;
     getCurrentPrice: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<string>;
-    getItemMetadata: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<{
+    getItemMetadata: (
+      tenantId: TenantId,
+      catalogVariantId: CatalogVariantId,
+    ) => Promise<{
       productCategory: string;
       isImported: boolean;
       supplierReliability: number;
@@ -286,7 +292,7 @@ export class CartOrderConversionService {
     const priceFreshnessResults = await CartAggregateFactory.validatePriceFreshness(
       cart,
       params.getCurrentPrice,
-      params.getItemMetadata
+      params.getItemMetadata,
     );
 
     priceFreshnessResults.forEach((result) => {
@@ -307,7 +313,7 @@ export class CartOrderConversionService {
       }
     });
 
-    const canConvert = issues.filter(i => i.type === 'error').length === 0;
+    const canConvert = issues.filter((i) => i.type === 'error').length === 0;
 
     return {
       canConvert,

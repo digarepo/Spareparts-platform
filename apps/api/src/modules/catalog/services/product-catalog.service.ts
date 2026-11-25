@@ -87,10 +87,7 @@ export class ProductCatalogService {
    * @param tenantId - Tenant identifier for isolation
    * @returns Promise<ProductVariantInfo[]> Array of product information
    */
-  async getVariantPrices(
-    variantIds: string[],
-    tenantId: string,
-  ): Promise<ProductVariantInfo[]> {
+  async getVariantPrices(variantIds: string[], tenantId: string): Promise<ProductVariantInfo[]> {
     this.logger.log(`Getting prices for ${variantIds.length} variants in tenant: ${tenantId}`);
 
     const variants = await this.prisma.db.variant.findMany({

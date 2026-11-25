@@ -22,9 +22,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const tenantId = resolveTenantId(new URL(request.url).search);
   const client = createStorefrontQueryClient();
   if (params.productId) {
-    await client.prefetchQuery(
-      productDetailQueryOptions(tenantId, params.productId),
-    );
+    await client.prefetchQuery(productDetailQueryOptions(tenantId, params.productId));
   }
   const detail = params.productId
     ? client.getQueryData<ProductDetailView>(
@@ -42,9 +40,7 @@ export function meta({ params, data }: Route.MetaArgs) {
   const name = data?.productName;
   return [
     { title: name ? `${name} — Spareparts` : 'Part — Spareparts' },
-    ...(data?.description
-      ? [{ name: 'description', content: data.description }]
-      : []),
+    ...(data?.description ? [{ name: 'description', content: data.description }] : []),
     {
       tagName: 'link',
       rel: 'canonical',

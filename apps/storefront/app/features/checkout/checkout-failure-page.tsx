@@ -30,9 +30,7 @@ export function CheckoutFailurePage({
           'Your cart is unchanged. If an order was created, it still exists — you can retry payment from your orders.'}
       </p>
       {correlationId && (
-        <p className="font-mono text-xs text-muted-foreground">
-          Reference: {correlationId}
-        </p>
+        <p className="font-mono text-xs text-muted-foreground">Reference: {correlationId}</p>
       )}
       <div className="flex gap-2">
         <Button asChild>

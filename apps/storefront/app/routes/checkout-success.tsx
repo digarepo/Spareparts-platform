@@ -5,10 +5,7 @@ import { CheckoutSuccessPage } from '../features/checkout/checkout-success-page'
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [
-    { title: 'Order placed — Spareparts' },
-    { name: 'robots', content: 'noindex' },
-  ];
+  return [{ title: 'Order placed — Spareparts' }, { name: 'robots', content: 'noindex' }];
 }
 
 export default function CheckoutSuccess() {

@@ -1,4 +1,4 @@
-import { PrismaClient, Prisma } from "@prisma/client";
+import { PrismaClient, Prisma } from '@prisma/client';
 
 /**
  * Shared Prisma client instance.
@@ -98,7 +98,7 @@ export interface TransactionOptions {
  */
 export async function runInTransaction<T>(
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
-  options: TransactionOptions = {}
+  options: TransactionOptions = {},
 ): Promise<T> {
   const {
     timeout = 5000,
@@ -123,7 +123,7 @@ export async function runInTransaction<T>(
      * - Sentry
      * - retry policies
      */
-    console.error("Transaction failed", {
+    console.error('Transaction failed', {
       error,
       isolationLevel,
       timeout,

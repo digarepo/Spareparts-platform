@@ -30,16 +30,18 @@ describe('Scope Escalation Prevention', () => {
         getRequest: () => ({
           method: 'GET',
           url: '/api/admin/users',
-          auth: scope ? {
-            identityId: 'ident_123',
-            accountId: 'acct_123',
-            scope,
-            tenantId: 'tenant_123',
-          } : undefined,
+          auth: scope
+            ? {
+                identityId: 'ident_123',
+                accountId: 'acct_123',
+                scope,
+                tenantId: 'tenant_123',
+              }
+            : undefined,
         }),
       }),
       getHandler: () => (() => {}) as any,
-      getClass: () => ({} as any),
+      getClass: () => ({}) as any,
       getArgs: () => [] as any,
       getArgByIndex: () => null,
       switchToRpc: () => ({
@@ -80,7 +82,7 @@ describe('Scope Escalation Prevention', () => {
 
     // Act & Assert: Should reject
     await expect(scopesGuard.canActivate(mockContext)).rejects.toThrow(
-      'Access denied. Required scope: tenant. Current scope: customer'
+      'Access denied. Required scope: tenant. Current scope: customer',
     );
   });
 
@@ -100,7 +102,7 @@ describe('Scope Escalation Prevention', () => {
 
     // Act & Assert: Should reject
     await expect(scopesGuard.canActivate(mockContext)).rejects.toThrow(
-      'Access denied. Required scope: platform. Current scope: customer'
+      'Access denied. Required scope: platform. Current scope: customer',
     );
   });
 
@@ -120,7 +122,7 @@ describe('Scope Escalation Prevention', () => {
 
     // Act & Assert: Should reject
     await expect(scopesGuard.canActivate(mockContext)).rejects.toThrow(
-      'Access denied. Required scope: platform. Current scope: tenant'
+      'Access denied. Required scope: platform. Current scope: tenant',
     );
   });
 
@@ -216,7 +218,7 @@ describe('Scope Escalation Prevention', () => {
 
     // Act & Assert: Should reject because authentication context is absent, not default to customer scope
     await expect(scopesGuard.canActivate(mockContext)).rejects.toThrow(
-      'Authentication context not found. Ensure AuthGuard is applied before ScopesGuard.'
+      'Authentication context not found. Ensure AuthGuard is applied before ScopesGuard.',
     );
   });
 
@@ -263,8 +265,8 @@ describe('Scope Escalation Prevention', () => {
         endpoint: 'GET /api/admin/users',
         identityId: 'ident_123',
         requiredScopes: ['customer'],
-        userScope: 'customer'
-      })
+        userScope: 'customer',
+      }),
     );
   });
 
@@ -289,8 +291,8 @@ describe('Scope Escalation Prevention', () => {
       'Endpoint has no scope requirements defined. Consider adding @Scopes decorator.',
       expect.objectContaining({
         endpoint: 'GET /api/admin/users',
-        handler: ''
-      })
+        handler: '',
+      }),
     );
   });
 });

@@ -45,7 +45,7 @@ export class CartRepository {
     this.logger.debug(`Found cart: ${id}`, {
       customerId: cart.customerId,
       itemCount: cart.items?.length || 0,
-      status: cart.status
+      status: cart.status,
     });
 
     // Transform to match expected Cart interface
@@ -55,9 +55,9 @@ export class CartRepository {
       items: (cart.items || []).map((item) => ({
         ...item,
         addedAt: item.createdAt, // Use createdAt as addedAt since that's what's available
-        metadata: item.metadata as Record<string, unknown> | undefined
+        metadata: item.metadata as Record<string, unknown> | undefined,
       })),
-      expiresAt: cart.expiresAt || undefined
+      expiresAt: cart.expiresAt || undefined,
     };
   }
 
@@ -142,15 +142,15 @@ export class CartRepository {
     });
 
     // Transform to match expected Cart interface
-    return carts.map(cart => ({
+    return carts.map((cart) => ({
       ...cart,
       statusId: cart.status,
       items: (cart.items || []).map((item) => ({
         ...item,
         addedAt: item.createdAt, // Use createdAt as addedAt since that's what's available
-        metadata: item.metadata as Record<string, unknown> | undefined
+        metadata: item.metadata as Record<string, unknown> | undefined,
       })),
-      expiresAt: cart.expiresAt || undefined
+      expiresAt: cart.expiresAt || undefined,
     }));
   }
 
@@ -246,9 +246,9 @@ export class CartRepository {
       items: (updatedCart.items || []).map((item) => ({
         ...item,
         addedAt: item.createdAt,
-        metadata: item.metadata as Record<string, unknown> | undefined
+        metadata: item.metadata as Record<string, unknown> | undefined,
       })),
-      expiresAt: updatedCart.expiresAt || undefined
+      expiresAt: updatedCart.expiresAt || undefined,
     };
   }
 
@@ -313,9 +313,9 @@ export class CartRepository {
       items: (updatedCart.items || []).map((item) => ({
         ...item,
         addedAt: item.createdAt,
-        metadata: item.metadata as Record<string, unknown> | undefined
+        metadata: item.metadata as Record<string, unknown> | undefined,
       })),
-      expiresAt: updatedCart.expiresAt || undefined
+      expiresAt: updatedCart.expiresAt || undefined,
     };
   }
 
@@ -378,9 +378,9 @@ export class CartRepository {
       items: (updatedCart.items || []).map((item) => ({
         ...item,
         addedAt: item.createdAt,
-        metadata: item.metadata as Record<string, unknown> | undefined
+        metadata: item.metadata as Record<string, unknown> | undefined,
       })),
-      expiresAt: updatedCart.expiresAt || undefined
+      expiresAt: updatedCart.expiresAt || undefined,
     };
   }
 }

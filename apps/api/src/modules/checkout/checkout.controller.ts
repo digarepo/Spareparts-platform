@@ -22,7 +22,11 @@ import { CreateOrderCommand } from '../orders/dto/commands/create-order.command'
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { AddressValidationPipe } from '../../shared/pipes/address-validation.pipe';
 import { EthiopiaAddressDto } from '../../shared/dto/ethiopia-address.dto';
-import type { AuthenticatedRequest, CheckoutRequestBody, ReservationRequestBody } from '../../types/request.types';
+import type {
+  AuthenticatedRequest,
+  CheckoutRequestBody,
+  ReservationRequestBody,
+} from '../../types/request.types';
 
 /**
  * Checkout controller with idempotent cart-to-order conversion.
@@ -181,7 +185,7 @@ export class CheckoutController {
       ? this.checkoutService['idempotencyService'].generateKey(
           request.user.sub,
           cartId,
-          'order_create'
+          'order_create',
         )
       : undefined;
 
@@ -234,13 +238,13 @@ export class CheckoutController {
         status: {
           type: 'string',
           enum: ['eligible', 'converted', 'expired', 'not_found', 'access_denied'],
-          example: 'eligible'
+          example: 'eligible',
         },
         eligible: { type: 'boolean', example: true },
         reasons: {
           type: 'array',
           items: { type: 'string' },
-          example: ['Cart is empty', 'Cart has expired']
+          example: ['Cart is empty', 'Cart has expired'],
         },
       },
     },
@@ -262,10 +266,7 @@ export class CheckoutController {
       customerId: request.user.sub,
     });
 
-    const status = await this.checkoutService.getCheckoutStatus(
-      cartId,
-      request.user.sub,
-    );
+    const status = await this.checkoutService.getCheckoutStatus(cartId, request.user.sub);
 
     this.logger.debug(`Checkout status retrieved for cart: ${cartId}`, {
       status: status.status,

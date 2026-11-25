@@ -1,4 +1,5 @@
 # Blueprint Domain K — Inventory Core Model & Ownership
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -51,7 +52,7 @@ Inventory is not:
 - A customer commitment
 - An order or order line
 
-If inventory is used to answer *what is being sold*, *for how much*, or *to whom*, the model is broken.
+If inventory is used to answer _what is being sold_, _for how much_, or _to whom_, the model is broken.
 
 ---
 

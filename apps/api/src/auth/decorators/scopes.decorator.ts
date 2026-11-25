@@ -8,10 +8,10 @@ import type { Scope } from '@spareparts/contracts';
  * - **Scope:** platform
  * - **Authority:** Route-level authorization
  * - **Invariants:** Explicit scope requirements, no implicit access
- * 
+ *
  * Used to mark endpoints with required authentication scopes.
  * The ScopesGuard will validate these requirements against the user's token.
- * 
+ *
  * @example
  * ```typescript
  * @Scopes('platform', 'tenant')
@@ -20,7 +20,7 @@ import type { Scope } from '@spareparts/contracts';
  *   // Only platform or tenant scope users can access
  * }
  * ```
- * 
+ *
  * @example
  * ```typescript
  * @Scopes('customer')
@@ -48,7 +48,7 @@ export const SCOPES_KEY = 'requiredScopes';
  * - Marks endpoints as publicly accessible
  * - Bypasses scope validation entirely
  * - Use with caution - only for truly public endpoints
- * 
+ *
  * @example
  * ```typescript
  * @Public()

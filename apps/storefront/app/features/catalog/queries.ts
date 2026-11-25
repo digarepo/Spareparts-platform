@@ -35,10 +35,7 @@ export interface ProductFilters {
 
 const PUBLIC_OPTS = { actorKind: 'public' as const };
 
-export function productsQueryOptions(
-  tenantId: string | undefined,
-  filters: ProductFilters = {},
-) {
+export function productsQueryOptions(tenantId: string | undefined, filters: ProductFilters = {}) {
   return queryOptions({
     queryKey: queryKeys.products(tenantId ?? 'marketplace', filters),
     queryFn: async (): Promise<ProductListView> => {
@@ -64,20 +61,13 @@ export function productsQueryOptions(
   });
 }
 
-export function productDetailQueryOptions(
-  tenantId: string | undefined,
-  productId: string,
-) {
+export function productDetailQueryOptions(tenantId: string | undefined, productId: string) {
   return queryOptions({
     queryKey: queryKeys.product(tenantId ?? 'marketplace', productId),
     enabled: Boolean(productId),
     queryFn: async (): Promise<ProductDetailView> => {
       const [product, variants] = await Promise.all([
-        api.get(
-          `/catalog/products/${productId}`,
-          PUBLIC_OPTS,
-          ProductViewSchema,
-        ),
+        api.get(`/catalog/products/${productId}`, PUBLIC_OPTS, ProductViewSchema),
         api.get<VariantListView>(
           `/catalog/products/${productId}/variants`,
           PUBLIC_OPTS,
@@ -93,10 +83,6 @@ export function taxonomiesQueryOptions(tenantId: string | undefined) {
   return queryOptions({
     queryKey: queryKeys.taxonomies(tenantId ?? 'marketplace'),
     queryFn: () =>
-      api.get<TaxonomyListView>(
-        '/catalog/taxonomies',
-        PUBLIC_OPTS,
-        TaxonomyListViewSchema,
-      ),
+      api.get<TaxonomyListView>('/catalog/taxonomies', PUBLIC_OPTS, TaxonomyListViewSchema),
   });
 }

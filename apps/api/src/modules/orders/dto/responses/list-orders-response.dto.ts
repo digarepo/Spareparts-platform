@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsString, IsArray, IsOptional, IsBoolean, ValidateNested, IsObject } from 'class-validator';
+import {
+  IsNumber,
+  IsString,
+  IsArray,
+  IsOptional,
+  IsBoolean,
+  ValidateNested,
+  IsObject,
+} from 'class-validator';
 import { OrderResponseDto } from './order-response.dto';
 import type { ListOrdersResponse as ListOrdersResponseContract } from '@spareparts/contracts/checkout';
 

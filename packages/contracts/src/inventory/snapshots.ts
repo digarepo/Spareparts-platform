@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  CatalogVariantIdSchema,
-  InventoryTenantIdSchema
-} from './identifiers';
+import { CatalogVariantIdSchema, InventoryTenantIdSchema } from './identifiers';
 import { InventoryQuantityBreakdownSchema } from './quantities';
 
 /**
@@ -25,11 +22,13 @@ export const InventorySnapshotSchema = z.object({
   }),
   createdAt: z.date(),
   updatedAt: z.date(),
-  metadata: z.object({
-    location: z.string().optional(),
-    source: z.string().optional(),
-    unitCost: z.number().positive().optional(),
-  }).optional(),
+  metadata: z
+    .object({
+      location: z.string().optional(),
+      source: z.string().optional(),
+      unitCost: z.number().positive().optional(),
+    })
+    .optional(),
 });
 export type InventorySnapshot = z.infer<typeof InventorySnapshotSchema>;
 
@@ -112,13 +111,17 @@ export type InventoryDetailRequest = z.infer<typeof InventoryDetailRequestSchema
  */
 export const InventoryDetailResponseSchema = z.object({
   current: InventorySnapshotSchema,
-  history: z.array(z.object({
-    date: z.date(),
-    onHand: z.number().int(),
-    reserved: z.number().int(),
-    allocated: z.number().int(),
-    available: z.number().int(),
-  })).optional(),
+  history: z
+    .array(
+      z.object({
+        date: z.date(),
+        onHand: z.number().int(),
+        reserved: z.number().int(),
+        allocated: z.number().int(),
+        available: z.number().int(),
+      }),
+    )
+    .optional(),
   recentActivity: z.object({
     stockMovements: z.number().int(),
     newReservations: z.number().int(),

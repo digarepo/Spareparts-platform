@@ -8,10 +8,10 @@
 
 This blueprint defines the **non-negotiable authorization model** governing:
 
-* Permission evaluation
-* Role ownership and lifecycle
-* Scope establishment and switching
-* The conceptual relationship between sessions and scope
+- Permission evaluation
+- Role ownership and lifecycle
+- Scope establishment and switching
+- The conceptual relationship between sessions and scope
 
 Its purpose is to ensure that **access decisions are explicit, deterministic, auditable, and structurally enforced**.
 
@@ -43,8 +43,8 @@ If any invariant cannot be proven at runtime, the operation must fail.
 
 Authorization determines whether a **specific action on a specific resource** is permitted:
 
-* For a given **authenticated identity**
-* Within a single **active scope**
+- For a given **authenticated identity**
+- Within a single **active scope**
 
 Authorization answers only:
 
@@ -52,10 +52,10 @@ Authorization answers only:
 
 Authorization does **not**:
 
-* Authenticate identity
-* Establish scope
-* Execute business logic
-* Mutate state
+- Authenticate identity
+- Establish scope
+- Execute business logic
+- Mutate state
 
 ---
 
@@ -65,10 +65,10 @@ Authorization is a **pure decision function**.
 
 It must:
 
-* Have no side effects
-* Not read or write mutable system state
-* Not trigger execution paths
-* Not depend on prior authorization outcomes
+- Have no side effects
+- Not read or write mutable system state
+- Not trigger execution paths
+- Not depend on prior authorization outcomes
 
 Authorization produces a decision — **allow or deny** — and nothing else.
 
@@ -85,9 +85,9 @@ Every authorization decision requires **all** of the following inputs:
 
 Rules:
 
-* Inputs must be explicit
-* Inputs must be validated
-* Missing or ambiguous input results in denial
+- Inputs must be explicit
+- Inputs must be validated
+- Missing or ambiguous input results in denial
 
 There is no fallback or inference.
 
@@ -99,9 +99,9 @@ Authorization is evaluated **within exactly one active scope**.
 
 Rules:
 
-* Scope must be established *before* authorization
-* Authorization never spans scopes
-* Permissions have meaning only within their scope
+- Scope must be established _before_ authorization
+- Authorization never spans scopes
+- Permissions have meaning only within their scope
 
 A permission valid in one scope is **invalid everywhere else**.
 
@@ -117,9 +117,9 @@ A **Role** is a named collection of permissions **within a specific scope**.
 
 Properties:
 
-* Roles do not exist globally
-* Roles are meaningless without scope
-* Roles describe *capability*, not *identity*
+- Roles do not exist globally
+- Roles are meaningless without scope
+- Roles describe _capability_, not _identity_
 
 Roles never grant authority outside their owning scope.
 
@@ -129,9 +129,9 @@ Roles never grant authority outside their owning scope.
 
 Every role is owned by exactly one scope:
 
-* **Platform roles** → owned by the Platform Owner Organization
-* **Tenant roles** → owned by the Tenant Company
-* **Customer roles** → system-defined only
+- **Platform roles** → owned by the Platform Owner Organization
+- **Tenant roles** → owned by the Tenant Company
+- **Customer roles** → system-defined only
 
 Ownership defines **who may define, assign, modify, or revoke the role**.
 
@@ -143,9 +143,9 @@ Ownership defines **who may define, assign, modify, or revoke the role**.
 
 Binding rules:
 
-* Platform roles may be assigned only by authorized platform identities
-* Tenant roles may be assigned only by authorized tenant identities **within the same tenant**
-* No identity may assign roles outside its active scope
+- Platform roles may be assigned only by authorized platform identities
+- Tenant roles may be assigned only by authorized tenant identities **within the same tenant**
+- No identity may assign roles outside its active scope
 
 Cross-scope role assignment is forbidden.
 
@@ -157,10 +157,10 @@ Initial role authority is established **only through explicit, governed platform
 
 There are:
 
-* No implicit admins
-* No “first user” shortcuts
-* No environment-based authority
-* No configuration-based elevation
+- No implicit admins
+- No “first user” shortcuts
+- No environment-based authority
+- No configuration-based elevation
 
 If initial authority cannot be audited, it is invalid.
 
@@ -170,15 +170,15 @@ If initial authority cannot be audited, it is invalid.
 
 Role definitions may evolve, but:
 
-* Changes are controlled by the owning scope
-* Changes apply prospectively
-* Silent privilege expansion is forbidden
+- Changes are controlled by the owning scope
+- Changes apply prospectively
+- Silent privilege expansion is forbidden
 
 Any privilege expansion must be:
 
-* Explicit
-* Audited
-* Justified
+- Explicit
+- Audited
+- Justified
 
 ---
 
@@ -186,10 +186,10 @@ Any privilege expansion must be:
 
 Rules:
 
-* Revocation is immediate
-* Revoked roles grant zero residual permissions
-* Identity suspension overrides all roles
-* Identity termination voids all effective access
+- Revocation is immediate
+- Revoked roles grant zero residual permissions
+- Identity suspension overrides all roles
+- Identity termination voids all effective access
 
 Roles never override identity lifecycle state.
 
@@ -203,9 +203,9 @@ A **Permission** represents the ability to perform **one specific action** on **
 
 Permissions are:
 
-* Explicit
-* Finite
-* Evaluated per request
+- Explicit
+- Finite
+- Evaluated per request
 
 Permissions must never be inferred from naming, hierarchy, or identity attributes.
 
@@ -229,9 +229,9 @@ Authorization must be deterministic and reproducible.
 
 Authorization enforces tenant isolation by design:
 
-* Tenant-scoped permissions apply only within the active tenant
-* Tenant permissions cannot reference other tenants’ resources
-* Cross-tenant authorization is forbidden
+- Tenant-scoped permissions apply only within the active tenant
+- Tenant permissions cannot reference other tenants’ resources
+- Cross-tenant authorization is forbidden
 
 Platform-level permissions may observe across tenants **only in supervisory scope**
 They must never act operationally on behalf of tenants.
@@ -244,20 +244,20 @@ They must never act operationally on behalf of tenants.
 
 A **Session** represents a temporary interaction context between:
 
-* A verified identity
-* The platform
+- A verified identity
+- The platform
 
 Sessions exist to:
 
-* Maintain continuity
-* Carry active scope
-* Anchor context over time
+- Maintain continuity
+- Carry active scope
+- Anchor context over time
 
 Sessions are **not**:
 
-* Identities
-* Roles
-* Permission grants
+- Identities
+- Roles
+- Permission grants
 
 Sessions must not cache authorization decisions.
 
@@ -267,15 +267,15 @@ Sessions must not cache authorization decisions.
 
 At any moment, a session operates in **exactly one active scope**:
 
-* Platform
-* Tenant
-* Customer
+- Platform
+- Tenant
+- Customer
 
 Rules:
 
-* Scope is explicit
-* Scope is validated
-* Scope is immutable until explicitly changed
+- Scope is explicit
+- Scope is validated
+- Scope is immutable until explicitly changed
 
 If active scope is unclear, the request fails.
 
@@ -302,10 +302,10 @@ Some identities may operate in multiple scopes over time.
 
 Rules:
 
-* Switching is explicit
-* Switching revalidates scope
-* Switching resets authorization evaluation
-* No permissions carry over implicitly
+- Switching is explicit
+- Switching revalidates scope
+- Switching resets authorization evaluation
+- No permissions carry over implicitly
 
 Silent or automatic switching is forbidden.
 
@@ -315,9 +315,9 @@ Silent or automatic switching is forbidden.
 
 Authorization failure:
 
-* Produces no side effects
-* Leaks no information about resource existence
-* Is observable and auditable
+- Produces no side effects
+- Leaks no information about resource existence
+- Is observable and auditable
 
 Failure is final for that request.
 
@@ -327,13 +327,13 @@ Failure is final for that request.
 
 The following are structural violations:
 
-* Authorization based on user attributes alone
-* Implicit permission inheritance
-* Hard-coded role checks in business logic
-* UI-only authorization enforcement
-* Multi-scope sessions
-* Side effects during authorization
-* Authorization without confirmed scope
+- Authorization based on user attributes alone
+- Implicit permission inheritance
+- Hard-coded role checks in business logic
+- UI-only authorization enforcement
+- Multi-scope sessions
+- Side effects during authorization
+- Authorization without confirmed scope
 
 These are not shortcuts — they are system breaks.
 
@@ -343,10 +343,10 @@ These are not shortcuts — they are system breaks.
 
 The system must always be able to answer:
 
-* Who attempted what?
-* Under which scope?
-* Which roles and permissions were evaluated?
-* Why was access allowed or denied?
+- Who attempted what?
+- Under which scope?
+- Which roles and permissions were evaluated?
+- Why was access allowed or denied?
 
 Authorization must be explainable after the fact.
 
@@ -356,11 +356,11 @@ Authorization must be explainable after the fact.
 
 Upon approval:
 
-* Authorization remains deterministic and side-effect-free
-* Role governance is explicit and defensible
-* Scope confusion is structurally prevented
-* Tenant isolation is preserved under IAM complexity
-* Future features cannot silently weaken access control
+- Authorization remains deterministic and side-effect-free
+- Role governance is explicit and defensible
+- Scope confusion is structurally prevented
+- Tenant isolation is preserved under IAM complexity
+- Future features cannot silently weaken access control
 
 ---
 

@@ -27,25 +27,9 @@ import { RedisModule } from '../../redis/redis.module';
  * - Production-grade error handling
  */
 @Module({
-  imports: [
-    PrismaModule,
-    OrdersModule,
-    CartsModule,
-    AuthModule,
-    RedisModule,
-  ],
-  controllers: [
-    CheckoutController,
-  ],
-  providers: [
-    CheckoutService,
-    CheckoutGuard,
-    CartRepository,
-    IdempotencyService,
-  ],
-  exports: [
-    CheckoutService,
-    CheckoutGuard,
-  ],
+  imports: [PrismaModule, OrdersModule, CartsModule, AuthModule, RedisModule],
+  controllers: [CheckoutController],
+  providers: [CheckoutService, CheckoutGuard, CartRepository, IdempotencyService],
+  exports: [CheckoutService, CheckoutGuard],
 })
 export class CheckoutModule {}

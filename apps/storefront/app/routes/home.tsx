@@ -3,10 +3,7 @@ import type { Route } from './+types/home';
 
 import { prefetchForRoute } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
-import {
-  productsQueryOptions,
-  taxonomiesQueryOptions,
-} from '../features/catalog/queries';
+import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
 import { HomePage } from '../features/catalog/pages/home-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
@@ -15,8 +12,7 @@ export function meta(_: Route.MetaArgs) {
     { title: 'Spareparts — Find the right part' },
     {
       name: 'description',
-      content:
-        'Genuine and aftermarket automotive parts from verified sellers.',
+      content: 'Genuine and aftermarket automotive parts from verified sellers.',
     },
     { property: 'og:title', content: 'Spareparts' },
     {

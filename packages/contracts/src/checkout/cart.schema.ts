@@ -5,13 +5,9 @@ import {
   CheckoutCustomerIdSchema,
   CheckoutTenantIdSchema,
   CatalogVariantIdSchema,
-  SessionIdSchema
+  SessionIdSchema,
 } from './identifiers';
-import {
-  CartQuantitySchema,
-  CurrencyAmountSchema,
-  CartStatusCodeSchema
-} from './value-objects';
+import { CartQuantitySchema, CurrencyAmountSchema, CartStatusCodeSchema } from './value-objects';
 
 /**
  * Cart item creation request schema.
@@ -23,23 +19,22 @@ import {
  * - This matches CartItemResponseSchema for API consistency
  * - Scope: cart management operations
  */
-export const AddCartItemRequestSchema = z.object({
-  cartId: CartIdSchema.optional(),
-  customerId: CheckoutCustomerIdSchema.optional(),
-  sessionId: SessionIdSchema.optional(),
-  tenantId: CheckoutTenantIdSchema,
-  catalogVariantId: CatalogVariantIdSchema,
-  quantity: CartQuantitySchema,
-  observedUnitPrice: CurrencyAmountSchema,
-  productName: z.string().min(1),
-  variantName: z.string().min(1),
-}).refine(
-  (data) => data.customerId || data.sessionId,
-  {
-    message: "Either customerId or sessionId must be provided",
-    path: ["customerId"]
-  }
-);
+export const AddCartItemRequestSchema = z
+  .object({
+    cartId: CartIdSchema.optional(),
+    customerId: CheckoutCustomerIdSchema.optional(),
+    sessionId: SessionIdSchema.optional(),
+    tenantId: CheckoutTenantIdSchema,
+    catalogVariantId: CatalogVariantIdSchema,
+    quantity: CartQuantitySchema,
+    observedUnitPrice: CurrencyAmountSchema,
+    productName: z.string().min(1),
+    variantName: z.string().min(1),
+  })
+  .refine((data) => data.customerId || data.sessionId, {
+    message: 'Either customerId or sessionId must be provided',
+    path: ['customerId'],
+  });
 export type AddCartItemRequest = z.infer<typeof AddCartItemRequestSchema>;
 
 /**
@@ -65,7 +60,6 @@ export const CartItemResponseSchema = z.object({
 });
 export type CartItemResponse = z.infer<typeof CartItemResponseSchema>;
 
-
 /**
  * Cart creation request schema.
  *
@@ -75,17 +69,16 @@ export type CartItemResponse = z.infer<typeof CartItemResponseSchema>;
  * - Supports guest to customer upgrade path
  * - Scope: cart initialization
  */
-export const CreateCartRequestSchema = z.object({
-  customerId: CheckoutCustomerIdSchema.optional(),
-  sessionId: SessionIdSchema.optional(),
-  expiresAt: z.date().optional(),
-}).refine(
-  (data) => data.customerId || data.sessionId,
-  {
-    message: "Either customerId or sessionId must be provided",
-    path: ["customerId"]
-  }
-);
+export const CreateCartRequestSchema = z
+  .object({
+    customerId: CheckoutCustomerIdSchema.optional(),
+    sessionId: SessionIdSchema.optional(),
+    expiresAt: z.date().optional(),
+  })
+  .refine((data) => data.customerId || data.sessionId, {
+    message: 'Either customerId or sessionId must be provided',
+    path: ['customerId'],
+  });
 export type CreateCartRequest = z.infer<typeof CreateCartRequestSchema>;
 
 /**

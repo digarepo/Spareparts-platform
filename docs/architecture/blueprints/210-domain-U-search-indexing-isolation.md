@@ -1,4 +1,5 @@
 # Blueprint Domain U — Search Isolation, Visibility & Consistency Semantics
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -155,7 +156,7 @@ Rules:
 - Freshness may vary by entity and context
 - No query may assume real-time accuracy
 
-Search answers *“what is known recently”*, not *“what is true now”*.
+Search answers _“what is known recently”_, not _“what is true now”_.
 
 ---
 

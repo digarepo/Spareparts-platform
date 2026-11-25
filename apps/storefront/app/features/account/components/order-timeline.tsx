@@ -41,9 +41,7 @@ export function OrderTimeline({ order }: { order: OrderView }) {
               }`}
               aria-hidden
             />
-            {i < steps.length - 1 && (
-              <span className="w-px flex-1 bg-border" aria-hidden />
-            )}
+            {i < steps.length - 1 && <span className="w-px flex-1 bg-border" aria-hidden />}
           </div>
           <div className="pb-4">
             <p className="text-sm font-medium text-foreground">{step.label}</p>

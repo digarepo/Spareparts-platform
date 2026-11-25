@@ -1,4 +1,5 @@
 # Blueprint Domain AM — Customer Notification Governance
+
 **(Authoritative Source of Truth)**
 
 ---

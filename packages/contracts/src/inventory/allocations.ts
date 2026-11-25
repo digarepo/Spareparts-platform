@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {
   CatalogVariantIdSchema,
   InventoryTenantIdSchema,
-  InventoryAllocationIdSchema
+  InventoryAllocationIdSchema,
 } from './identifiers';
 import { InventoryQuantitySchema } from './quantities';
 
@@ -113,10 +113,12 @@ export const QueryAllocationsRequestSchema = z.object({
   catalogVariantId: CatalogVariantIdSchema.optional(),
   purpose: z.enum(['order', 'fulfillment']).optional(),
   referenceId: z.ulid().optional(),
-  dateRange: z.object({
-    startDate: z.date(),
-    endDate: z.date(),
-  }).optional(),
+  dateRange: z
+    .object({
+      startDate: z.date(),
+      endDate: z.date(),
+    })
+    .optional(),
   pagination: z.object({
     page: z.number().int().min(1).default(1),
     limit: z.number().int().min(1).max(100).default(20),
@@ -135,15 +137,17 @@ export type QueryAllocationsRequest = z.infer<typeof QueryAllocationsRequestSche
  * - Provides allocation details and status
  */
 export const QueryAllocationsResponseSchema = z.object({
-  allocations: z.array(z.object({
-    id: InventoryAllocationIdSchema,
-    catalogVariantId: CatalogVariantIdSchema,
-    quantity: InventoryQuantitySchema,
-    purpose: z.string(),
-    referenceId: z.ulid(),
-    createdAt: z.date(),
-    reversedAt: z.date().nullable(),
-  })),
+  allocations: z.array(
+    z.object({
+      id: InventoryAllocationIdSchema,
+      catalogVariantId: CatalogVariantIdSchema,
+      quantity: InventoryQuantitySchema,
+      purpose: z.string(),
+      referenceId: z.ulid(),
+      createdAt: z.date(),
+      reversedAt: z.date().nullable(),
+    }),
+  ),
   pagination: z.object({
     page: z.number().int(),
     limit: z.number().int(),
@@ -165,7 +169,8 @@ export type QueryAllocationsResponse = z.infer<typeof QueryAllocationsResponseSc
  */
 export const BulkCreateAllocationRequestSchema = z.object({
   tenantId: InventoryTenantIdSchema,
-  allocations: z.array(CreateAllocationRequestSchema.omit({ tenantId: true }))
+  allocations: z
+    .array(CreateAllocationRequestSchema.omit({ tenantId: true }))
     .min(1, 'At least one allocation is required')
     .max(50, 'Cannot exceed 50 allocations per request'),
   metadata: z.object({
@@ -186,18 +191,22 @@ export type BulkCreateAllocationRequest = z.infer<typeof BulkCreateAllocationReq
  */
 export const BulkCreateAllocationResponseSchema = z.object({
   success: z.boolean(),
-  results: z.array(z.object({
-    catalogVariantId: CatalogVariantIdSchema,
-    success: z.boolean(),
-    allocationId: InventoryAllocationIdSchema.optional(),
-    quantities: z.object({
-      onHand: InventoryQuantitySchema,
-      reserved: InventoryQuantitySchema,
-      allocated: InventoryQuantitySchema,
-      available: InventoryQuantitySchema,
-    }).optional(),
-    error: z.string().optional(),
-  })),
+  results: z.array(
+    z.object({
+      catalogVariantId: CatalogVariantIdSchema,
+      success: z.boolean(),
+      allocationId: InventoryAllocationIdSchema.optional(),
+      quantities: z
+        .object({
+          onHand: InventoryQuantitySchema,
+          reserved: InventoryQuantitySchema,
+          allocated: InventoryQuantitySchema,
+          available: InventoryQuantitySchema,
+        })
+        .optional(),
+      error: z.string().optional(),
+    }),
+  ),
   completedAt: z.date(),
 });
 export type BulkCreateAllocationResponse = z.infer<typeof BulkCreateAllocationResponseSchema>;

@@ -6,7 +6,7 @@ import {
   IsEnum,
   ValidateNested,
   IsObject,
-  IsDateString
+  IsDateString,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
@@ -30,7 +30,7 @@ class CartMetadataDto {
   @IsString({ message: 'User agent must be a string' })
   @Length(1, 500, { message: 'User agent must be between 1 and 500 characters' })
   @Matches(/^[a-zA-Z0-9\s\-._()/[\]]+$/, {
-    message: 'User agent contains invalid characters'
+    message: 'User agent contains invalid characters',
   })
   userAgent?: string;
 
@@ -41,9 +41,12 @@ class CartMetadataDto {
   })
   @IsOptional()
   @IsString({ message: 'IP address must be a string' })
-  @Matches(/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$|^::1$|^localhost$|^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/, {
-    message: 'IP address must be a valid IPv4, IPv6, or localhost format'
-  })
+  @Matches(
+    /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$|^::1$|^localhost$|^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/,
+    {
+      message: 'IP address must be a valid IPv4, IPv6, or localhost format',
+    },
+  )
   ipAddress?: string;
 
   @ApiPropertyOptional({

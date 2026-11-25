@@ -1,4 +1,5 @@
 # Task: RLS-042 — Create tenant payment isolation policy
+
 Blueprint: Domain Q (Payment Model)
 Phase: 06 Payments
 
@@ -20,11 +21,11 @@ packages/db/rls/payments.sql
 
 ## Implementation Notes
 
-* Policy using tenant_id
+- Policy using tenant_id
 
 ## Acceptance Criteria
 
-* tenant isolation enforced
+- tenant isolation enforced
 
 ## Dependencies
 

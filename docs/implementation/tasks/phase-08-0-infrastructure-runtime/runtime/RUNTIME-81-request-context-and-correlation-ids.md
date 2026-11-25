@@ -1,4 +1,5 @@
 # Task: RUNTIME-81 — Request context + correlation IDs (request_id propagation)
+
 Blueprint: TECH_STACK (logging mandatory fields), Domain AE (observability non-interference)
 Phase: 08 Infrastructure & Runtime
 
@@ -16,22 +17,22 @@ Standardize request context propagation (request_id, tenant_id, scope, actor_id)
 
 ## Implementation Location
 
-* apps/api/src/http/middleware/request-context.middleware.ts
-* packages/runtime/src/request-context.ts
+- apps/api/src/http/middleware/request-context.middleware.ts
+- packages/runtime/src/request-context.ts
 
 ## Implementation Notes
 
-* Generate request_id if missing.
-* Propagate via AsyncLocalStorage (or explicit passing) but must not alter outcomes.
+- Generate request_id if missing.
+- Propagate via AsyncLocalStorage (or explicit passing) but must not alter outcomes.
 
 ## Acceptance Criteria
 
-* All logs emitted include the mandatory fields.
-* Absence of observability components must not change behavior.
+- All logs emitted include the mandatory fields.
+- Absence of observability components must not change behavior.
 
 ## Dependencies
 
-* Domain AE
+- Domain AE
 
 ## Estimated Effort
 

@@ -3,6 +3,7 @@
 This phase implements the verification harness required to confidently enforce architecture invariants at release time.
 
 Primary blueprints:
+
 - Domain AF — Release Readiness & Launch Governance (automatic no-go conditions)
 - Domain AC — Security hardening (verification)
 - Domain C/F — IAM boundary enforcement (deny-by-default, scope-first)
@@ -11,7 +12,7 @@ Primary blueprints:
 ## Principles (authoritative)
 
 - Tests verify invariants; they must not redefine semantics.
-- Verification focuses on *correctness under failure*, not on vanity metrics.
+- Verification focuses on _correctness under failure_, not on vanity metrics.
 - Any known invariant violation is a release blocker.
 
 ## MVP-complete (definition for this phase)

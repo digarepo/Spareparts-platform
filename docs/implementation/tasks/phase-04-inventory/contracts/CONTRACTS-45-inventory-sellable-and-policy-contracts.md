@@ -1,4 +1,5 @@
 # Task: CONTRACTS-45 — Implement inventory sellability and policy contracts
+
 Blueprint: Domain L (Inventory Availability & Reservation)
 Phase: 04 Inventory
 
@@ -23,31 +24,31 @@ packages/contracts/src/inventory/index.ts
 
 ## Implementation Notes
 
-* Implement a grouped module exporting:
-  * `InventorySellabilitySchema` / `InventorySellability` (read model)
-  * `SetInventorySellabilityRequestSchema` / `SetInventorySellabilityRequest`
-  * `SetInventorySellabilityResponseSchema` / `SetInventorySellabilityResponse`
-* Identifiers:
-  * `variant_id` must validate via catalog `VariantId` ULID contract.
-* Input validation:
-  * request explicitly sets `sellable: boolean`
-  * include `reason` for governance/audit alignment
-* Documentation:
-  * Module-level JSDoc describing sellability semantics and non-implications.
-  * JSDoc per schema/type export.
-* Update `packages/contracts/src/inventory/index.ts` to export this module.
+- Implement a grouped module exporting:
+  - `InventorySellabilitySchema` / `InventorySellability` (read model)
+  - `SetInventorySellabilityRequestSchema` / `SetInventorySellabilityRequest`
+  - `SetInventorySellabilityResponseSchema` / `SetInventorySellabilityResponse`
+- Identifiers:
+  - `variant_id` must validate via catalog `VariantId` ULID contract.
+- Input validation:
+  - request explicitly sets `sellable: boolean`
+  - include `reason` for governance/audit alignment
+- Documentation:
+  - Module-level JSDoc describing sellability semantics and non-implications.
+  - JSDoc per schema/type export.
+- Update `packages/contracts/src/inventory/index.ts` to export this module.
 
 ## Acceptance Criteria
 
-* `inventory-sellability.schema.ts` exists and exports the sellability read + mutation contracts
-* Contracts do not infer sellable from quantity fields
-* JSDoc is present and consistent
-* No imports from applications, infrastructure, or ORM entities
+- `inventory-sellability.schema.ts` exists and exports the sellability read + mutation contracts
+- Contracts do not infer sellable from quantity fields
+- JSDoc is present and consistent
+- No imports from applications, infrastructure, or ORM entities
 
 ## Dependencies
 
-* CONTRACTS-01 — Catalog identifier contracts (VariantId)
-* CONTRACTS-44 — Inventory snapshot and event contracts (integration into snapshot if desired)
+- CONTRACTS-01 — Catalog identifier contracts (VariantId)
+- CONTRACTS-44 — Inventory snapshot and event contracts (integration into snapshot if desired)
 
 ## Estimated Effort
 
