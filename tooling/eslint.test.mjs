@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { URL } from 'node:url';
 import { ESLint } from 'eslint';
 
@@ -46,6 +47,16 @@ test('keeps frontend Node typings aligned with the root declaration', () => {
     );
     assert.equal(workspaceRequire('@types/node/package.json').version, expected, workspace);
   }
+});
+
+test('keeps the complete installed dependency graph valid', () => {
+  const report = JSON.parse(
+    execFileSync('npm', ['ls', '--all', '--json'], {
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    }),
+  );
+  assert.deepEqual(report.problems ?? [], []);
 });
 
 test('preserves the core prefer-const error', async () => {
