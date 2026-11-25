@@ -171,9 +171,51 @@ back up its schema before deploying the restored checkout migration: tables may
 already exist without migration records. Never reset it or mark migrations as
 applied without first verifying that their SQL matches the existing schema.
 
-The existing `db:seed` script references a missing seed entry point. Specs create
-their own fixtures; a reproducible development/demo seed workflow remains a
-separate prerequisite for browser-based commerce verification.
+### Explicit development seeding
+
+Provision a dedicated local database whose name contains a `dev`, `development`,
+or `test` token (separated by underscores or hyphens). Deploy migrations and the
+complete ordered RLS bootstrap before creating business fixtures. Never reset an
+existing development database to prepare these fixtures.
+
+Set `SEED_DATABASE_URL` privately to that database's privileged administration
+connection. It must use localhost/loopback and the public schema; the runner does
+not fall back to `DATABASE_URL`. Confirm the exact database name and identify the
+operator explicitly:
+
+```sh
+NODE_ENV=development SEED_CONFIRM_DATABASE=spareparts_dev SEED_OPERATOR=local-developer \
+  npm run db:seed --workspace=@spareparts/db
+```
+
+This inserts only missing product/cart/order lookup rows. These are development
+lookup defaults, not approved production lifecycle policies. Existing labels and
+behavior flags are never overwritten. Application logins without PostgreSQL
+superuser/BYPASSRLS authority are rejected before writes; no privileges or RLS
+policies are changed by the command.
+
+For explicit demo data, also supply `SEED_CUSTOMER_PASSWORD` privately through the
+local environment (at least 12 characters), then run:
+
+```sh
+NODE_ENV=development SEED_CONFIRM_DATABASE=spareparts_dev SEED_OPERATOR=local-developer \
+  npm run db:seed:fixtures --workspace=@spareparts/db
+```
+
+Fixture mode adds two clearly named development merchants with classified,
+published products, variants, opening inventory, and a customer at
+`buyer@spareparts-development.test`. It uses the normal customer-registration
+bootstrap and inventory audit trigger. Opening stock, classification, and
+publication changes are attributed to the operator as development initialization,
+not fabricated historical sales. It creates no carts, orders, payments, or sessions.
+Repeat runs preserve stock changes and existing customer credentials; identifier
+collisions fail rather than overwrite unrelated records.
+
+Retain the structured `seed.started`, `seed.completed`, and `seed.failed` output
+with the operator's run records. It excludes connection URLs, passwords, and raw
+database errors. This is local development administration, not production
+provisioning or a production audit-storage implementation. Seed boundary tests
+run with `npm test --workspace=@spareparts/db` and the repository Nx test target.
 
 ---
 
