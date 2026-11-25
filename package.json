@@ -18,9 +18,10 @@
     "dev:api": "nx dev @spareparts/api",
     "build": "nx run-many -t build --all",
     "typecheck": "nx run-many -t typecheck --all",
-    "lint": "node lint.js",
-    "lint:eslint": "nx run-many -t lint --all",
-    "lint:fix": "echo 'Auto-fix not implemented yet. Run lint manually to see issues.'",
+    "lint": "eslint .",
+    "lint:eslint": "npm run lint --",
+    "lint:fix": "eslint . --fix",
+    "test:lint": "node --test tooling/eslint.test.mjs",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
@@ -40,10 +41,8 @@
     "@nestjs/schematics": {
       "ajv": "^8.17.1"
     },
-    "fork-ts-checker-webpack-plugin": {
-      "ajv": "^6.12.5"
-    },
-    "ajv": "^8.18.0",
+    "ajv@^6.0.0": "6.15.0",
+    "ajv@^8.0.0": "$ajv",
     "glob": "^13.0.6",
     "minimatch": "^10.2.4",
     "@tootallnate/once": "2.0.0"

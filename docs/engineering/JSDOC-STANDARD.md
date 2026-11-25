@@ -8,6 +8,20 @@ This repository uses **TypeScript-first JSDoc** for consistent inline documentat
 
 JSDoc is enforced via ESLint (`eslint-plugin-jsdoc`) at **warn** level initially.
 
+Run `npm run lint` for the repository-wide ESLint check and `npm run test:lint`
+for configuration regression tests. `npm run lint:eslint` uses the same check;
+`npm run lint:fix` applies ESLint's available automatic fixes.
+
+The active flat config is `eslint.config.ts`; `.eslintrc.cjs.backup` is not loaded.
+Type-aware promise checks remain errors. JSDoc checks remain warnings, including
+public API documentation, parameter/return descriptions, explicit throws,
+TypeScript-first annotations, and examples in shared contracts/helpers/domains.
+Generated build output and React Router types are excluded, not application source.
+
+Reviewers must still check module headers, scope/authority/invariants, examples
+for other critical flows, present-tense summaries, and exceptions propagated by
+helpers: static lint rules cannot establish these semantic requirements.
+
 ---
 
 ## 1. General Rules

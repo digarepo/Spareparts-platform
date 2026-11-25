@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { ESLint } from 'eslint';
+
+const eslint = new ESLint();
+const filePath = 'packages/core/src/id/generate-id.ts';
+
+/**
+ * Lints a TypeScript fixture through the repository's real ESLint configuration.
+ *
+ * @param source - Fixture source evaluated at a project-owned TypeScript path.
+ * @returns Diagnostics produced by the active configuration.
+ * @throws {Error} When configuration loading or linting fails.
+ */
+async function messages(source) {
+  const [result] = await eslint.lintText(source, { filePath });
+  assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages));
+  return result.messages;
+}
+
+test('loads ESLint and preserves type-aware promise errors', async () => {
+  const diagnostics = await messages('Promise.resolve(1);');
+  assert.ok(
+    diagnostics.some(
+      ({ ruleId, severity }) =>
+        ruleId === '@typescript-eslint/no-floating-promises' && severity === 2,
+    ),
+  );
+});
+
+test('resolves compatible AJV majors for ESLint and modern consumers', () => {
+  const require = createRequire(import.meta.url);
+  const eslintRequire = createRequire(require.resolve('eslint'));
+  assert.match(eslintRequire('ajv/package.json').version, /^6\./);
+  assert.match(require('ajv/package.json').version, /^8\./);
+});
+
+test('preserves the core prefer-const error', async () => {
+  const diagnostics = await messages('let value = 1; export { value };');
+  assert.ok(
+    diagnostics.some(({ ruleId, severity }) => ruleId === 'prefer-const' && severity === 2),
+  );
+});
+
+test('requires documentation for exported functions at warning level', async () => {
+  const diagnostics = await messages(
+    'export function increment(value: number) { return value + 1; }',
+  );
+  assert.ok(
+    diagnostics.some(({ ruleId, severity }) => ruleId === 'jsdoc/require-jsdoc' && severity === 1),
+  );
+});
+
+test('requires parameter and return documentation', async () => {
+  const diagnostics = await messages(
+    '/** Increments a value. */\nexport function increment(value: number) { return value + 1; }',
+  );
+  for (const expected of ['jsdoc/require-param', 'jsdoc/require-returns']) {
+    assert.ok(
+      diagnostics.some(({ ruleId }) => ruleId === expected),
+      expected,
+    );
+  }
+});
+
+test('requires examples for shared helpers', async () => {
+  const diagnostics = await messages('/** Describes a helper. */\nexport function helper() {}');
+  assert.ok(diagnostics.some(({ ruleId }) => ruleId === 'jsdoc/require-example'));
+});
+
+test('requires throws documentation for explicit failures', async () => {
+  const diagnostics = await messages(
+    '/** Rejects an operation. */\nexport function reject() { throw new Error("Rejected"); }',
+  );
+  assert.ok(diagnostics.some(({ ruleId }) => ruleId === 'jsdoc/require-throws'));
+});
+
+test('uses TypeScript types instead of JSDoc type annotations', async () => {
+  const diagnostics = await messages(
+    '/**\n * Increments a value.\n * @param {number} value - Input value.\n * @returns {number} Incremented value.\n */\nexport function increment(value: number) { return value + 1; }',
+  );
+  assert.ok(diagnostics.some(({ ruleId }) => ruleId === 'jsdoc/no-types'));
+});
+
+test('accepts a documented shared helper', async () => {
+  const diagnostics = await messages(
+    '/**\n * Increments a value.\n *\n * @param value - Input value.\n * @returns Incremented value.\n * @example\n * increment(1);\n */\nexport function increment(value: number) { return value + 1; }',
+  );
+  assert.deepEqual(diagnostics, []);
+});
+
+test('keeps JavaScript tooling outside TypeScript project-service requirements', async () => {
+  const [result] = await eslint.lintText('process.stdout.write("ok");', {
+    filePath: 'tooling/check.mjs',
+  });
+  assert.deepEqual(result.messages, []);
+});
+
+test('excludes generated React Router types', async () => {
+  assert.equal(await eslint.isPathIgnored('apps/storefront/.react-router/types/routes.ts'), true);
+});
