@@ -1,0 +1,401 @@
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { generateULID } from '@spareparts/contracts';
+import { Decimal } from 'decimal.js';
+
+/**
+ * Server cart service for the storefront.
+ *
+ * @remarks
+ * - **Scope:** Customer-context cart sync, read, and validation.
+ * - **Authority:** The server cart is the authoritative source for
+ *   checkout. The client's local cart is intent that gets reconciled here.
+ * - **Model:** one `Cart` row per (customerId, tenantId) per the Prisma
+ *   schema; the logical storefront cart is the union across tenants.
+ *   `customerId` is the customer Account id, or the synthetic `guest:<id>`
+ *   for possession-token guests — identical code path either way.
+ * - **Invariants (Domain N):** carts are mutable intent; nothing here
+ *   creates orders, reserves inventory, or silently rewrites observed
+ *   prices on read. `syncLines` is the explicit write path and records a
+ *   fresh price snapshot; `validateCart` reports drift without mutating.
+ */
+@Injectable()
+export class CartsService {
+  private readonly logger = new Logger(CartsService.name);
+
+  private static readonly CART_TTL_DAYS = 30;
+  private static readonly MAX_QUANTITY = 999;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Returns all active carts for the customer context, grouped per tenant.
+   *
+   * @param customerId - Customer account id or guest:<id>
+   * @returns Cart views with tenant display names and computed totals
+   */
+  async getCarts(customerId: string): Promise<ServerCartView> {
+    const carts = await this.prisma.db.cart.findMany({
+      where: { customerId, status: 'active' },
+      include: { items: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return this.buildView(customerId, carts);
+  }
+
+  /**
+   * Synchronizes the client's cart lines to the server cart.
+   *
+   * @remarks
+   * Full-sync semantics: the submitted line set replaces the customer's
+   * entire active cart. Variants are resolved server-side (existence,
+   * publication via RLS, tenant attribution, current price); lines that
+   * cannot resolve are reported per-line, never silently dropped or
+   * silently re-priced — the response tells the client exactly what
+   * happened to each submitted line.
+   *
+   * @param customerId - Customer context id
+   * @param lines - Submitted lines `{ variantId, quantity }`
+   * @returns Updated cart view plus per-line outcomes
+   */
+  async syncLines(
+    customerId: string,
+    lines: CartLineInput[],
+  ): Promise<{ cart: ServerCartView; outcomes: SyncLineOutcome[] }> {
+    if (!Array.isArray(lines)) {
+      throw new BadRequestException('lines must be an array');
+    }
+
+    // Normalize: merge duplicate variants, validate quantities.
+    const merged = new Map<string, number>();
+    const outcomes: SyncLineOutcome[] = [];
+    for (const line of lines) {
+      const variantId = String(line?.variantId ?? '');
+      const quantity = Number(line?.quantity);
+      if (!variantId) {
+        outcomes.push({ variantId: '', outcome: 'invalid', reason: 'missing variantId' });
+        continue;
+      }
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > CartsService.MAX_QUANTITY) {
+        outcomes.push({ variantId, outcome: 'invalid', reason: 'quantity must be 1-999' });
+        continue;
+      }
+      merged.set(variantId, (merged.get(variantId) ?? 0) + quantity);
+    }
+
+    // Resolve variants under the customer context — RLS exposes only
+    // published products, so drafts/missing variants come back absent.
+    const variantIds = [...merged.keys()];
+    const variants = variantIds.length
+      ? await this.prisma.db.variant.findMany({
+          where: { id: { in: variantIds } },
+          include: { product: true },
+        })
+      : [];
+    const byVariant = new Map(variants.map((v) => [v.id, v]));
+
+    // Group accepted lines by the product's tenant — cross-tenant
+    // attribution is server-derived, never client-supplied.
+    interface ResolvedLine {
+      variantId: string;
+      quantity: number;
+      unitPrice: string;
+      productName: string;
+      variantName: string;
+    }
+    const byTenant = new Map<string, ResolvedLine[]>();
+
+    for (const [variantId, quantity] of merged) {
+      const variant = byVariant.get(variantId);
+      if (!variant || variant.product.status !== 'published') {
+        outcomes.push({ variantId, outcome: 'unavailable', reason: 'not published or not found' });
+        continue;
+      }
+      const attrs = variant.attributes as Record<string, unknown> | null;
+      const rawPrice = attrs?.['price'];
+      if (rawPrice === undefined || rawPrice === null || Number.isNaN(Number(rawPrice))) {
+        outcomes.push({ variantId, outcome: 'unavailable', reason: 'no current price' });
+        continue;
+      }
+      const tenantId = variant.product.tenantId;
+      const bucket = byTenant.get(tenantId) ?? [];
+      bucket.push({
+        variantId,
+        quantity,
+        unitPrice: Number(rawPrice).toFixed(2),
+        productName: variant.product.name,
+        variantName: variant.name,
+      });
+      byTenant.set(tenantId, bucket);
+      outcomes.push({ variantId, outcome: 'synced', tenantId });
+    }
+
+    const expiresAt = new Date(Date.now() + CartsService.CART_TTL_DAYS * 24 * 60 * 60 * 1000);
+
+    // Sequential ops (no interactive transaction): the Prisma extension
+    // wraps each operation in its own context-bound transaction, so nested
+    // interactive transactions would run without RLS context. Carts are
+    // mutable intent — per-op atomicity is sufficient.
+    const activeCarts = await this.prisma.db.cart.findMany({
+      where: { customerId, status: 'active' },
+    });
+    for (const cart of activeCarts) {
+      await this.prisma.db.cartItem.deleteMany({ where: { cartId: cart.id } });
+    }
+
+    const updatedCarts = [];
+    for (const [tenantId, tenantLines] of byTenant) {
+      const existing = activeCarts.find((c) => c.tenantId === tenantId);
+      const cart =
+        existing ??
+        (await this.prisma.db.cart.create({
+          data: {
+            id: `cart_${generateULID()}`,
+            customerId,
+            tenantId,
+            status: 'active',
+            expiresAt,
+          },
+        }));
+
+      for (const line of tenantLines) {
+        const lineTotal = new Decimal(line.unitPrice).times(line.quantity).toFixed(2);
+        await this.prisma.db.cartItem.create({
+          data: {
+            id: `cartitem_${generateULID()}`,
+            cartId: cart.id,
+            customerId,
+            tenantId,
+            catalogVariantId: line.variantId,
+            quantity: line.quantity,
+            observedUnitPrice: line.unitPrice,
+            lineTotal,
+            productName: line.productName,
+            variantName: line.variantName,
+            priceCapturedAt: new Date(),
+          },
+        });
+      }
+
+      const refreshed = await this.prisma.db.cart.findFirst({
+        where: { id: cart.id },
+        include: { items: true },
+      });
+      updatedCarts.push(refreshed!);
+    }
+
+    // Empty carts (tenant removed entirely) stay active but itemless.
+    const represented = new Set(updatedCarts.map((c) => c.id));
+    for (const cart of activeCarts) {
+      if (!represented.has(cart.id)) {
+        updatedCarts.push({ ...cart, items: [] });
+      }
+    }
+
+    const view = await this.buildView(customerId, updatedCarts as never);
+    return { cart: view, outcomes };
+  }
+
+  /**
+   * Validates the customer's active carts against the current catalog.
+   *
+   * @remarks
+   * Reports per-line drift — never mutates. `checkoutReady` is true only
+   * when every line is fully consistent; the UI must reconcile (re-sync)
+   * before placing an order otherwise.
+   *
+   * @param customerId - Customer context id
+   * @returns Per-line validation report
+   */
+  async validateCart(customerId: string): Promise<CartValidationReport> {
+    const carts = await this.prisma.db.cart.findMany({
+      where: { customerId, status: 'active' },
+      include: { items: true },
+    });
+
+    const reportLines: ValidationLine[] = [];
+
+    for (const cart of carts) {
+      for (const item of cart.items) {
+        const variant = await this.prisma.db.variant.findFirst({
+          where: { id: item.catalogVariantId },
+          include: { product: true },
+        });
+
+        const base = {
+          cartId: cart.id,
+          cartItemId: item.id,
+          variantId: item.catalogVariantId,
+          tenantId: item.tenantId,
+          productName: item.productName,
+          variantName: item.variantName,
+          quantity: item.quantity,
+          observedUnitPrice: item.observedUnitPrice,
+        };
+
+        if (!variant || variant.product.status !== 'published') {
+          reportLines.push({ ...base, status: 'unavailable', currentPrice: null, issues: ['no longer available'] });
+          continue;
+        }
+
+        const attrs = variant.attributes as Record<string, unknown> | null;
+        const rawPrice = attrs?.['price'];
+        const rawStock = attrs?.['stock'];
+        const currentPrice =
+          rawPrice !== undefined && rawPrice !== null && !Number.isNaN(Number(rawPrice))
+            ? Number(rawPrice).toFixed(2)
+            : null;
+
+        if (currentPrice === null) {
+          reportLines.push({ ...base, status: 'unavailable', currentPrice: null, issues: ['not purchasable'] });
+          continue;
+        }
+
+        const issues: string[] = [];
+        let status: ValidationLine['status'] = 'ok';
+
+        if (!new Decimal(currentPrice).equals(new Decimal(item.observedUnitPrice))) {
+          issues.push(`price changed from ${item.observedUnitPrice} to ${currentPrice}`);
+          status = 'price_changed';
+        }
+
+        if (rawStock !== undefined && rawStock !== null && !Number.isNaN(Number(rawStock))) {
+          if (Number(rawStock) < item.quantity) {
+            issues.push(`only ${Number(rawStock)} in stock`);
+            status = 'insufficient_stock';
+          }
+        }
+
+        reportLines.push({ ...base, status, currentPrice, issues });
+      }
+    }
+
+    return {
+      lines: reportLines,
+      checkoutReady: reportLines.length > 0 && reportLines.every((l) => l.status === 'ok'),
+      hasLines: reportLines.length > 0,
+    };
+  }
+
+  /**
+   * Builds the tenant-grouped cart view with display names and totals.
+   */
+  private async buildView(
+    customerId: string,
+    carts: Array<{
+      id: string;
+      tenantId: string;
+      status: string;
+      expiresAt: Date | null;
+      items: Array<{
+        id: string;
+        catalogVariantId: string;
+        quantity: number;
+        observedUnitPrice: string;
+        lineTotal: string;
+        productName: string;
+        variantName: string;
+      }>;
+    }>,
+  ): Promise<ServerCartView> {
+    const tenantIds = [...new Set(carts.map((c) => c.tenantId))];
+    const tenants = tenantIds.length
+      ? await this.prisma.db.tenant.findMany({
+          where: { id: { in: tenantIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const tenantNames = new Map(tenants.map((t) => [t.id, t.name]));
+
+    const cartViews = carts.map((cart) => {
+      const items = cart.items.map((item) => ({
+        id: item.id,
+        variantId: item.catalogVariantId,
+        quantity: item.quantity,
+        unitPrice: item.observedUnitPrice,
+        lineTotal: new Decimal(item.observedUnitPrice).times(item.quantity).toFixed(2),
+        productName: item.productName,
+        variantName: item.variantName,
+      }));
+      const subtotal = items
+        .reduce((sum, i) => sum.plus(new Decimal(i.unitPrice).times(i.quantity)), new Decimal(0))
+        .toFixed(2);
+      return {
+        id: cart.id,
+        tenantId: cart.tenantId,
+        tenantName: tenantNames.get(cart.tenantId) ?? cart.tenantId,
+        status: cart.status,
+        expiresAt: cart.expiresAt,
+        items,
+        subtotal,
+      };
+    });
+
+    const grandTotal = cartViews
+      .reduce((sum, c) => sum.plus(new Decimal(c.subtotal)), new Decimal(0))
+      .toFixed(2);
+    const itemCount = cartViews.reduce((n, c) => n + c.items.reduce((q, i) => q + i.quantity, 0), 0);
+
+    return { customerId, carts: cartViews, itemCount, grandTotal };
+  }
+}
+
+export interface CartLineInput {
+  variantId: string;
+  quantity: number;
+}
+
+export interface SyncLineOutcome {
+  variantId: string;
+  outcome: 'synced' | 'unavailable' | 'invalid';
+  tenantId?: string;
+  reason?: string;
+}
+
+export interface ServerCartView {
+  customerId: string;
+  carts: Array<{
+    id: string;
+    tenantId: string;
+    tenantName: string;
+    status: string;
+    expiresAt: Date | null;
+    items: Array<{
+      id: string;
+      variantId: string;
+      quantity: number;
+      unitPrice: string;
+      lineTotal: string;
+      productName: string;
+      variantName: string;
+    }>;
+    subtotal: string;
+  }>;
+  itemCount: number;
+  grandTotal: string;
+}
+
+export interface ValidationLine {
+  cartId: string;
+  cartItemId: string;
+  variantId: string;
+  tenantId: string;
+  productName: string;
+  variantName: string;
+  quantity: number;
+  observedUnitPrice: string;
+  currentPrice: string | null;
+  status: 'ok' | 'price_changed' | 'unavailable' | 'insufficient_stock';
+  issues: string[];
+}
+
+export interface CartValidationReport {
+  lines: ValidationLine[];
+  checkoutReady: boolean;
+  hasLines: boolean;
+}

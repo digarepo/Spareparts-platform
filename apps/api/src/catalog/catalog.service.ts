@@ -235,13 +235,35 @@ export class CatalogService {
     );
 
     // Convert query to domain filter criteria
-    const filterCriteria = applyCatalogFilters(query);
+    // Express binds flat query params; normalize into the contract shape.
+    const q = query as CatalogListQuery & {
+      page?: number | string;
+      limit?: number | string;
+      status?: string;
+      taxonomyId?: string;
+      search?: string;
+    };
+    const normalized: CatalogListQuery = {
+      pagination: {
+        page: Number(q.pagination?.page ?? q.page ?? 0) || 0,
+        limit: Number(q.pagination?.limit ?? q.limit ?? 20) || 20,
+      },
+      filter: {
+        status: (q.filter?.status ?? q.status ?? 'published') as CatalogFilterCriteria['status'],
+        taxonomyId: (q.filter?.taxonomyId ?? q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
+        search: q.filter?.search ?? q.search,
+      },
+    };
+
+    const filterCriteria = applyCatalogFilters(normalized);
 
     // Validate filter constraints
     validateCatalogFilters(filterCriteria);
 
-    if (!ctx.tenantId!) {
-      throw new BadRequestException('Tenant context is required');
+    // Public readers (storefront) may only ever see published products.
+    // RLS also enforces this; the explicit filter keeps intent clear.
+    if (!ctx.tenantId) {
+      filterCriteria.status = 'published';
     }
 
     const products = await this.catalogRepository.list(filterCriteria, ctx);
@@ -332,10 +354,10 @@ export class CatalogService {
       `Retrieving product: ${productId} for tenant: ${ctx.tenantId!}`,
     );
 
-    const product = await this.catalogRepository.findById(productId, ctx.tenantId!);
-    if (!product) {
+    const product = await this.catalogRepository.findById(productId, ctx.tenantId);
+    if (!product || (!ctx.tenantId && product.status !== 'published')) {
       throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
+        `Product with ID '${productId}' not found`,
       );
     }
 
@@ -416,6 +438,7 @@ export class CatalogService {
   private mapToProductResponse(product: ProductEntity): ProductResponse {
     return {
       id: product.id,
+      tenantId: product.tenantId,
       name: product.name,
       slug: product.slug,
       status: product.status,
@@ -424,6 +447,38 @@ export class CatalogService {
       taxonomyIds: product.taxonomyIds || [],
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
+    };
+  }
+
+  /**
+   * Maps a variant database entity to its API response.
+   *
+   * @remarks
+   * Demo prices/stock are surfaced from `attributes.price`/`attributes.stock`
+   * until the dedicated pricing domain lands.
+   */
+  private mapToVariantResponse(variant: {
+    id: string;
+    productId: string;
+    sku: string;
+    name: string;
+    attributes?: Record<string, unknown> | null;
+    price?: unknown;
+    quantity?: unknown;
+  }): VariantListResponse['data'][number] {
+    const attrs = (variant.attributes ?? {}) as Record<string, string>;
+    const attrPrice = attrs['price'];
+    const attrStock = attrs['stock'];
+    const num = (v: unknown): number | undefined =>
+      v !== undefined && v !== null && !Number.isNaN(Number(v)) ? Number(v) : undefined;
+    return {
+      id: variant.id,
+      productId: variant.productId,
+      sku: variant.sku,
+      name: variant.name,
+      attributes: attrs,
+      price: num(variant.price) ?? num(attrPrice),
+      quantity: num(variant.quantity) ?? num(attrStock),
     };
   }
 
@@ -548,21 +603,19 @@ export class CatalogService {
   async getVariant(
     variantId: string,
     ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<VariantListResponse['data'][number]> {
     this.logger.debug(
-      `Retrieving variant: ${variantId} for tenant: ${ctx.tenantId!}`,
+      `Retrieving variant: ${variantId} for tenant: ${ctx.tenantId ?? 'public'}`,
     );
 
-    const variant = await this.catalogRepository.findVariantById(variantId, ctx.tenantId!);
-    if (!variant) {
+    const variant = await this.catalogRepository.findVariantById(variantId, ctx.tenantId);
+    if (!variant || (!ctx.tenantId && variant.product?.status !== 'published')) {
       throw new NotFoundException(
-        `Variant with ID '${variantId}' not found in tenant`,
+        `Variant with ID '${variantId}' not found`,
       );
     }
 
-    // Return product containing the variant
-    const product = await this.catalogRepository.findById(variant.productId, ctx.tenantId!);
-    return this.mapToProductResponse(product);
+    return this.mapToVariantResponse(variant);
   }
 
   /**
@@ -582,23 +635,33 @@ export class CatalogService {
   async listVariants(
     productId: string,
     ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<VariantListResponse> {
     this.logger.debug(
       `Listing variants for product: ${productId} in tenant: ${ctx.tenantId!}`,
     );
 
-    const product = await this.catalogRepository.findById(productId, ctx.tenantId!);
-    if (!product) {
+    const product = await this.catalogRepository.findById(productId, ctx.tenantId);
+    if (!product || (!ctx.tenantId && product.status !== 'published')) {
       throw new NotFoundException(
-        `Product with ID '${productId}' not found in tenant`,
+        `Product with ID '${productId}' not found`,
       );
     }
 
+    const variants = (product.variants ?? []).map(this.mapToVariantResponse);
+
     this.logger.debug(
-      `Listed ${product.variants?.length || 0} variants for product: ${productId} in tenant: ${ctx.tenantId!}`,
+      `Listed ${variants.length} variants for product: ${productId} in tenant: ${ctx.tenantId ?? 'public'}`,
     );
 
-    return this.mapToProductResponse(product);
+    return {
+      data: variants,
+      pagination: {
+        page: 0,
+        limit: variants.length,
+        total: variants.length,
+        totalPages: 1,
+      },
+    };
   }
 
   /**
@@ -821,10 +884,9 @@ export class CatalogService {
    */
   async listTaxonomies(ctx: RequestContext): Promise<TaxonomyListResponse> {
     this.logger.debug(
-      `Listing taxonomies for tenant: ${ctx.tenantId!}`,
+      `Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`,
     );
 
-    const tenantId = this.requireTenantId(ctx);
     const taxonomies = await this.catalogRepository.listTaxonomies(ctx);
 
     this.logger.debug(

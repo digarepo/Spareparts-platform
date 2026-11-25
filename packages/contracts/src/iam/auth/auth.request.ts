@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ScopeSchema } from '@spareparts/contracts/scope';
+import { ScopeSchema } from '../../scope';
 
 /**
  * Authentication request contracts.

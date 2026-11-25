@@ -33,6 +33,48 @@ BEGIN
 END;
 $$;
 
+-- Create the supervisory role if it doesn't exist
+-- This role must be explicitly granted to trusted platform operators
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_supervisory_role') THEN
+        CREATE ROLE app_supervisory_role;
+    END IF;
+END
+$$;
+
+-- Enhanced security: Require explicit session for supervisory access
+CREATE OR REPLACE FUNCTION app.validate_supervisory_session()
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    supervisory_mode TEXT;
+    actor_kind TEXT;
+BEGIN
+    supervisory_mode := current_setting('app.supervisory_mode', true);
+    actor_kind := app.current_actor_kind();
+
+    -- Must be explicitly enabled and platform actor
+    IF supervisory_mode IS DISTINCT FROM 'true' OR actor_kind IS DISTINCT FROM 'platform' THEN
+        RETURN FALSE;
+    END IF;
+
+    -- Additional validation: check if user has supervisory role
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = 'app_supervisory_role'
+        AND pg_has_role(session_user, 'app_supervisory_role', 'MEMBER')
+    ) THEN
+        RETURN FALSE;
+    END IF;
+
+    RETURN TRUE;
+END;
+$$;
+
 -- Account table - platform supervisory read-only access
 DROP POLICY IF EXISTS account_supervisory_select ON "Account";
 CREATE POLICY account_supervisory_select ON "Account"
@@ -99,16 +141,6 @@ FOR ALL
 TO app_supervisory_role
 WITH CHECK (false);
 
--- Create the supervisory role if it doesn't exist
--- This role must be explicitly granted to trusted platform operators
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_supervisory_role') THEN
-        CREATE ROLE app_supervisory_role;
-    END IF;
-END
-$$;
-
 -- Application-level audit integration example
 -- This shows how the application would call the audit function
 -- The actual calls would be made in the API layer or middleware
@@ -133,38 +165,6 @@ SELECT * FROM "Account" WHERE "tenantId" = 'specific-tenant';
 -- 2. Or implement application-level logging in middleware
 -- 3. Or use PostgreSQL triggers on INSERT/UPDATE/DELETE for mutation audit
 */
-
--- Enhanced security: Require explicit session for supervisory access
-CREATE OR REPLACE FUNCTION app.validate_supervisory_session()
-RETURNS BOOLEAN
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-    supervisory_mode TEXT;
-    actor_kind TEXT;
-BEGIN
-    supervisory_mode := current_setting('app.supervisory_mode', true);
-    actor_kind := app.current_actor_kind();
-
-    -- Must be explicitly enabled and platform actor
-    IF supervisory_mode <> 'true' OR actor_kind <> 'platform' THEN
-        RETURN FALSE;
-    END IF;
-
-    -- Additional validation: check if user has supervisory role
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_roles
-        WHERE rolname = 'app_supervisory_role'
-        AND pg_has_role(current_user, 'app_supervisory_role', 'MEMBER')
-    ) THEN
-        RETURN FALSE;
-    END IF;
-
-    RETURN TRUE;
-END;
-$$;
 
 -- Comment explaining supervisory mode usage
 COMMENT ON SCHEMA app IS 'Application context functions and supervisory policies. Supervisory mode requires: 1) app_supervisory_role, 2) SET app.supervisory_mode = ''true'', 3) app.actor_kind = ''platform''';

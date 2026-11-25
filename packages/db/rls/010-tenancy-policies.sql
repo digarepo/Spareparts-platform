@@ -51,7 +51,11 @@ using (
   and "tenantId" = app.current_tenant_id()
 );
 
---Catalog RLS policies
+--Catalog RLS policies (legacy tables; current catalog policies are in 020).
+DO $$
+BEGIN
+IF to_regclass('public."Price"') IS NOT NULL OR to_regclass('public."Inventory"') IS NOT NULL THEN
+EXECUTE $legacy$
 --Enable RLs on catalog tables
 alter table "Product" enable row level security;
 alter table "Product" force row level security;
@@ -72,9 +76,7 @@ on "Product"
 for select
 using (
   app.current_actor_kind() = 'tenant'
-  and "id" in (
-    select "id" from "Product" where "tenantId" = app.current_tenant_id()
-  )
+  and "tenantId" = app.current_tenant_id()
 );
 
 --Variant: tenant-scoped via product
@@ -86,7 +88,7 @@ using (
   app.current_actor_kind() = 'tenant'
   and "productId" in (
     select "id" from "Product"
-    where "tenantId" = app.current_tenant_id();
+    where "tenantId" = app.current_tenant_id()
   )
 );
 
@@ -121,3 +123,7 @@ using (
     )
   )
 );
+$legacy$;
+END IF;
+END;
+$$;

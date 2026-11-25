@@ -1,4 +1,3 @@
-// @ts-nocheck - Suppress ExecutionContext type checking for test mocks
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ScopesGuard } from '../../src/auth/guards/scopes.guard';
 import { SCOPES_KEY } from '../../src/auth/decorators/scopes.decorator';
@@ -26,7 +25,7 @@ describe('Scope Escalation Prevention', () => {
     (scopesGuard as any).logger = mockLogger;
 
     // Helper function to create fresh context with specified scope
-    const createMockContext = (scope: Scope | undefined = 'customer') => ({
+    const createMockContext = (scope: Scope | null = 'customer') => ({
       switchToHttp: () => ({
         getRequest: () => ({
           method: 'GET',
@@ -213,11 +212,11 @@ describe('Scope Escalation Prevention', () => {
       .mockReturnValueOnce(false) // isPublic = false
       .mockReturnValueOnce(['tenant'] as Scope[]); // requiredScopes = ['tenant']
 
-    const mockContext = createMockContext(undefined);
+    const mockContext = createMockContext(null);
 
-    // Act & Assert: Should reject with scope error (since auth context is missing, it defaults to checking scope)
+    // Act & Assert: Should reject because authentication context is absent, not default to customer scope
     await expect(scopesGuard.canActivate(mockContext)).rejects.toThrow(
-      'Access denied. Required scope: tenant. Current scope: customer'
+      'Authentication context not found. Ensure AuthGuard is applied before ScopesGuard.'
     );
   });
 

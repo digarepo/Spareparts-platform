@@ -110,7 +110,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       expect(result.isNew).toBe(true);
 
       // Key should exist with correct TTL (5 minutes)
-      let exists = await testRedis.exists(key);
+      const exists = await testRedis.exists(key);
       expect(exists).toBe(1);
 
       const ttl = await testRedis.ttl(key);

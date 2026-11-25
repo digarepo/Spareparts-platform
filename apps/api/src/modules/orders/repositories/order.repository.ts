@@ -1,6 +1,8 @@
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
+import { ulid } from 'ulid';
 import { PrismaClient, Prisma, Order, OrderItem, Cart, CartItem as PrismaCartItem } from '@prisma/client';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
  * Order repository with transaction support, VAT calculations, and Ethiopia-specific features.
@@ -16,13 +18,21 @@ import { PrismaClient, Prisma, Order, OrderItem, Cart, CartItem as PrismaCartIte
 @Injectable()
 export class OrderRepository {
   private readonly logger = new Logger(OrderRepository.name);
-  private readonly prisma: PrismaClient;
 
   // Ethiopia VAT rate (15%)
   private readonly ETHIOPIA_VAT_RATE = 0.15;
 
-  constructor() {
-    this.prisma = new PrismaClient();
+  /**
+   * Accesses the shared auth-context-extended Prisma client.
+   *
+   * @remarks Every query must carry the request's RLS context — a raw
+   * `PrismaClient` would execute with no `app.*` session variables and
+   * silently fail closed under FORCE RLS.
+   */
+  constructor(private readonly prismaService: PrismaService) {}
+
+  private get prisma(): PrismaClient {
+    return this.prismaService.db;
   }
 
   /**
@@ -260,7 +270,10 @@ export class OrderRepository {
 
     this.logger.debug(`Found ${orders.length} orders for customer: ${customerId} (page ${page}/${totalPages})`);
 
-    const ordersWithItems = orders.map((order: Order) => ({ ...order, items: [] }));
+    const ordersWithItems = orders.map((order: Order & { items: OrderItem[] }) => ({
+      ...order,
+      items: order.items ?? [],
+    }));
 
     return {
       orders: ordersWithItems,
@@ -514,16 +527,9 @@ export class OrderRepository {
    * @private
    */
   private generateULID(): string {
-    const { ulid } = require('ulid');
     return ulid();
   }
 
-  /**
-   * Cleanup method for proper resource management.
-   */
-  async onModuleDestroy() {
-    await this.prisma.$disconnect();
-  }
 }
 
 // Type definitions for the repository

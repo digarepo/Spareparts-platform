@@ -82,7 +82,7 @@ export class OrderService {
     });
 
     this.logger.log(`Successfully created order: ${order.id} from cart: ${command.cartId}`);
-    return this.mapToResponseDto(Object.assign(order, { items: [] }));
+    return this.mapToResponseDto(order);
   }
 
   /**
@@ -293,8 +293,8 @@ export class OrderService {
       throw new NotFoundException(`Cart access denied for customer: ${customerId}`);
     }
 
-    if (cart.status !== 'ACTIVE') {
-      throw new ConflictException(`Cannot convert cart with status: ${cart.status}`);
+    if (cart.statusId !== 'active') {
+      throw new ConflictException(`Cannot convert cart with status: ${cart.statusId}`);
     }
 
     if (cart.items.length === 0) {
@@ -334,6 +334,13 @@ export class OrderService {
 
       if (!productInfo) {
         throw new NotFoundException(`Product not found: ${item.catalogVariantId}`);
+      }
+
+      if (productInfo.price === null) {
+        throw new ConflictException(
+          `Product is no longer purchasable: ${productInfo.name}. ` +
+          `Please remove it from your cart and try again.`
+        );
       }
 
       // Verify price tolerance (5% default)

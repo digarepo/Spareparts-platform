@@ -192,7 +192,7 @@ USING (
     -- Customer scope: limited updates based on order status
     (app.current_actor_kind() = 'customer'
      AND customer_id = current_setting('app.current_customer_id', true)
-     AND status IN (SELECT code FROM order_status WHERE allows_address_updates = true))
+     AND status IN (SELECT code FROM "OrderStatus" WHERE "allowsAddressUpdates" = true))
     OR
     -- Tenant scope: status updates and tenant operations
     (app.current_actor_kind() = 'tenant' AND tenant_id = app.current_tenant_id())
@@ -204,7 +204,7 @@ WITH CHECK (
     -- Customer scope: same restrictions as USING
     (app.current_actor_kind() = 'customer'
      AND customer_id = current_setting('app.current_customer_id', true)
-     AND status IN (SELECT code FROM order_status WHERE allows_address_updates = true))
+     AND status IN (SELECT code FROM "OrderStatus" WHERE "allowsAddressUpdates" = true))
     OR
     -- Tenant scope: tenant operations
     (app.current_actor_kind() = 'tenant' AND tenant_id = app.current_tenant_id())
@@ -291,22 +291,22 @@ WITH CHECK (true); -- Inserted by trigger, not by users
 -- =============================================================================
 
 -- Enable RLS on status tables (read-only for tenants)
-ALTER TABLE cart_status ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cart_status FORCE ROW LEVEL SECURITY;
+ALTER TABLE "CartStatus" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "CartStatus" FORCE ROW LEVEL SECURITY;
 
-ALTER TABLE order_status ENABLE ROW LEVEL SECURITY;
-ALTER TABLE order_status FORCE ROW LEVEL SECURITY;
+ALTER TABLE "OrderStatus" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "OrderStatus" FORCE ROW LEVEL SECURITY;
 
 -- Status lookup policies: Read-only for all authenticated users
-DROP POLICY IF EXISTS cart_status_select ON cart_status;
-CREATE POLICY cart_status_select ON cart_status
+DROP POLICY IF EXISTS cart_status_select ON "CartStatus";
+CREATE POLICY cart_status_select ON "CartStatus"
 FOR SELECT
 USING (
     app.current_actor_kind() IN ('customer', 'tenant', 'platform')
 );
 
-DROP POLICY IF EXISTS order_status_select ON order_status;
-CREATE POLICY order_status_select ON order_status
+DROP POLICY IF EXISTS order_status_select ON "OrderStatus";
+CREATE POLICY order_status_select ON "OrderStatus"
 FOR SELECT
 USING (
     app.current_actor_kind() IN ('customer', 'tenant', 'platform')

@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { ZodError } from "zod";
 
 import type { ApiError, ApiErrorCode } from "@spareparts/contracts";
 import { ApiErrorCodeSchema } from "@spareparts/contracts";
@@ -72,6 +73,35 @@ export class ApiExceptionFilter implements ExceptionFilter {
         apiError: {
           code: this.mapStatusToCode(status),
           message: exception.message || "Request failed",
+        },
+      };
+    }
+
+    // Contract-validation failures are client errors, not server faults.
+    if (exception instanceof ZodError) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        apiError: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: { issues: exception.issues },
+        },
+      };
+    }
+
+    // Fail-closed data-access denials are deliberate authorization outcomes.
+    // They surface as 403 without leaking model names or internals.
+    const denialReason = (exception as { meta?: { reason?: unknown } })?.meta?.reason;
+    if (
+      denialReason === "AUTH_CONTEXT_REQUIRED" ||
+      denialReason === "PRE_AUTH_OPERATION_DENIED" ||
+      denialReason === "PUBLIC_READ_OPERATION_DENIED"
+    ) {
+      return {
+        status: HttpStatus.FORBIDDEN,
+        apiError: {
+          code: "FORBIDDEN",
+          message: "Access denied",
         },
       };
     }

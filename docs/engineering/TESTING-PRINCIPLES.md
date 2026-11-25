@@ -111,6 +111,64 @@ Failures are explicit and stop the pipeline.
 
 ---
 
+## Disposable Local Verification
+
+The API suite truncates fixture tables and deletes Redis test keys. Never point it
+at a development or production database containing data you want to keep. Run it
+against dedicated disposable PostgreSQL 16 and Redis 7 instances instead. Ports
+5544 and 6388 avoid the normal development services on 5433 and 6379.
+
+On a **new, empty** local test database, apply the Prisma migrations as the
+migration owner, then apply every numerically prefixed RLS file in lexical order:
+
+```sh
+export SEED_DATABASE_URL='postgresql://spareparts:spareparts@127.0.0.1:5544/test_spareparts'
+DATABASE_URL="$SEED_DATABASE_URL" npm run migrate:deploy --workspace=@spareparts/db
+npx prisma migrate diff --from-url "$SEED_DATABASE_URL" --to-schema-datamodel packages/db/prisma/schema.prisma --exit-code
+for policy in packages/db/rls/[0-9]*.sql; do
+  npx prisma db execute --url "$SEED_DATABASE_URL" --file "$policy" || exit 1
+done
+```
+
+The schema drift check runs **before** RLS setup, which also installs unmanaged
+supervisory views and audit tables. The policy batch can be reapplied: policies
+and triggers are replaced without disabling RLS. The legacy catalog section in
+010 runs only for its legacy schema; 020–023 define the current catalog policies.
+
+Provision a separate `test_spareparts` login with `NOSUPERUSER NOBYPASSRLS`, schema
+usage, ordinary DML privileges on fixture tables, sequence usage, and membership
+in `spareparts_app`. Do **not** grant it supervisory role membership, ownership,
+DDL rights, `_prisma_migrations` access, or materialized-view access. Fixture
+cleanup uses `SEED_DATABASE_URL`; application assertions use the restricted role.
+The bootstrap security spec checks that the application role cannot bypass RLS.
+
+```sh
+export DATABASE_URL='postgresql://test_spareparts:test_spareparts@127.0.0.1:5544/test_spareparts'
+export TEST_DATABASE_URL="$DATABASE_URL"
+export REDIS_HOST=127.0.0.1 REDIS_PORT=6388 REDIS_TEST_DB=15
+export REDIS_KEY_PREFIX='test:idempotency:'
+npm ci
+npm run generate --workspace=@spareparts/db
+NX_NO_CLOUD=true NX_DAEMON=false npx nx run-many -t typecheck,test,build,lint --skip-nx-cache
+npm run lint
+npm run test:lint
+```
+
+These URLs contain disposable local fixture credentials only. API specs are
+serialized because cleanup is global within the test database. Checkout specs
+honor the same Redis host, port, and test database overrides as global setup.
+
+For an existing database previously synchronized with `db push`, inspect and
+back up its schema before deploying the restored checkout migration: tables may
+already exist without migration records. Never reset it or mark migrations as
+applied without first verifying that their SQL matches the existing schema.
+
+The existing `db:seed` script references a missing seed entry point. Specs create
+their own fixtures; a reproducible development/demo seed workflow remains a
+separate prerequisite for browser-based commerce verification.
+
+---
+
 ## References
 
 - `docs/implementation/tasks/phase-14-testing-verification/`

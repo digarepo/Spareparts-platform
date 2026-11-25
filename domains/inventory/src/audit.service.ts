@@ -294,9 +294,10 @@ export class InventoryAuditService {
             return this.createAlertEvent(event.params as Parameters<typeof InventoryAuditService.createAlertEvent>[0]);
           case 'audit':
             return this.createAuditLog(event.params as Parameters<typeof InventoryAuditService.createAuditLog>[0]);
-          default:
+          default: {
             const exhaustiveCheck: never = event.type;
             throw new Error(`Unsupported event type: ${exhaustiveCheck}`);
+          }
         }
       })
     );

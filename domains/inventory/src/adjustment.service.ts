@@ -299,7 +299,7 @@ export class InventoryAdjustmentService {
         }
         break;
 
-      case 'adjustment':
+      case 'adjustment': {
         const newOnHand = inventory.quantities.onHand + adjustment.quantity;
         if (newOnHand < 0) {
           errors.push('Adjustment would result in negative on-hand quantity');
@@ -309,6 +309,7 @@ export class InventoryAdjustmentService {
           errors.push('Adjustment would violate reservation and allocation commitments');
         }
         break;
+      }
     }
 
     return {

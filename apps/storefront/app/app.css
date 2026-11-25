@@ -7,19 +7,20 @@
 
 @theme {
   --font-sans:
-    'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif,
-    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-mono:
+    ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
 }
 
 html,
 body {
   @apply bg-background text-foreground font-sans;
-  @media (prefers-color-scheme: dark) {
-    color-scheme: dark;
-  }
 }
 
 :root {
+  color-scheme: light;
+
   /* Neutrals: Very subtle Orchid tint to keep it elegant, not grey */
   --background: oklch(1 0 0);
   --foreground: oklch(0.15 0.015 323);
@@ -38,11 +39,18 @@ body {
 
   /* Muted & Accent: airy tints for hover states */
   --muted: oklch(0.97 0.01 323);
-  --muted-foreground: oklch(0.5 0.04 323);
+  --muted-foreground: oklch(0.47 0.04 323);
   --accent: oklch(0.94 0.02 323);
   --accent-foreground: oklch(0.35 0.06 323);
 
   --destructive: oklch(0.58 0.22 27);
+  --destructive-foreground: oklch(0.98 0.01 27);
+  --success: oklch(0.5 0.12 150);
+  --success-foreground: oklch(0.98 0.01 150);
+  --warning: oklch(0.5 0.11 85);
+  --warning-foreground: oklch(0.98 0.01 85);
+  --info: oklch(0.5 0.12 250);
+  --info-foreground: oklch(0.98 0.01 250);
 
   /* Borders & Inputs */
   --border: oklch(0.92 0.01 323);
@@ -70,6 +78,8 @@ body {
 }
 
 .dark {
+  color-scheme: dark;
+
   /* Midnight Plum background */
   --background: oklch(0.14 0.015 323);
   --foreground: oklch(0.98 0.01 323);
@@ -91,6 +101,13 @@ body {
   --accent-foreground: oklch(0.98 0.01 323);
 
   --destructive: oklch(0.5 0.15 25);
+  --destructive-foreground: oklch(0.98 0.01 27);
+  --success: oklch(0.72 0.13 150);
+  --success-foreground: oklch(0.14 0.02 150);
+  --warning: oklch(0.78 0.12 85);
+  --warning-foreground: oklch(0.16 0.02 85);
+  --info: oklch(0.72 0.11 250);
+  --info-foreground: oklch(0.14 0.02 250);
 
   /* Subtle velvet borders */
   --border: oklch(1 0.02 323 / 10%);
@@ -123,6 +140,13 @@ body {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

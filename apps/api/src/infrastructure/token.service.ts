@@ -11,12 +11,8 @@ import { TokenService as DomainTokenService } from '../../../../domains/iam/auth
  */
 @Injectable()
 export class TokenService {
-    constructor(
-        private readonly tokenService: DomainTokenService,
-        private readonly logger: Logger
-    ) {
-        // Logger context is set via injection in NestJS
-    }
+    private readonly logger = new Logger(TokenService.name);
+    private readonly tokenService = new DomainTokenService();
 
     /**
      * Generates an access token for authenticated identity.

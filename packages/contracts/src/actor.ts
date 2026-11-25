@@ -19,6 +19,10 @@ export const ActorSchema = z.discriminatedUnion('kind', [
         scope: z.literal('customer'),
     }),
     z.object({
+        kind: z.literal('public'),
+        scope: z.literal('customer'),
+    }),
+    z.object({
         kind: z.literal('customer'),
         scope: z.literal('customer'),
     }),

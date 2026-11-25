@@ -29,7 +29,7 @@ class CartMetadataDto {
   @IsOptional()
   @IsString({ message: 'User agent must be a string' })
   @Length(1, 500, { message: 'User agent must be between 1 and 500 characters' })
-  @Matches(/^[a-zA-Z0-9\s\-\._\(\)\/\[\]]+$/, {
+  @Matches(/^[a-zA-Z0-9\s\-._()/[\]]+$/, {
     message: 'User agent contains invalid characters'
   })
   userAgent?: string;

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 // Simple lint script that bypasses ajv issues
-const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 

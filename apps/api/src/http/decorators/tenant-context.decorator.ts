@@ -13,6 +13,6 @@ import type { RequestContext } from "@spareparts/contracts";
 export const CurrentRequest = createParamDecorator(
     (data: unknown, ctx: ExecutionContext): RequestContext => {
         const request = ctx.switchToHttp().getRequest();
-        return request.requestContext || request.tenantcontext;
+        return request.context || request.requestContext || request.tenantcontext;
     },
 );

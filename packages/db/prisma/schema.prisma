@@ -375,6 +375,10 @@ model Session {
   accountId         String
   scopeCode         String
   tenantId          String?
+  /// Refresh-token family binding: the family claim of the refresh token
+  /// minted for this session. Used by the pre-auth refresh boundary to
+  /// resolve the session without granting anonymous table reads.
+  tokenFamily       String?    @unique
   createdAt         DateTime   @default(now())
   expiresAt         DateTime
   revokedAt         DateTime?
@@ -949,6 +953,32 @@ model OrderItem {
   @@index([inventoryReservationId]) // For inventory tracking
   @@index([customerId]) // For customer order queries (RLS optimization)
   @@map("order_items")
+}
+
+/// *
+///  * Opaque possession token for guest (unauthenticated) cart access.
+///  *
+///  * Notes:
+///  * - The plaintext token is returned exactly once at creation; only its
+///    SHA-256 hash is stored.
+///  * - Resolution is exclusively through the app.* SECURITY DEFINER
+///    bootstrap functions under the anonymous pre-auth boundary; the table
+///    itself has no direct access policies (fail-closed).
+///  * - `customerId` is a synthetic guest customer context (`guest:<ulid>`)
+///    stamped on guest carts/orders so existing customer-scoped RLS
+///    isolates them without a second model.
+///  * - Grants access ONLY to carts/orders carrying this customerId —
+///    never to accounts, tenants, or other carts.
+///
+model GuestSession {
+  id         String   @id
+  tokenHash  String   @unique @map("token_hash")
+  customerId String   @unique @map("customer_id")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("guest_sessions")
 }
 
 /// *

@@ -7,8 +7,23 @@ const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgresql://test_sp
 const REDIS_TEST_DB = parseInt(process.env.REDIS_TEST_DB || '15', 10);
 const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 
+// Cleanup/fixture management runs as the privileged migration role — RLS
+// would silently filter DELETEs issued by the restricted application role
+// (no actor context → zero visible rows → false isolation). Derived from
+// the dev superuser URL repointed at the test database.
+const DEV_DATABASE_URL = process.env.DATABASE_URL;
+const CLEANUP_DATABASE_URL =
+  process.env.SEED_DATABASE_URL ||
+  (DEV_DATABASE_URL
+    ? DEV_DATABASE_URL.replace(
+        /\/[^/?]+(\?.*)?$/,
+        `/${new URL(TEST_DATABASE_URL).pathname.slice(1)}`,
+      )
+    : TEST_DATABASE_URL);
+
 // Global test infrastructure
 let prisma: PrismaClient;
+let adminPrisma: PrismaClient;
 let redis: Redis;
 
 /**
@@ -80,46 +95,67 @@ async function cleanupRedis(): Promise<void> {
 /**
  * Clean up test database tables
  */
+/**
+ * Tables the test suite may populate, in FK-safe truncation order.
+ * Names must match the actual schema (quoted PascalCase for IAM models).
+ */
+const CLEANUP_TABLES = [
+  'auth_events',
+  'inventory_audit_events',
+  'stock_movements',
+  'inventory_allocations',
+  'inventory_reservations',
+  'inventory_items',
+  'AccountRole',
+  'Session',
+  'PasswordCredential',
+  'Account',
+  'Identity',
+  'RolePermission',
+  'Permission',
+  'Role',
+  'ProductStatusHistory',
+  'ProductTaxonomyHistory',
+  'ProductStatus',
+  'ProductTaxonomy',
+  'Variant',
+  'Product',
+  'Taxonomy',
+  'TenantMembership',
+  'User',
+  'Tenant',
+] as const;
+
+/**
+ * Clean up test database tables.
+ *
+ * Truncates only tables that actually exist (checked against
+ * information_schema). A truncation failure on an existing table is a
+ * hard error — silent skips would mean false test isolation.
+ */
 async function cleanupDatabase(): Promise<void> {
-  if (!prisma) return;
+  if (!adminPrisma) return;
 
-  try {
-    // Clean up in dependency order (foreign key constraints)
-    const tables = [
-      'order_status_history',
-      'cart_status_history',
-      'order_item',
-      'cart_item',
-      'order',
-      'cart',
-      'inventory_audit_event',
-      'stock_movement',
-      'inventory_allocation',
-      'inventory_reservation',
-      'inventory_item',
-      'account_role',
-      'session',
-      'password_credential',
-      'account',
-      'tenant_membership',
-      'user',
-      'tenant',
-    ];
+  const existing = new Set(
+    (
+      await adminPrisma.$queryRaw<{ tablename: string }[]>`
+        SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
+    ).map((r) => r.tablename),
+  );
 
-    for (const table of tables) {
-      try {
-        await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" RESTART IDENTITY CASCADE;`);
-      } catch (error) {
-        // Table might not exist, continue
-        console.warn(`⚠️ Could not truncate table ${table}:`, error.message);
-      }
-    }
-
-    console.log('🧹 Cleaned up test database tables');
-  } catch (error) {
-    console.error('❌ Database cleanup failed:', error);
-    throw error;
+  const present = CLEANUP_TABLES.filter((t) => existing.has(t));
+  const missing = CLEANUP_TABLES.filter((t) => !existing.has(t));
+  if (missing.length > 0) {
+    console.warn(`⚠️ Cleanup skipped absent tables: ${missing.join(', ')}`);
   }
+
+  // Runs as the privileged migration role: TRUNCATE is not subject to RLS,
+  // and CASCADE clears dependent rows regardless of table order.
+  for (const table of present) {
+    await adminPrisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" RESTART IDENTITY CASCADE;`);
+  }
+
+  console.log('🧹 Cleaned up test database tables');
 }
 
 beforeAll(async () => {
@@ -131,6 +167,11 @@ beforeAll(async () => {
 
     // Initialize Prisma (test database)
     prisma = await initializePrisma();
+    adminPrisma = new PrismaClient({ datasources: { db: { url: CLEANUP_DATABASE_URL } } });
+    await adminPrisma.$connect();
+    (globalThis as any).prisma = prisma;
+    (globalThis as any).redis = redis;
+    (globalThis as any).REDIS_KEY_PREFIX = REDIS_KEY_PREFIX;
 
     // Initial cleanup
     await cleanupRedis();
@@ -168,6 +209,9 @@ afterAll(async () => {
     if (prisma) {
       await prisma.$disconnect();
     }
+    if (adminPrisma) {
+      await adminPrisma.$disconnect();
+    }
 
     console.log('✅ Test infrastructure torn down');
   } catch (error) {
@@ -182,7 +226,5 @@ declare global {
   var REDIS_KEY_PREFIX: string;
 }
 
-// Make available globally for tests
-(globalThis as any).prisma = prisma;
-(globalThis as any).redis = redis;
-(globalThis as any).REDIS_KEY_PREFIX = REDIS_KEY_PREFIX;
+// Globals are assigned inside beforeAll after real initialization —
+// assigning at module scope would export `undefined`.

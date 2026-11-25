@@ -34,6 +34,195 @@ export interface InternalSystemContext extends AuthContext {
 }
 
 /**
+ * Pre-authentication boundary context.
+ *
+ * @remarks
+ * - Represents the unauthenticated → authenticated boundary itself
+ *   (register, login, refresh, logout).
+ * - Carries NO identity: per Domain E there are no provisional identities,
+ *   so identity fields are forbidden rather than fabricated.
+ * - Established only by server-side auth code — never from request data.
+ * - Grants access ONLY to the whitelisted IAM bootstrap operations
+ *   (see {@link PRE_AUTH_ALLOWED_OPERATIONS}); everything else stays
+ *   fail-closed.
+ * - Maps to `app.actor_kind = 'anonymous'` at the database layer, where
+ *   RLS bootstrap policies grant the minimum required access.
+ */
+export interface PreAuthContext {
+  isPreAuth: true;
+  /** Scope being authenticated (platform | tenant | customer). */
+  scope: string;
+  /** Tenant context for tenant-scoped auth operations (e.g. tenant login). */
+  tenantId?: string;
+}
+
+/**
+ * Bounded context for unauthenticated storefront catalog reads.
+ *
+ * @remarks
+ * - Maps to `app.actor_kind = 'public'` at the database layer, where the
+ *   `public_read_*` policies expose published products, their variants,
+ *   taxonomy navigation, and product-taxonomy associations only.
+ * - Carries no identity and no tenant binding.
+ * - Distinct from {@link PreAuthContext}: 'public' cannot invoke the
+ *   `app.*` IAM bootstrap functions (those require 'anonymous').
+ */
+export interface PublicReadContext {
+  isPublicRead: true;
+}
+
+/**
+ * Union of every context the Prisma extension accepts.
+ */
+export type PrismaAuthContext = AuthContext | PreAuthContext | PublicReadContext;
+
+/**
+ * Type guard distinguishing a pre-auth boundary context from an
+ * authenticated identity context.
+ */
+export function isPreAuthContext(
+  context: PrismaAuthContext | undefined,
+): context is PreAuthContext {
+  return (context as PreAuthContext | undefined)?.isPreAuth === true;
+}
+
+/**
+ * Type guard distinguishing a public storefront read context.
+ */
+export function isPublicReadContext(
+  context: PrismaAuthContext | undefined,
+): context is PublicReadContext {
+  return (context as PublicReadContext | undefined)?.isPublicRead === true;
+}
+
+/**
+ * Models and operations permitted under a {@link PreAuthContext}.
+ *
+ * @remarks
+ * - Reads for Account/Session go through SECURITY DEFINER bootstrap
+ *   functions at the database layer (raw queries), so only the Prisma
+ *   operations actually used by the auth bootstrap are whitelisted here.
+ * - `raw` permits `$queryRaw`/`$executeRaw` calls (model is undefined for
+ *   those) so the auth service can invoke `app.*` bootstrap functions.
+ * - Anything not listed remains fail-closed.
+ */
+const PRE_AUTH_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
+  // Identity/PasswordCredential carry no RLS (scope-agnostic lookup tables);
+  // all Account/Session access goes through app.* SECURITY DEFINER
+  // bootstrap functions invoked via raw queries.
+  // findUnique only: callers resolve an identity by unique key (id/email);
+  // findFirst/findMany would permit arbitrary `where` enumeration.
+  Identity: ['findUnique'],
+  AuthEvent: ['create'],
+  // Raw operations are NOT a general escape hatch: they are only permitted
+  // when the statement exclusively invokes whitelisted bootstrap functions
+  // (see isPreAuthRawAllowed).
+  raw: ['$queryRaw', '$executeRaw'],
+};
+
+/**
+ * The complete registry of bootstrap functions callable under a pre-auth
+ * context. Any `app.*` reference outside this set is denied.
+ */
+const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
+  'lookup_auth_account',
+  'get_auth_session',
+  'session_matches_account',
+  'has_active_successor_session',
+  'bootstrap_register_customer',
+  'insert_auth_session',
+  'revoke_auth_sessions',
+  'revoke_sessions_by_token_family',
+  'create_guest_session',
+  'resolve_guest_session',
+]);
+
+/**
+ * Extracts the raw SQL text from Prisma raw-operation args.
+ *
+ * @remarks Tagged templates arrive as `{ strings: [...], values: [...] }`;
+ * `*RawUnsafe` arrives as a plain string.
+ */
+function extractRawSql(args: unknown): string | undefined {
+  const first = Array.isArray(args) ? args[0] : args;
+  if (typeof first === 'string') return first;
+  if (first && typeof first === 'object') {
+    const strings = (first as { strings?: unknown }).strings;
+    if (Array.isArray(strings)) return strings.join('');
+    const sql = (first as { sql?: unknown }).sql;
+    if (typeof sql === 'string') return sql;
+    const text = (first as { text?: unknown }).text;
+    if (typeof text === 'string') return text;
+  }
+  return undefined;
+}
+
+/**
+ * Decides whether a raw query is allowed under a pre-auth context.
+ *
+ * @remarks
+ * The statement must be a single `SELECT` whose EVERY function call is a
+ * whitelisted `app.*` bootstrap function — not merely every `app.*`
+ * reference. Checking all call expressions closes the smuggling hole
+ * where e.g. `SELECT app.get_auth_session($1), set_config(...)` would
+ * pass a whitelist that only inspects `app.*` names. Quoted identifiers
+ * and stacked statements are rejected so the statement cannot touch
+ * tables directly or piggyback additional statements.
+ *
+ * This is a heuristic gate on top of the real enforcement: RLS policies
+ * and EXECUTE privileges still bound what the functions can do.
+ */
+function isPreAuthRawAllowed(args: unknown): boolean {
+  const sql = extractRawSql(args);
+  if (!sql) return false;
+  const trimmed = sql.trim();
+  if (!/^select\b/i.test(trimmed)) return false;
+  if (trimmed.includes(';') || trimmed.includes('"') || trimmed.includes('--') || trimmed.includes('/*')) {
+    return false;
+  }
+  // Every call expression must be app.<whitelisted fn>. Bare identifiers
+  // (set_config, now, ...) and non-app schemas are rejected outright.
+  const callRefs = [...trimmed.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s*\(/g)]
+    .map((m) => m[1]);
+  if (callRefs.length === 0) return false;
+  return callRefs.every(
+    (fn) => fn !== undefined && fn.startsWith('app.') && PRE_AUTH_ALLOWED_FUNCTIONS.has(fn.slice(4)),
+  );
+}
+
+function isPreAuthOperationAllowed(
+  model: string | undefined,
+  operation: string,
+  args: unknown,
+): boolean {
+  const key = model ?? 'raw';
+  const allowed = PRE_AUTH_ALLOWED_OPERATIONS[key];
+  if (!allowed || !allowed.includes(operation)) return false;
+  if (key === 'raw') return isPreAuthRawAllowed(args);
+  return true;
+}
+
+/**
+ * Models and operations permitted under a {@link PublicReadContext}.
+ *
+ * @remarks
+ * Mirrors the `public_read_*` RLS policies: published products, their
+ * variants, taxonomy navigation, and product-taxonomy associations.
+ * Reads only — no writes, no raw SQL, no IAM models.
+ */
+const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
+  Product: ['findUnique', 'findFirst', 'findMany'],
+  Variant: ['findUnique', 'findFirst', 'findMany'],
+  Taxonomy: ['findUnique', 'findFirst', 'findMany'],
+  ProductTaxonomy: ['findUnique', 'findFirst', 'findMany'],
+};
+
+function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
+  const allowed = model ? PUBLIC_READ_ALLOWED_OPERATIONS[model] : undefined;
+  return !!allowed && allowed.includes(operation);
+}
+
+/**
  * Logger for RLS operations and security events.
  *
  * @remarks
@@ -88,7 +277,7 @@ interface PrismaTransactionContext {
  * - Automatically cleaned up when request completes
  * - Works across async/await boundaries
  */
-const authContextStorage = new AsyncLocalStorage<AuthContext>();
+const authContextStorage = new AsyncLocalStorage<PrismaAuthContext>();
 
 /**
  * AsyncLocalStorage instance for tracking RLS recursion depth.
@@ -99,6 +288,13 @@ const authContextStorage = new AsyncLocalStorage<AuthContext>();
  * - Automatically cleaned up when request completes
  */
 const rlsRecursionTracker = new AsyncLocalStorage<number>();
+
+/**
+ * Marks raw statements issued by the extension itself (SET LOCAL session
+ * variables inside a transaction) so they are not mistaken for
+ * service-level raw queries subject to the pre-auth whitelist.
+ */
+const internalRlsOpTracker = new AsyncLocalStorage<boolean>();
 
 /**
  * Prisma extension that automatically sets RLS context.
@@ -126,11 +322,11 @@ export const withAuthContext = (client: PrismaClient) => {
   return client.$extends({
     name: 'auth-context',
     client: {
-      $setAuthContext(context: AuthContext) {
+      $setAuthContext(context: PrismaAuthContext) {
         // Store context in AsyncLocalStorage for this request
         authContextStorage.enterWith(context);
       },
-      $getAuthContext(): AuthContext | undefined {
+      $getAuthContext(): PrismaAuthContext | undefined {
         return authContextStorage.getStore();
       },
     },
@@ -161,6 +357,76 @@ export const withAuthContext = (client: PrismaClient) => {
           throw error;
         }
 
+        // Internal plumbing (SET LOCAL session vars) is not subject to the
+        // pre-auth whitelist — it is issued by this extension, not services.
+        if (internalRlsOpTracker.getStore()) {
+          return query(args);
+        }
+
+        // PRE-AUTH BOUNDARY: the authentication bootstrap context carries no
+        // identity and may only touch the whitelisted IAM bootstrap operations.
+        if (isPreAuthContext(authContext)) {
+          if (!isPreAuthOperationAllowed(model, operation, args)) {
+            const error = new Error(
+              `Access denied: Operation '${model ?? 'raw'}.${operation}' is not permitted in pre-auth context`,
+            );
+            error.name = 'PrismaClientKnownRequestError';
+            (error as any).meta = {
+              model,
+              operation,
+              reason: 'PRE_AUTH_OPERATION_DENIED',
+              timestamp: new Date().toISOString(),
+            };
+            throw error;
+          }
+
+          rlsLogger.log(`PRE-AUTH OPERATION: ${model ?? 'raw'}.${operation} (scope=${authContext.scope})`, {
+            scope: authContext.scope,
+            model,
+            operation,
+            timestamp: new Date().toISOString(),
+          });
+
+          if (transactionState?.hasRlsContext) {
+            return query(args);
+          }
+
+          // Raw bootstrap calls carry no Prisma model, so shouldSetRlsContext
+          // would skip them — but they must run under actor_kind='anonymous'
+          // for the in-function boundary guards. Always wrap them.
+          const needsRlsContext = model === undefined || shouldSetRlsContext(model, operation);
+          if (!needsRlsContext) {
+            return query(args);
+          }
+
+          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
+        }
+
+        // PUBLIC READ BOUNDARY: anonymous storefront catalog access. No
+        // identity; only the whitelisted catalog read models may execute,
+        // mapped to actor_kind='public' at the DB layer.
+        if (isPublicReadContext(authContext)) {
+          if (!isPublicReadOperationAllowed(model, operation)) {
+            const error = new Error(
+              `Access denied: Operation '${model ?? 'raw'}.${operation}' is not permitted in public read context`,
+            );
+            error.name = 'PrismaClientKnownRequestError';
+            (error as any).meta = {
+              model,
+              operation,
+              reason: 'PUBLIC_READ_OPERATION_DENIED',
+              timestamp: new Date().toISOString(),
+            };
+            throw error;
+          }
+
+          if (transactionState?.hasRlsContext) {
+            return query(args);
+          }
+
+          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
+        }
+
         // Log internal system bypasses heavily
         if (authContext.isInternalSystem) {
           const internalCtx = authContext as InternalSystemContext;
@@ -181,7 +447,7 @@ export const withAuthContext = (client: PrismaClient) => {
             return query(args);
           }
 
-          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext);
+          return executeQueryWithContext(client, query as (args: Record<string, unknown>) => Promise<unknown>, args, authContext, model, operation);
         }
 
         return query(args);
@@ -214,7 +480,9 @@ async function executeQueryWithContext(
   client: PrismaClient,
   query: (args: Record<string, unknown>) => Promise<unknown>,
   args: Record<string, unknown>,
-  authContext: AuthContext
+  authContext: PrismaAuthContext,
+  model: string | undefined,
+  operation: string
 ): Promise<unknown> {
   // Get current recursion depth from shared tracker
   const currentDepth = rlsRecursionTracker.getStore() || 0;
@@ -236,16 +504,50 @@ async function executeQueryWithContext(
       async () => {
         // Use transaction to ensure context is set atomically
         return await client.$transaction(async (tx: PrismaTransactionContext) => {
-          // Set RLS context variables for this transaction
-          await tx.$executeRaw`SET LOCAL app.current_account_id = ${authContext.accountId}`;
-          await tx.$executeRaw`SET LOCAL app.current_tenant_id = ${authContext.tenantId || null}`;
-          await tx.$executeRaw`SET LOCAL app.current_scope = ${authContext.scope}`;
-          await tx.$executeRaw`SET LOCAL app.current_identity_id = ${authContext.identityId}`;
+          await internalRlsOpTracker.run(true, async () => {
+            if (isPreAuthContext(authContext)) {
+              // Pre-auth bootstrap maps to the 'anonymous' actor kind defined in
+              // packages/db/rls/000-context.sql. RLS bootstrap policies grant the
+              // minimum IAM access; everything else remains denied.
+              await tx.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
+              await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+            } else if (isPublicReadContext(authContext)) {
+              // Storefront catalog reads map to the 'public' actor kind
+              // consumed by the public_read_* policies.
+              await tx.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
+              await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+            } else {
+              // Map the authenticated context onto the canonical RLS session
+              // variables consumed by the policies in packages/db/rls/*.sql.
+              const tenantId = authContext.tenantId ?? '';
+              await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
+              await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+              await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
+              if (authContext.scope === 'customer') {
+                // Cart/order RLS keys on app.current_customer_id. For a
+                // real customer this is the Account id; for a guest
+                // possession context it is the synthetic guest:<id>
+                // resolved from the cart session token.
+                await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
+              } else {
+                await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
+              }
+            }
+          });
 
-          // Execute the original query within the transaction
-          const result = await query(args);
-
-          return result;
+          // Execute the original operation ON the transaction client.
+          // Calling the extension `query` continuation here would run
+          // OUTSIDE this transaction on a different pooled connection,
+          // losing the session variables — a known Prisma extension
+          // limitation — so the operation is re-dispatched on `tx`.
+          const txAny = tx as unknown as Record<string, unknown>;
+          if (model === undefined) {
+            const rawOp = txAny[operation] as (a: unknown) => Promise<unknown>;
+            return await rawOp.call(tx, args);
+          }
+          const delegate = model.charAt(0).toLowerCase() + model.slice(1);
+          const modelOps = txAny[delegate] as Record<string, (a: unknown) => Promise<unknown>>;
+          return await modelOps[operation]!(args);
         });
       }
     );
@@ -314,7 +616,7 @@ export class AuthContextManager {
    * @param context - Authentication context
    * @throws Error - When context validation fails
    */
-  static setContext(context: AuthContext): void {
+  static setContext(context: PrismaAuthContext): void {
     this.validateContext(context);
     authContextStorage.enterWith(context);
   }
@@ -324,7 +626,7 @@ export class AuthContextManager {
    *
    * @returns Current auth context or undefined
    */
-  static getContext(): AuthContext | undefined {
+  static getContext(): PrismaAuthContext | undefined {
     return authContextStorage.getStore();
   }
 
@@ -343,11 +645,136 @@ export class AuthContextManager {
    * @returns Result of the operation
    */
   static async withContext<T>(
-    context: AuthContext,
+    context: PrismaAuthContext,
     operation: () => Promise<T>
   ): Promise<T> {
     this.validateContext(context);
-    return await authContextStorage.run(context, operation);
+    // The operation must be awaited INSIDE the run scope: PrismaPromises
+    // are lazy — if the caller's promise is awaited outside `run`, the
+    // query executes after the store has been restored and the extension
+    // sees no context. Awaiting inside keeps the whole async chain in
+    // the context.
+    return await authContextStorage.run(context, async () => await operation());
+  }
+
+  /**
+   * Runs an operation inside the pre-authentication boundary context.
+   *
+   * @param scope - Scope being authenticated (platform | tenant | customer)
+   * @param operation - Operation to run (typically the auth service's
+   *   register/login/refresh/logout persistence work)
+   * @param tenantId - Tenant context for tenant-scoped auth (optional)
+   * @returns Result of the operation
+   *
+   * @remarks
+   * - Establishes an explicit pre-auth context — not an identity.
+   * - Only whitelisted IAM bootstrap operations may execute inside.
+   * - Intended for internal auth flow code only; it must never be
+   *   installed from request data, headers, or client input.
+   */
+  static async withPreAuthContext<T>(
+    scope: string,
+    tenantId: string | undefined,
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const context: PreAuthContext = { isPreAuth: true, scope, tenantId };
+    this.validateContext(context);
+
+    rlsLogger.log('PRE-AUTH BOUNDARY OPERATION STARTED', {
+      scope,
+      tenantId,
+      timestamp: new Date().toISOString(),
+    });
+
+    try {
+      // Await inside `run` — see withContext for why the lazy
+      // PrismaPromise must resolve within the AsyncLocalStorage scope.
+      return await authContextStorage.run(context, async () => await operation());
+    } finally {
+      rlsLogger.log('PRE-AUTH BOUNDARY OPERATION COMPLETED', {
+        scope,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * Runs an operation inside the public storefront read boundary.
+   *
+   * @param operation - Operation to run (catalog reads only)
+   * @returns Result of the operation
+   *
+   * @remarks
+   * - Maps to `app.actor_kind = 'public'` — the `public_read_*` policies
+   *   expose published catalog data only.
+   * - Server-side code establishes this for unauthenticated catalog reads;
+   *   it must never be installed from request data.
+   */
+  static async withPublicReadContext<T>(
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const context: PublicReadContext = { isPublicRead: true };
+    // Await inside `run` — see withContext for why the lazy PrismaPromise
+    // must resolve within the AsyncLocalStorage scope.
+    return await authContextStorage.run(context, async () => await operation());
+  }
+
+  /**
+   * Runs a multi-statement unit of work in ONE transaction with the
+   * ambient context's RLS session variables applied once.
+   *
+   * @param client - Extended Prisma client (`prisma.db`)
+   * @param operation - Transaction body; receives the interactive tx client
+   * @returns Result of the operation
+   *
+   * @remarks
+   * - Must be called inside `withContext` / `withPreAuthContext` /
+   *   `withInternalContext` — it uses the ambient context and refuses to
+   *   run without one (fail-closed).
+   * - Inner `tx.*` operations pass through the extension, see the
+   *   transaction marker, and execute directly on this transaction —
+   *   preserving atomicity and ensuring the session variables apply to
+   *   the same connection as the queries.
+   * - Per-op `SET LOCAL` on a separate connection would silently lose the
+   *   RLS context, so multi-statement flows must use this helper.
+   */
+  static async withRlsTransaction<T>(
+    client: PrismaClient,
+    operation: (tx: unknown) => Promise<T>
+  ): Promise<T> {
+    const context = authContextStorage.getStore();
+    if (!context) {
+      throw new Error('withRlsTransaction requires an active auth context (fail-closed)');
+    }
+    this.validateContext(context);
+
+    const transactionId = `tx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    return await rlsRecursionTracker.run(1, async () => {
+      return await transactionStateTracker.run(
+        { hasRlsContext: true, transactionId },
+        async () => {
+          return await client.$transaction(async (tx) => {
+            const txClient = tx as unknown as PrismaTransactionContext;
+            await internalRlsOpTracker.run(true, async () => {
+              if (isPreAuthContext(context)) {
+                await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
+                await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+              } else if (isPublicReadContext(context)) {
+                await txClient.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
+                await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+              } else {
+                const tenantId = context.tenantId ?? '';
+                await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
+                await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+                await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+              }
+            });
+            return operation(tx);
+          });
+        }
+      );
+    });
   }
 
   /**
@@ -356,9 +783,25 @@ export class AuthContextManager {
    * @param context - Authentication context to validate
    * @throws Error - When context is invalid
    */
-  private static validateContext(context: AuthContext): void {
+  private static validateContext(context: PrismaAuthContext): void {
     if (!context) {
       throw new Error('Auth context cannot be null or undefined');
+    }
+
+    // Pre-auth boundary contexts carry no identity by design.
+    if (isPreAuthContext(context)) {
+      if (!context.scope || typeof context.scope !== 'string') {
+        throw new Error('Pre-auth context must have a valid scope');
+      }
+      if (context.tenantId !== undefined && typeof context.tenantId !== 'string') {
+        throw new Error('Pre-auth context tenantId must be a string if provided');
+      }
+      return;
+    }
+
+    // Public read contexts carry no identity and no fields to validate.
+    if (isPublicReadContext(context)) {
+      return;
     }
 
     if (!context.accountId || typeof context.accountId !== 'string') {
@@ -386,18 +829,24 @@ export class AuthContextManager {
    */
   static debugInfo(): {
     hasContext: boolean;
-    contextInfo?: Partial<AuthContext>;
+    contextInfo?: Partial<AuthContext> & { isPreAuth?: boolean; isPublicRead?: boolean };
     timestamp: string;
   } {
     const context = this.getContext();
     return {
       hasContext: !!context,
-      contextInfo: context ? {
-        accountId: context.accountId,
-        scope: context.scope,
-        identityId: context.identityId,
-        tenantId: context.tenantId
-      } : undefined,
+      contextInfo: context
+        ? isPreAuthContext(context)
+          ? { isPreAuth: true, scope: context.scope, tenantId: context.tenantId }
+          : isPublicReadContext(context)
+            ? { isPublicRead: true }
+            : {
+                accountId: context.accountId,
+                scope: context.scope,
+                identityId: context.identityId,
+                tenantId: context.tenantId,
+              }
+        : undefined,
       timestamp: new Date().toISOString()
     };
   }

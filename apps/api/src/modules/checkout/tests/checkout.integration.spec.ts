@@ -12,8 +12,20 @@ import { AccountFactory } from '../../../../test/factories/account.factory';
 import { CreateOrderCommand } from '../../orders/dto/commands/create-order.command';
 import { EthiopiaAddressCommand } from '../../orders/dto/commands/create-order.command';
 
+// IAM fixture/verification writes run as the privileged migration role —
+// Account is RLS-protected, so the restricted application role cannot
+// seed or read it without an actor context. Same pattern as test/setup.ts.
+const TEST_DB_PATH = new URL(
+  process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+).pathname;
+const ADMIN_DATABASE_URL =
+  process.env.SEED_DATABASE_URL ||
+  (process.env.DATABASE_URL
+    ? process.env.DATABASE_URL.replace(/\/[^/?]+(\?.*)?$/, TEST_DB_PATH)
+    : undefined);
+
 // Import cleanup function from setup
-async function cleanupDatabase(prisma: PrismaClient): Promise<void> {
+async function cleanupDatabase(prisma: PrismaClient, adminPrisma: PrismaClient): Promise<void> {
   try {
     // Clean up in dependency order (foreign key constraints)
     // Use correct table names from @map annotations
@@ -23,8 +35,8 @@ async function cleanupDatabase(prisma: PrismaClient): Promise<void> {
     await prisma.$executeRaw`DELETE FROM "cart_status_history"`;
     await prisma.$executeRaw`DELETE FROM "cart_items"`;
     await prisma.$executeRaw`DELETE FROM "carts"`;
-    await prisma.account.deleteMany();
-    await prisma.identity.deleteMany();
+    await adminPrisma.account.deleteMany();
+    await adminPrisma.identity.deleteMany();
 
     console.log('🧹 Cleaned up test database tables');
   } catch (error) {
@@ -40,6 +52,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
   let idempotencyService: IdempotencyService;
   let redis: Redis;
   let prisma: PrismaClient;
+  let adminPrisma: PrismaClient;
 
   // Test data
   let tenant1: any;
@@ -49,22 +62,31 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
   let ethiopianAddress: EthiopiaAddressCommand;
 
   beforeAll(async () => {
-    // Initialize test database connection
+    // Initialize test database connection. The privileged migration role is
+    // used for fixtures and assertions: this spec exercises service
+    // orchestration, while RLS itself is verified at the HTTP layer with
+    // real request contexts.
     prisma = new PrismaClient({
       datasources: {
         db: {
-          url: process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+          url: ADMIN_DATABASE_URL,
         },
       },
     });
 
     await prisma.$connect();
 
+    adminPrisma = new PrismaClient({
+      datasources: { db: { url: ADMIN_DATABASE_URL } },
+    });
+    await adminPrisma.$connect();
+
     // Initialize Redis
     redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      db: 15, // Test database
+      host: process.env.REDIS_HOST || 'localhost',
+      port: Number(process.env.REDIS_PORT || '6379'),
+      password: process.env.REDIS_PASSWORD,
+      db: Number(process.env.REDIS_TEST_DB || '15'), // Test database
     });
     await redis.ping();
 
@@ -191,7 +213,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     checkoutService = new CheckoutService(orderService, cartRepository, idempotencyService);
 
     // Create test tenants
-    tenant1 = await prisma.tenant.create({
+    tenant1 = await adminPrisma.tenant.create({
       data: {
         id: AccountFactory.createAccount().id,
         name: 'Ethiopian Coffee Shop',
@@ -200,7 +222,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       },
     });
 
-    tenant2 = await prisma.tenant.create({
+    tenant2 = await adminPrisma.tenant.create({
       data: {
         id: AccountFactory.createAccount().id,
         name: 'Ethiopian Textile Store',
@@ -212,10 +234,20 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     // Create CartStatus records for foreign key constraints
     await prisma.cartStatus.createMany({
       data: [
-        { code: 'ACTIVE', label: 'Active', description: 'Cart is active and can be modified', isModifiable: true, isConvertible: true, isDeleted: false },
-        { code: 'ABANDONED', label: 'Abandoned', description: 'Cart was abandoned by user', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'EXPIRED', label: 'Expired', description: 'Cart has expired', isModifiable: true, isConvertible: false, isDeleted: false },
-        { code: 'CONVERTED', label: 'Converted', description: 'Cart has been converted to order', isModifiable: false, isConvertible: false, isDeleted: false },
+        { code: 'active', label: 'Active', description: 'Cart is active and can be modified', isModifiable: true, isConvertible: true, isDeleted: false },
+        { code: 'abandoned', label: 'Abandoned', description: 'Cart was abandoned by user', isModifiable: true, isConvertible: false, isDeleted: false },
+        { code: 'expired', label: 'Expired', description: 'Cart has expired', isModifiable: true, isConvertible: false, isDeleted: false },
+        { code: 'converted', label: 'Converted', description: 'Cart has been converted to order', isModifiable: false, isConvertible: false, isDeleted: false },
+      ],
+      skipDuplicates: true,
+    });
+
+    // Create OrderStatus records for foreign key constraints
+    await prisma.orderStatus.createMany({
+      data: [
+        { code: 'pending', label: 'Pending', description: 'Order received, awaiting confirmation', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 1 },
+        { code: 'confirmed', label: 'Confirmed', description: 'Order confirmed', isModifiable: true, isTerminal: false, allowsAddressUpdates: true, sortOrder: 2 },
+        { code: 'cancelled', label: 'Cancelled', description: 'Order cancelled', isModifiable: false, isTerminal: true, allowsAddressUpdates: false, sortOrder: 9 },
       ],
       skipDuplicates: true,
     });
@@ -224,7 +256,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     const identity1Id = AccountFactory.createAccount().id;
     const identity2Id = AccountFactory.createAccount().id;
 
-    await prisma.identity.create({
+    await adminPrisma.identity.create({
       data: {
         id: identity1Id,
         email: 'customer1@ethiopian-coffee.test',
@@ -234,7 +266,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       },
     });
 
-    await prisma.identity.create({
+    await adminPrisma.identity.create({
       data: {
         id: identity2Id,
         email: 'customer2@ethiopian-textile.test',
@@ -245,7 +277,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     });
 
     // Create customer accounts with valid identityId
-    customer1Account = await prisma.account.create({
+    customer1Account = await adminPrisma.account.create({
       data: AccountFactory.createAccount({
         identityId: identity1Id,
         scopeCode: 'customer',
@@ -254,7 +286,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }),
     });
 
-    customer2Account = await prisma.account.create({
+    customer2Account = await adminPrisma.account.create({
       data: AccountFactory.createAccount({
         identityId: identity2Id,
         scopeCode: 'customer',
@@ -286,7 +318,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
     }
 
     // Clean up database using utility
-    await cleanupDatabase(prisma);
+    await cleanupDatabase(prisma, adminPrisma);
   });
 
   afterEach(async () => {
@@ -299,6 +331,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
   afterAll(async () => {
     await prisma.$disconnect();
+    await adminPrisma.$disconnect();
     await redis.quit();
   });
 
@@ -308,7 +341,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -333,7 +366,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -378,7 +410,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -395,7 +427,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         checkoutService.processCheckout(
           cart.id,
           customer1Account.id,
-          tenant1.id,
           checkoutCommand,
           `checkout_${cart.id}_${Date.now()}`
         )
@@ -410,7 +441,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -436,7 +467,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order1 = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         idempotencyKey
       );
@@ -448,7 +478,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order2 = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         idempotencyKey
       );
@@ -464,7 +493,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       });
 
       expect(customer1Orders).toHaveLength(1);
-      expect(customer1Orders[0].id).toBe(order1.id);
+      expect(customer1Orders[0]?.id).toBe(order1.id);
 
       console.log('✅ Idempotency preventing duplicate orders verified');
     });
@@ -473,7 +502,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -495,18 +524,53 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
       const idempotencyKey = `checkout_${cart.id}_${Date.now()}`;
 
-      // Simulate concurrent checkout attempts
-      const results = await Promise.allSettled([
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
-        checkoutService.processCheckout(cart.id, customer1Account.id, tenant1.id, checkoutCommand, idempotencyKey),
+      // Simulate concurrent checkout attempts while the first order is explicitly in flight
+      let releaseOrder!: () => void;
+      let signalStarted!: () => void;
+      const orderGate = new Promise<void>((resolve) => { releaseOrder = resolve; });
+      const orderStarted = new Promise<void>((resolve) => { signalStarted = resolve; });
+      const createOrder = vi.mocked(orderService.createOrderFromCart);
+      const originalCreateOrder = createOrder.getMockImplementation();
+      if (!originalCreateOrder) throw new Error('Expected the configured order service mock');
+      createOrder.mockClear();
+      createOrder.mockImplementationOnce(async (command) => {
+        signalStarted();
+        await orderGate;
+        return originalCreateOrder(command);
+      });
+      const ownerResult = Promise.allSettled([
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
       ]);
+      try {
+        await orderStarted;
+        const competingResults = await Promise.allSettled([
+          checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+          checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        ]);
+        for (const result of competingResults) {
+          expect(result.status).toBe('rejected');
+          if (result.status !== 'rejected') throw new Error('An in-flight duplicate unexpectedly succeeded');
+          expect(result.reason).toBeInstanceOf(BadRequestException);
+          expect((result.reason as BadRequestException).getStatus()).toBe(400);
+          expect((result.reason as BadRequestException).message).toBe(
+            'Checkout is currently being processed. Please wait a moment and try again.',
+          );
+        }
+      } finally {
+        releaseOrder();
+        await ownerResult;
+      }
+      const [owner] = await ownerResult;
+      if (!owner || owner.status !== 'fulfilled') throw new Error('The owning checkout did not complete');
 
-      // All should succeed with the same order ID
-      const successfulResults = results.filter(r => r.status === 'fulfilled') as PromiseFulfilledResult<any>[];
-      const orderIds = successfulResults.map(r => r.value.id);
+      // Completed retries should succeed with the same order ID
+      const retries = await Promise.all([
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+        checkoutService.processCheckout(cart.id, customer1Account.id, checkoutCommand, idempotencyKey),
+      ]);
+      const orderIds = [owner.value.id, ...retries.map((order) => order.id)];
 
-      expect(successfulResults).toHaveLength(3);
+      expect(createOrder).toHaveBeenCalledTimes(1);
       expect(new Set(orderIds).size).toBe(1); // All should be the same order
 
       // Verify only one order was created
@@ -526,14 +590,14 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart1 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
       const cart2 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer2Account.id, tenant2.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -557,7 +621,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart1.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand1,
         `checkout_${cart1.id}_${Date.now()}`
       );
@@ -565,7 +628,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart2.id,
         customer2Account.id,
-        tenant2.id,
         checkoutCommand2,
         `checkout_${cart2.id}_${Date.now()}`
       );
@@ -604,7 +666,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart1 = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -627,7 +689,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       await checkoutService.processCheckout(
         cart1.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart1.id}_${Date.now()}`
       );
@@ -662,7 +723,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
           customerId: customer1Account.id, // Account ID reference
         },
       });
@@ -689,7 +750,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const result = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -705,7 +765,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       expect(order?.customerId).toBe(customer1Account.id);
 
       // Verify Account relationship integrity
-      const account = await prisma.account.findUnique({
+      const account = await adminPrisma.account.findUnique({
         where: { id: customer1Account.id },
       });
 
@@ -723,7 +783,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const testAccountId = AccountFactory.createAccount().id;
 
       // Create identity first
-      const testIdentity = await prisma.identity.create({
+      const testIdentity = await adminPrisma.identity.create({
         data: {
           id: testAccountId,
           email: 'test-integrity@ethiopian.test',
@@ -733,7 +793,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         },
       });
 
-      const testAccount = await prisma.account.create({
+      const testAccount = await adminPrisma.account.create({
         data: AccountFactory.createAccount({
           identityId: testAccountId,
           scopeCode: 'customer',
@@ -746,7 +806,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(testAccount.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -769,7 +829,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         testAccount.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );
@@ -792,7 +851,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }
 
       // Verify account integrity
-      const account = await prisma.account.findUnique({
+      const account = await adminPrisma.account.findUnique({
         where: { id: testAccount.id },
       });
 
@@ -811,7 +870,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const cart = await prisma.cart.create({
         data: {
           ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
-          status: 'ACTIVE',
+          status: 'active',
         },
       });
 
@@ -856,7 +915,6 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       const order = await checkoutService.processCheckout(
         cart.id,
         customer1Account.id,
-        tenant1.id,
         checkoutCommand,
         `checkout_${cart.id}_${Date.now()}`
       );

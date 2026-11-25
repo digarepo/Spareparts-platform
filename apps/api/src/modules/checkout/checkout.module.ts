@@ -3,10 +3,11 @@ import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
 import { CheckoutGuard } from './guards/checkout.guard';
 import { CartRepository } from '../orders/repositories/cart.repository';
-import { OrderRepository } from '../orders/repositories/order.repository';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { IdempotencyService } from '../../shared/services/idempotency.service';
-import { CatalogModule } from '../../catalog/catalog.module';
+import { OrdersModule } from '../orders/orders.module';
+import { CartsModule } from '../carts/carts.module';
+import { AuthModule } from '../../auth/auth.module';
 import { RedisModule } from '../../redis/redis.module';
 
 /**
@@ -28,7 +29,9 @@ import { RedisModule } from '../../redis/redis.module';
 @Module({
   imports: [
     PrismaModule,
-    CatalogModule,
+    OrdersModule,
+    CartsModule,
+    AuthModule,
     RedisModule,
   ],
   controllers: [
@@ -38,7 +41,6 @@ import { RedisModule } from '../../redis/redis.module';
     CheckoutService,
     CheckoutGuard,
     CartRepository,
-    OrderRepository,
     IdempotencyService,
   ],
   exports: [

@@ -54,6 +54,7 @@ BEGIN
     END IF;
 
     INSERT INTO inventory_audit_events (
+        id,
         tenant_id,
         inventory_id,
         event_type,
@@ -63,6 +64,7 @@ BEGIN
         initiated_by,
         metadata
     ) VALUES (
+        gen_random_uuid()::text,
         NEW.tenant_id,
         NEW.id,
         CASE TG_OP
@@ -101,6 +103,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Enhanced trigger for automatic audit event creation
+DROP TRIGGER IF EXISTS inventory_items_audit_trigger ON inventory_items;
 CREATE TRIGGER inventory_items_audit_trigger
 AFTER INSERT OR UPDATE ON inventory_items
 FOR EACH ROW EXECUTE FUNCTION create_inventory_audit_event();

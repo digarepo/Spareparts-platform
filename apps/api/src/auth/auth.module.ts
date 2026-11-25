@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { TokenService } from '../infrastructure/token.service';
 import { PasswordService } from '../infrastructure/password.service';
 import { AuthGuard } from './guards/auth.guard';
+import { OptionalAuthGuard } from './guards/optional-auth.guard';
 import { AuditService } from './audit.service';
 import { AuthContextInterceptor } from './interceptors/auth-context.interceptor';
 
@@ -27,6 +28,7 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
         PasswordService,
         AuditService,
         AuthGuard,
+        OptionalAuthGuard,
         AuthContextInterceptor,
     ],
     exports: [
@@ -35,6 +37,7 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
         PasswordService,
         AuditService,
         AuthGuard,
+        OptionalAuthGuard,
         AuthContextInterceptor,
     ],
 })

@@ -98,7 +98,7 @@ export class AddCartItemDto implements AddCartItemRequest {
   @ApiProperty({
     description: 'Observed unit price at time of addition (robust decimal validation)',
     example: '1500.50',
-    pattern: '^[0-9]+(\.[0-9]{1,2})?$',
+    pattern: '^[0-9]+(\\.[0-9]{1,2})?$',
   })
   @IsString({ message: 'Observed unit price must be a string' })
   @IsNotEmpty({ message: 'Observed unit price is required' })
