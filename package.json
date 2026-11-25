@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "engines": {
-    "node": ">=20"
+    "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
   },
   "workspaces": [
     "apps/*",
@@ -32,7 +32,8 @@
       "axios": "1.21.1",
       "brace-expansion": "5.0.13",
       "follow-redirects": "1.16.3",
-      "smol-toml": "1.9.1"
+      "smol-toml": "1.9.1",
+      "undici": "7.30.2"
     },
     "@nx/react": {
       "qs": "6.17.1"
@@ -68,11 +69,12 @@
     "@babel/preset-react": "^7.28.5",
     "@eslint/compat": "^1.2.4",
     "@eslint/js": "^9.18.0",
-    "@nx/eslint": "^22.6.0",
-    "@nx/js": "^22.6.0",
-    "@nx/react": "^22.6.0",
-    "@nx/vite": "^22.6.0",
-    "@nx/web": "^22.6.0",
+    "@nx/eslint": "23.3.2",
+    "@nx/js": "23.3.2",
+    "@nx/react": "23.3.2",
+    "@nx/vite": "23.3.2",
+    "@nx/vitest": "23.3.2",
+    "@nx/web": "23.3.2",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.18",
     "@swc/helpers": "~0.5.19",
@@ -96,7 +98,7 @@
     "jiti": "2.6.1",
     "jsdom": "~29.0.0",
     "lint-staged": "^16.4.0",
-    "nx": "^22.6.0",
+    "nx": "23.3.2",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
     "typescript": "^5.9.3",
