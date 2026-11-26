@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
       'Authorization',
       'x-correlation-id',
       'idempotency-key',
+      'x-cart-session',
       'x-actor-kind',
       'x-scope',
       'x-tenant-id',
