@@ -367,6 +367,47 @@ describe('Payments E2E', () => {
     expect(allPayments).toHaveLength(2);
     expect(allPayments.flatMap((payment) => payment.attempts)).toHaveLength(2);
 
+    const timeoutPayload = {
+      provider: 'sandbox',
+      providerEventId: `evt-${ulid()}`,
+      eventType: 'payment.timeout',
+      occurredAt: new Date().toISOString(),
+      paymentId: retry.body.paymentId,
+      paymentAttemptId: retry.body.paymentAttemptId,
+      providerReference: retry.body.providerReference,
+      payload: {},
+    };
+    await request(server)
+      .post('/payments/webhook')
+      .set('x-payment-signature', webhookSignature(timeoutPayload))
+      .send(timeoutPayload)
+      .expect(201);
+
+    const timedOutPayment = await prisma.payment.findUniqueOrThrow({
+      where: { id: retry.body.paymentId },
+      include: { attempts: true },
+    });
+    expect(timedOutPayment.status).toBe('processing');
+    expect(timedOutPayment.attempts[0].status).toBe('timeout');
+
+    const reconciledSuccess = {
+      ...timeoutPayload,
+      providerEventId: `evt-${ulid()}`,
+      eventType: 'payment.succeeded',
+    };
+    await request(server)
+      .post('/payments/webhook')
+      .set('x-payment-signature', webhookSignature(reconciledSuccess))
+      .send(reconciledSuccess)
+      .expect(201);
+
+    const convergedPayment = await prisma.payment.findUniqueOrThrow({
+      where: { id: retry.body.paymentId },
+      include: { attempts: true },
+    });
+    expect(convergedPayment.status).toBe('succeeded');
+    expect(convergedPayment.attempts[0].status).toBe('timeout');
+
     const orderAfterRetry = await prisma.order.findUniqueOrThrow({
       where: { id: fixture.order.id },
     });

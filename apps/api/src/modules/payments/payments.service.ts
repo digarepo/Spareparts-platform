@@ -288,6 +288,32 @@ export class PaymentsService {
         transition.attemptStatus,
       );
 
+    // A provider timeout terminates the customer-facing attempt flow but is
+    // not proof of the financial outcome. If a later definitive event arrives,
+    // converge the payment while preserving the timed-out attempt as history.
+    if (
+      paymentTransitionValid &&
+      !attemptTransitionValid &&
+      attempt.status === 'timeout' &&
+      ['succeeded', 'failed'].includes(transition.paymentStatus)
+    ) {
+      await this.repository.applyProviderEventTransition({
+        eventId,
+        paymentId: attempt.paymentId,
+        paymentAttemptId: attempt.id,
+        paymentStatus: transition.paymentStatus,
+        failureReason: transition.failureReason,
+      });
+      this.logger.warn('Definitive provider event reconciled a timed-out payment attempt', {
+        eventType: webhook.eventType,
+        paymentId: attempt.paymentId,
+        paymentAttemptId: attempt.id,
+        paymentStatus: transition.paymentStatus,
+        attemptStatus: attempt.status,
+      });
+      return;
+    }
+
     // Late events are observations, never rewrites of terminal financial truth.
     if (!paymentTransitionValid || !attemptTransitionValid) {
       await this.repository.markProviderEventObserved(eventId);

@@ -41,6 +41,12 @@ describe('payment recovery semantics', () => {
     expect(canRetryPayment(timedOut)).toBe(false);
   });
 
+  it('does not treat a timeout as uncertain after definitive payment failure', () => {
+    const definitivelyFailed = payment('failed', 'timeout');
+    expect(hasUncertainOutcome(definitivelyFailed)).toBe(false);
+    expect(canRetryPayment(definitivelyFailed)).toBe(true);
+  });
+
   it('states failure without implying order cancellation', () => {
     const message = paymentStatusMessage(payment('failed', 'failed'));
     expect(message).toContain('order still exists');

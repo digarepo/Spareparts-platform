@@ -20,6 +20,9 @@ export function canRetryPayment(payment: PaymentView | undefined): boolean {
 /** Returns whether payment uncertainty requires waiting/reconciliation rather than retry. */
 export function hasUncertainOutcome(payment: PaymentView | undefined): boolean {
   if (!payment) return false;
+  if (!['pending', 'processing', 'authorized', 'held'].includes(payment.status)) {
+    return false;
+  }
   return payment.attempts.some((attempt) => attempt.status === 'timeout');
 }
 
