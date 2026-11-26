@@ -1,4 +1,4 @@
-import type { PaymentView } from '../contracts/payment.views';
+import type { PaymentSessionView, PaymentView } from '../contracts/payment.views';
 
 /**
  * Pure payment-recovery semantics shared by success and failure routes.
@@ -44,6 +44,42 @@ export function paymentStatusMessage(payment: PaymentView | undefined): string {
     case 'cancelled':
     case 'expired':
       return 'This payment is no longer active. The order still exists and can be paid again.';
+    case 'refunded':
+      return 'This payment was refunded. Any repayment or reordering is a separate explicit action.';
+  }
+}
+
+/** Returns the newest payment session, relying on the API's descending ordering. */
+export function latestPaymentSession(
+  sessions: PaymentSessionView[],
+): PaymentSessionView | undefined {
+  return sessions[0];
+}
+
+/** Returns whether a fresh payment session may safely be initiated. */
+export function canRetryPaymentSession(session: PaymentSessionView | undefined): boolean {
+  if (!session) return true;
+  return ['failed', 'cancelled', 'expired'].includes(session.status);
+}
+
+/** Customer-safe payment session explanation that never implies order cancellation. */
+export function paymentSessionStatusMessage(session: PaymentSessionView | undefined): string {
+  if (!session) {
+    return 'No online payment session has been initiated for these orders yet.';
+  }
+  switch (session.status) {
+    case 'succeeded':
+      return 'Payment succeeded. This does not change the seller confirmation workflow.';
+    case 'failed':
+      return 'This payment failed. The orders still exist and can be paid with a new session.';
+    case 'processing':
+    case 'pending':
+    case 'authorized':
+    case 'held':
+      return 'Payment is in progress. Wait for confirmation before starting another session.';
+    case 'cancelled':
+    case 'expired':
+      return 'This payment session is no longer active. The orders still exist and can be paid again.';
     case 'refunded':
       return 'This payment was refunded. Any repayment or reordering is a separate explicit action.';
   }

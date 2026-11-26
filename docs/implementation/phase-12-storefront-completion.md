@@ -79,7 +79,7 @@ Latest recorded result: Nx typecheck/test/build passed for all seven projects; P
 
 ## Remaining Phase 12 gaps
 
-Payment attempts and safe payment-failure recovery are now implemented and recorded in `docs/implementation/phase-06-payment-attempts-completion.md`. SSR/SEO, search degradation, and optional account-surface smoke evidence remain to be consolidated before Phase 12 is called complete.
+Payment attempts, safe payment-failure recovery, and pay-once payment sessions are now implemented and recorded in `docs/implementation/phase-06-payment-attempts-completion.md` and `docs/implementation/phase-06-payment-sessions-escrow-completion.md`. SSR/SEO, search degradation, and optional account-surface smoke evidence remain to be consolidated before Phase 12 is called complete.
 
 ## Repository-state reconciliation
 

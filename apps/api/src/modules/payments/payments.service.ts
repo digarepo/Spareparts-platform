@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -10,22 +11,40 @@ import { createHash } from 'node:crypto';
 import {
   CreatePaymentIntentRequestSchema,
   CreatePaymentIntentResponseSchema,
+  CreatePaymentSessionRequestSchema,
+  CreatePaymentSessionResponseSchema,
+  EscrowControlViewSchema,
   PaymentClientActionSchema,
   PaymentIdempotencyKeySchema,
   PaymentProviderWebhookSchema,
+  ResolveEscrowRequestSchema,
+  ResolveEscrowResponseSchema,
   decimalStringToMinorUnits,
   isValidPaymentAttemptStatusTransition,
   isValidPaymentStatusTransition,
   type CreatePaymentIntentResponse,
+  type CreatePaymentSessionResponse,
+  type EscrowControlView,
   type PaymentClientAction,
+  type PaymentCoverageEvaluation,
   type PaymentListView,
   type PaymentProviderWebhook,
+  type PaymentSessionView,
   type PaymentView,
 } from '@spareparts/contracts/payments';
-import { mapProviderEventType } from '@spareparts/domains/payments';
+import {
+  assertEscrowResolutionPermitted,
+  computePaymentSessionSplits,
+  escrowResolutionForAction,
+  evaluatePaymentCoverage,
+  mapProviderEventType,
+  sumPaymentSessionSplits,
+  OrderReconciliationPort,
+  PAYMENT_PROVIDER_PORT,
+  type PaymentProviderPort,
+} from '@spareparts/domains/payments';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentRepository } from './payment.repository';
-import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
 
 /**
  * Payment application service.
@@ -46,7 +65,8 @@ export class PaymentsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly repository: PaymentRepository,
-    private readonly provider: SandboxPaymentProvider,
+    @Inject(PAYMENT_PROVIDER_PORT) private readonly provider: PaymentProviderPort,
+    private readonly reconciliation: OrderReconciliationPort,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
@@ -222,6 +242,279 @@ export class PaymentsService {
     return { payments: payments.map((payment) => this.toPaymentView(payment)) };
   }
 
+  /** Initiates or replays one customer-facing payment session across order obligations. */
+  async initiatePaymentSession(input: {
+    customerId: string;
+    body: unknown;
+    idempotencyKeyHeader?: string;
+  }): Promise<CreatePaymentSessionResponse> {
+    const request = CreatePaymentSessionRequestSchema.parse(input.body);
+    const idempotencyKey = PaymentIdempotencyKeySchema.parse(
+      input.idempotencyKeyHeader ?? request.idempotencyKey,
+    );
+    if (
+      input.idempotencyKeyHeader &&
+      request.idempotencyKey &&
+      input.idempotencyKeyHeader !== request.idempotencyKey
+    ) {
+      throw new BadRequestException('Payment session idempotency keys in header and body differ');
+    }
+
+    const orders = await this.prismaService.db.order.findMany({
+      where: { id: { in: request.orderIds }, customerId: input.customerId },
+    });
+    if (orders.length !== request.orderIds.length) {
+      throw new NotFoundException('One or more orders were not found or access was denied');
+    }
+    const ineligible = orders.find((order) => ['cancelled', 'completed'].includes(order.status));
+    if (ineligible) {
+      throw new ConflictException(
+        `Order is not eligible for payment in status: ${ineligible.status}`,
+      );
+    }
+
+    let computedSplits;
+    try {
+      computedSplits = computePaymentSessionSplits(
+        orders.map((order) => ({
+          orderId: order.id,
+          tenantId: order.tenantId,
+          totalAmount: order.totalAmount,
+          currency: order.currency,
+        })),
+      );
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid payment session obligations',
+      );
+    }
+    const currency = orders[0]?.currency;
+    if (!currency) throw new BadRequestException('Payment session requires at least one order');
+    const totalAmountMinor = sumPaymentSessionSplits(computedSplits);
+    const fingerprint = this.requestFingerprint({
+      orderIds: [...request.orderIds].sort().join(','),
+      method: request.method,
+      amountMinor: totalAmountMinor,
+      currency,
+    });
+
+    const replay = await this.repository.findSessionByIdempotencyKey(
+      input.customerId,
+      idempotencyKey,
+    );
+    if (replay) {
+      if (replay.requestFingerprint !== fingerprint) {
+        throw new ConflictException(
+          'Idempotency key was already used with a different payment session',
+        );
+      }
+      return this.toSessionResponse(replay, true);
+    }
+
+    const blockingPayments = await this.prismaService.db.payment.findMany({
+      where: {
+        orderId: { in: request.orderIds },
+        customerId: input.customerId,
+        status: { in: ['pending', 'processing', 'authorized', 'held', 'succeeded'] },
+      },
+      select: { id: true, status: true },
+    });
+    if (blockingPayments.some((payment) => payment.status === 'succeeded')) {
+      throw new ConflictException('One or more order obligations are already paid');
+    }
+    if (blockingPayments.length > 0) {
+      throw new ConflictException('A payment is already in progress for one or more obligations');
+    }
+
+    if (request.provider && request.provider !== this.provider.name) {
+      throw new BadRequestException(`Unsupported payment provider: ${request.provider}`);
+    }
+
+    const created = await this.repository
+      .createInitiatedSession({
+        customerId: input.customerId,
+        currency,
+        totalAmountMinor,
+        provider: this.provider.name,
+        method: request.method,
+        idempotencyKey,
+        requestFingerprint: fingerprint,
+        metadata: {
+          returnUrl: request.returnUrl,
+          cancelUrl: request.cancelUrl,
+        },
+        obligations: computedSplits.map((split) => ({
+          orderId: split.orderId,
+          tenantId: split.tenantId,
+          amountMinor: split.amount.amountMinor,
+        })),
+      })
+      .catch(async (error: unknown) => {
+        if ((error as { code?: unknown }).code === 'P2002') {
+          const racedReplay = await this.repository.findSessionByIdempotencyKey(
+            input.customerId,
+            idempotencyKey,
+          );
+          if (racedReplay && racedReplay.requestFingerprint === fingerprint) {
+            return racedReplay;
+          }
+          throw new ConflictException(
+            'A payment is already in progress for one or more obligations',
+          );
+        }
+        throw error;
+      });
+
+    let initiation;
+    try {
+      initiation = await this.provider.createPaymentSession({
+        paymentSessionId: created.id,
+        customerId: input.customerId,
+        orderIds: request.orderIds,
+        totalAmount: { amountMinor: totalAmountMinor, currency },
+        method: request.method,
+        returnUrl: request.returnUrl,
+        cancelUrl: request.cancelUrl,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Provider session initiation failed';
+      await this.repository.markSessionInitiationFailed(created.id, reason);
+      this.logger.warn('Payment session initiation failed without cancelling orders', {
+        customerId: input.customerId,
+        paymentSessionId: created.id,
+        orderIds: request.orderIds,
+      });
+      throw new BadGatewayException('Payment provider could not initiate the payment session');
+    }
+
+    const completed = await this.repository.completeProviderSessionInitiation({
+      paymentSessionId: created.id,
+      providerSessionReference: initiation.providerSessionReference,
+      clientAction: initiation.clientAction as unknown as Record<string, unknown>,
+      providerPayload: initiation.providerPayload,
+    });
+    this.logger.log('Payment session initiation completed', {
+      customerId: input.customerId,
+      paymentSessionId: created.id,
+      orderIds: request.orderIds,
+    });
+    return this.toSessionResponse(completed, false);
+  }
+
+  /** Returns one customer-visible payment session under the active RLS context. */
+  async getPaymentSession(id: string): Promise<PaymentSessionView> {
+    const session = await this.repository.findSessionById(id);
+    if (!session) throw new NotFoundException('Payment session not found or access denied');
+    return this.toSessionView(session);
+  }
+
+  /** Returns customer-visible payment sessions covering one order. */
+  async getOrderPaymentSessions(orderId: string): Promise<{ sessions: PaymentSessionView[] }> {
+    const sessions = await this.repository.findSessionsByOrderId(orderId);
+    return { sessions: sessions.map((session) => this.toSessionView(session)) };
+  }
+
+  /** Evaluates payment coverage explicitly for one tenant obligation. */
+  async getOrderCoverage(orderId: string): Promise<PaymentCoverageEvaluation> {
+    const order = await this.prismaService.db.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new NotFoundException('Order not found or access denied');
+    const payments = await this.repository.findByOrderId(orderId);
+    return evaluatePaymentCoverage({
+      orderId: order.id,
+      tenantId: order.tenantId,
+      amountDue: {
+        amountMinor: decimalStringToMinorUnits(order.totalAmount, order.currency),
+        currency: order.currency,
+      },
+      payments: payments.map((payment) => ({
+        id: payment.id,
+        status: payment.status as PaymentView['status'],
+        amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
+      })),
+    });
+  }
+
+  /** Lists escrow controls for one session under the active RLS context. */
+  async getSessionEscrowControls(
+    paymentSessionId: string,
+  ): Promise<{ escrowControls: EscrowControlView[] }> {
+    const controls = await this.repository.findEscrowBySessionId(paymentSessionId);
+    return { escrowControls: controls.map((control) => this.toEscrowView(control)) };
+  }
+
+  /** Resolves escrow explicitly under platform authority. */
+  async resolveEscrow(input: {
+    escrowId: string;
+    action: 'release' | 'return';
+    actorId: string;
+    body: unknown;
+  }) {
+    const request = ResolveEscrowRequestSchema.parse(input.body);
+    const existing = await this.repository.findEscrowByIdSystem(input.escrowId);
+    if (!existing) throw new NotFoundException('Escrow control not found');
+
+    const resolution = escrowResolutionForAction(input.action);
+    const targetStatus = input.action === 'release' ? 'released' : 'returned';
+    if (['released', 'returned'].includes(existing.status)) {
+      if (
+        existing.resolution === resolution &&
+        existing.resolutionIdempotencyKey === request.idempotencyKey
+      ) {
+        return ResolveEscrowResponseSchema.parse({
+          escrow: this.toEscrowView(existing),
+          idempotentReplay: true,
+        });
+      }
+      throw new ConflictException('Escrow control is already resolved');
+    }
+
+    try {
+      assertEscrowResolutionPermitted({
+        actorScope: 'platform',
+        action: input.action,
+        status: existing.status as EscrowControlView['status'],
+      });
+    } catch (error) {
+      throw new ConflictException(
+        error instanceof Error ? error.message : 'Escrow cannot be resolved',
+      );
+    }
+
+    const updated = await this.repository.markEscrowResolved({
+      id: input.escrowId,
+      status: targetStatus,
+      resolution: resolution as 'released_to_tenant' | 'returned_to_customer',
+      reason: request.reason,
+      idempotencyKey: request.idempotencyKey,
+      actorId: input.actorId,
+      note: request.note,
+    });
+    if (!updated) {
+      const raced = await this.repository.findEscrowByIdSystem(input.escrowId);
+      if (
+        raced &&
+        raced.resolution === resolution &&
+        raced.resolutionIdempotencyKey === request.idempotencyKey
+      ) {
+        return ResolveEscrowResponseSchema.parse({
+          escrow: this.toEscrowView(raced),
+          idempotentReplay: true,
+        });
+      }
+      throw new ConflictException('Escrow control resolution changed concurrently');
+    }
+
+    this.logger.log('Escrow control resolved', {
+      escrowId: input.escrowId,
+      action: input.action,
+      actorId: input.actorId,
+    });
+    return ResolveEscrowResponseSchema.parse({
+      escrow: this.toEscrowView(updated),
+      idempotentReplay: false,
+    });
+  }
+
   /** Verifies, deduplicates, and processes a provider webhook. */
   async processWebhook(payload: unknown, signature: string | undefined) {
     if (!this.provider.verifyWebhookSignature(payload, signature)) {
@@ -240,6 +533,7 @@ export class PaymentsService {
       rawPayload: webhook,
       paymentId: webhook.paymentId,
       paymentAttemptId: webhook.paymentAttemptId,
+      paymentSessionId: webhook.paymentSessionId,
     });
     if (inbox.duplicate) {
       return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
@@ -257,6 +551,25 @@ export class PaymentsService {
     if (!transition) {
       await this.repository.markProviderEventObserved(eventId);
       return;
+    }
+
+    const session = await this.repository.findSessionForWebhook({
+      paymentSessionId: webhook.paymentSessionId,
+      provider: webhook.provider,
+      providerReference: webhook.providerReference,
+    });
+    if (session) {
+      await this.processPaymentSessionEvent(webhook, eventId, session);
+      return;
+    }
+    if (webhook.paymentSessionId) {
+      await this.repository.applyProviderEventTransition({
+        eventId,
+        paymentId: '',
+        paymentAttemptId: '',
+        processingError: 'Webhook could not be mapped to a payment session',
+      });
+      throw new BadRequestException('Webhook could not be mapped to a payment session');
     }
 
     const attempt = await this.repository.findAttemptForWebhook({
@@ -304,6 +617,7 @@ export class PaymentsService {
         paymentStatus: transition.paymentStatus,
         failureReason: transition.failureReason,
       });
+      await this.emitOrderCoverage(attempt.payment.orderId);
       this.logger.warn('Definitive provider event reconciled a timed-out payment attempt', {
         eventType: webhook.eventType,
         paymentId: attempt.paymentId,
@@ -335,6 +649,7 @@ export class PaymentsService {
       attemptStatus: transition.attemptStatus,
       failureReason: this.providerFailureReason(webhook, transition.failureReason),
     });
+    await this.emitOrderCoverage(attempt.payment.orderId);
     this.logger.log('Provider payment event applied', {
       eventType: webhook.eventType,
       paymentId: attempt.paymentId,
@@ -344,16 +659,90 @@ export class PaymentsService {
     });
   }
 
+  private async processPaymentSessionEvent(
+    webhook: PaymentProviderWebhook,
+    eventId: string,
+    session: {
+      id: string;
+      status: string;
+      orders: Array<{ orderId: string }>;
+    },
+  ): Promise<void> {
+    const transition = mapProviderEventType(webhook.eventType);
+    if (!transition) {
+      await this.repository.markProviderEventObserved(eventId);
+      return;
+    }
+
+    const valid =
+      session.status === transition.paymentStatus ||
+      isValidPaymentStatusTransition(
+        session.status as Parameters<typeof isValidPaymentStatusTransition>[0],
+        transition.paymentStatus,
+      );
+    if (!valid) {
+      await this.repository.markProviderEventObserved(eventId);
+      this.logger.warn('Late provider event observed without rewriting terminal session state', {
+        eventType: webhook.eventType,
+        paymentSessionId: session.id,
+        paymentStatus: session.status,
+      });
+      return;
+    }
+
+    await this.repository.applySessionProviderEventTransition({
+      eventId,
+      paymentSessionId: session.id,
+      paymentStatus: transition.paymentStatus,
+      failureReason: this.providerFailureReason(webhook, transition.failureReason),
+    });
+    for (const order of session.orders) {
+      await this.emitOrderCoverage(order.orderId);
+    }
+    this.logger.log('Provider payment session event applied', {
+      eventType: webhook.eventType,
+      paymentSessionId: session.id,
+      paymentStatus: transition.paymentStatus,
+    });
+  }
+
+  /** Emits an explicit coverage fact without allowing projection failure to rewrite payment truth. */
+  private async emitOrderCoverage(orderId: string): Promise<void> {
+    try {
+      const facts = await this.repository.findCoverageFactsSystem(orderId);
+      if (!facts.order) return;
+      const evaluation = evaluatePaymentCoverage({
+        orderId: facts.order.id,
+        tenantId: facts.order.tenantId,
+        amountDue: {
+          amountMinor: decimalStringToMinorUnits(facts.order.totalAmount, facts.order.currency),
+          currency: facts.order.currency,
+        },
+        payments: facts.payments.map((payment) => ({
+          id: payment.id,
+          status: payment.status as PaymentView['status'],
+          amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
+        })),
+      });
+      await this.reconciliation.publishPaymentCoverage(evaluation);
+    } catch (error) {
+      this.logger.warn('Payment coverage reconciliation emission failed', {
+        orderId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   private providerFailureReason(
     webhook: PaymentProviderWebhook,
-    fallback = 'Provider reported payment outcome',
-  ): string {
+    fallback?: string,
+  ): string | undefined {
     const reason =
       webhook.payload && typeof webhook.payload === 'object'
         ? (webhook.payload as Record<string, unknown>).reason
         : undefined;
     if (typeof reason === 'string' && reason.length > 0) {
-      return `${fallback}: ${reason}`.slice(0, 500);
+      return (fallback ? `${fallback}: ${reason}` : reason).slice(0, 500);
     }
     return fallback;
   }
@@ -406,6 +795,127 @@ export class PaymentsService {
       clientAction: this.readClientAction(attempt.providerPayload),
       idempotentReplay: replay,
       createdAt: payment.createdAt.toISOString(),
+    });
+  }
+
+  private toSessionResponse(
+    session: {
+      id: string;
+      status: string;
+      provider: string;
+      metadata?: unknown;
+      totalAmountMinor: bigint;
+      currency: string;
+      providerSessionReference: string | null;
+      providerPayload?: unknown;
+      createdAt: Date;
+      splits: Array<{
+        id: string;
+        paymentSessionId: string;
+        orderId: string;
+        tenantId: string;
+        amountMinor: bigint;
+        currency: string;
+        createdAt: Date;
+      }>;
+    },
+    replay: boolean,
+  ): CreatePaymentSessionResponse {
+    return CreatePaymentSessionResponseSchema.parse({
+      paymentSessionId: session.id,
+      status: session.status,
+      provider: session.provider,
+      method: this.readPaymentMethod(session.metadata),
+      totalAmount: { amountMinor: Number(session.totalAmountMinor), currency: session.currency },
+      splits: session.splits.map((split) => ({
+        id: split.id,
+        paymentSessionId: split.paymentSessionId,
+        orderId: split.orderId,
+        tenantId: split.tenantId,
+        amount: { amountMinor: Number(split.amountMinor), currency: split.currency },
+        createdAt: split.createdAt.toISOString(),
+      })),
+      providerReference: session.providerSessionReference ?? undefined,
+      clientAction: this.readClientAction(session.providerPayload),
+      idempotentReplay: replay,
+      createdAt: session.createdAt.toISOString(),
+    });
+  }
+
+  private toSessionView(session: {
+    id: string;
+    customerId: string;
+    status: string;
+    provider: string;
+    metadata?: unknown;
+    totalAmountMinor: bigint;
+    currency: string;
+    providerSessionReference: string | null;
+    providerPayload?: unknown;
+    failureReason: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    orders: Array<{ orderId: string }>;
+    splits: Array<{
+      id: string;
+      paymentSessionId: string;
+      orderId: string;
+      tenantId: string;
+      amountMinor: bigint;
+      currency: string;
+      createdAt: Date;
+    }>;
+  }): PaymentSessionView {
+    return {
+      id: session.id,
+      customerId: session.customerId,
+      status: session.status as PaymentSessionView['status'],
+      provider: session.provider,
+      method: this.readPaymentMethod(session.metadata),
+      totalAmount: { amountMinor: Number(session.totalAmountMinor), currency: session.currency },
+      orderIds: session.orders.map((order) => order.orderId),
+      splits: session.splits.map((split) => ({
+        id: split.id,
+        paymentSessionId: split.paymentSessionId,
+        orderId: split.orderId,
+        tenantId: split.tenantId,
+        amount: { amountMinor: Number(split.amountMinor), currency: split.currency },
+        createdAt: split.createdAt.toISOString(),
+      })),
+      providerReference: session.providerSessionReference ?? undefined,
+      clientAction: this.readClientAction(session.providerPayload),
+      failureReason: session.failureReason ?? undefined,
+      createdAt: session.createdAt.toISOString(),
+      updatedAt: session.updatedAt.toISOString(),
+    };
+  }
+
+  private toEscrowView(control: {
+    id: string;
+    paymentSessionId: string;
+    paymentSplitId: string;
+    tenantId: string;
+    amountMinor: bigint;
+    currency: string;
+    status: string;
+    resolution: string | null;
+    resolutionReason: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    resolvedAt: Date | null;
+  }): EscrowControlView {
+    return EscrowControlViewSchema.parse({
+      id: control.id,
+      paymentSessionId: control.paymentSessionId,
+      paymentSplitId: control.paymentSplitId,
+      tenantId: control.tenantId,
+      amount: { amountMinor: Number(control.amountMinor), currency: control.currency },
+      status: control.status,
+      resolution: control.resolution ?? undefined,
+      resolutionReason: control.resolutionReason ?? undefined,
+      createdAt: control.createdAt.toISOString(),
+      updatedAt: control.updatedAt.toISOString(),
+      resolvedAt: control.resolvedAt?.toISOString(),
     });
   }
 

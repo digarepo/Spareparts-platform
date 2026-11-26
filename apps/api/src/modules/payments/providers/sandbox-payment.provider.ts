@@ -4,6 +4,8 @@ import type {
   PaymentProviderInitiationInput,
   PaymentProviderInitiationResult,
   PaymentProviderPort,
+  PaymentProviderSessionInitiationInput,
+  PaymentProviderSessionInitiationResult,
 } from '@spareparts/domains/payments';
 
 /**
@@ -50,6 +52,33 @@ export class SandboxPaymentProvider implements PaymentProviderPort {
       providerPayload: {
         sandbox: true,
         method: input.method,
+        reference,
+      },
+    };
+  }
+
+  async createPaymentSession(
+    input: PaymentProviderSessionInitiationInput,
+  ): Promise<PaymentProviderSessionInitiationResult> {
+    this.assertAvailable();
+    if (process.env.PAYMENT_SANDBOX_FORCE_INITIATION_FAILURE === 'true') {
+      throw new Error('Sandbox provider rejected session initiation');
+    }
+
+    const reference = `sbx_session_${randomUUID()}`;
+    return {
+      providerSessionReference: reference,
+      clientAction: {
+        type: 'instructions',
+        token: reference,
+        instructions:
+          'Sandbox payment session initiated. Use the signed sandbox webhook to record the final outcome once.',
+      },
+      providerPayload: {
+        sandbox: true,
+        session: true,
+        method: input.method,
+        orderIds: input.orderIds,
         reference,
       },
     };

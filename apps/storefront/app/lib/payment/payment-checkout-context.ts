@@ -9,8 +9,8 @@ import type { PaymentMethodView } from '../contracts/payment.views';
  */
 export interface PaymentCheckoutContext {
   orderId: string;
-  tenantId: string;
   method: PaymentMethodView;
+  sessionKey: string;
 }
 
 const STORAGE_KEY = 'sf.checkoutPaymentContexts';

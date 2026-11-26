@@ -43,6 +43,96 @@ export class PaymentsController {
     return this.payments.getOrderPayments(orderId);
   }
 
+  /** Initiates one customer-facing payment session across order obligations. */
+  @Post('sessions')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  initiatePaymentSession(
+    @Body() body: unknown,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    return this.payments.initiatePaymentSession({
+      customerId: request.user.sub,
+      body,
+      idempotencyKeyHeader: idempotencyKey,
+    });
+  }
+
+  /** Lists customer-visible payment sessions covering one order. */
+  @Get('sessions/order/:orderId')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  getOrderPaymentSessions(@Param('orderId') orderId: string) {
+    return this.payments.getOrderPaymentSessions(orderId);
+  }
+
+  /** Retrieves one customer-visible payment session. */
+  @Get('sessions/:id')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  getPaymentSession(@Param('id') id: string) {
+    return this.payments.getPaymentSession(id);
+  }
+
+  /** Evaluates customer-visible payment coverage for one order obligation. */
+  @Get('coverage/order/:orderId')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  getOrderCoverage(@Param('orderId') orderId: string) {
+    return this.payments.getOrderCoverage(orderId);
+  }
+
+  /** Evaluates tenant-visible payment coverage for one tenant obligation. */
+  @Get('tenant/coverage/order/:orderId')
+  @UseGuards(AuthGuard, ScopesGuard)
+  @Scopes('tenant')
+  getTenantOrderCoverage(@Param('orderId') orderId: string) {
+    return this.payments.getOrderCoverage(orderId);
+  }
+
+  /** Lists customer-visible escrow controls for one payment session. */
+  @Get('escrow/session/:sessionId')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  getSessionEscrowControls(@Param('sessionId') sessionId: string) {
+    return this.payments.getSessionEscrowControls(sessionId);
+  }
+
+  /** Releases escrow to the tenant under explicit platform authority. */
+  @Post('escrow/:id/release')
+  @UseGuards(AuthGuard, ScopesGuard)
+  @Scopes('platform')
+  releaseEscrow(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    return this.payments.resolveEscrow({
+      escrowId: id,
+      action: 'release',
+      actorId: request.user.sub,
+      body,
+    });
+  }
+
+  /** Returns escrow to the customer under explicit platform authority. */
+  @Post('escrow/:id/return')
+  @UseGuards(AuthGuard, ScopesGuard)
+  @Scopes('platform')
+  returnEscrow(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    return this.payments.resolveEscrow({
+      escrowId: id,
+      action: 'return',
+      actorId: request.user.sub,
+      body,
+    });
+  }
+
   /** Retrieves one tenant-scoped payment for merchant observability. */
   @Get('tenant/:id')
   @UseGuards(AuthGuard, ScopesGuard)

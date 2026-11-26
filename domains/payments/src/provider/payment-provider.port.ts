@@ -4,6 +4,9 @@ import type {
   PaymentMethod,
 } from '@spareparts/contracts/payments';
 
+/** Dependency-injection token for the provider-agnostic payment port. */
+export const PAYMENT_PROVIDER_PORT = Symbol('PAYMENT_PROVIDER_PORT');
+
 /**
  * Provider-facing payment initiation input.
  *
@@ -31,6 +34,24 @@ export interface PaymentProviderInitiationResult {
   providerPayload?: Record<string, unknown>;
 }
 
+/** Provider-facing payment-session initiation input. */
+export interface PaymentProviderSessionInitiationInput {
+  paymentSessionId: string;
+  customerId: string;
+  orderIds: string[];
+  totalAmount: MoneyMinor;
+  method: PaymentMethod;
+  returnUrl?: string;
+  cancelUrl?: string;
+}
+
+/** Provider-facing payment-session initiation result. */
+export interface PaymentProviderSessionInitiationResult {
+  providerSessionReference?: string;
+  clientAction: PaymentClientAction;
+  providerPayload?: Record<string, unknown>;
+}
+
 /**
  * Payment provider port.
  *
@@ -44,4 +65,11 @@ export interface PaymentProviderPort {
   createPaymentIntent(
     input: PaymentProviderInitiationInput,
   ): Promise<PaymentProviderInitiationResult>;
+
+  createPaymentSession(
+    input: PaymentProviderSessionInitiationInput,
+  ): Promise<PaymentProviderSessionInitiationResult>;
+
+  /** Verifies transport authenticity for a provider webhook payload. */
+  verifyWebhookSignature(payload: unknown, signature: string | undefined): boolean;
 }

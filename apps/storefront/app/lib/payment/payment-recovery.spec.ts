@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PaymentView } from '../contracts/payment.views';
-import { PaymentViewSchema } from '../contracts/payment.views';
-import { canRetryPayment, hasUncertainOutcome, paymentStatusMessage } from './payment-recovery';
+import type { PaymentSessionView, PaymentView } from '../contracts/payment.views';
+import { PaymentSessionViewSchema, PaymentViewSchema } from '../contracts/payment.views';
+import {
+  canRetryPayment,
+  canRetryPaymentSession,
+  hasUncertainOutcome,
+  paymentSessionStatusMessage,
+  paymentStatusMessage,
+} from './payment-recovery';
 
 function payment(status: PaymentView['status'], attemptStatus = 'completed'): PaymentView {
   return {
@@ -19,6 +25,31 @@ function payment(status: PaymentView['status'], attemptStatus = 'completed'): Pa
         id: '01J2QZK1X7Y8Z9A2B3C4D5E6FA',
         paymentId: '01J2QZK1X7Y8Z9A2B3C4D5E6F7',
         status: attemptStatus as PaymentView['attempts'][number]['status'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+function paymentSession(status: PaymentSessionView['status']): PaymentSessionView {
+  const orderId = '01J2QZK1X7Y8Z9A2B3C4D5E6F8';
+  return {
+    id: '01J2QZK1X7Y8Z9A2B3C4D5E701',
+    customerId: 'guest:test',
+    status,
+    provider: 'sandbox',
+    method: 'mobile_money',
+    totalAmount: { amountMinor: 10000, currency: 'ETB' },
+    orderIds: [orderId],
+    splits: [
+      {
+        id: '01J2QZK1X7Y8Z9A2B3C4D5E702',
+        paymentSessionId: '01J2QZK1X7Y8Z9A2B3C4D5E701',
+        orderId,
+        tenantId: '01J2QZK1X7Y8Z9A2B3C4D5E6F9',
+        amount: { amountMinor: 10000, currency: 'ETB' },
         createdAt: '2026-01-01T00:00:00.000Z',
       },
     ],
@@ -62,6 +93,27 @@ describe('payment recovery semantics', () => {
           clientAction: { type: 'instructions', instructions: 'Use the provider instructions.' },
         },
       ],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('allows a fresh payment session only after terminal non-success outcomes', () => {
+    expect(canRetryPaymentSession(paymentSession('failed'))).toBe(true);
+    expect(canRetryPaymentSession(paymentSession('expired'))).toBe(true);
+    expect(canRetryPaymentSession(paymentSession('processing'))).toBe(false);
+    expect(canRetryPaymentSession(paymentSession('succeeded'))).toBe(false);
+  });
+
+  it('states session failure without implying multi-order cancellation', () => {
+    const message = paymentSessionStatusMessage(paymentSession('failed'));
+    expect(message).toContain('orders still exist');
+    expect(message).not.toContain('order was cancelled');
+  });
+
+  it('accepts customer-safe payment session views with opaque client action', () => {
+    const parsed = PaymentSessionViewSchema.safeParse({
+      ...paymentSession('processing'),
+      clientAction: { type: 'instructions', instructions: 'Use the provider instructions.' },
     });
     expect(parsed.success).toBe(true);
   });

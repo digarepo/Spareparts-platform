@@ -20,6 +20,18 @@ export type PaymentId = z.infer<typeof PaymentIdSchema>;
 export const PaymentAttemptIdSchema = z.ulid();
 export type PaymentAttemptId = z.infer<typeof PaymentAttemptIdSchema>;
 
+/** Stable identifier for one customer-facing payment session. */
+export const PaymentSessionIdSchema = z.ulid();
+export type PaymentSessionId = z.infer<typeof PaymentSessionIdSchema>;
+
+/** Stable identifier for one immutable per-tenant payment session split. */
+export const PaymentSplitIdSchema = z.ulid();
+export type PaymentSplitId = z.infer<typeof PaymentSplitIdSchema>;
+
+/** Stable identifier for one escrow control record. */
+export const EscrowControlIdSchema = z.ulid();
+export type EscrowControlId = z.infer<typeof EscrowControlIdSchema>;
+
 /** Stable identifier for one append-only provider event inbox row. */
 export const PaymentProviderEventIdSchema = z.ulid();
 export type PaymentProviderEventId = z.infer<typeof PaymentProviderEventIdSchema>;

@@ -19,9 +19,12 @@ const METHOD_LABELS: Record<string, string> = {
 
 export function PaymentOutcomeTimeline({ order }: { order: OrderView }) {
   const metadata = order.metadata ?? {};
-  const method =
-    typeof metadata['paymentMethod'] === 'string'
-      ? (METHOD_LABELS[metadata['paymentMethod']] ?? metadata['paymentMethod'])
+  const rawMethod =
+    typeof metadata['paymentMethod'] === 'string' ? metadata['paymentMethod'] : undefined;
+  const method = rawMethod ? (METHOD_LABELS[rawMethod] ?? rawMethod) : undefined;
+  const onlineMethod =
+    rawMethod === 'mobile_money' || rawMethod === 'card' || rawMethod === 'bank_transfer'
+      ? rawMethod
       : undefined;
 
   return (
@@ -31,7 +34,7 @@ export function PaymentOutcomeTimeline({ order }: { order: OrderView }) {
           Payment method: <span className="font-medium text-foreground">{method}</span>
         </p>
       ) : null}
-      <PaymentRecoveryPanel orderId={order.id} />
+      {onlineMethod ? <PaymentRecoveryPanel orderIds={[order.id]} method={onlineMethod} /> : null}
     </div>
   );
 }
