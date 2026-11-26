@@ -9,7 +9,10 @@ import { AppModule } from '../src/app.module';
 import { TokenService } from '../src/infrastructure/token.service';
 import { SandboxPaymentProvider } from '../src/modules/payments/providers/sandbox-payment.provider';
 import { OrderReconciliationPort } from '@spareparts/domains/payments';
-import type { PaymentCoverageEvaluation } from '@spareparts/contracts/payments';
+import {
+  decimalStringToMinorUnits,
+  type PaymentCoverageEvaluation,
+} from '@spareparts/contracts/payments';
 
 const address = {
   street: 'Bole Road, Building 123',
@@ -390,5 +393,76 @@ describe('Payment sessions E2E', () => {
       .expect(201);
     expect(retry.body.paymentSessionId).not.toBe(first.body.paymentSessionId);
     expect(retry.body.status).toBe('processing');
+  });
+
+  it('rejects split amounts and session totals that violate database financial invariants', async () => {
+    const fixture = await createTwoTenantOrdersFixture();
+    const order = fixture.orders[0];
+    const correctAmountMinor = decimalStringToMinorUnits(order.totalAmount, order.currency);
+
+    const mismatchedSplitSessionId = ulid();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.paymentSession.create({
+          data: {
+            id: mismatchedSplitSessionId,
+            customerId: order.customerId,
+            currency: order.currency,
+            totalAmountMinor: BigInt(correctAmountMinor - 1),
+            status: 'pending',
+            provider: 'sandbox',
+            idempotencyKey: `bad-split-${ulid()}`,
+            requestFingerprint: 'bad-split',
+          },
+        });
+        await tx.paymentSessionOrder.create({
+          data: { paymentSessionId: mismatchedSplitSessionId, orderId: order.id },
+        });
+        await tx.paymentSessionSplit.create({
+          data: {
+            id: ulid(),
+            paymentSessionId: mismatchedSplitSessionId,
+            orderId: order.id,
+            tenantId: order.tenantId,
+            amountMinor: BigInt(correctAmountMinor - 1),
+            currency: order.currency,
+          },
+        });
+      }),
+    ).rejects.toThrow(/split amount does not equal its order obligation/);
+
+    const mismatchedTotalSessionId = ulid();
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.paymentSession.create({
+          data: {
+            id: mismatchedTotalSessionId,
+            customerId: order.customerId,
+            currency: order.currency,
+            totalAmountMinor: BigInt(correctAmountMinor + 1),
+            status: 'pending',
+            provider: 'sandbox',
+            idempotencyKey: `bad-total-${ulid()}`,
+            requestFingerprint: 'bad-total',
+          },
+        });
+        await tx.paymentSessionOrder.create({
+          data: { paymentSessionId: mismatchedTotalSessionId, orderId: order.id },
+        });
+        await tx.paymentSessionSplit.create({
+          data: {
+            id: ulid(),
+            paymentSessionId: mismatchedTotalSessionId,
+            orderId: order.id,
+            tenantId: order.tenantId,
+            amountMinor: BigInt(correctAmountMinor),
+            currency: order.currency,
+          },
+        });
+      }),
+    ).rejects.toThrow(/split sum .* does not equal session total/);
+
+    expect(await prisma.paymentSession.count({ where: { id: mismatchedSplitSessionId } })).toBe(0);
+    expect(await prisma.paymentSession.count({ where: { id: mismatchedTotalSessionId } })).toBe(0);
   });
 });

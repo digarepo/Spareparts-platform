@@ -214,10 +214,12 @@ DECLARE
   session_currency TEXT;
   order_customer_id TEXT;
   order_tenant_id TEXT;
+  order_amount_exact NUMERIC;
 BEGIN
   SELECT customer_id, currency INTO session_customer_id, session_currency
   FROM payment_sessions WHERE id = NEW.payment_session_id;
-  SELECT customer_id, tenant_id INTO order_customer_id, order_tenant_id
+  SELECT customer_id, tenant_id, total_amount::numeric * 100
+  INTO order_customer_id, order_tenant_id, order_amount_exact
   FROM orders WHERE id = NEW.order_id;
 
   IF session_customer_id IS NULL OR order_customer_id IS NULL THEN
@@ -228,6 +230,15 @@ BEGIN
      OR session_currency IS DISTINCT FROM NEW.currency THEN
     RAISE EXCEPTION 'payment session split does not match its order obligation';
   END IF;
+
+  -- Supported payment currencies currently use two minor-unit digits. Exact
+  -- numeric arithmetic prevents silent rounding of malformed order snapshots.
+  IF trunc(order_amount_exact) <> order_amount_exact THEN
+    RAISE EXCEPTION 'order obligation amount cannot be represented exactly in minor units';
+  END IF;
+  IF NEW.amount_minor IS DISTINCT FROM order_amount_exact::bigint THEN
+    RAISE EXCEPTION 'payment session split amount does not equal its order obligation';
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -236,6 +247,38 @@ DROP TRIGGER IF EXISTS payment_session_splits_guard_insert ON payment_session_sp
 CREATE TRIGGER payment_session_splits_guard_insert
 BEFORE INSERT ON payment_session_splits
 FOR EACH ROW EXECUTE FUNCTION app.guard_payment_session_split_insert();
+
+CREATE OR REPLACE FUNCTION app.guard_payment_session_split_set_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  expected_total BIGINT;
+  actual_total BIGINT;
+  split_count BIGINT;
+BEGIN
+  SELECT total_amount_minor INTO expected_total
+  FROM payment_sessions WHERE id = NEW.id;
+  SELECT COUNT(*), COALESCE(SUM(amount_minor), 0)
+  INTO split_count, actual_total
+  FROM payment_session_splits
+  WHERE payment_session_id = NEW.id;
+
+  IF split_count = 0 THEN
+    RAISE EXCEPTION 'payment session must contain at least one tenant split';
+  END IF;
+  IF actual_total IS DISTINCT FROM expected_total THEN
+    RAISE EXCEPTION 'payment session split sum % does not equal session total %', actual_total, expected_total;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS payment_sessions_complete_splits ON payment_sessions;
+CREATE CONSTRAINT TRIGGER payment_sessions_complete_splits
+AFTER INSERT ON payment_sessions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION app.guard_payment_session_split_set_integrity();
 
 CREATE OR REPLACE FUNCTION app.guard_payment_escrow_insert()
 RETURNS TRIGGER
@@ -389,4 +432,5 @@ REVOKE ALL ON FUNCTION app.guard_payment_session_order_update() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.guard_payment_escrow_update() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.guard_payment_session_order_insert() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.guard_payment_session_split_insert() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.guard_payment_session_split_set_integrity() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.guard_payment_escrow_insert() FROM PUBLIC;
