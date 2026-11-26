@@ -6,7 +6,11 @@ import {
   isValidPaymentAttemptStatusTransition,
   isValidPaymentStatusTransition,
   MoneyMinorSchema,
+  CreatePaymentSessionRequestSchema,
+  EscrowControlViewSchema,
+  PaymentCoverageEvaluationSchema,
   PaymentProviderWebhookSchema,
+  ResolveEscrowRequestSchema,
 } from './index';
 
 describe('payment contracts', () => {
@@ -48,6 +52,56 @@ describe('payment contracts', () => {
     expect(isValidPaymentStatusTransition('failed', 'processing')).toBe(false);
     expect(isValidPaymentAttemptStatusTransition('initiated', 'processing')).toBe(true);
     expect(isValidPaymentAttemptStatusTransition('failed', 'processing')).toBe(false);
+  });
+
+  it('validates payment session requests and rejects duplicate obligations', () => {
+    const orderIds = [ulid(), ulid()];
+    expect(
+      CreatePaymentSessionRequestSchema.safeParse({
+        orderIds,
+        method: 'mobile_money',
+        idempotencyKey: 'session-key-1',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreatePaymentSessionRequestSchema.safeParse({
+        orderIds: [orderIds[0], orderIds[0]],
+        method: 'mobile_money',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates explicit coverage evaluation shape and closed status', () => {
+    const result = PaymentCoverageEvaluationSchema.safeParse({
+      orderId: ulid(),
+      tenantId: ulid(),
+      amountDue: { amountMinor: 10000, currency: 'ETB' },
+      amountCovered: { amountMinor: 10000, currency: 'ETB' },
+      coverageStatus: 'complete',
+      contributingPaymentIds: [ulid()],
+      evaluatedAt: new Date().toISOString(),
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('validates escrow control and platform resolution command contracts', () => {
+    const escrow = {
+      id: ulid(),
+      paymentSessionId: ulid(),
+      paymentSplitId: ulid(),
+      tenantId: ulid(),
+      amount: { amountMinor: 10000, currency: 'ETB' },
+      status: 'in_escrow',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    expect(EscrowControlViewSchema.safeParse(escrow).success).toBe(true);
+    expect(
+      ResolveEscrowRequestSchema.safeParse({
+        reason: 'fulfillment_completed',
+        idempotencyKey: 'escrow-release-1',
+      }).success,
+    ).toBe(true);
   });
 
   it('accepts provider webhook envelopes without trusting signature data in payload', () => {

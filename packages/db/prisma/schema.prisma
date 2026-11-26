@@ -879,10 +879,12 @@ model Order {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  statusRelation OrderStatus          @relation(fields: [status], references: [code])
-  items          OrderItem[]
-  payments       Payment[]
-  statusHistory  OrderStatusHistory[]
+  statusRelation       OrderStatus           @relation(fields: [status], references: [code])
+  items                OrderItem[]
+  payments             Payment[]
+  paymentSessionOrders PaymentSessionOrder[]
+  paymentSessionSplits PaymentSessionSplit[]
+  statusHistory        OrderStatusHistory[]
 
   @@index([tenantId, status]) // For tenant order management
   @@index([tenantId, customerId]) // For customer order lookup
@@ -963,22 +965,25 @@ model OrderItem {
 ///  * - Payment state is financial truth only and never rewrites order state.
 ///  * - Reference fields are immutable after creation.
 model Payment {
-  id          String   @id
-  orderId     String   @map("order_id")
-  tenantId    String   @map("tenant_id")
-  customerId  String   @map("customer_id")
-  currency    String
-  amountMinor BigInt   @map("amount_minor")
-  status      String   @default("pending")
-  provider    String
-  metadata    Json?
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id               String   @id
+  orderId          String   @map("order_id")
+  tenantId         String   @map("tenant_id")
+  customerId       String   @map("customer_id")
+  currency         String
+  amountMinor      BigInt   @map("amount_minor")
+  status           String   @default("pending")
+  provider         String
+  paymentSessionId String?  @map("payment_session_id")
+  metadata         Json?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
-  order    Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  attempts PaymentAttempt[]
-  events   PaymentProviderEvent[]
+  order          Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  paymentSession PaymentSession?        @relation(fields: [paymentSessionId], references: [id], onDelete: Restrict)
+  attempts       PaymentAttempt[]
+  events         PaymentProviderEvent[]
 
+  @@index([paymentSessionId])
   @@index([tenantId, orderId])
   @@index([customerId])
   @@index([tenantId, status])
@@ -1035,6 +1040,7 @@ model PaymentProviderEvent {
   rawPayload       Json     @map("raw_payload")
   paymentId        String?  @map("payment_id")
   paymentAttemptId String?  @map("payment_attempt_id")
+  paymentSessionId String?  @map("payment_session_id")
   processingStatus String   @default("received") @map("processing_status")
   processingError  String?  @map("processing_error")
   createdAt        DateTime @default(now()) @map("created_at")
@@ -1042,13 +1048,125 @@ model PaymentProviderEvent {
 
   payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   paymentAttempt PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  paymentSession PaymentSession? @relation(fields: [paymentSessionId], references: [id], onDelete: Restrict)
 
   @@unique([provider, providerEventId])
   @@index([paymentAttemptId])
   @@index([paymentId])
+  @@index([paymentSessionId])
   @@index([processingStatus])
   @@index([receivedAt])
   @@map("payment_provider_events")
+}
+
+/// *
+///  * Customer-facing provider payment session coordinating one payment action
+///  * across one or more per-tenant order obligations.
+///  *
+///  * Notes:
+///  * - This is the customer-facing "pay once" artifact, not a tenant obligation.
+///  * - Obligation ownership remains in the linked splits/payments.
+///  * - `customerId` is opaque because guests use synthetic possession ids.
+model PaymentSession {
+  id                       String   @id
+  customerId               String   @map("customer_id")
+  currency                 String
+  totalAmountMinor         BigInt   @map("total_amount_minor")
+  status                   String   @default("pending")
+  provider                 String
+  providerSessionReference String?  @map("provider_session_reference")
+  idempotencyKey           String   @map("idempotency_key")
+  requestFingerprint       String   @map("request_fingerprint")
+  failureReason            String?  @map("failure_reason")
+  providerPayload          Json?    @map("provider_payload")
+  metadata                 Json?
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  payments       Payment[]
+  orders         PaymentSessionOrder[]
+  splits         PaymentSessionSplit[]
+  escrowControls PaymentEscrowControl[]
+  events         PaymentProviderEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, status])
+  @@index([provider, providerSessionReference])
+  @@index([status])
+  @@map("payment_sessions")
+}
+
+/// *
+///  * Join table linking one payment session to the order obligations it covers.
+model PaymentSessionOrder {
+  paymentSessionId String   @map("payment_session_id")
+  orderId          String   @map("order_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  paymentSession PaymentSession @relation(fields: [paymentSessionId], references: [id], onDelete: Restrict)
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@id([paymentSessionId, orderId])
+  @@index([orderId])
+  @@map("payment_session_orders")
+}
+
+/// *
+///  * Immutable per-tenant obligation split within a payment session.
+///  *
+///  * Notes:
+///  * - In the current order model each order already belongs to one tenant.
+///  * - Unique tenant per session prevents ambiguous cross-obligation pooling.
+model PaymentSessionSplit {
+  id               String   @id
+  paymentSessionId String   @map("payment_session_id")
+  orderId          String   @map("order_id")
+  tenantId         String   @map("tenant_id")
+  amountMinor      BigInt   @map("amount_minor")
+  currency         String
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  paymentSession PaymentSession        @relation(fields: [paymentSessionId], references: [id], onDelete: Restrict)
+  order          Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  escrowControl  PaymentEscrowControl?
+
+  @@unique([paymentSessionId, tenantId])
+  @@unique([paymentSessionId, orderId])
+  @@index([tenantId])
+  @@index([orderId])
+  @@map("payment_session_splits")
+}
+
+/// *
+///  * Explicit escrow control state for one tenant obligation split.
+///  *
+///  * Notes:
+///  * - Escrow is fund control, not settlement or fulfillment completion.
+///  * - Resolution is platform-governed and idempotent.
+model PaymentEscrowControl {
+  id                       String    @id
+  paymentSessionId         String    @map("payment_session_id")
+  paymentSplitId           String    @unique @map("payment_split_id")
+  tenantId                 String    @map("tenant_id")
+  amountMinor              BigInt    @map("amount_minor")
+  currency                 String
+  status                   String    @default("held")
+  resolution               String?
+  resolutionReason         String?   @map("resolution_reason")
+  resolutionIdempotencyKey String?   @unique @map("resolution_idempotency_key")
+  resolutionActorId        String?   @map("resolution_actor_id")
+  resolutionNote           String?   @map("resolution_note")
+  resolvedAt               DateTime? @map("resolved_at")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  paymentSession PaymentSession      @relation(fields: [paymentSessionId], references: [id], onDelete: Restrict)
+  paymentSplit   PaymentSessionSplit @relation(fields: [paymentSplitId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentSessionId, tenantId])
+  @@index([tenantId, status])
+  @@index([paymentSessionId])
+  @@map("payment_escrow_controls")
 }
 
 /// *

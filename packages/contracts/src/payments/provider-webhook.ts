@@ -3,6 +3,7 @@ import {
   PaymentAttemptIdSchema,
   PaymentIdSchema,
   PaymentProviderEventIdSchema,
+  PaymentSessionIdSchema,
 } from './identifiers';
 import { PaymentProviderSchema } from './payment-intent';
 
@@ -23,6 +24,7 @@ export const PaymentProviderWebhookSchema = z.object({
   occurredAt: z.iso.datetime(),
   paymentId: PaymentIdSchema.optional(),
   paymentAttemptId: PaymentAttemptIdSchema.optional(),
+  paymentSessionId: PaymentSessionIdSchema.optional(),
   providerReference: z.string().min(1).max(255).optional(),
   payload: z.unknown(),
 });
@@ -42,6 +44,7 @@ export const PaymentProviderEventSchema = z.object({
   receivedAt: z.iso.datetime(),
   paymentId: PaymentIdSchema.optional(),
   paymentAttemptId: PaymentAttemptIdSchema.optional(),
+  paymentSessionId: PaymentSessionIdSchema.optional(),
   processingStatus: ProviderEventProcessingStatusSchema,
   processingError: z.string().optional(),
 });
