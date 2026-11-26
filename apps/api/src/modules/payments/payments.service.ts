@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -39,10 +40,11 @@ import {
   mapProviderEventType,
   sumPaymentSessionSplits,
   OrderReconciliationPort,
+  PAYMENT_PROVIDER_PORT,
+  type PaymentProviderPort,
 } from '@spareparts/domains/payments';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentRepository } from './payment.repository';
-import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
 
 /**
  * Payment application service.
@@ -63,7 +65,7 @@ export class PaymentsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly repository: PaymentRepository,
-    private readonly provider: SandboxPaymentProvider,
+    @Inject(PAYMENT_PROVIDER_PORT) private readonly provider: PaymentProviderPort,
     private readonly reconciliation: OrderReconciliationPort,
   ) {}
 
@@ -733,14 +735,14 @@ export class PaymentsService {
 
   private providerFailureReason(
     webhook: PaymentProviderWebhook,
-    fallback = 'Provider reported payment outcome',
-  ): string {
+    fallback?: string,
+  ): string | undefined {
     const reason =
       webhook.payload && typeof webhook.payload === 'object'
         ? (webhook.payload as Record<string, unknown>).reason
         : undefined;
     if (typeof reason === 'string' && reason.length > 0) {
-      return `${fallback}: ${reason}`.slice(0, 500);
+      return (fallback ? `${fallback}: ${reason}` : reason).slice(0, 500);
     }
     return fallback;
   }

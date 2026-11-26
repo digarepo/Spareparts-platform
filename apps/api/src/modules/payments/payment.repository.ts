@@ -437,7 +437,7 @@ export class PaymentRepository {
         where: { id: input.paymentSessionId },
         data: {
           status: input.paymentStatus,
-          failureReason: input.failureReason,
+          failureReason: input.failureReason ?? null,
         },
       });
       await tx.payment.updateMany({
@@ -573,6 +573,7 @@ export class PaymentRepository {
             ...baseData,
             paymentId: data.paymentId,
             paymentAttemptId: data.paymentAttemptId,
+            paymentSessionId: data.paymentSessionId,
           },
         }),
       );

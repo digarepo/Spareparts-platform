@@ -7,7 +7,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsWebhookController } from './payments-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
-import { OrderReconciliationPort } from '@spareparts/domains/payments';
+import { OrderReconciliationPort, PAYMENT_PROVIDER_PORT } from '@spareparts/domains/payments';
 import { LoggingOrderReconciliationPort } from './reconciliation/logging-order-reconciliation.port';
 
 /**
@@ -20,7 +20,7 @@ import { LoggingOrderReconciliationPort } from './reconciliation/logging-order-r
   providers: [
     PaymentsService,
     PaymentRepository,
-    SandboxPaymentProvider,
+    { provide: PAYMENT_PROVIDER_PORT, useClass: SandboxPaymentProvider },
     { provide: OrderReconciliationPort, useClass: LoggingOrderReconciliationPort },
   ],
   exports: [PaymentsService, PaymentRepository],

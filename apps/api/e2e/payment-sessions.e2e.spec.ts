@@ -227,6 +227,17 @@ describe('Payment sessions E2E', () => {
       expect(coverage.body.coverageStatus).toBe('insufficient');
     }
 
+    const timeoutPayload = sessionWebhook({
+      eventType: 'payment.timeout',
+      paymentSessionId: initiated.body.paymentSessionId,
+      providerReference: initiated.body.providerReference,
+    });
+    await request(server)
+      .post('/payments/webhook')
+      .set('x-payment-signature', webhookSignature(timeoutPayload))
+      .send(timeoutPayload)
+      .expect(201);
+
     const successPayload = sessionWebhook({
       eventType: 'payment.succeeded',
       paymentSessionId: initiated.body.paymentSessionId,
@@ -250,6 +261,18 @@ describe('Payment sessions E2E', () => {
       .set('x-cart-session', fixture.token)
       .expect(200);
     expect(session.body.status).toBe('succeeded');
+    expect(session.body.failureReason).toBeUndefined();
+
+    const successInboxEvent = await prisma.paymentProviderEvent.findUniqueOrThrow({
+      where: {
+        provider_providerEventId: {
+          provider: 'sandbox',
+          providerEventId: successPayload.providerEventId,
+        },
+      },
+    });
+    expect(successInboxEvent.paymentSessionId).toBe(initiated.body.paymentSessionId);
+    expect(successInboxEvent.processingStatus).toBe('processed');
 
     const persistedPayments = await prisma.payment.findMany({
       where: { paymentSessionId: initiated.body.paymentSessionId },
@@ -277,11 +300,10 @@ describe('Payment sessions E2E', () => {
       ),
     ).toBe(true);
 
-    const emittedForOrders = coverageEvents.filter((event) =>
-      fixture.orderIds.includes(event.orderId),
+    const emittedForOrders = coverageEvents.filter(
+      (event) => fixture.orderIds.includes(event.orderId) && event.coverageStatus === 'complete',
     );
     expect(emittedForOrders).toHaveLength(2);
-    expect(emittedForOrders.every((event) => event.coverageStatus === 'complete')).toBe(true);
     expect(new Set(emittedForOrders.map((event) => event.tenantId)).size).toBe(2);
 
     const firstControl = escrow.body.escrowControls[0];
