@@ -20,6 +20,8 @@ export const ProductViewSchema = z.object({
   id: z.string().min(1),
   /** Seller tenant — cart groups lines by this. */
   tenantId: z.string().min(1).optional(),
+  /** Seller display name when the API exposes it. */
+  tenantName: z.string().optional(),
   name: z.string().min(1),
   slug: z.string().min(1),
   status: z.string().min(1),

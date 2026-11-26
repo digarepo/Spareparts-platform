@@ -78,8 +78,15 @@ export class CheckoutService {
 
     // Handle idempotency with atomic operations
     if (idempotencyKey) {
-      const idempotencyResult =
-        await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+      let idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+
+      // A failed conversion did not produce an order, so the same key may
+      // be retried. Re-mark it atomically; concurrent retries still fail
+      // closed as PROCESSING rather than duplicating conversion work.
+      if (!idempotencyResult.isNew && idempotencyResult.result?.state === IdempotencyState.FAILED) {
+        await this.idempotencyService.deleteKey(idempotencyKey);
+        idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+      }
 
       if (!idempotencyResult.isNew) {
         // Key already exists - handle based on state

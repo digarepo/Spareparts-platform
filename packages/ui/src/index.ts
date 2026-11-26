@@ -13,6 +13,8 @@ export * from './components/ui/popover';
 export * from './components/ui/combobox';
 export * from './components/ui/field';
 export * from './components/ui/input-group';
+export * from './components/ui/sheet';
+export * from './components/ui/skeleton';
 export * from './providers/theme-provider';
 export * from './providers/ui-config-provider';
 export * from './component-example';

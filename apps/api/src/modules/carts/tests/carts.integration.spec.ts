@@ -182,6 +182,7 @@ describe('Server Cart Integration', () => {
       expect(line?.status).not.toBe('ok');
       expect(line?.issues.join(' ')).toContain('price changed from 500.00 to 600.00');
       expect(line?.issues.join(' ')).toContain('only 1 in stock');
+      expect(line?.currentStock).toBe(1);
       expect(report.checkoutReady).toBe(false);
 
       // Cart snapshot is untouched

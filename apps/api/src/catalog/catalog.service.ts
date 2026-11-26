@@ -398,6 +398,7 @@ export class CatalogService {
     return {
       id: product.id,
       tenantId: product.tenantId,
+      tenantName: (product as ProductEntity & { tenant?: { name: string } | null }).tenant?.name,
       name: product.name,
       slug: product.slug,
       status: product.status,

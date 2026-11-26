@@ -10,7 +10,11 @@ export function meta(_: Route.MetaArgs) {
 
 export default function CheckoutSuccess() {
   const [params] = useSearchParams();
-  return <CheckoutSuccessPage orderId={params.get('order') ?? undefined} />;
+  const orderIds = (params.get('orders') ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return <CheckoutSuccessPage orderId={params.get('order') ?? undefined} orderIds={orderIds} />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

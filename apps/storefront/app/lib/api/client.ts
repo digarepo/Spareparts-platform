@@ -141,6 +141,8 @@ export const api = {
     request<T>(path, { ...options, method: 'POST', body }, schema),
   patch: <T>(path: string, body?: unknown, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
     request<T>(path, { ...options, method: 'PATCH', body }, schema),
+  put: <T>(path: string, body?: unknown, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
+    request<T>(path, { ...options, method: 'PUT' }, schema),
   delete: <T>(path: string, options: RequestOptions = {}) =>
     request<T>(path, { ...options, method: 'DELETE' }),
 };

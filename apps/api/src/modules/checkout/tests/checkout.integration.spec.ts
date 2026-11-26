@@ -538,6 +538,51 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       console.log('✅ Idempotency preventing duplicate orders verified');
     });
 
+    it('should allow retry with the same key after a failed conversion', async () => {
+      const cart = await prisma.cart.create({
+        data: {
+          ...CartFactory.createCartForCheckout(customer1Account.id, tenant1.id),
+          status: 'active',
+        },
+      });
+
+      await prisma.cartItem.create({
+        data: CartItemFactory.createEthiopianCartItem(cart.id, customer1Account.id, tenant1.id),
+      });
+
+      const idempotencyKey = `checkout_retry_${cart.id}_${Date.now()}`;
+      const invalidCommand: CreateOrderCommand = {
+        cartId: cart.id,
+        customerId: customer1Account.id,
+        tenantId: tenant1.id,
+        shippingAddress: { ...ethiopianAddress, phoneNumber: 'invalid' },
+        billingAddress: ethiopianAddress,
+      };
+
+      await expect(
+        checkoutService.processCheckout(
+          cart.id,
+          customer1Account.id,
+          invalidCommand,
+          idempotencyKey,
+        ),
+      ).rejects.toThrow('Phone number must be in Ethiopia format');
+
+      const correctedCommand: CreateOrderCommand = {
+        ...invalidCommand,
+        shippingAddress: ethiopianAddress,
+      };
+      const order = await checkoutService.processCheckout(
+        cart.id,
+        customer1Account.id,
+        correctedCommand,
+        idempotencyKey,
+      );
+
+      expect(order.id).toBeDefined();
+      expect(order.customerId).toBe(customer1Account.id);
+    });
+
     it('should handle concurrent checkout attempts safely', async () => {
       const cart = await prisma.cart.create({
         data: {

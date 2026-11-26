@@ -115,6 +115,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               if (!sellerTenantId || !selected || selected.price === undefined) return;
               addLine({
                 tenantId: sellerTenantId,
+                tenantName: product.tenantName,
                 catalogVariantId: selected.id,
                 productId: product.id,
                 productName: product.name,

@@ -70,7 +70,7 @@ export class CheckoutController {
   @UsePipes(new AddressValidationPipe())
   @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
   async checkoutAll(
-    @Body() checkoutData: CreateOrderCommand,
+    @Body() checkoutData: Omit<CreateOrderCommand, 'cartId' | 'customerId' | 'tenantId'>,
     @Request() request: AuthenticatedRequest,
   ): Promise<{ orders: OrderResponseDto[] }> {
     const customerId = request.user.sub;

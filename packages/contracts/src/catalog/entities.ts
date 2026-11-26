@@ -16,6 +16,8 @@ export const ProductSchema = z.object({
   id: ProductIdSchema,
   /** Seller tenant — needed by storefronts to group carts per seller. */
   tenantId: z.string().min(1).optional(),
+  /** Seller display name for storefront attribution. */
+  tenantName: z.string().optional(),
   name: z.string().min(1).max(255),
   slug: ProductSlugSchema,
   status: ProductStatusSchema,

@@ -11,6 +11,7 @@ import { Input, Label } from '@spareparts/ui';
 export interface ShippingFields {
   street: string;
   city: string;
+  state: string;
   subCity: string;
   woreda: string;
   country: string;
@@ -37,7 +38,7 @@ export function CheckoutShippingForm({
           onChange={(e) => onChange({ street: e.target.value })}
         />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="city">City</Label>
           <Input
@@ -45,6 +46,15 @@ export function CheckoutShippingForm({
             required
             value={values.city}
             onChange={(e) => onChange({ city: e.target.value })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="state">State / region</Label>
+          <Input
+            id="state"
+            required
+            value={values.state}
+            onChange={(e) => onChange({ state: e.target.value })}
           />
         </div>
         <div className="flex flex-col gap-1.5">

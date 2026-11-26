@@ -19,6 +19,8 @@ export const AddressViewSchema = z.object({
   subCity: z.string().optional(),
   woreda: z.string().optional(),
   country: z.string().min(2).max(2),
+  phoneNumber: z.string().optional(),
+  alternativePhoneNumber: z.string().optional(),
 });
 export type AddressView = z.infer<typeof AddressViewSchema>;
 
@@ -27,13 +29,13 @@ export const OrderItemViewSchema = z.object({
   orderId: z.string().min(1),
   tenantId: z.string().min(1),
   catalogVariantId: z.string().min(1),
-  inventoryReservationId: z.string().optional(),
+  inventoryReservationId: z.string().nullish(),
   quantity: z.number().int().min(1),
   unitPrice: z.string(),
   totalPrice: z.string(),
   productName: z.string(),
   variantName: z.string(),
-  variantAttributes: z.record(z.string(), z.unknown()).optional(),
+  variantAttributes: z.record(z.string(), z.unknown()).nullish(),
   pricingMetadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: IsoDate,
 });

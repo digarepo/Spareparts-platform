@@ -239,6 +239,7 @@ export class CartsService {
             ...base,
             status: 'unavailable',
             currentPrice: null,
+            currentStock: null,
             issues: ['no longer available'],
           });
           continue;
@@ -257,6 +258,7 @@ export class CartsService {
             ...base,
             status: 'unavailable',
             currentPrice: null,
+            currentStock: null,
             issues: ['not purchasable'],
           });
           continue;
@@ -277,7 +279,12 @@ export class CartsService {
           }
         }
 
-        reportLines.push({ ...base, status, currentPrice, issues });
+        const currentStock =
+          rawStock !== undefined && rawStock !== null && !Number.isNaN(Number(rawStock))
+            ? Number(rawStock)
+            : null;
+
+        reportLines.push({ ...base, status, currentPrice, currentStock, issues });
       }
     }
 
@@ -399,6 +406,7 @@ export interface ValidationLine {
   quantity: number;
   observedUnitPrice: string;
   currentPrice: string | null;
+  currentStock: number | null;
   status: 'ok' | 'price_changed' | 'unavailable' | 'insufficient_stock';
   issues: string[];
 }

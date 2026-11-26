@@ -243,6 +243,7 @@ export class CatalogRepository {
         },
         include: {
           variants: true,
+          tenant: { select: { name: true } },
         },
       }),
     );
@@ -309,6 +310,7 @@ export class CatalogRepository {
         },
         include: {
           variants: true,
+          tenant: { select: { name: true } },
         },
         orderBy: {
           createdAt: 'desc',
@@ -1058,6 +1060,7 @@ export class CatalogRepository {
     return {
       id: product.id,
       tenantId: product.tenantId,
+      tenantName: (product as ProductEntity & { tenant?: { name: string } | null }).tenant?.name,
       name: product.name,
       slug: product.slug,
       status: product.status,

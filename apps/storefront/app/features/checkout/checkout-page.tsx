@@ -1,42 +1,51 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Button } from '@spareparts/ui';
-import { api, ApiError } from '../../lib/api';
-import { useCart, groupLinesByTenant } from '../../lib/cart';
-import { useCustomer } from '../../lib/auth/customer-context';
+import { normalizeApiError } from '../../lib/api';
+import {
+  groupLinesByTenant,
+  placeOrder,
+  useCart,
+  useServerCartSync,
+  validateServerCart,
+} from '../../lib/cart';
 import { ROUTES } from '../../shell/nav';
-import { CheckoutStepper, type CheckoutStep } from './components/checkout-stepper';
+import { AppErrorState } from '../../shared/components/app-error-state';
 import { CheckoutContactForm, type ContactFields } from './components/checkout-contact-form';
-import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
-import { CheckoutReview } from './components/checkout-review';
 import { CheckoutPaymentSection, type PaymentMethod } from './components/checkout-payment-section';
+import { CheckoutReview } from './components/checkout-review';
+import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
+import { CheckoutStepper, type CheckoutStep } from './components/checkout-stepper';
+
+const PHONE_PATTERN = /^\+251[79][0-9]{8}$/;
 
 /**
- * Guest-first checkout (STOREUI12-090, boundary per STOREUI12-007/008).
+ * Checkout route (STOREUI12-034): contact, shipping, per-seller review,
+ * and explicit multi-tenant order placement.
  *
  * @remarks
- * - **Scope:** checkout feature.
- * - **Invariants:** cart is intent; an order is created only by the
- *   explicit "Place order" action at the review step — never implicitly.
- *   Payment method is declared intent only; guests check out without an
- *   account (email required for order contact).
+ * - Guests are first-class; no account is required.
+ * - The server cart is the checkout authority. Before placement the cart
+ *   is revalidated, and any drift blocks the explicit action.
+ * - One order is created per seller tenant through the bulk checkout
+ *   endpoint. Payment selection is intent metadata only; no payment
+ *   completion or cancellation is implied.
  */
 export function CheckoutPage() {
-  const { lines, itemCount, subtotal, sessionId, clear } = useCart();
-  const { isAuthenticated } = useCustomer();
-  const groups = useMemo(() => groupLinesByTenant(lines), [lines]);
   const navigate = useNavigate();
+  const { lines, hydrated, itemCount, subtotal, clear } = useCart();
+  const groups = useMemo(() => groupLinesByTenant(lines), [lines]);
+  const [retryKey, setRetryKey] = useState(0);
+  const { validation, staleDiffs, unsyncedOutcomes, syncError, checking, hasDiffs, serverReady } =
+    useServerCartSync(lines, hydrated, retryKey);
 
   const [step, setStep] = useState<CheckoutStep>('contact');
-  const [contact, setContact] = useState<ContactFields>({
-    fullName: '',
-    email: '',
-    phone: '',
-  });
+  const [contact, setContact] = useState<ContactFields>({ fullName: '', email: '', phone: '' });
   const [shipping, setShipping] = useState<ShippingFields>({
     street: '',
     city: '',
+    state: '',
     subCity: '',
     woreda: '',
     country: 'ET',
@@ -44,178 +53,198 @@ export function CheckoutPage() {
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash_on_delivery');
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<ApiError | null>(null);
+  const [submitError, setSubmitError] = useState<unknown>(null);
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef(globalThis.crypto?.randomUUID?.() ?? `checkout-${Date.now()}`);
+
+  const contactValid =
+    contact.fullName.trim().length > 0 &&
+    contact.email.trim().length > 0 &&
+    PHONE_PATTERN.test(contact.phone.trim());
+  const shippingValid =
+    shipping.street.trim().length > 0 &&
+    shipping.city.trim().length > 0 &&
+    shipping.state.trim().length > 0;
+
+  const placeOrders = async () => {
+    if (submittingRef.current) return;
+    setSubmitError(null);
+
+    if (!serverReady || checking) {
+      setSubmitError(new Error('Cart synchronization is still in progress. Please wait.'));
+      return;
+    }
+    if (hasDiffs || validation?.checkoutReady === false) {
+      setSubmitError(
+        new Error(
+          'Your cart changed since you added items. Return to the cart and confirm the update.',
+        ),
+      );
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      // Final non-mutating validation immediately before conversion.
+      const finalReport = await validateServerCart();
+      if (!finalReport.checkoutReady) {
+        setRetryKey((key) => key + 1);
+        throw new Error(
+          'Cart validation changed before checkout. Review the cart and confirm the update.',
+        );
+      }
+
+      const address = {
+        street: shipping.street.trim(),
+        city: shipping.city.trim(),
+        state: shipping.state.trim(),
+        country: 'ET',
+        phoneNumber: contact.phone.trim(),
+        ...(shipping.subCity.trim() ? { subCity: shipping.subCity.trim() } : {}),
+        ...(shipping.woreda.trim() ? { woreda: shipping.woreda.trim() } : {}),
+      };
+
+      const result = await placeOrder({
+        shippingAddress: address,
+        billingAddress: address,
+        idempotencyKey: idempotencyKeyRef.current,
+        metadata: {
+          paymentMethod,
+          contactEmail: contact.email.trim(),
+          contactName: contact.fullName.trim(),
+          contactPhone: contact.phone.trim(),
+          ...(shipping.deliveryNotes.trim()
+            ? { deliveryNotes: shipping.deliveryNotes.trim() }
+            : {}),
+        },
+      });
+
+      clear();
+      const orderIds = result.orders.map((order) => order.id);
+      void navigate(`${ROUTES.checkoutSuccess}?orders=${encodeURIComponent(orderIds.join(','))}`);
+    } catch (error) {
+      setSubmitError(normalizeApiError(error));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
 
   if (lines.length === 0) {
     return (
-      <div className="mx-auto max-w-md py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">Nothing to check out</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Add parts to your cart first.</p>
-        <Button asChild className="mt-4">
+      <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
+        <h1 className="text-xl font-semibold text-foreground">Your cart is empty</h1>
+        <p className="text-sm text-muted-foreground">Add parts before checking out.</p>
+        <Button asChild className="mt-2">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
       </div>
     );
   }
 
-  const contactValid =
-    contact.fullName.trim() !== '' &&
-    contact.phone.trim() !== '' &&
-    /^\S+@\S+\.\S+$/.test(contact.email);
-  const shippingValid = shipping.street.trim() !== '' && shipping.city.trim() !== '';
-
-  const placeOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const address = {
-        street: shipping.street,
-        city: shipping.city,
-        state: shipping.city,
-        subCity: shipping.subCity || undefined,
-        woreda: shipping.woreda || undefined,
-        country: shipping.country,
-      };
-      const order = await api.post<{ id: string }>(
-        `/checkout/${sessionId}`,
-        {
-          shippingAddress: address,
-          billingAddress: address,
-          metadata: {
-            paymentMethod,
-            deliveryNotes: shipping.deliveryNotes || undefined,
-            guestContact: {
-              fullName: contact.fullName,
-              email: contact.email,
-              phone: contact.phone,
-            },
-          },
-        },
-        {},
-      );
-      clear();
-      await navigate(ROUTES.checkoutSuccess(order.id));
-    } catch (error) {
-      setSubmitError(
-        error instanceof ApiError
-          ? error
-          : new ApiError({
-              status: 500,
-              code: 'CHECKOUT_FAILED',
-              message: 'Checkout failed unexpectedly',
-            }),
-      );
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Checkout</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Checkout</h1>
         <CheckoutStepper current={step} />
       </div>
 
-      {!isAuthenticated && step === 'contact' && (
-        <p className="rounded-md border border-info/40 bg-info/10 px-3 py-2 text-xs text-foreground">
-          You're checking out as a guest.{' '}
-          <Link to={ROUTES.account} className="underline">
-            Sign in
-          </Link>{' '}
-          to track orders and save your details.
-        </p>
+      {syncError !== null && (
+        <AppErrorState
+          error={syncError}
+          title="Checkout validation unavailable"
+          onRetry={() => setRetryKey((key) => key + 1)}
+        />
+      )}
+      {submitError !== null && (
+        <AppErrorState error={submitError} title="Could not place the order" />
+      )}
+      {(staleDiffs.length > 0 || unsyncedOutcomes.length > 0) && (
+        <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-4">
+          <h2 className="text-sm font-semibold text-foreground">Cart confirmation required</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Some items changed or could not be synchronized. Return to the cart and confirm the
+            update before placing an order.
+          </p>
+          <Button asChild size="sm" variant="outline" className="mt-3">
+            <Link to={ROUTES.cart}>Review cart</Link>
+          </Button>
+        </div>
       )}
 
-      <form onSubmit={placeOrder} className="flex flex-col gap-6">
-        {step === 'contact' && (
-          <>
-            <CheckoutContactForm
-              values={contact}
-              onChange={(p) => setContact((prev) => ({ ...prev, ...p }))}
-            />
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                disabled={!contactValid}
-                onClick={() => setStep('shipping')}
-                className="h-10"
-              >
-                Continue to shipping
-              </Button>
-            </div>
-          </>
-        )}
-
-        {step === 'shipping' && (
-          <>
-            <CheckoutShippingForm
-              values={shipping}
-              onChange={(p) => setShipping((prev) => ({ ...prev, ...p }))}
-            />
-            <div className="flex justify-between">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStep('contact')}
-                className="h-10"
-              >
-                Back
-              </Button>
-              <Button
-                type="button"
-                disabled={!shippingValid}
-                onClick={() => setStep('review')}
-                className="h-10"
-              >
-                Review order
-              </Button>
-            </div>
-          </>
-        )}
-
-        {step === 'review' && (
-          <>
-            <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
-
-            <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-              <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
-            </div>
-
-            {submitError && (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground"
-              >
-                <p className="font-medium">Couldn't place your order.</p>
-                <p className="mt-0.5 text-muted-foreground">
-                  {submitError.message}
-                  {submitError.correlationId && (
-                    <span className="mt-1 block font-mono">Ref: {submitError.correlationId}</span>
-                  )}
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+        <div className="flex flex-col gap-6">
+          {step === 'contact' && (
+            <>
+              <CheckoutContactForm
+                values={contact}
+                onChange={(patch) => setContact((prev) => ({ ...prev, ...patch }))}
+              />
+              {!contactValid && contact.phone.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Use Ethiopian format +2519XXXXXXXX or +2517XXXXXXXX.
                 </p>
+              )}
+              <div className="flex justify-end">
+                <Button disabled={!contactValid} onClick={() => setStep('shipping')}>
+                  Continue to shipping
+                </Button>
               </div>
-            )}
+            </>
+          )}
 
-            <div className="flex justify-between">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStep('shipping')}
-                className="h-10"
-              >
-                Back
-              </Button>
-              <Button type="submit" disabled={submitting} className="h-10">
-                {submitting ? 'Placing order…' : 'Place order'}
-              </Button>
-            </div>
-            <p className="text-center text-[0.625rem] text-muted-foreground">
-              Placing an order creates a purchase obligation with each seller above.
-            </p>
-          </>
-        )}
-      </form>
+          {step === 'shipping' && (
+            <>
+              <CheckoutShippingForm
+                values={shipping}
+                onChange={(patch) => setShipping((prev) => ({ ...prev, ...patch }))}
+              />
+              <div className="flex justify-between">
+                <Button variant="outline" onClick={() => setStep('contact')}>
+                  Back
+                </Button>
+                <Button disabled={!shippingValid} onClick={() => setStep('review')}>
+                  Review order
+                </Button>
+              </div>
+            </>
+          )}
+
+          {step === 'review' && (
+            <>
+              <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
+              <div className="flex justify-between">
+                <Button variant="outline" onClick={() => setStep('shipping')} disabled={submitting}>
+                  Back
+                </Button>
+                <Button
+                  onClick={placeOrders}
+                  disabled={
+                    submitting ||
+                    checking ||
+                    !serverReady ||
+                    hasDiffs ||
+                    validation?.checkoutReady === false
+                  }
+                >
+                  {submitting
+                    ? 'Placing order…'
+                    : checking
+                      ? 'Validating cart…'
+                      : `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'}`}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Placing an order creates a separate order for each seller. Payment remains pending
+                until the seller confirms the order.
+              </p>
+            </>
+          )}
+        </div>
+
+        <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+      </div>
     </div>
   );
 }

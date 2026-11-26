@@ -25,6 +25,8 @@ interface AddLineInput {
 
 interface CartContextValue {
   lines: CartLine[];
+  /** True once the persisted intent cart has been loaded on the client. */
+  hydrated: boolean;
   itemCount: number;
   subtotal: number;
   sessionId: string;
@@ -50,10 +52,12 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CartState>({ lines: [] });
   const [sessionId, setSessionId] = useState('');
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     setState(loadCart());
     setSessionId(getOrCreateSessionId());
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -116,6 +120,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartContextValue>(
     () => ({
       lines: state.lines,
+      hydrated,
       itemCount: totals.itemCount,
       subtotal: totals.subtotal,
       sessionId,
@@ -127,6 +132,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       state.lines,
+      hydrated,
       totals,
       sessionId,
       addLine,
