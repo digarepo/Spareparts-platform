@@ -52,6 +52,27 @@ export interface PaymentProviderSessionInitiationResult {
   providerPayload?: Record<string, unknown>;
 }
 
+/** Explicit provider capability declaration used for configuration validation. */
+export interface PaymentProviderCapabilities {
+  hostedCheckout: boolean;
+  paymentSessions: boolean;
+  directPaymentIntents: boolean;
+  serverSideVerification: boolean;
+  webhookSignatureScheme: 'canonical-json-hmac' | 'raw-body-hmac';
+  methods: PaymentMethod[];
+  currencies: string[];
+}
+
+/** Provider verification result for server-side payment confirmation. */
+export interface PaymentProviderVerificationResult {
+  status: 'success' | 'failed' | 'pending';
+  amount: MoneyMinor;
+  currency: string;
+  providerReference?: string;
+  merchantReference?: string;
+  rawPayload?: Record<string, unknown>;
+}
+
 /**
  * Payment provider port.
  *
@@ -62,6 +83,7 @@ export interface PaymentProviderSessionInitiationResult {
  */
 export interface PaymentProviderPort {
   readonly name: string;
+  readonly capabilities: PaymentProviderCapabilities;
   createPaymentIntent(
     input: PaymentProviderInitiationInput,
   ): Promise<PaymentProviderInitiationResult>;
@@ -70,6 +92,26 @@ export interface PaymentProviderPort {
     input: PaymentProviderSessionInitiationInput,
   ): Promise<PaymentProviderSessionInitiationResult>;
 
-  /** Verifies transport authenticity for a provider webhook payload. */
-  verifyWebhookSignature(payload: unknown, signature: string | undefined): boolean;
+  /**
+   * Verifies transport authenticity for a provider webhook payload.
+   *
+   * @remarks Providers that authenticate exact wire bytes receive the raw
+   * body. Providers must return false rather than trusting reparsed JSON when
+   * their native scheme requires raw bytes and those bytes are unavailable.
+   */
+  verifyWebhookSignature(
+    payload: unknown,
+    signature: string | undefined,
+    rawBody?: Uint8Array,
+  ): boolean;
+
+  /** Translates a provider-native webhook into the provider-agnostic envelope shape. */
+  normalizeWebhook(payload: unknown, rawBody?: Uint8Array): unknown;
+
+  /**
+   * Confirms a definitive payment result server-side before financial success
+   * is applied. Providers without a verification API may omit this only when
+   * their webhook transport itself is the authoritative final-result channel.
+   */
+  verifyPayment?(reference: string): Promise<PaymentProviderVerificationResult>;
 }

@@ -664,6 +664,16 @@ export class PaymentRepository {
     });
   }
 
+  /** Marks an inbox event as failed without mutating payment truth. */
+  async markProviderEventFailed(eventId: string, processingError: string): Promise<void> {
+    await this.withSystemTransaction((tx) =>
+      tx.paymentProviderEvent.update({
+        where: { id: eventId },
+        data: { processingStatus: 'failed', processingError: processingError.slice(0, 500) },
+      }),
+    );
+  }
+
   /** Marks an inbox event as processed without mutating payment truth. */
   async markProviderEventObserved(eventId: string): Promise<void> {
     await this.withSystemTransaction((tx) =>

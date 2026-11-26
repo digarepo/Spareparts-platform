@@ -2,7 +2,6 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -28,6 +27,7 @@ import {
   type PaymentClientAction,
   type PaymentCoverageEvaluation,
   type PaymentListView,
+  type PaymentMethod,
   type PaymentProviderWebhook,
   type PaymentSessionView,
   type PaymentView,
@@ -40,11 +40,12 @@ import {
   mapProviderEventType,
   sumPaymentSessionSplits,
   OrderReconciliationPort,
-  PAYMENT_PROVIDER_PORT,
   type PaymentProviderPort,
+  type PaymentProviderVerificationResult,
 } from '@spareparts/domains/payments';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentRepository } from './payment.repository';
+import { PaymentProviderRegistry } from './providers/payment-provider.registry';
 
 /**
  * Payment application service.
@@ -65,7 +66,7 @@ export class PaymentsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly repository: PaymentRepository,
-    @Inject(PAYMENT_PROVIDER_PORT) private readonly provider: PaymentProviderPort,
+    private readonly providers: PaymentProviderRegistry,
     private readonly reconciliation: OrderReconciliationPort,
   ) {}
 
@@ -88,6 +89,8 @@ export class PaymentsService {
       throw new BadRequestException('Payment idempotency keys in header and body differ');
     }
 
+    const provider = this.providers.get(request.provider);
+
     const order = await this.prismaService.db.order.findFirst({
       where: {
         id: request.orderId,
@@ -101,6 +104,12 @@ export class PaymentsService {
     if (['cancelled', 'completed'].includes(order.status)) {
       throw new ConflictException(`Order is not eligible for payment in status: ${order.status}`);
     }
+
+    this.assertProviderCapabilities(provider, {
+      method: request.method,
+      currency: order.currency,
+      flow: 'direct',
+    });
 
     const amountMinor = decimalStringToMinorUnits(order.totalAmount, order.currency);
     const fingerprint = this.requestFingerprint({
@@ -149,10 +158,6 @@ export class PaymentsService {
       throw new ConflictException('A payment is already in progress for this order obligation');
     }
 
-    if (request.provider && request.provider !== this.provider.name) {
-      throw new BadRequestException(`Unsupported payment provider: ${request.provider}`);
-    }
-
     const created = await this.repository
       .createInitiatedPayment({
         orderId: request.orderId,
@@ -160,7 +165,7 @@ export class PaymentsService {
         customerId: input.customerId,
         amountMinor,
         currency: order.currency,
-        provider: this.provider.name,
+        provider: provider.name,
         method: request.method,
         idempotencyKey,
         requestFingerprint: fingerprint,
@@ -182,7 +187,7 @@ export class PaymentsService {
 
     let initiation;
     try {
-      initiation = await this.provider.createPaymentIntent({
+      initiation = await provider.createPaymentIntent({
         paymentId: created.id,
         paymentAttemptId: attempt.id,
         orderId: request.orderId,
@@ -260,6 +265,8 @@ export class PaymentsService {
       throw new BadRequestException('Payment session idempotency keys in header and body differ');
     }
 
+    const provider = this.providers.get(request.provider);
+
     const orders = await this.prismaService.db.order.findMany({
       where: { id: { in: request.orderIds }, customerId: input.customerId },
     });
@@ -290,6 +297,11 @@ export class PaymentsService {
     }
     const currency = orders[0]?.currency;
     if (!currency) throw new BadRequestException('Payment session requires at least one order');
+    this.assertProviderCapabilities(provider, {
+      method: request.method,
+      currency,
+      flow: 'session',
+    });
     const totalAmountMinor = sumPaymentSessionSplits(computedSplits);
     const fingerprint = this.requestFingerprint({
       orderIds: [...request.orderIds].sort().join(','),
@@ -326,16 +338,12 @@ export class PaymentsService {
       throw new ConflictException('A payment is already in progress for one or more obligations');
     }
 
-    if (request.provider && request.provider !== this.provider.name) {
-      throw new BadRequestException(`Unsupported payment provider: ${request.provider}`);
-    }
-
     const created = await this.repository
       .createInitiatedSession({
         customerId: input.customerId,
         currency,
         totalAmountMinor,
-        provider: this.provider.name,
+        provider: provider.name,
         method: request.method,
         idempotencyKey,
         requestFingerprint: fingerprint,
@@ -367,7 +375,7 @@ export class PaymentsService {
 
     let initiation;
     try {
-      initiation = await this.provider.createPaymentSession({
+      initiation = await provider.createPaymentSession({
         paymentSessionId: created.id,
         customerId: input.customerId,
         orderIds: request.orderIds,
@@ -516,13 +524,54 @@ export class PaymentsService {
   }
 
   /** Verifies, deduplicates, and processes a provider webhook. */
-  async processWebhook(payload: unknown, signature: string | undefined) {
-    if (!this.provider.verifyWebhookSignature(payload, signature)) {
+  async processWebhook(
+    payload: unknown,
+    signature: string | undefined,
+    providerName = 'sandbox',
+    rawBody?: Uint8Array,
+  ) {
+    const provider = this.providers.get(providerName);
+    if (!provider.verifyWebhookSignature(payload, signature, rawBody)) {
       throw new BadRequestException('Invalid payment webhook signature');
     }
-    const webhook = PaymentProviderWebhookSchema.parse(payload);
-    if (webhook.provider !== this.provider.name) {
+
+    let normalized: unknown;
+    try {
+      normalized = provider.normalizeWebhook(payload, rawBody);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid provider webhook payload',
+      );
+    }
+    const webhook = PaymentProviderWebhookSchema.parse(normalized);
+    if (webhook.provider !== provider.name) {
       throw new BadRequestException('Unsupported webhook provider');
+    }
+
+    // Chapa and similarly explicit providers use webhooks as notifications,
+    // not proof. Confirm success server-side before inserting the inbox row:
+    // a transient verification failure must not poison replay deduplication.
+    let verification: PaymentProviderVerificationResult | undefined;
+    const requestedTransition = mapProviderEventType(webhook.eventType);
+    if (requestedTransition?.paymentStatus === 'succeeded' && provider.verifyPayment) {
+      if (!webhook.providerReference) {
+        throw new BadRequestException('Successful provider webhook omitted a payment reference');
+      }
+      try {
+        verification = await provider.verifyPayment(webhook.providerReference);
+      } catch (error) {
+        throw new BadGatewayException(
+          error instanceof Error
+            ? `Payment provider verification failed: ${error.message}`
+            : 'Payment provider verification failed',
+        );
+      }
+      if (verification.status === 'pending') {
+        throw new BadGatewayException('Payment provider verification is not yet definitive');
+      }
+      if (verification.status !== 'success') {
+        throw new BadRequestException('Provider webhook success contradicts server verification');
+      }
     }
 
     const inbox = await this.repository.insertProviderEvent({
@@ -539,13 +588,14 @@ export class PaymentsService {
       return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
     }
 
-    await this.processProviderEvent(webhook, inbox.id);
+    await this.processProviderEvent(webhook, inbox.id, verification);
     return { accepted: true, duplicate: false, providerEventId: webhook.providerEventId };
   }
 
   private async processProviderEvent(
     webhook: PaymentProviderWebhook,
     eventId: string,
+    verification?: PaymentProviderVerificationResult,
   ): Promise<void> {
     const transition = mapProviderEventType(webhook.eventType);
     if (!transition) {
@@ -559,7 +609,7 @@ export class PaymentsService {
       providerReference: webhook.providerReference,
     });
     if (session) {
-      await this.processPaymentSessionEvent(webhook, eventId, session);
+      await this.processPaymentSessionEvent(webhook, eventId, session, verification);
       return;
     }
     if (webhook.paymentSessionId) {
@@ -586,6 +636,25 @@ export class PaymentsService {
         processingError: 'Webhook could not be mapped to a payment attempt',
       });
       throw new BadRequestException('Webhook could not be mapped to a payment attempt');
+    }
+
+    if (
+      !this.webhookFinancialFieldsMatch(
+        webhook,
+        Number(attempt.payment.amountMinor),
+        attempt.payment.currency,
+      ) ||
+      !this.verificationMatches(
+        verification,
+        Number(attempt.payment.amountMinor),
+        attempt.payment.currency,
+        [attempt.providerIntentId, attempt.providerPaymentId],
+        this.providerPayloadString(attempt.providerPayload, 'merchantReference'),
+      )
+    ) {
+      const message = 'Webhook financial evidence does not match the payment obligation';
+      await this.repository.markProviderEventFailed(eventId, message);
+      throw new BadRequestException(message);
     }
 
     const paymentTransitionValid =
@@ -665,13 +734,37 @@ export class PaymentsService {
     session: {
       id: string;
       status: string;
+      currency: string;
+      totalAmountMinor: bigint;
+      providerSessionReference: string | null;
+      providerPayload: unknown;
       orders: Array<{ orderId: string }>;
     },
+    verification?: PaymentProviderVerificationResult,
   ): Promise<void> {
     const transition = mapProviderEventType(webhook.eventType);
     if (!transition) {
       await this.repository.markProviderEventObserved(eventId);
       return;
+    }
+
+    if (
+      !this.webhookFinancialFieldsMatch(
+        webhook,
+        Number(session.totalAmountMinor),
+        session.currency,
+      ) ||
+      !this.verificationMatches(
+        verification,
+        Number(session.totalAmountMinor),
+        session.currency,
+        [session.providerSessionReference],
+        this.providerPayloadString(session.providerPayload, 'merchantReference'),
+      )
+    ) {
+      const message = 'Webhook financial evidence does not match the payment session obligation';
+      await this.repository.markProviderEventFailed(eventId, message);
+      throw new BadRequestException(message);
     }
 
     const valid =
@@ -731,6 +824,97 @@ export class PaymentsService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /** Validates method, currency, and flow support against explicit provider capabilities. */
+  private assertProviderCapabilities(
+    provider: PaymentProviderPort,
+    input: { method: PaymentMethod; currency: string; flow: 'direct' | 'session' },
+  ): void {
+    if (input.flow === 'direct' && !provider.capabilities.directPaymentIntents) {
+      throw new BadRequestException(
+        `Payment provider does not support direct payment intents: ${provider.name}`,
+      );
+    }
+    if (input.flow === 'session' && !provider.capabilities.paymentSessions) {
+      throw new BadRequestException(
+        `Payment provider does not support payment sessions: ${provider.name}`,
+      );
+    }
+    if (!provider.capabilities.methods.includes(input.method)) {
+      throw new BadRequestException(
+        `Payment provider does not support method ${input.method}: ${provider.name}`,
+      );
+    }
+    if (!provider.capabilities.currencies.includes(input.currency)) {
+      throw new BadRequestException(
+        `Payment provider does not support currency ${input.currency}: ${provider.name}`,
+      );
+    }
+  }
+
+  /** Compares provider-native amount/currency evidence when present in the webhook payload. */
+  private webhookFinancialFieldsMatch(
+    webhook: PaymentProviderWebhook,
+    amountMinor: number,
+    currency: string,
+  ): boolean {
+    if (!webhook.payload || typeof webhook.payload !== 'object') return true;
+    const payload = webhook.payload as Record<string, unknown>;
+    const hasAmount = Object.hasOwn(payload, 'amount');
+    const hasCurrency = Object.hasOwn(payload, 'currency');
+    if (!hasAmount && !hasCurrency) return true;
+    const rawAmount = payload.amount;
+    const parsedAmount =
+      typeof rawAmount === 'number' && Number.isSafeInteger(rawAmount)
+        ? rawAmount
+        : typeof rawAmount === 'string' && /^\d+$/.test(rawAmount)
+          ? Number(rawAmount)
+          : undefined;
+    return parsedAmount === amountMinor && payload.currency === currency;
+  }
+
+  /** Validates server-side verification against the internal obligation and stored references. */
+  private verificationMatches(
+    verification: PaymentProviderVerificationResult | undefined,
+    amountMinor: number,
+    currency: string,
+    providerReferences: Array<string | null | undefined>,
+    merchantReference?: string,
+  ): boolean {
+    if (!verification) return true;
+    if (verification.status !== 'success') return false;
+    if (
+      verification.amount.amountMinor !== amountMinor ||
+      verification.amount.currency !== currency ||
+      verification.currency !== currency
+    ) {
+      return false;
+    }
+    const expectedProviderReferences = providerReferences.filter(
+      (reference): reference is string => typeof reference === 'string' && reference.length > 0,
+    );
+    if (
+      verification.providerReference &&
+      expectedProviderReferences.length > 0 &&
+      !expectedProviderReferences.includes(verification.providerReference)
+    ) {
+      return false;
+    }
+    if (
+      merchantReference &&
+      verification.merchantReference &&
+      verification.merchantReference !== merchantReference
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private providerPayloadString(payload: unknown, key: string): string | undefined {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+    const value = (payload as Record<string, unknown>)[key];
+    return typeof value === 'string' && value.length > 0 ? value : undefined;
   }
 
   private providerFailureReason(
