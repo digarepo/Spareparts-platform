@@ -77,6 +77,7 @@ export class PaymentsService {
     idempotencyKeyHeader?: string;
   }): Promise<CreatePaymentIntentResponse> {
     const request = CreatePaymentIntentRequestSchema.parse(input.body);
+    this.assertCustomerNavigationUrlsAllowed(request);
     const idempotencyKey = PaymentIdempotencyKeySchema.parse(
       input.idempotencyKeyHeader ?? request.idempotencyKey,
     );
@@ -254,6 +255,7 @@ export class PaymentsService {
     idempotencyKeyHeader?: string;
   }): Promise<CreatePaymentSessionResponse> {
     const request = CreatePaymentSessionRequestSchema.parse(input.body);
+    this.assertCustomerNavigationUrlsAllowed(request);
     const idempotencyKey = PaymentIdempotencyKeySchema.parse(
       input.idempotencyKeyHeader ?? request.idempotencyKey,
     );
@@ -824,6 +826,54 @@ export class PaymentsService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Restricts provider browser-return targets to explicitly trusted storefront
+   * origins. Provider callbacks are server-to-server and unaffected; these
+   * URLs only control where the customer's browser may be sent after hosted
+   * checkout, so arbitrary caller-supplied origins are rejected.
+   */
+  private assertCustomerNavigationUrlsAllowed(input: {
+    returnUrl?: string;
+    cancelUrl?: string;
+  }): void {
+    for (const [name, value] of [
+      ['returnUrl', input.returnUrl],
+      ['cancelUrl', input.cancelUrl],
+    ] as const) {
+      if (!value) continue;
+      let parsed: URL;
+      try {
+        parsed = new URL(value);
+      } catch {
+        throw new BadRequestException(`${name} must be a valid URL`);
+      }
+      if (!['https:', 'http:'].includes(parsed.protocol)) {
+        throw new BadRequestException(`${name} must use HTTP or HTTPS`);
+      }
+      if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+        throw new BadRequestException(`${name} must use HTTPS in production`);
+      }
+      if (!this.allowedCustomerNavigationOrigins().has(parsed.origin)) {
+        throw new BadRequestException(`${name} origin is not an allowed storefront origin`);
+      }
+    }
+  }
+
+  /** Resolves trusted storefront origins for hosted-checkout browser returns. */
+  private allowedCustomerNavigationOrigins(): Set<string> {
+    const configured =
+      process.env.PAYMENT_RETURN_ALLOWED_ORIGINS ??
+      process.env.CORS_ORIGINS ??
+      'http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3007,http://localhost:3008,http://localhost:3009,http://localhost:5173,http://localhost:5174,http://localhost:5175';
+    return new Set(
+      configured
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+        .map((origin) => new URL(origin).origin),
+    );
   }
 
   /** Validates method, currency, and flow support against explicit provider capabilities. */

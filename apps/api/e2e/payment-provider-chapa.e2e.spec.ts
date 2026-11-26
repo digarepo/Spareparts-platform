@@ -58,6 +58,7 @@ describe('Chapa payment provider E2E', () => {
     process.env.CHAPA_WEBHOOK_SECRET = CHAPA_WEBHOOK_SECRET;
     process.env.CHAPA_ENVIRONMENT = 'test';
     process.env.CHAPA_CALLBACK_URL = 'https://api.example.test/payments/webhook/chapa';
+    process.env.PAYMENT_RETURN_ALLOWED_ORIGINS = 'https://storefront.example';
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
@@ -183,6 +184,19 @@ describe('Chapa payment provider E2E', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const key = `chapa-session-${ulid()}`;
+    await request(server)
+      .post('/payments/sessions')
+      .set('x-cart-session', fixture.token)
+      .set('idempotency-key', `${key}-rejected`)
+      .send({
+        orderIds: [fixture.orderId],
+        method: 'mobile_money',
+        provider: 'chapa',
+        idempotencyKey: `${key}-rejected`,
+        returnUrl: 'https://evil.example/phishing-return',
+      })
+      .expect(400);
+
     const initiated = await request(server)
       .post('/payments/sessions')
       .set('x-cart-session', fixture.token)
