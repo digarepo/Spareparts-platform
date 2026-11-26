@@ -8,6 +8,7 @@ export * from './policy/tenant-context.decorator';
 export * from './catalog';
 export * from './iam';
 export * from './inventory';
+export * from './payments';
 
 // Explicit re-exports for checkout to avoid naming conflicts
 export type {

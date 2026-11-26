@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router';
 
 import { Button } from '@spareparts/ui';
 import { normalizeApiError } from '../../lib/api';
+import { initiatePayment, paymentAttemptKey } from '../../lib/payment/payment-client';
+import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
   groupLinesByTenant,
   placeOrder,
@@ -29,8 +31,8 @@ const PHONE_PATTERN = /^\+251[79][0-9]{8}$/;
  * - The server cart is the checkout authority. Before placement the cart
  *   is revalidated, and any drift blocks the explicit action.
  * - One order is created per seller tenant through the bulk checkout
- *   endpoint. Payment selection is intent metadata only; no payment
- *   completion or cancellation is implied.
+ *   endpoint. Online payment is initiated only after order commitment;
+ *   payment failure never implies order cancellation.
  */
 export function CheckoutPage() {
   const navigate = useNavigate();
@@ -120,9 +122,34 @@ export function CheckoutPage() {
         },
       });
 
+      const onlinePayment = paymentMethod !== 'cash_on_delivery';
+      const paymentContexts = onlinePayment
+        ? result.orders.flatMap((order) => {
+            const tenantId = order.items[0]?.tenantId;
+            return tenantId ? [{ orderId: order.id, tenantId, method: paymentMethod }] : [];
+          })
+        : [];
+      storePaymentCheckoutContexts(paymentContexts);
+
+      let paymentInitiationFailed = false;
+      if (paymentContexts.length > 0) {
+        const initiations = await Promise.allSettled(
+          paymentContexts.map((context) =>
+            initiatePayment({
+              ...context,
+              idempotencyKey: paymentAttemptKey(idempotencyKeyRef.current, context.orderId),
+            }),
+          ),
+        );
+        paymentInitiationFailed = initiations.some((result) => result.status === 'rejected');
+      }
+
       clear();
       const orderIds = result.orders.map((order) => order.id);
-      void navigate(`${ROUTES.checkoutSuccess}?orders=${encodeURIComponent(orderIds.join(','))}`);
+      const query = `orders=${encodeURIComponent(orderIds.join(','))}${onlinePayment ? '&payment=1' : ''}`;
+      void navigate(
+        `${paymentInitiationFailed ? ROUTES.checkoutFailure : ROUTES.checkoutSuccess}?${query}`,
+      );
     } catch (error) {
       setSubmitError(normalizeApiError(error));
     } finally {
@@ -232,12 +259,14 @@ export function CheckoutPage() {
                     ? 'Placing order…'
                     : checking
                       ? 'Validating cart…'
-                      : `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'}`}
+                      : paymentMethod === 'cash_on_delivery'
+                        ? `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'}`
+                        : `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'} and start payment`}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Placing an order creates a separate order for each seller. Payment remains pending
-                until the seller confirms the order.
+                Placing an order creates a separate order for each seller. Online payment starts
+                only after those orders exist; payment failure never cancels them.
               </p>
             </>
           )}

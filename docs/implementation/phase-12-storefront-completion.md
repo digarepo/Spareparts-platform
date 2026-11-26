@@ -79,7 +79,7 @@ Latest recorded result: Nx typecheck/test/build passed for all seven projects; P
 
 ## Remaining Phase 12 gaps
 
-Phase 12 is not yet MVP-complete under the authoritative README because payment attempts and safe payment-failure recovery are not implemented. SSR/SEO, search degradation, and optional account-surface smoke evidence also remain to be consolidated.
+Payment attempts and safe payment-failure recovery are now implemented and recorded in `docs/implementation/phase-06-payment-attempts-completion.md`. SSR/SEO, search degradation, and optional account-surface smoke evidence remain to be consolidated before Phase 12 is called complete.
 
 ## Repository-state reconciliation
 
@@ -91,10 +91,9 @@ The old `feat/phase-6-payments` scaffold was reviewed as reference material only
 
 ## Next-phase entry point
 
-The next build should start from `feat/payment-attempt-integration`, fast-forwarded to the current `dev` integration state. Initial scope:
+The payment-attempt entry scope has been implemented on `feat/phase-06-payment-attempts`; see `docs/implementation/phase-06-payment-attempts-completion.md` for delivered behavior, verification, and explicitly incomplete payment scope. The immediate next implementation decision is either:
 
-1. reimplement the Phase 6 payment contract foundations according to CONTRACTS-60 onward;
-2. add payment intent/attempt persistence and RLS;
-3. initiate payment after order commitment without treating payment failure as order cancellation;
-4. expose safe retry/failure recovery in checkout;
-5. implement STOREUI12-203 and the payment/order failure matrix.
+1. review/integrate that branch and continue the remaining Phase 6 payment-session/coverage/escrow scope, or
+2. defer the rest of payments and begin the next delivery phase only after accepting that payment sessions, coverage, escrow, refunds, and reversals remain open.
+
+Do not treat the payment phase as fully complete merely because the payment-attempt vertical slice is green.

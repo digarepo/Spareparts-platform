@@ -27,7 +27,9 @@
       "@spareparts/ui/*": ["packages/ui/src/*"],
       "@spareparts/domains": ["domains/inventory/src/index.ts"],
       "@spareparts/domains/inventory": ["domains/inventory/src/index.ts"],
-      "@spareparts/domains/inventory/*": ["domains/inventory/src/*"]
+      "@spareparts/domains/inventory/*": ["domains/inventory/src/*"],
+      "@spareparts/domains/payments": ["domains/payments/src/index.ts"],
+      "@spareparts/domains/payments/*": ["domains/payments/src/*"]
     }
   }
 }

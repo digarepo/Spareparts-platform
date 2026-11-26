@@ -1,4 +1,5 @@
 import type { OrderView } from '../../../lib/contracts';
+import { PaymentRecoveryPanel } from '../../checkout/components/payment-recovery-panel';
 
 /**
  * Payment outcome timeline (STOREUI12-035).
@@ -30,10 +31,7 @@ export function PaymentOutcomeTimeline({ order }: { order: OrderView }) {
           Payment method: <span className="font-medium text-foreground">{method}</span>
         </p>
       ) : null}
-      <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-        No payment attempts recorded yet. Payment outcomes appear here as they happen — a failed
-        attempt does not cancel the order.
-      </p>
+      <PaymentRecoveryPanel orderId={order.id} />
     </div>
   );
 }

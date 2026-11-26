@@ -314,11 +314,11 @@ model ProductStatusHistory {
 ///  * - Never contains tenant-specific information
 ///  * - Email must be globally unique where applicable
 model Identity {
-  id                  String              @id
-  email               String              @unique
-  lifecycleStatusCode String              @default("active")
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
+  id                  String               @id
+  email               String               @unique
+  lifecycleStatusCode String               @default("active")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
   passwordCredentials PasswordCredential[]
   accounts            Account[]
   sessions            Session[]
@@ -332,14 +332,14 @@ model Identity {
 ///  * - Tenant-scoped accounts require tenantId
 ///  * - Platform-scoped accounts forbid tenantId
 model Account {
-  id                String       @id
+  id                String        @id
   identityId        String
   scopeCode         String
   tenantId          String?
-  accountStatusCode String       @default("active")
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
-  identity          Identity     @relation(fields: [identityId], references: [id])
+  accountStatusCode String        @default("active")
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  identity          Identity      @relation(fields: [identityId], references: [id])
   accountRoles      AccountRole[]
   sessions          Session[]
 }
@@ -352,13 +352,13 @@ model Account {
 ///  * - Never stores plain text passwords
 ///  * - Includes algorithm metadata for verification
 model PasswordCredential {
-  identityId      String    @id
+  identityId      String   @id
   passwordHash    String
   algorithm       String
   algorithmParams Json?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  identity        Identity  @relation(fields: [identityId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  identity        Identity @relation(fields: [identityId], references: [id])
 }
 
 /// *
@@ -369,7 +369,7 @@ model PasswordCredential {
 ///  * - Has explicit expiration for security
 ///  * - Can be revoked administratively
 model Session {
-  id                String     @id
+  id                String    @id
   identityId        String
   accountId         String
   scopeCode         String
@@ -377,13 +377,13 @@ model Session {
   /// Refresh-token family binding: the family claim of the refresh token
   /// minted for this session. Used by the pre-auth refresh boundary to
   /// resolve the session without granting anonymous table reads.
-  tokenFamily       String?    @unique
-  createdAt         DateTime   @default(now())
+  tokenFamily       String?   @unique
+  createdAt         DateTime  @default(now())
   expiresAt         DateTime
   revokedAt         DateTime?
   revokedReasonCode String?
-  identity          Identity   @relation(fields: [identityId], references: [id])
-  account           Account    @relation(fields: [accountId], references: [id])
+  identity          Identity  @relation(fields: [identityId], references: [id])
+  account           Account   @relation(fields: [accountId], references: [id])
 }
 
 /// *
@@ -394,13 +394,13 @@ model Session {
 ///  * - Human-readable for management interfaces
 ///  * - Stable codes for referential integrity
 model Role {
-  code          String            @id
-  scopeCode     String
-  name          String
-  description   String?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  accountRoles  AccountRole[]
+  code            String           @id
+  scopeCode       String
+  name            String
+  description     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  accountRoles    AccountRole[]
   rolePermissions RolePermission[]
 }
 
@@ -412,12 +412,12 @@ model Role {
 ///  * - Action:resource format for clarity
 ///  * - Descriptive for audit and management
 model Permission {
-  code            String            @id
+  code            String           @id
   scopeCode       String
   action          String
   description     String?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
   rolePermissions RolePermission[]
 }
 
@@ -429,14 +429,14 @@ model Permission {
 ///  * - Tracks assignment metadata for audit
 ///  * - Supports multiple roles per account
 model AccountRole {
-  id          String     @id
-  accountId   String
-  roleCode    String
-  assignedAt  DateTime   @default(now())
-  assignedBy  String
-  reason      String?
-  account     Account    @relation(fields: [accountId], references: [id])
-  role        Role       @relation(fields: [roleCode], references: [code])
+  id         String   @id
+  accountId  String
+  roleCode   String
+  assignedAt DateTime @default(now())
+  assignedBy String
+  reason     String?
+  account    Account  @relation(fields: [accountId], references: [id])
+  role       Role     @relation(fields: [roleCode], references: [code])
 
   @@unique([accountId, roleCode])
 }
@@ -449,13 +449,13 @@ model AccountRole {
 ///  * - Tracks grant metadata for audit
 ///  * - Supports many-to-many relationships
 model RolePermission {
-  id            String     @id
-  roleCode      String
+  id             String     @id
+  roleCode       String
   permissionCode String
-  grantedAt     DateTime   @default(now())
-  reason        String?
-  role          Role       @relation(fields: [roleCode], references: [code])
-  permission    Permission @relation(fields: [permissionCode], references: [code])
+  grantedAt      DateTime   @default(now())
+  reason         String?
+  role           Role       @relation(fields: [roleCode], references: [code])
+  permission     Permission @relation(fields: [permissionCode], references: [code])
 
   @@unique([roleCode, permissionCode])
 }
@@ -469,23 +469,23 @@ model RolePermission {
 ///  * - Supports forensic investigation
 ///  * - Platform-scoped (no tenant filtering for audit visibility)
 model AuthEvent {
-  id           String   @id @default(cuid())
-  identityId   String?
-  accountId    String?
-  eventType    String
-  scope        String?
-  tenantId     String?
-  sessionId    String?
+  id            String   @id @default(cuid())
+  identityId    String?
+  accountId     String?
+  eventType     String
+  scope         String?
+  tenantId      String?
+  sessionId     String?
   failureReason String?
-  ipAddress    String?
-  userAgent    String?
-  timestamp    DateTime @default(now())
-  success      Boolean
+  ipAddress     String?
+  userAgent     String?
+  timestamp     DateTime @default(now())
+  success       Boolean
 
-  @@map("auth_events")
   @@index([identityId])
   @@index([timestamp])
   @@index([eventType])
+  @@map("auth_events")
 }
 
 /// *
@@ -497,25 +497,25 @@ model AuthEvent {
 ///  * - Maintains quantity invariants with check constraints (added via migration)
 ///  *
 model InventoryItem {
-  id                String    @id @default(cuid())
-  tenantId          String    @map("tenant_id")
-  catalogVariantId  String    @map("catalog_variant_id")
-  onHandQuantity    Int       @map("on_hand_quantity") @default(0)
-  reservedQuantity  Int       @map("reserved_quantity") @default(0)
-  allocatedQuantity Int       @map("allocated_quantity") @default(0)
-  isActive          Boolean   @map("is_active") @default(true)
-  isSellable        Boolean   @map("is_sellable") @default(false)
-  lowStockThreshold Int?      @map("low_stock_threshold")
+  id                String   @id @default(cuid())
+  tenantId          String   @map("tenant_id")
+  catalogVariantId  String   @map("catalog_variant_id")
+  onHandQuantity    Int      @default(0) @map("on_hand_quantity")
+  reservedQuantity  Int      @default(0) @map("reserved_quantity")
+  allocatedQuantity Int      @default(0) @map("allocated_quantity")
+  isActive          Boolean  @default(true) @map("is_active")
+  isSellable        Boolean  @default(false) @map("is_sellable")
+  lowStockThreshold Int?     @map("low_stock_threshold")
   location          Json?
   source            String?
-  unitCost          Decimal?  @map("unit_cost") @db.Decimal(10, 2)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  unitCost          Decimal? @map("unit_cost") @db.Decimal(10, 2)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
-  stockMovements    StockMovement[]
-  reservations       InventoryReservation[]
-  allocations        InventoryAllocation[]
-  auditEvents        InventoryAuditEvent[]
+  stockMovements StockMovement[]
+  reservations   InventoryReservation[]
+  allocations    InventoryAllocation[]
+  auditEvents    InventoryAuditEvent[]
 
   @@unique([tenantId, catalogVariantId])
   @@index([tenantId])
@@ -545,7 +545,7 @@ model InventoryReservation {
   referenceId String?   @map("reference_id")
   createdAt   DateTime  @default(now()) @map("created_at")
 
-  inventory   InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, inventoryId])
   @@index([expiresAt])
@@ -573,7 +573,7 @@ model InventoryAllocation {
   reversedAt  DateTime? @map("reversed_at")
   createdAt   DateTime  @default(now()) @map("created_at")
 
-  inventory   InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, inventoryId, referenceId])
   @@index([tenantId, inventoryId])
@@ -591,17 +591,17 @@ model InventoryAllocation {
 ///  * - Maintains complete change history
 ///  *
 model StockMovement {
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  inventoryId String    @map("inventory_id")
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  inventoryId  String   @map("inventory_id")
   movementType String   @map("movement_type")
-  quantity    Int
-  reason      String
-  referenceId String?   @map("reference_id")
-  initiatedBy String    @map("initiated_by")
-  createdAt   DateTime  @default(now()) @map("created_at")
+  quantity     Int
+  reason       String
+  referenceId  String?  @map("reference_id")
+  initiatedBy  String   @map("initiated_by")
+  createdAt    DateTime @default(now()) @map("created_at")
 
-  inventory   InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, inventoryId])
   @@index([createdAt])
@@ -619,18 +619,18 @@ model StockMovement {
 ///  * - Provides complete audit trail
 ///  *
 model InventoryAuditEvent {
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  inventoryId String    @map("inventory_id")
-  eventType   String    @map("event_type")
-  beforeState Json?     @map("before_state")
-  afterState  Json?     @map("after_state")
+  id          String   @id @default(cuid())
+  tenantId    String   @map("tenant_id")
+  inventoryId String   @map("inventory_id")
+  eventType   String   @map("event_type")
+  beforeState Json?    @map("before_state")
+  afterState  Json?    @map("after_state")
   reason      String
-  initiatedBy String    @map("initiated_by")
+  initiatedBy String   @map("initiated_by")
   metadata    Json?
-  createdAt   DateTime  @default(now()) @map("created_at")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  inventory   InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, inventoryId])
   @@index([createdAt])
@@ -638,7 +638,6 @@ model InventoryAuditEvent {
   @@index([initiatedBy])
   @@map("inventory_audit_events")
 }
-
 
 /// *
 ///  * Lookup table for cart status codes.
@@ -649,33 +648,33 @@ model InventoryAuditEvent {
 ///  * - Platform-owned, tenant-used
 ///  * - Includes business logic flags for second line of defense
 model CartStatus {
-  code        String    @id
+  code          String   @id
   /// *
   ///    * Human-readable status label.
-  label       String
+  label         String
   /// *
   ///    * Description of status behavior.
-  description String?
+  description   String?
   /// *
   ///    * Whether carts with this status can be modified.
   ///    * Acts as DB-level validation for TypeScript domain logic.
-  isModifiable Boolean   @default(true)
+  isModifiable  Boolean  @default(true)
   /// *
   ///    * Whether carts with this status can be converted to orders.
   ///    * Prevents conversion of abandoned or expired carts.
-  isConvertible Boolean   @default(false)
+  isConvertible Boolean  @default(false)
   /// *
   ///    * Whether this status represents a deleted cart.
   ///    * Used for soft-delete filtering and analytics.
-  isDeleted    Boolean   @default(false)
+  isDeleted     Boolean  @default(false)
   /// *
   ///    * Display order in UI.
-  sortOrder   Int?
+  sortOrder     Int?
   /// *
   ///    * Standard audit timestamps.
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  carts       Cart[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  carts         Cart[]
 }
 
 /// *
@@ -687,33 +686,33 @@ model CartStatus {
 ///  * - Platform-owned, tenant-used
 ///  * - Includes business logic flags for second line of defense
 model OrderStatus {
-  code        String    @id
+  code                 String   @id
   /// *
   ///    * Human-readable status label.
-  label       String
+  label                String
   /// *
   ///    * Description of status behavior.
-  description String?
+  description          String?
   /// *
   ///    * Whether orders with this status can be modified.
   ///    * Acts as DB-level validation for TypeScript domain logic.
-  isModifiable Boolean   @default(true)
+  isModifiable         Boolean  @default(true)
   /// *
   ///    * Whether orders with this status are terminal (no further transitions).
   ///    * Critical for state machine enforcement at DB level.
-  isTerminal   Boolean   @default(false)
+  isTerminal           Boolean  @default(false)
   /// *
   ///    * Whether this status allows customer address updates.
   ///    * Fine-grained control for customer self-service.
-  allowsAddressUpdates Boolean @default(false)
+  allowsAddressUpdates Boolean  @default(false)
   /// *
   ///    * Display order in UI.
-  sortOrder   Int?
+  sortOrder            Int?
   /// *
   ///    * Standard audit timestamps.
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  orders      Order[]
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  orders               Order[]
 }
 
 /// *
@@ -726,31 +725,31 @@ model OrderStatus {
 ///  * - Includes price freshness tracking for Ethiopian market volatility
 ///  * - Soft-delete via status rather than physical deletion for analytics
 model Cart {
-  id                String    @id
-  customerId        String    @map("customer_id")
-  tenantId          String    @map("tenant_id")
-  status            String    @default("active")
-  currency          String    @default("ETB") // Ethiopia context
-  expiresAt         DateTime? @map("expires_at")
+  id             String    @id
+  customerId     String    @map("customer_id")
+  tenantId       String    @map("tenant_id")
+  status         String    @default("active")
+  currency       String    @default("ETB") // Ethiopia context
+  expiresAt      DateTime? @map("expires_at")
   /// *
   ///    * Cart subtotal for quick queries and reporting.
   ///    * Calculated and maintained at application level.
   ///    * String-based decimal prevents floating-point errors.
-  subtotalAmount    String?   @map("subtotal_amount")
+  subtotalAmount String?   @map("subtotal_amount")
   /// *
   ///    * Total number of items in cart (sum of quantities).
   ///    * Denormalized for cart list performance.
-  totalItems        Int?      @map("total_items") @default(0)
+  totalItems     Int?      @default(0) @map("total_items")
   /// *
   ///    * Metadata for promotions, discounts, or campaign tracking.
   ///    * JSONB for flexible schema evolution.
-  metadata          Json?
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  metadata       Json?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  statusRelation    CartStatus         @relation(fields: [status], references: [code])
-  items             CartItem[]
-  statusHistory     CartStatusHistory[]
+  statusRelation CartStatus          @relation(fields: [status], references: [code])
+  items          CartItem[]
+  statusHistory  CartStatusHistory[]
 
   @@unique([customerId, tenantId]) // One cart per customer per tenant
   @@index([tenantId, status])
@@ -771,41 +770,41 @@ model Cart {
 ///  * - Uses ULID for distributed system compatibility
 ///  * - Denormalized customerId for RLS performance optimization
 model CartItem {
-  id                String    @id
-  cartId            String    @map("cart_id")
-  customerId        String    @map("customer_id") // Denormalized for RLS performance
-  tenantId          String    @map("tenant_id")
-  catalogVariantId  String    @map("catalog_variant_id")
+  id                String   @id
+  cartId            String   @map("cart_id")
+  customerId        String   @map("customer_id") // Denormalized for RLS performance
+  tenantId          String   @map("tenant_id")
+  catalogVariantId  String   @map("catalog_variant_id")
   quantity          Int
   /// *
   ///    * Observed unit price at time of adding to cart.
   ///    * String-based decimal prevents floating-point errors.
   ///    * Critical for price freshness validation.
-  observedUnitPrice String    @map("observed_unit_price")
+  observedUnitPrice String   @map("observed_unit_price")
   /// *
   ///    * Line item total (quantity * observedUnitPrice).
   ///    * Denormalized for cart calculation performance.
-  lineTotal         String    @map("line_total")
+  lineTotal         String   @map("line_total")
   /// *
   ///    * Product name snapshot at time of adding to cart.
   ///    * Preserves accuracy even if product is later renamed.
-  productName       String    @map("product_name")
+  productName       String   @map("product_name")
   /// *
   ///    * Variant name snapshot at time of adding to cart.
   ///    * Preserves accuracy for order history.
-  variantName       String    @map("variant_name")
+  variantName       String   @map("variant_name")
   /// *
   ///    * When the price was captured for freshness validation.
   ///    * Essential for Ethiopian market price volatility checks.
-  priceCapturedAt   DateTime  @map("price_captured_at")
+  priceCapturedAt   DateTime @map("price_captured_at")
   /// *
   ///    * Metadata for promotions, discounts, or variant attributes.
   ///    * JSONB for flexible schema evolution.
   metadata          Json?
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
-  cart              Cart      @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
 
   @@unique([cartId, catalogVariantId]) // One item per product per cart
   @@index([tenantId, catalogVariantId]) // For inventory lookups
@@ -825,64 +824,65 @@ model CartItem {
 ///  * - Ethiopia-specific address fields (subCity, woreda) in JSON structure
 ///  * - Comprehensive financial breakdown for reporting and analytics
 model Order {
-  id                String    @id
-  customerId        String    @map("customer_id")
-  tenantId          String    @map("tenant_id")
-  status            String    @default("pending")
-  currency          String    @default("ETB") // Ethiopia context
+  id              String    @id
+  customerId      String    @map("customer_id")
+  tenantId        String    @map("tenant_id")
+  status          String    @default("pending")
+  currency        String    @default("ETB") // Ethiopia context
   /// *
   ///    * Order subtotal (sum of all item line totals).
   ///    * Immutable snapshot at order creation.
   ///    * String-based decimal prevents floating-point errors.
-  subtotalAmount    String    @map("subtotal_amount")
+  subtotalAmount  String    @map("subtotal_amount")
   /// *
   ///    * Tax amount calculated at order creation.
   ///    * Immutable for financial compliance.
-  taxAmount         String    @map("tax_amount")
+  taxAmount       String    @map("tax_amount")
   /// *
   ///    * Shipping costs calculated at order creation.
   ///    * Immutable for financial compliance.
-  shippingAmount    String    @map("shipping_amount")
+  shippingAmount  String    @map("shipping_amount")
   /// *
   ///    * Total order amount (subtotal + tax + shipping).
   ///    * Immutable for financial compliance and audit.
-  totalAmount       String    @map("total_amount")
+  totalAmount     String    @map("total_amount")
   /// *
   ///    * Shipping address with Ethiopia-specific fields.
   ///    * JSONB structure: {street, city, state, subCity?, woreda?, postalCode?, country}
   ///    * Strictly validated at application layer before DB insertion.
-  shippingAddress   Json      @map("shipping_address")
+  shippingAddress Json      @map("shipping_address")
   /// *
   ///    * Billing address with Ethiopia-specific fields.
   ///    * JSONB structure: {street, city, state, subCity?, woreda?, postalCode?, country}
   ///    * Strictly validated at application layer before DB insertion.
-  billingAddress    Json      @map("billing_address")
+  billingAddress  Json      @map("billing_address")
   /// *
   ///    * Number of items in the order (sum of quantities).
   ///    * Denormalized for order list performance.
-  totalItems        Int       @map("total_items") @default(0)
+  totalItems      Int       @default(0) @map("total_items")
   /// *
   ///    * When the order is expected to be shipped.
   ///    * Set by tenant staff during order processing.
-  estimatedShipAt   DateTime? @map("estimated_ship_at")
+  estimatedShipAt DateTime? @map("estimated_ship_at")
   /// *
   ///    * When the order was actually shipped.
   ///    * Set by system or tenant staff during fulfillment.
-  shippedAt         DateTime? @map("shipped_at")
+  shippedAt       DateTime? @map("shipped_at")
   /// *
   ///    * When the order was delivered.
   ///    * Set by system or tenant staff during fulfillment.
-  deliveredAt       DateTime? @map("delivered_at")
+  deliveredAt     DateTime? @map("delivered_at")
   /// *
   ///    * Metadata for promotions, discounts, or tracking information.
   ///    * JSONB for flexible schema evolution.
-  metadata          Json?
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  metadata        Json?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  statusRelation    OrderStatus         @relation(fields: [status], references: [code])
-  items             OrderItem[]
-  statusHistory     OrderStatusHistory[]
+  statusRelation OrderStatus          @relation(fields: [status], references: [code])
+  items          OrderItem[]
+  payments       Payment[]
+  statusHistory  OrderStatusHistory[]
 
   @@index([tenantId, status]) // For tenant order management
   @@index([tenantId, customerId]) // For customer order lookup
@@ -904,54 +904,151 @@ model Order {
 ///  * - Uses ULID for distributed system compatibility
 ///  * - Denormalized customerId for RLS performance optimization
 model OrderItem {
-  id                    String    @id
-  orderId               String    @map("order_id")
-  customerId            String    @map("customer_id") // Denormalized for RLS performance
-  tenantId              String    @map("tenant_id")
-  catalogVariantId      String    @map("catalog_variant_id")
+  id                     String   @id
+  orderId                String   @map("order_id")
+  customerId             String   @map("customer_id") // Denormalized for RLS performance
+  tenantId               String   @map("tenant_id")
+  catalogVariantId       String   @map("catalog_variant_id")
   /// *
   ///    * Link to inventory reservation for stock tracking.
   ///    * Critical for Phase 4 integration and audit trail.
   ///    * Nullable for orders created before reservation system.
   inventoryReservationId String?  @map("inventory_reservation_id")
-  quantity              Int
+  quantity               Int
   /// *
   ///    * Immutable unit price snapshot at order creation.
   ///    * String-based decimal prevents floating-point errors.
   ///    * Preserves pricing integrity for financial compliance.
-  unitPrice             String    @map("unit_price")
+  unitPrice              String   @map("unit_price")
   /// *
   ///    * Immutable line total (quantity * unitPrice).
   ///    * String-based decimal prevents floating-point errors.
   ///    * Matches Order.totalAmount calculation.
-  totalPrice            String    @map("total_price")
+  totalPrice             String   @map("total_price")
   /// *
   ///    * Product name snapshot at order creation.
   ///    * Preserves accuracy even if product is later renamed.
   ///    * Critical for order history and customer receipts.
-  productName           String    @map("product_name")
+  productName            String   @map("product_name")
   /// *
   ///    * Variant name snapshot at order creation.
   ///    * Preserves accuracy for order history and customer service.
-  variantName           String    @map("variant_name")
+  variantName            String   @map("variant_name")
   /// *
   ///    * Variant attributes snapshot (color, size, etc.).
   ///    * JSONB for flexible schema while preserving order accuracy.
-  variantAttributes     Json?     @map("variant_attributes")
+  variantAttributes      Json?    @map("variant_attributes")
   /// *
   ///    * Pricing metadata for audit and compliance.
   ///    * Includes priceCapturedAt, originalCartItemId, tax breakdowns.
   ///    * JSONB for comprehensive audit trail.
-  pricingMetadata       Json?     @map("pricing_metadata")
-  createdAt             DateTime  @default(now()) @map("created_at")
+  pricingMetadata        Json?    @map("pricing_metadata")
+  createdAt              DateTime @default(now()) @map("created_at")
 
-  order                 Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, catalogVariantId]) // For catalog analytics
   @@index([orderId]) // For order item queries
   @@index([inventoryReservationId]) // For inventory tracking
   @@index([customerId]) // For customer order queries (RLS optimization)
   @@map("order_items")
+}
+
+/// *
+///  * Financial payment attached to exactly one tenant-scoped order obligation.
+///  *
+///  * Notes:
+///  * - Money is stored as integer minor units; decimal order snapshots are
+///  *   converted exactly at the application boundary.
+///  * - Payment state is financial truth only and never rewrites order state.
+///  * - Reference fields are immutable after creation.
+model Payment {
+  id          String   @id
+  orderId     String   @map("order_id")
+  tenantId    String   @map("tenant_id")
+  customerId  String   @map("customer_id")
+  currency    String
+  amountMinor BigInt   @map("amount_minor")
+  status      String   @default("pending")
+  provider    String
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  order    Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attempts PaymentAttempt[]
+  events   PaymentProviderEvent[]
+
+  @@index([tenantId, orderId])
+  @@index([customerId])
+  @@index([tenantId, status])
+  @@index([orderId])
+  @@map("payments")
+}
+
+/// *
+///  * Provider-facing technical attempt for a payment.
+///  *
+///  * Notes:
+///  * - Attempts are deduplicated by (payment_id, idempotency_key).
+///  * - Provider references are opaque audit artifacts, never internal ids.
+///  * - Terminal attempt outcomes are not rewritten; retry creates a new
+///  *   payment/attempt through the application use case.
+model PaymentAttempt {
+  id                String    @id
+  paymentId         String    @map("payment_id")
+  provider          String
+  idempotencyKey    String    @map("idempotency_key")
+  providerIntentId  String?   @map("provider_intent_id")
+  providerPaymentId String?   @map("provider_payment_id")
+  status            String    @default("initiated")
+  failureReason     String?   @map("failure_reason")
+  providerPayload   Json?     @map("provider_payload")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  completedAt       DateTime? @map("completed_at")
+
+  payment Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  events  PaymentProviderEvent[]
+
+  @@unique([paymentId, idempotencyKey])
+  @@index([paymentId])
+  @@index([provider, providerIntentId])
+  @@index([provider, providerPaymentId])
+  @@index([status])
+  @@map("payment_attempts")
+}
+
+/// *
+///  * Append-only provider webhook/event inbox.
+///  *
+///  * Notes:
+///  * - Unique (provider, provider_event_id) provides replay protection.
+///  * - Raw payload is internal audit evidence and is never customer-readable.
+model PaymentProviderEvent {
+  id               String   @id
+  provider         String
+  providerEventId  String   @map("provider_event_id")
+  eventType        String   @map("event_type")
+  occurredAt       DateTime @map("occurred_at")
+  receivedAt       DateTime @default(now()) @map("received_at")
+  rawPayload       Json     @map("raw_payload")
+  paymentId        String?  @map("payment_id")
+  paymentAttemptId String?  @map("payment_attempt_id")
+  processingStatus String   @default("received") @map("processing_status")
+  processingError  String?  @map("processing_error")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  paymentAttempt PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerEventId])
+  @@index([paymentAttemptId])
+  @@index([paymentId])
+  @@index([processingStatus])
+  @@index([receivedAt])
+  @@map("payment_provider_events")
 }
 
 /// *
@@ -999,7 +1096,7 @@ model CartStatusHistory {
   reason         String?
   changedAt      DateTime @default(now()) @map("changed_at")
 
-  cart           Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, cartId]) // For cart history queries
   @@index([tenantId, changedAt]) // For tenant analytics
@@ -1026,7 +1123,7 @@ model OrderStatusHistory {
   reason         String?
   changedAt      DateTime @default(now()) @map("changed_at")
 
-  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, orderId]) // For order history queries
   @@index([tenantId, changedAt]) // For tenant analytics
