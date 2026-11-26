@@ -61,14 +61,21 @@ export function PaymentRecoveryPanel({
     orderIds.every((orderId) => candidate.orderIds.includes(orderId)),
   );
   const session = coveringSession ?? latestPaymentSession(query.data?.sessions ?? []);
+  // Account surfaces may render this panel for only one order from a larger
+  // checkout. Once authoritative session state is available, preserve the
+  // original pay-once obligation group for display and retry instead of
+  // silently narrowing recovery to that single order.
+  const recoveryOrderIds = session?.orderIds ?? orderIds;
   const method = session?.method ?? fallback?.method ?? methodHint;
-  const retryable = Boolean(method && orderIds.length > 0 && canRetryPaymentSession(session));
+  const retryable = Boolean(
+    method && recoveryOrderIds.length > 0 && canRetryPaymentSession(session),
+  );
 
   useEffect(() => {
     if (!redirectOnFailure || session?.status !== 'failed') return;
-    const queryString = `orders=${encodeURIComponent(orderIds.join(','))}&payment=1`;
+    const queryString = `orders=${encodeURIComponent(recoveryOrderIds.join(','))}&payment=1`;
     void navigate(`${ROUTES.checkoutFailure}?${queryString}`, { replace: true });
-  }, [redirectOnFailure, session?.status, orderIds, navigate]);
+  }, [redirectOnFailure, session?.status, recoveryOrderIds, navigate]);
 
   if (!primaryOrderId) return null;
   if (query.isError) {
@@ -86,7 +93,7 @@ export function PaymentRecoveryPanel({
       const idempotencyKey = session
         ? `pay-session-${globalThis.crypto.randomUUID()}`
         : (fallback?.sessionKey ?? `pay-session-${globalThis.crypto.randomUUID()}`);
-      await initiatePaymentSession({ orderIds, method, idempotencyKey });
+      await initiatePaymentSession({ orderIds: recoveryOrderIds, method, idempotencyKey });
       await query.refetch();
     } catch (error) {
       setRetryError(normalizeApiError(error));
@@ -100,10 +107,10 @@ export function PaymentRecoveryPanel({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-foreground">
-            {orderIds.length > 1 ? 'Payment for your orders' : 'Payment for your order'}
+            {recoveryOrderIds.length > 1 ? 'Payment for your orders' : 'Payment for your order'}
           </h2>
           <div className="mt-0.5 flex flex-col gap-0.5">
-            {orderIds.map((orderId) => (
+            {recoveryOrderIds.map((orderId) => (
               <p key={orderId} className="truncate font-mono text-xs text-muted-foreground">
                 {orderId}
               </p>
