@@ -247,7 +247,17 @@ export class CartsService {
 
         const attrs = variant.attributes as Record<string, unknown> | null;
         const rawPrice = attrs?.['price'];
-        const rawStock = attrs?.['stock'];
+        const inventory = await this.prisma.db.inventoryItem.findFirst({
+          where: {
+            tenantId: item.tenantId,
+            catalogVariantId: item.catalogVariantId,
+            isActive: true,
+            isSellable: true,
+          },
+        });
+        const currentStock = inventory
+          ? inventory.onHandQuantity - inventory.reservedQuantity - inventory.allocatedQuantity
+          : 0;
         const currentPrice =
           rawPrice !== undefined && rawPrice !== null && !Number.isNaN(Number(rawPrice))
             ? Number(rawPrice).toFixed(2)
@@ -272,17 +282,12 @@ export class CartsService {
           status = 'price_changed';
         }
 
-        if (rawStock !== undefined && rawStock !== null && !Number.isNaN(Number(rawStock))) {
-          if (Number(rawStock) < item.quantity) {
-            issues.push(`only ${Number(rawStock)} in stock`);
-            status = 'insufficient_stock';
-          }
+        if (currentStock < item.quantity) {
+          issues.push(
+            currentStock === 0 ? 'no sellable inventory' : `only ${currentStock} in stock`,
+          );
+          status = 'insufficient_stock';
         }
-
-        const currentStock =
-          rawStock !== undefined && rawStock !== null && !Number.isNaN(Number(rawStock))
-            ? Number(rawStock)
-            : null;
 
         reportLines.push({ ...base, status, currentPrice, currentStock, issues });
       }

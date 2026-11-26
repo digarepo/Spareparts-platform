@@ -126,6 +126,24 @@ describe('Server Cart Integration', () => {
     variantOtherTenant = (await mkVariant(pB.id, tenantB.id, { price: '750', stock: '5' })).id;
     variantUnpriced = (await mkVariant(pNoPrice.id, tenantA.id, { stock: '3' })).id;
     variantDraft = (await mkVariant(pDraft.id, tenantA.id, { price: '100' })).id;
+
+    for (const [variantId, tenantId, stock] of [
+      [variantPriced, tenantA.id, 10],
+      [variantOtherTenant, tenantB.id, 5],
+    ] as const) {
+      await admin.inventoryItem.create({
+        data: {
+          id: `inv_${generateULID()}`,
+          tenantId,
+          catalogVariantId: variantId,
+          onHandQuantity: stock,
+          reservedQuantity: 0,
+          allocatedQuantity: 0,
+          isActive: true,
+          isSellable: true,
+        },
+      });
+    }
   });
 
   afterAll(async () => {
@@ -175,6 +193,10 @@ describe('Server Cart Integration', () => {
       await admin.variant.update({
         where: { id: variantPriced },
         data: { attributes: { price: '600', stock: '1' } },
+      });
+      await admin.inventoryItem.updateMany({
+        where: { catalogVariantId: variantPriced },
+        data: { onHandQuantity: 1 },
       });
 
       const report = await carts.validateCart(customerId);

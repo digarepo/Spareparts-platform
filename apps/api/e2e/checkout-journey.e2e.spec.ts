@@ -1,0 +1,213 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
+import { ulid } from 'ulid';
+import { AppModule } from '../src/app.module';
+
+const address = {
+  street: 'Bole Road, Building 123',
+  city: 'Addis Ababa',
+  state: 'Addis Ababa',
+  country: 'ET',
+  postalCode: '1000',
+  subCity: 'Bole',
+  woreda: 'Woreda 08',
+  phoneNumber: '+251911234567',
+};
+
+/**
+ * Persistent guest purchase-journey boundary coverage.
+ *
+ * Exercises the real HTTP path end to end: guest possession session →
+ * server cart sync → validation → bulk checkout → inventory-backed order.
+ * A second scenario proves catalog drift is reported explicitly rather
+ * than silently accepted.
+ */
+describe('Guest checkout journey E2E', () => {
+  let app: INestApplication;
+  let server: ReturnType<typeof app.getHttpServer>;
+  let prisma: PrismaClient;
+
+  beforeAll(async () => {
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL is required for checkout journey fixtures');
+    }
+    prisma = createPrismaClient(process.env.DATABASE_URL);
+    await prisma.$connect();
+
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    await app.init();
+    server = app.getHttpServer();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await prisma.$disconnect();
+  });
+
+  async function ensureProductStatuses() {
+    for (const status of [
+      { code: 'draft', label: 'Draft', isPublic: false, isOrderable: false, sortOrder: 1 },
+      { code: 'published', label: 'Published', isPublic: true, isOrderable: true, sortOrder: 2 },
+      { code: 'inactive', label: 'Inactive', isPublic: false, isOrderable: false, sortOrder: 3 },
+    ]) {
+      await prisma.productStatus.upsert({
+        where: { code: status.code },
+        create: status,
+        update: status,
+      });
+    }
+  }
+
+  async function seedPurchasableVariant(price: number, stock: number) {
+    await ensureProductStatuses();
+    const tenantId = ulid();
+    const productId = ulid();
+    const variantId = ulid();
+    const inventoryId = ulid();
+
+    await prisma.tenant.create({
+      data: { id: tenantId, name: `E2E Seller ${tenantId.slice(-6)}` },
+    });
+    await prisma.product.create({
+      data: {
+        id: productId,
+        tenantId,
+        status: 'published',
+        slug: `e2e-product-${productId.slice(-8).toLowerCase()}`,
+        name: 'E2E Brake Pads',
+        description: 'Checkout journey fixture',
+        publishedAt: new Date(),
+      },
+    });
+    await prisma.variant.create({
+      data: {
+        id: variantId,
+        productId,
+        tenantId,
+        sku: `E2E-${variantId.slice(-8)}`,
+        name: 'Standard',
+        attributes: { price, stock },
+      },
+    });
+    await prisma.inventoryItem.create({
+      data: {
+        id: inventoryId,
+        tenantId,
+        catalogVariantId: variantId,
+        onHandQuantity: stock,
+        reservedQuantity: 0,
+        allocatedQuantity: 0,
+        isActive: true,
+        isSellable: true,
+      },
+    });
+
+    return { tenantId, productId, variantId, inventoryId };
+  }
+
+  async function createGuestSession(): Promise<string> {
+    const response = await request(server).post('/carts/session').expect(200);
+    expect(response.body.type).toBe('guest');
+    expect(typeof response.body.sessionToken).toBe('string');
+    return response.body.sessionToken;
+  }
+
+  it('completes a guest checkout and backs the order with reserved inventory', async () => {
+    const fixture = await seedPurchasableVariant(250, 5);
+    const token = await createGuestSession();
+
+    const sync = await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 2 }] })
+      .expect(200);
+    expect(sync.body.outcomes).toEqual([
+      expect.objectContaining({ variantId: fixture.variantId, outcome: 'synced' }),
+    ]);
+    expect(sync.body.cart.checkoutReady).not.toBe(false);
+
+    const validation = await request(server)
+      .get('/carts/validate')
+      .set('x-cart-session', token)
+      .expect(200);
+    expect(validation.body).toEqual(
+      expect.objectContaining({ checkoutReady: true, hasLines: true }),
+    );
+
+    const checkout = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      })
+      .expect(201);
+
+    expect(checkout.body.orders).toHaveLength(1);
+    const order = checkout.body.orders[0];
+    expect(order.items[0].tenantId).toBe(fixture.tenantId);
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0].inventoryReservationId).toBeTruthy();
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.reservedQuantity).toBe(2);
+
+    const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
+      where: { id: order.items[0].inventoryReservationId },
+    });
+    expect(reservation.status).toBe('active');
+    expect(reservation.quantity).toBe(2);
+  });
+
+  it('reports price and stock drift explicitly without mutating the cart', async () => {
+    const fixture = await seedPurchasableVariant(250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 2 }] })
+      .expect(200);
+
+    await prisma.variant.update({
+      where: { id: fixture.variantId },
+      data: { attributes: { price: 275, stock: 1 } },
+    });
+    await prisma.inventoryItem.update({
+      where: { id: fixture.inventoryId },
+      data: { onHandQuantity: 1 },
+    });
+
+    const validation = await request(server)
+      .get('/carts/validate')
+      .set('x-cart-session', token)
+      .expect(200);
+
+    expect(validation.body.checkoutReady).toBe(false);
+    expect(validation.body.lines).toHaveLength(1);
+    expect(validation.body.lines[0]).toEqual(
+      expect.objectContaining({
+        variantId: fixture.variantId,
+        status: 'insufficient_stock',
+        currentPrice: '275.00',
+        currentStock: 1,
+      }),
+    );
+    expect(validation.body.lines[0].issues.join(' ')).toContain('price changed');
+    expect(validation.body.lines[0].issues.join(' ')).toContain('only 1 in stock');
+
+    const cartItem = await prisma.cartItem.findFirstOrThrow({
+      where: { catalogVariantId: fixture.variantId },
+    });
+    expect(cartItem.observedUnitPrice).toBe('250.00');
+  });
+});

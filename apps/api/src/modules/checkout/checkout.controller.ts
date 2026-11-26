@@ -22,11 +22,7 @@ import { CreateOrderCommand } from '../orders/dto/commands/create-order.command'
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { AddressValidationPipe } from '../../shared/pipes/address-validation.pipe';
 import { EthiopiaAddressDto } from '../../shared/dto/ethiopia-address.dto';
-import type {
-  AuthenticatedRequest,
-  CheckoutRequestBody,
-  ReservationRequestBody,
-} from '../../types/request.types';
+import type { AuthenticatedRequest, CheckoutRequestBody } from '../../types/request.types';
 
 /**
  * Checkout controller with idempotent cart-to-order conversion.
@@ -40,7 +36,6 @@ import type {
  * Endpoints:
  * - POST /checkout/:cartId - Process checkout with idempotency
  * - GET /checkout/:cartId/status - Get checkout eligibility status
- * - POST /checkout/:cartId/reserve - Reserve inventory for checkout
  */
 @ApiTags('checkout')
 @Controller('checkout')
@@ -274,96 +269,5 @@ export class CheckoutController {
     });
 
     return status;
-  }
-
-  /**
-   * Reserve inventory for checkout (pre-checkout validation).
-   *
-   * @param cartId - Cart identifier
-   * @param reservationData - Reservation parameters
-   * @param request - HTTP request with user context
-   * @param tenantId - Tenant context from middleware
-   * @returns Promise<InventoryReservationDto> Reservation details
-   */
-  @Post(':cartId/reserve')
-  @Scopes('customer')
-  @ApiOperation({
-    summary: 'Reserve inventory for checkout',
-    description: 'Reserve inventory items before processing checkout',
-  })
-  @ApiParam({
-    name: 'cartId',
-    description: 'Cart identifier to reserve inventory for',
-    example: '01J2QZK1X7Y8Z9A2B3C4D5E6F7',
-  })
-  @ApiResponse({
-    status: HttpStatus.CREATED,
-    description: 'Inventory reserved successfully',
-    schema: {
-      type: 'object',
-      properties: {
-        reservationId: { type: 'string', example: 'res_1640995200000_abc123def' },
-        cartId: { type: 'string', example: '01J2QZK1X7Y8Z9A2B3C4D5E6F7' },
-        expiresAt: { type: 'string', format: 'date-time', example: '2024-01-01T12:15:00Z' },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              cartItemId: { type: 'string', example: '01J2QZK1X7Y8Z9A2B3C4D5E6F8' },
-              variantId: { type: 'string', example: 'variant_123' },
-              quantity: { type: 'integer', example: 2 },
-              reserved: { type: 'boolean', example: true },
-            },
-          },
-        },
-      },
-    },
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Cart not eligible for inventory reservation',
-  })
-  @ApiResponse({
-    status: HttpStatus.CONFLICT,
-    description: 'Inventory not available for reservation',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Authentication required',
-  })
-  async reserveInventory(
-    @Param('cartId') cartId: string,
-    @Body() reservationData: ReservationRequestBody,
-    @Request() request: AuthenticatedRequest,
-  ): Promise<{
-    reservationId: string;
-    cartId: string;
-    expiresAt: Date;
-    items: Array<{
-      cartItemId: string;
-      variantId: string;
-      quantity: number;
-      reserved: boolean;
-    }>;
-  }> {
-    this.logger.log(`Reserving inventory for checkout: ${cartId}`, {
-      customerId: request.user.sub,
-      reservationDuration: reservationData?.reservationDuration,
-    });
-
-    const reservation = await this.checkoutService.reserveInventoryForCheckout(
-      cartId,
-      request.user.sub,
-      reservationData?.reservationDuration,
-    );
-
-    this.logger.log(`Inventory reserved for checkout: ${cartId}`, {
-      reservationId: reservation.reservationId,
-      expiresAt: reservation.expiresAt,
-      itemCount: reservation.items.length,
-    });
-
-    return reservation;
   }
 }

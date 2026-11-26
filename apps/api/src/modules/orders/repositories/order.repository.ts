@@ -53,9 +53,43 @@ export class OrderRepository {
    */
   async createOrderFromCart(
     data: CreateOrderFromCartData,
-    tx?: PrismaClient,
+    tx?: Prisma.TransactionClient,
   ): Promise<Order & { items: OrderItem[] }> {
-    const client = tx || this.prisma;
+    if (tx) {
+      return this.createOrderFromCartInTransaction(data, tx);
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await this.applyTransactionAuthContext(transaction);
+      return this.createOrderFromCartInTransaction(data, transaction);
+    });
+  }
+
+  /**
+   * Applies the active request actor context to a transaction connection.
+   *
+   * @remarks Prisma transaction clients do not pass back through the auth-context
+   * extension. The context is therefore applied once with transaction-local
+   * settings before any cart/order write. Missing or empty customer context
+   * remains fail-closed through the cart/order RLS predicates.
+   */
+  private async applyTransactionAuthContext(tx: Prisma.TransactionClient): Promise<void> {
+    const context = this.prismaService.getAuthContext?.();
+    if (!context || 'isPreAuth' in context || 'isPublicRead' in context) {
+      return;
+    }
+
+    const tenantId = context.tenantId ?? '';
+    await tx.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${context.scope === 'customer' ? context.accountId : ''}, true)`;
+  }
+
+  private async createOrderFromCartInTransaction(
+    data: CreateOrderFromCartData,
+    client: Prisma.TransactionClient,
+  ): Promise<Order & { items: OrderItem[] }> {
     this.logger.log(`Creating order from cart: ${data.cartId} for customer: ${data.customerId}`);
 
     // Validate cart exists and belongs to customer
@@ -106,16 +140,73 @@ export class OrderRepository {
       },
     });
 
-    // Create order items with pricing snapshots
-    const orderItems = await Promise.all(
-      cart.items.map((cartItem: PrismaCartItem) =>
-        client.orderItem.create({
+    // Create order items with pricing snapshots and real inventory reservations.
+    // Each reservation is written in the same transaction as the order; any
+    // stock failure rolls back the complete conversion rather than producing
+    // an order without stock backing.
+    const orderItems: OrderItem[] = [];
+    for (const cartItem of cart.items) {
+      const orderItemId = this.generateULID();
+      const inventoryRows = await client.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        UPDATE inventory_items
+        SET reserved_quantity = reserved_quantity + ${cartItem.quantity},
+            updated_at = NOW()
+        WHERE tenant_id = ${data.tenantId}
+          AND catalog_variant_id = ${cartItem.catalogVariantId}
+          AND is_active = TRUE
+          AND is_sellable = TRUE
+          AND on_hand_quantity - reserved_quantity - allocated_quantity >= ${cartItem.quantity}
+        RETURNING id
+      `);
+
+      if (inventoryRows.length !== 1) {
+        throw new ConflictException(
+          `Insufficient sellable inventory for variant ${cartItem.catalogVariantId}`,
+        );
+      }
+
+      const inventoryId = inventoryRows[0]?.id;
+      if (!inventoryId) {
+        throw new ConflictException(
+          `Inventory reservation failed for variant ${cartItem.catalogVariantId}`,
+        );
+      }
+
+      const reservationId = this.generateULID();
+      await client.inventoryReservation.create({
+        data: {
+          id: reservationId,
+          tenantId: data.tenantId,
+          inventoryId,
+          quantity: cartItem.quantity,
+          purpose: 'order_checkout',
+          status: 'active',
+          referenceId: orderItemId,
+        },
+      });
+
+      await client.stockMovement.create({
+        data: {
+          id: this.generateULID(),
+          inventoryId,
+          tenantId: data.tenantId,
+          movementType: 'RESERVATION',
+          quantity: cartItem.quantity,
+          reason: 'Order checkout reservation',
+          referenceId: orderItemId,
+          initiatedBy: data.customerId,
+        },
+      });
+
+      orderItems.push(
+        await client.orderItem.create({
           data: {
-            id: this.generateULID(),
+            id: orderItemId,
             orderId: order.id,
             customerId: data.customerId,
             tenantId: data.tenantId,
             catalogVariantId: cartItem.catalogVariantId,
+            inventoryReservationId: reservationId,
             quantity: cartItem.quantity,
             unitPrice: cartItem.observedUnitPrice, // Verified price from cart
             totalPrice: this.calculateItemTotal(cartItem.quantity, cartItem.observedUnitPrice),
@@ -132,8 +223,8 @@ export class OrderRepository {
             createdAt: new Date(),
           },
         }),
-      ),
-    );
+      );
+    }
 
     // Update cart status to converted
     await client.cart.update({
@@ -363,6 +454,138 @@ export class OrderRepository {
   }
 
   /**
+   * Cancels an order and releases its active inventory reservations atomically.
+   *
+   * @remarks The status transition, reservation release, inventory decrement,
+   * audit movement, and status history share one transaction. If any release
+   * fails, the order is not cancelled and stock remains consistently reserved.
+   */
+  async cancelOrderAndReleaseReservations(
+    data: CancelOrderData,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Order & { items: OrderItem[] }> {
+    if (tx) {
+      return this.cancelOrderAndReleaseReservationsInTransaction(data, tx);
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await this.applyTransactionAuthContext(transaction);
+      return this.cancelOrderAndReleaseReservationsInTransaction(data, transaction);
+    });
+  }
+
+  private async cancelOrderAndReleaseReservationsInTransaction(
+    data: CancelOrderData,
+    client: Prisma.TransactionClient,
+  ): Promise<Order & { items: OrderItem[] }> {
+    this.logger.log(`Cancelling order with inventory release: ${data.orderId}`);
+
+    const order = await client.order.findFirst({
+      where: {
+        id: data.orderId,
+        tenantId: data.tenantId,
+        customerId: data.customerId,
+      },
+      include: { items: true },
+    });
+
+    if (!order) {
+      throw new NotFoundException(`Order not found: ${data.orderId}`);
+    }
+
+    this.validateStatusTransition(order.status, 'cancelled');
+
+    const updatedOrder = await client.order.update({
+      where: { id: data.orderId },
+      data: {
+        status: 'cancelled',
+        updatedAt: new Date(),
+        metadata: {
+          ...((order.metadata as Record<string, unknown>) || {}),
+          lastStatusUpdate: {
+            previousStatus: order.status,
+            newStatus: 'cancelled',
+            changedBy: data.changedBy,
+            reason: data.reason,
+            timestamp: new Date().toISOString(),
+          },
+        },
+      },
+    });
+
+    await client.orderStatusHistory.create({
+      data: {
+        id: this.generateULID(),
+        orderId: data.orderId,
+        tenantId: data.tenantId,
+        previousStatus: order.status,
+        newStatus: 'cancelled',
+        changedBy: data.changedBy,
+        actorType: data.actorType || 'user',
+        reason: data.reason,
+      },
+    });
+
+    for (const item of order.items) {
+      if (!item.inventoryReservationId) {
+        continue;
+      }
+
+      const reservation = await client.inventoryReservation.findFirst({
+        where: {
+          id: item.inventoryReservationId,
+          tenantId: data.tenantId,
+          status: 'active',
+        },
+      });
+
+      if (!reservation) {
+        continue;
+      }
+
+      const releasedRows = await client.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        UPDATE inventory_items
+        SET reserved_quantity = reserved_quantity - ${reservation.quantity},
+            updated_at = NOW()
+        WHERE id = ${reservation.inventoryId}
+          AND tenant_id = ${data.tenantId}
+          AND reserved_quantity >= ${reservation.quantity}
+        RETURNING id
+      `);
+
+      if (releasedRows.length !== 1) {
+        throw new ConflictException(
+          `Unable to release inventory reservation ${reservation.id} without corrupting stock`,
+        );
+      }
+
+      await client.inventoryReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: 'released',
+          releasedAt: new Date(),
+        },
+      });
+
+      await client.stockMovement.create({
+        data: {
+          id: this.generateULID(),
+          inventoryId: reservation.inventoryId,
+          tenantId: data.tenantId,
+          movementType: 'RELEASE',
+          quantity: reservation.quantity,
+          reason: data.reason || 'Order cancellation inventory release',
+          referenceId: item.id,
+          initiatedBy: data.changedBy,
+        },
+      });
+    }
+
+    this.logger.log(`Successfully cancelled order and released inventory: ${data.orderId}`);
+    return Object.assign(updatedOrder, { items: order.items });
+  }
+
+  /**
    * Updates shipping information with delivery provider tracking.
    *
    * @param data - Shipping update data with tracking information
@@ -551,6 +774,10 @@ interface UpdateOrderStatusData {
   changedBy: string;
   actorType?: 'user' | 'system' | 'admin';
   reason?: string;
+}
+
+interface CancelOrderData extends UpdateOrderStatusData {
+  customerId: string;
 }
 
 interface UpdateShippingData {

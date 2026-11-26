@@ -260,18 +260,16 @@ export class OrderService {
       );
     }
 
-    // Update order status to cancelled
-    const cancelledOrder = await this.orderRepository.updateOrderStatus({
+    // Cancel the order and release its stock backing atomically.
+    const cancelledOrder = await this.orderRepository.cancelOrderAndReleaseReservations({
       orderId,
       tenantId,
+      customerId,
       newStatus: 'cancelled',
       changedBy: initiatedBy,
       actorType: 'user',
       reason,
     });
-
-    // TODO: Release inventory reservations (Phase 4 integration)
-    // await this.inventoryService.releaseReservations(orderId);
 
     this.logger.log(`Successfully cancelled order: ${orderId}`);
     return this.mapToResponseDto(Object.assign(cancelledOrder, { items: [] }));

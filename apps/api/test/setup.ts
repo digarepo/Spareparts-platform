@@ -99,6 +99,12 @@ async function cleanupRedis(): Promise<void> {
  * Names must match the actual schema (quoted PascalCase for IAM models).
  */
 const CLEANUP_TABLES = [
+  'order_status_history',
+  'order_items',
+  'orders',
+  'cart_status_history',
+  'cart_items',
+  'carts',
   'auth_events',
   'inventory_audit_events',
   'stock_movements',
