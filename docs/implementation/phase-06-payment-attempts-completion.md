@@ -2,6 +2,10 @@
 
 ## Scope and integration state
 
+> **Supersession note:** the payment-session/coverage/escrow continuation is
+> recorded in `phase-06-payment-sessions-escrow-completion.md`. That document
+> supersedes the "recommended next implementation step" below for current work.
+
 This record covers the payment-attempt vertical slice implemented on
 `feat/phase-06-payment-attempts`, cut from the integrated `dev` state at
 `8117e9a`. The branch is local-only at the time of writing and has not been
