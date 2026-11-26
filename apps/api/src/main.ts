@@ -11,7 +11,7 @@ import { AppModule } from './app.module';
  * through Nest modules and middleware.
  */
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableCors({
     origin: (

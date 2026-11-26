@@ -1,6 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type {
+  PaymentProviderCapabilities,
   PaymentProviderInitiationInput,
   PaymentProviderInitiationResult,
   PaymentProviderPort,
@@ -22,13 +23,21 @@ import type {
 @Injectable()
 export class SandboxPaymentProvider implements PaymentProviderPort {
   readonly name = 'sandbox';
+  readonly capabilities: PaymentProviderCapabilities = {
+    hostedCheckout: false,
+    paymentSessions: true,
+    directPaymentIntents: true,
+    serverSideVerification: false,
+    webhookSignatureScheme: 'canonical-json-hmac' as const,
+    methods: ['mobile_money', 'card', 'bank_transfer'],
+    currencies: ['ETB'],
+  };
 
   assertAvailable(): void {
-    if (
-      process.env.NODE_ENV === 'production' &&
-      process.env.PAYMENT_PROVIDER_DRIVER !== 'sandbox'
-    ) {
-      throw new ServiceUnavailableException('No production payment provider is configured');
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'Sandbox payment provider cannot be used in production',
+      );
     }
   }
 
@@ -102,6 +111,11 @@ export class SandboxPaymentProvider implements PaymentProviderPort {
     return (
       expectedBuffer.length === actualBuffer.length && timingSafeEqual(expectedBuffer, actualBuffer)
     );
+  }
+
+  /** Sandbox webhooks already use the provider-agnostic envelope. */
+  normalizeWebhook(payload: unknown): unknown {
+    return payload;
   }
 
   /** Signs a payload for sandbox webhook tests and local development. */

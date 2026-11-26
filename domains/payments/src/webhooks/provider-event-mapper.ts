@@ -26,6 +26,12 @@ export function mapProviderEventType(eventType: string): ProviderEventTransition
         attemptStatus: 'failed',
         failureReason: 'Provider reported payment failure',
       };
+    case 'payment.cancelled':
+      return {
+        paymentStatus: 'cancelled',
+        attemptStatus: 'failed',
+        failureReason: 'Provider reported payment cancellation',
+      };
     case 'payment.timeout':
       return {
         paymentStatus: 'processing',

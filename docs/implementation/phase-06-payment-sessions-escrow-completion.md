@@ -1,5 +1,10 @@
 # Phase 6 Payment Sessions, Coverage, and Escrow — Completion Record
 
+> **Update:** the first real provider slice has now been implemented in
+> `docs/implementation/phase-06-payment-provider-adapters-completion.md`.
+> Chapa v2 hosted checkout is available behind the provider registry; Telebirr
+> and the other provider/operational items listed below remain open.
+
 ## Scope and integration state
 
 This record covers the payment-session/coverage/escrow implementation on
