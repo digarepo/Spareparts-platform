@@ -9,7 +9,8 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node ../../tooling/verify-build-artifacts.mjs packages/contracts package",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "zod": "^4.0.0",
@@ -41,6 +42,11 @@
       "require": "./dist/inventory/index.js",
       "default": "./dist/inventory/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./payments": {
+      "types": "./dist/payments/index.d.ts",
+      "require": "./dist/payments/index.js",
+      "default": "./dist/payments/index.js"
+    }
   }
 }

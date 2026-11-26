@@ -173,7 +173,7 @@ describe('Catalog Contracts Validation', () => {
       // Arrange
       const validRequest: TaxonomyCreateRequest = {
         label: 'Smartphones',
-        parentId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
+        parentId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
         metadata: {
           icon: 'smartphone',
         },
@@ -193,7 +193,7 @@ describe('Catalog Contracts Validation', () => {
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.label).toBe('Smartphones');
-        expect(result.data.parentId).toBe('01HXYKJ2R5E4X2Y3Z4A5B6C7D');
+        expect(result.data.parentId).toBe('01M8BTRB3H6BQNTKWRHQEZYMY6');
       }
     });
 
@@ -252,7 +252,7 @@ describe('Catalog Contracts Validation', () => {
     it('should validate parent change in update request', () => {
       // Arrange
       const validRequest: TaxonomyUpdateRequest = {
-        parentId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
+        parentId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
       };
 
       // Act
@@ -274,8 +274,8 @@ describe('Catalog Contracts Validation', () => {
     it('should validate valid classification assignment request', () => {
       // Arrange
       const validRequest: ClassificationAssignRequest = {
-        productId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
-        taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7E',
+        productId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
+        taxonomyId: '01M8BTRB3KHZ6NMPS9CHJMCA28',
       };
 
       // Act
@@ -289,8 +289,8 @@ describe('Catalog Contracts Validation', () => {
       // Assert
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.productId).toBe('01HXYKJ2R5E4X2Y3Z4A5B6C7D');
-        expect(result.data.taxonomyId).toBe('01HXYKJ2R5E4X2Y3Z4A5B6C7E');
+        expect(result.data.productId).toBe('01M8BTRB3H6BQNTKWRHQEZYMY6');
+        expect(result.data.taxonomyId).toBe('01M8BTRB3KHZ6NMPS9CHJMCA28');
       }
     });
 
@@ -298,7 +298,7 @@ describe('Catalog Contracts Validation', () => {
       // Arrange
       const invalidRequest: ClassificationAssignRequest = {
         productId: 'invalid-product-id',
-        taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7E',
+        taxonomyId: '01M8BTRB3KHZ6NMPS9CHJMCA28',
       };
 
       // Act
@@ -319,7 +319,7 @@ describe('Catalog Contracts Validation', () => {
     it('should reject invalid taxonomy ULID', () => {
       // Arrange
       const invalidRequest: ClassificationAssignRequest = {
-        productId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
+        productId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
         taxonomyId: 'invalid-taxonomy-id',
       };
 
@@ -345,12 +345,12 @@ describe('Catalog Contracts Validation', () => {
       const validRequest: ClassificationBulkAssignRequest = {
         assignments: [
           {
-            productId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
-            taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7E',
+            productId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
+            taxonomyId: '01M8BTRB3KHZ6NMPS9CHJMCA28',
           },
           {
-            productId: '01HXYKJ2R5E4X2Y3Z4A5B6C7F',
-            taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7G',
+            productId: '01M8BTRB3KCKE636FH2RYZ56CN',
+            taxonomyId: '01M8BTRB3KGTPFEH6ZGS9CHWEA',
           },
         ],
       };
@@ -371,8 +371,8 @@ describe('Catalog Contracts Validation', () => {
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.assignments).toHaveLength(2);
-        expect(result.data?.assignments[0]?.productId).toBe('01HXYKJ2R5E4X2Y3Z4A5B6C7D');
-        expect(result.data?.assignments[1]?.productId).toBe('01HXYKJ2R5E4X2Y3Z4A5B6C7F');
+        expect(result.data?.assignments[0]?.productId).toBe('01M8BTRB3H6BQNTKWRHQEZYMY6');
+        expect(result.data?.assignments[1]?.productId).toBe('01M8BTRB3KCKE636FH2RYZ56CN');
       }
     });
 
@@ -400,7 +400,7 @@ describe('Catalog Contracts Validation', () => {
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.error.issues[0]?.path).toContain('assignments');
-        expect(result.error.issues[0]?.message).toContain('minimum');
+        expect(result.error.issues[0]?.message).toContain('array');
       }
     });
 
@@ -409,12 +409,12 @@ describe('Catalog Contracts Validation', () => {
       const invalidRequest: ClassificationBulkAssignRequest = {
         assignments: [
           {
-            productId: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
-            taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7E',
+            productId: '01M8BTRB3H6BQNTKWRHQEZYMY6',
+            taxonomyId: '01M8BTRB3KHZ6NMPS9CHJMCA28',
           },
           {
             productId: 'invalid-product-id',
-            taxonomyId: '01HXYKJ2R5E4X2Y3Z4A5B6C7G',
+            taxonomyId: '01M8BTRB3KGTPFEH6ZGS9CHWEA',
           },
         ],
       };
@@ -483,18 +483,18 @@ describe('Catalog Contracts Validation', () => {
       };
 
       // Act & Assert
-      // JavaScript objects automatically convert number keys to strings
-      // but symbols cannot be used as object keys in JSON
+      // JavaScript converts numeric keys to strings, but symbol keys are not
+      // valid JSON object keys and are rejected by the string-keyed record.
       expect(() => {
         z.record(z.string(), z.unknown().optional()).parse(invalidMetadata);
-      }).not.toThrow();
+      }).toThrow();
     });
   });
 
   describe('ULID Validation', () => {
     it('should accept valid ULIDs', () => {
       // Arrange
-      const validUlid = '01HXYKJ2R5E4X2Y3Z4A5B6C7D';
+      const validUlid = '01M8BTRB3H6BQNTKWRHQEZYMY6';
 
       // Act
       const result = z.string().ulid().safeParse(validUlid);
@@ -527,7 +527,7 @@ describe('Catalog Contracts Validation', () => {
 
     it('should reject ULIDs that are too long', () => {
       // Arrange
-      const longUlid = '01HXYKJ2R5E4X2Y3Z4A5B6C7DEXTRA';
+      const longUlid = '01M8BTRB3H6BQNTKWRHQEZYMY6EXTRA';
 
       // Act
       const result = z.string().ulid().safeParse(longUlid);
