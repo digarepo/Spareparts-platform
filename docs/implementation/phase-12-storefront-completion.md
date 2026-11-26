@@ -2,15 +2,17 @@
 
 ## Integrated baseline
 
-The stabilized storefront purchase-journey lineage is carried by
-`foundation/commerce-integration-stable`. The branch contains, in order:
+The stabilized storefront purchase-journey lineage was carried by
+`foundation/commerce-integration-stable` and is now integrated into local `dev`
+through `3d68e63 Merge branch 'foundation/commerce-integration-stable' into dev`.
+The branch contains, in order:
 
 1. commerce/API/IAM reconciliation and repository stabilization;
 2. server-backed multi-tenant purchase journey (`5bf2729`);
 3. inventory-backed checkout hardening (`e8ffe27`);
 4. inventory checkout isolation policies (`6d34c54`).
 
-`dev` has not been merged or rewritten, and no branch has been pushed.
+No branch has been pushed; `dev` is the authoritative local integration state.
 
 ## Delivered purchase behavior
 
@@ -79,11 +81,19 @@ Latest recorded result: Nx typecheck/test/build passed for all seven projects; P
 
 Phase 12 is not yet MVP-complete under the authoritative README because payment attempts and safe payment-failure recovery are not implemented. SSR/SEO, search degradation, and optional account-surface smoke evidence also remain to be consolidated.
 
+## Repository-state reconciliation
+
+The original seven-file storefront WIP was reviewed against the delivered implementation and removed from the primary checkout because it was an incomplete intermediate implementation. In particular, its checkout client used sentinel order identity values, while the committed implementation derives customer, tenant, and cart identity server-side. Exact recovery copies are archived outside the repository at `/tmp/spareparts-stale-archive-20261126`.
+
+All remaining auxiliary worktrees are intentionally preserved as clean historical references; none contains uncommitted implementation state. The lockfile stash is also intentionally retained as a historical backup even though it is superseded by the committed dependency resolution.
+
+The old `feat/phase-6-payments` scaffold was reviewed as reference material only. It is not merge-ready under the payment contract tasks because it predates the current contracts layout, lacks coverage and exports, uses a wire-unsafe bigint money representation, and does not model the required tenant-obligation/payment session boundaries. Payment work should reimplement those concepts according to CONTRACTS-60 onward rather than merging the scaffold unchanged.
+
 ## Next-phase entry point
 
-The next build should start from `feat/payment-attempt-integration`, cut from the updated `foundation/commerce-integration-stable` branch. Initial scope:
+The next build should start from `feat/payment-attempt-integration`, fast-forwarded to the current `dev` integration state. Initial scope:
 
-1. reconcile the Phase 6 payment contracts/scaffold;
+1. reimplement the Phase 6 payment contract foundations according to CONTRACTS-60 onward;
 2. add payment intent/attempt persistence and RLS;
 3. initiate payment after order commitment without treating payment failure as order cancellation;
 4. expose safe retry/failure recovery in checkout;
