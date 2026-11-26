@@ -33,7 +33,7 @@ export class InventoryRepository {
   async findByTenantAndVariant(
     tenantId: string,
     catalogVariantId: string,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<InventoryItem | null> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
@@ -78,7 +78,7 @@ export class InventoryRepository {
     reason: string,
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<InventoryItem> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
@@ -90,7 +90,9 @@ export class InventoryRepository {
     // Get current state for CAS verification
     const current = await this.findByTenantAndVariant(tenantId, catalogVariantId, context);
     if (!current) {
-      throw new ConflictException(`Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`);
+      throw new ConflictException(
+        `Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`,
+      );
     }
 
     // ATOMIC TRANSACTION: Ensure inventory update and stock movement creation happen together
@@ -160,7 +162,7 @@ export class InventoryRepository {
 
       this.logger.log(
         `Quantities updated atomically: tenant=${tenantId}, variant=${catalogVariantId}, ` +
-        `movementId=${movementId}`
+          `movementId=${movementId}`,
       );
 
       return updatedInventory;
@@ -187,14 +189,16 @@ export class InventoryRepository {
     reason: string,
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<InventoryItem> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    this.logger.log(`Reserving stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`);
+    this.logger.log(
+      `Reserving stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`,
+    );
 
     // ATOMIC TRANSACTION: Ensure inventory update and reservation record creation happen together
     return this.prisma.db.$transaction(async (tx) => {
@@ -242,16 +246,15 @@ export class InventoryRepository {
 
         this.logger.log(
           `Stock reserved atomically: tenant=${tenantId}, variant=${catalogVariantId}, ` +
-          `quantity=${quantity}, reservationId=${reservationId}`
+            `quantity=${quantity}, reservationId=${reservationId}`,
         );
 
         return updatedInventory;
-
       } catch (error: any) {
         // Handle Prisma P2025 error (record not found) or other constraint violations
         if (error.code === 'P2025' || error.code === 'P2002') {
           throw new ConflictException(
-            `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`
+            `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`,
           );
         }
         throw error; // Re-throw other errors
@@ -279,14 +282,16 @@ export class InventoryRepository {
     reason: string,
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<InventoryItem> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    this.logger.log(`Releasing reserved stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`);
+    this.logger.log(
+      `Releasing reserved stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`,
+    );
 
     // ATOMIC TRANSACTION: Ensure inventory update and release record creation happen together
     return this.prisma.db.$transaction(async (tx) => {
@@ -300,14 +305,14 @@ export class InventoryRepository {
 
       if (!current) {
         throw new ConflictException(
-          `Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`
+          `Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`,
         );
       }
 
       // CONCURRENCY SAFETY: Ensure sufficient reserved stock exists to release
       if (current.reservedQuantity < quantity) {
         throw new ConflictException(
-          `Insufficient reserved stock: Reserved=${current.reservedQuantity}, Requested=${quantity}`
+          `Insufficient reserved stock: Reserved=${current.reservedQuantity}, Requested=${quantity}`,
         );
       }
 
@@ -353,7 +358,7 @@ export class InventoryRepository {
 
       this.logger.log(
         `Reserved stock released atomically: tenant=${tenantId}, variant=${catalogVariantId}, ` +
-        `quantity=${quantity}, releaseId=${releaseId}`
+          `quantity=${quantity}, releaseId=${releaseId}`,
       );
 
       return updatedInventory;
@@ -381,14 +386,16 @@ export class InventoryRepository {
       sortOrder?: 'asc' | 'desc';
       page: number;
       limit: number;
-    }
+    },
   ) {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    this.logger.log(`Listing inventory: tenant=${tenantId}, page=${options.page}, limit=${options.limit}`);
+    this.logger.log(
+      `Listing inventory: tenant=${tenantId}, page=${options.page}, limit=${options.limit}`,
+    );
 
     // Build where clause - ALWAYS includes tenantId
     const where: any = {
@@ -455,11 +462,7 @@ export class InventoryRepository {
    * @param context - Request context for tenant verification
    * @returns Detailed inventory with movements
    */
-  async getDetailed(
-    tenantId: string,
-    catalogVariantId: string,
-    context: RequestContext
-  ) {
+  async getDetailed(tenantId: string, catalogVariantId: string, context: RequestContext) {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
@@ -486,7 +489,9 @@ export class InventoryRepository {
     });
 
     if (!inventory) {
-      throw new ConflictException(`Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`);
+      throw new ConflictException(
+        `Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`,
+      );
     }
 
     return inventory;
@@ -509,10 +514,14 @@ export class InventoryRepository {
       return updates.onHandQuantity > 0 ? StockMovementType.INCREASE : StockMovementType.DECREASE;
     }
     if (updates.reservedQuantity !== undefined) {
-      return updates.reservedQuantity > 0 ? StockMovementType.RESERVATION : StockMovementType.RELEASE;
+      return updates.reservedQuantity > 0
+        ? StockMovementType.RESERVATION
+        : StockMovementType.RELEASE;
     }
     if (updates.allocatedQuantity !== undefined) {
-      return updates.allocatedQuantity > 0 ? StockMovementType.ALLOCATION : StockMovementType.DEALLOCATION;
+      return updates.allocatedQuantity > 0
+        ? StockMovementType.ALLOCATION
+        : StockMovementType.DEALLOCATION;
     }
     return StockMovementType.ADJUSTMENT;
   }

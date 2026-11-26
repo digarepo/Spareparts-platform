@@ -7,11 +7,13 @@ Define permitted mitigations that reduce risk without changing semantics (Domain
 ## Implementation Notes
 
 During incidents responders may:
+
 - restrict/disable non-critical capabilities
 - suppress write paths to protect invariants
 - isolate affected components or tenants
 
 Responders must not:
+
 - bypass authorization
 - mutate tenant business data directly
 - introduce undocumented behavior

@@ -1,12 +1,6 @@
 import { z } from 'zod';
-import {
-  CatalogVariantIdSchema,
-  InventoryTenantIdSchema
-} from './identifiers';
-import {
-    InventoryQuantitySchema,
-    QuantityAdjustmentSchema
- } from './quantities';
+import { CatalogVariantIdSchema, InventoryTenantIdSchema } from './identifiers';
+import { InventoryQuantitySchema, QuantityAdjustmentSchema } from './quantities';
 
 /**
  * Stock adjustment request schema.
@@ -27,7 +21,6 @@ export const StockAdjustmentRequestSchema = z.object({
   }),
 });
 export type StockAdjustmentRequest = z.infer<typeof StockAdjustmentRequestSchema>;
-
 
 /**
  * Stock adjustment response schema.
@@ -61,7 +54,8 @@ export type StockAdjustmentResponse = z.infer<typeof StockAdjustmentResponseSche
  */
 export const BulkStockAdjustmentRequestSchema = z.object({
   tenantId: InventoryTenantIdSchema,
-  adjustments: z.array(StockAdjustmentRequestSchema.omit({ tenantId: true }))
+  adjustments: z
+    .array(StockAdjustmentRequestSchema.omit({ tenantId: true }))
     .min(1, 'At least one adjustment is required')
     .max(100, 'Cannot exceed 100 adjustments per request'),
   metadata: z.object({
@@ -82,18 +76,22 @@ export type BulkStockAdjustmentRequest = z.infer<typeof BulkStockAdjustmentReque
  */
 export const BulkStockAdjustmentResponseSchema = z.object({
   success: z.boolean(),
-  results: z.array(z.object({
-    catalogVariantId: CatalogVariantIdSchema,
-    success: z.boolean(),
-    quantities: z.object({
-      onHand: InventoryQuantitySchema,
-      reserved: InventoryQuantitySchema,
-      allocated: InventoryQuantitySchema,
-      available: InventoryQuantitySchema,
-    }).optional(),
-    movementId: z.ulid().optional(),
-    error: z.string().optional(),
-  })),
+  results: z.array(
+    z.object({
+      catalogVariantId: CatalogVariantIdSchema,
+      success: z.boolean(),
+      quantities: z
+        .object({
+          onHand: InventoryQuantitySchema,
+          reserved: InventoryQuantitySchema,
+          allocated: InventoryQuantitySchema,
+          available: InventoryQuantitySchema,
+        })
+        .optional(),
+      movementId: z.ulid().optional(),
+      error: z.string().optional(),
+    }),
+  ),
   completedAt: z.date(),
 });
 export type BulkStockAdjustmentResponse = z.infer<typeof BulkStockAdjustmentResponseSchema>;

@@ -1,7 +1,7 @@
 import type {
-    InventoryQuantityBreakdown,
-    CatalogVariantId,
-    InventoryTenantId
+  InventoryQuantityBreakdown,
+  CatalogVariantId,
+  InventoryTenantId,
 } from '@spareparts/contracts';
 
 /**
@@ -117,7 +117,7 @@ export class InventoryAggregateFactory {
       available: InventoryQuantityCalculator.calculateAvailable(
         entity.onHandQuantity,
         entity.reservedQuantity,
-        entity.allocatedQuantity
+        entity.allocatedQuantity,
       ),
     };
 
@@ -152,8 +152,8 @@ export class InventoryAggregateFactory {
  *
  * @remarks
  * - Enforces all domain invariants
-   * - Provides detailed validation errors
-   * - Used by aggregate factory and operations
+ * - Provides detailed validation errors
+ * - Used by aggregate factory and operations
  */
 export class InventoryAggregateValidator {
   /**
@@ -227,7 +227,9 @@ export class InventoryAggregateValidator {
 
     const expectedAvailable = quantities.onHand - quantities.reserved - quantities.allocated;
     if (quantities.available !== expectedAvailable) {
-      throw new Error(`Available quantity must be ${expectedAvailable}, got ${quantities.available}`);
+      throw new Error(
+        `Available quantity must be ${expectedAvailable}, got ${quantities.available}`,
+      );
     }
   }
 
@@ -297,9 +299,9 @@ export class InventoryAggregateValidator {
  * Inventory quantity calculator.
  *
  * @remarks
-   * - Provides safe quantity calculations
-   * - Maintains invariant compliance
-   * - Used by domain operations
+ * - Provides safe quantity calculations
+ * - Maintains invariant compliance
+ * - Used by domain operations
  */
 export class InventoryQuantityCalculator {
   /**
@@ -380,7 +382,7 @@ export class InventoryQuantityCalculator {
    */
   static applyStockAdjustment(
     quantities: InventoryQuantityBreakdown,
-    adjustment: number
+    adjustment: number,
   ): InventoryQuantityBreakdown {
     const newOnHand = quantities.onHand + adjustment;
 
@@ -411,7 +413,7 @@ export class InventoryQuantityCalculator {
    */
   static applyReservation(
     quantities: InventoryQuantityBreakdown,
-    reservationQuantity: number
+    reservationQuantity: number,
   ): InventoryQuantityBreakdown {
     if (!this.canReserve(quantities, reservationQuantity)) {
       throw new Error('Insufficient available quantity for reservation');
@@ -421,7 +423,11 @@ export class InventoryQuantityCalculator {
       onHand: quantities.onHand,
       reserved: quantities.reserved + reservationQuantity,
       allocated: quantities.allocated,
-      available: this.calculateAvailable(quantities.onHand, quantities.reserved + reservationQuantity, quantities.allocated),
+      available: this.calculateAvailable(
+        quantities.onHand,
+        quantities.reserved + reservationQuantity,
+        quantities.allocated,
+      ),
     };
   }
 
@@ -440,7 +446,7 @@ export class InventoryQuantityCalculator {
    */
   static releaseReservation(
     quantities: InventoryQuantityBreakdown,
-    releaseQuantity: number
+    releaseQuantity: number,
   ): InventoryQuantityBreakdown {
     if (releaseQuantity > quantities.reserved) {
       throw new Error('Cannot release more than reserved quantity');
@@ -450,7 +456,11 @@ export class InventoryQuantityCalculator {
       onHand: quantities.onHand,
       reserved: quantities.reserved - releaseQuantity,
       allocated: quantities.allocated,
-      available: this.calculateAvailable(quantities.onHand, quantities.reserved - releaseQuantity, quantities.allocated),
+      available: this.calculateAvailable(
+        quantities.onHand,
+        quantities.reserved - releaseQuantity,
+        quantities.allocated,
+      ),
     };
   }
 
@@ -469,7 +479,7 @@ export class InventoryQuantityCalculator {
    */
   static applyAllocation(
     quantities: InventoryQuantityBreakdown,
-    allocationQuantity: number
+    allocationQuantity: number,
   ): InventoryQuantityBreakdown {
     if (!this.canAllocate(quantities, allocationQuantity)) {
       throw new Error('Insufficient available quantity for allocation');
@@ -479,7 +489,11 @@ export class InventoryQuantityCalculator {
       onHand: quantities.onHand,
       reserved: quantities.reserved,
       allocated: quantities.allocated + allocationQuantity,
-      available: this.calculateAvailable(quantities.onHand, quantities.reserved, quantities.allocated + allocationQuantity),
+      available: this.calculateAvailable(
+        quantities.onHand,
+        quantities.reserved,
+        quantities.allocated + allocationQuantity,
+      ),
     };
   }
 
@@ -498,7 +512,7 @@ export class InventoryQuantityCalculator {
    */
   static reverseAllocation(
     quantities: InventoryQuantityBreakdown,
-    reversalQuantity: number
+    reversalQuantity: number,
   ): InventoryQuantityBreakdown {
     if (reversalQuantity > quantities.allocated) {
       throw new Error('Cannot reverse more than allocated quantity');
@@ -508,7 +522,11 @@ export class InventoryQuantityCalculator {
       onHand: quantities.onHand,
       reserved: quantities.reserved,
       allocated: quantities.allocated - reversalQuantity,
-      available: this.calculateAvailable(quantities.onHand, quantities.reserved, quantities.allocated - reversalQuantity),
+      available: this.calculateAvailable(
+        quantities.onHand,
+        quantities.reserved,
+        quantities.allocated - reversalQuantity,
+      ),
     };
   }
 }

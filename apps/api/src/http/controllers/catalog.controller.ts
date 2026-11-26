@@ -15,20 +15,15 @@ import {
   BadRequestException,
   ForbiddenException,
   InternalServerErrorException,
+  UseGuards,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-  ApiQuery,
-  ApiBody,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type {
   ProductCreateRequest,
   ProductUpdateRequest,
   ProductResponse,
   ProductListResponse,
+  VariantListResponse,
   CatalogListQuery,
   ProductStatus,
   VariantCreateRequest,
@@ -46,6 +41,7 @@ import type {
 } from '@spareparts/contracts';
 import { CatalogService } from '../../catalog/catalog.service';
 import { CurrentRequest } from '../decorators/tenant-context.decorator';
+import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
 import type { RequestContext } from '@spareparts/contracts';
 
 /**
@@ -57,6 +53,7 @@ import type { RequestContext } from '@spareparts/contracts';
  * - **Invariants:** all operations require tenant context and are RLS-enforced
  */
 @ApiTags('catalog')
+@UseGuards(OptionalAuthGuard)
 @Controller('catalog')
 export class CatalogController {
   private readonly logger = new Logger(CatalogController.name);
@@ -83,29 +80,29 @@ export class CatalogController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new product' })
   @ApiBody({ type: 'ProductCreateRequest' })
-  @ApiResponse({ status: 201, description: 'Product created successfully', type: 'ProductResponse' })
+  @ApiResponse({
+    status: 201,
+    description: 'Product created successfully',
+    type: 'ProductResponse',
+  })
   @ApiResponse({ status: 400, description: 'Invalid request payload' })
   @ApiResponse({
     status: 409,
-    description: 'Product slug already exists in tenant'
+    description: 'Product slug already exists in tenant',
   })
   @ApiResponse({
     status: 500,
-    description: 'Internal server error'
+    description: 'Internal server error',
   })
   public async createProduct(
     @Body() request: ProductCreateRequest,
-    ctx: RequestContext,
+    @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.log(
-      `Creating product: ${request.slug} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Creating product: ${request.slug} for tenant: ${ctx.tenantId}`);
 
     const product = await this.catalogService.createProduct(request, ctx);
 
-    this.logger.log(
-      `Product created successfully: ${product.id} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Product created successfully: ${product.id} for tenant: ${ctx.tenantId}`);
 
     return product;
   }
@@ -132,50 +129,43 @@ export class CatalogController {
   @Patch('products/:productId')
   @ApiOperation({
     summary: 'Update an existing product',
-    description: 'Partially updates a product. Only provided fields are updated. Status transitions are validated.'
+    description:
+      'Partially updates a product. Only provided fields are updated. Status transitions are validated.',
   })
   @ApiParam({
     name: 'productId',
     description: 'Product ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiBody({ type: 'ProductUpdateRequest' })
   @ApiResponse({
     status: 200,
     description: 'Product successfully updated',
-    type: 'ProductResponse'
+    type: 'ProductResponse',
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid request payload or status transition'
+    description: 'Invalid request payload or status transition',
   })
   @ApiResponse({
     status: 404,
-    description: 'Product not found or not accessible'
+    description: 'Product not found or not accessible',
   })
   @ApiResponse({
     status: 409,
-    description: 'Product slug already exists in tenant'
+    description: 'Product slug already exists in tenant',
   })
   public async updateProduct(
     @Param('productId') productId: string,
     @Body() request: ProductUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.log(
-      `Updating product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Updating product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
-      const product = await this.catalogService.updateProduct(
-        productId,
-        request,
-        ctx,
-      );
+      const product = await this.catalogService.updateProduct(productId, request, ctx);
 
-      this.logger.log(
-        `Product updated successfully: ${productId} for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Product updated successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
@@ -196,9 +186,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to update product due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to update product due to internal error');
     }
   }
 
@@ -221,46 +209,47 @@ export class CatalogController {
   @Get('products')
   @ApiOperation({
     summary: 'List products with filtering and pagination',
-    description: 'Returns paginated list of products. Defaults to published products. Supports status, taxonomy, and search filters.'
+    description:
+      'Returns paginated list of products. Defaults to published products. Supports status, taxonomy, and search filters.',
   })
   @ApiQuery({
     name: 'page',
     required: false,
     description: 'Page number (zero-based)',
-    example: 0
+    example: 0,
   })
   @ApiQuery({
     name: 'limit',
     required: false,
     description: 'Items per page (1-100)',
-    example: 20
+    example: 20,
   })
   @ApiQuery({
     name: 'status',
     required: false,
     description: 'Product status filter',
-    example: 'published'
+    example: 'published',
   })
   @ApiQuery({
     name: 'taxonomyId',
     required: false,
     description: 'Filter by taxonomy category',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiQuery({
     name: 'search',
     required: false,
     description: 'Free-text search term',
-    example: 'spare part'
+    example: 'spare part',
   })
   @ApiResponse({
     status: 200,
     description: 'Products retrieved successfully',
-    type: 'ProductListResponse'
+    type: 'ProductListResponse',
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid query parameters'
+    description: 'Invalid query parameters',
   })
   public async listProducts(
     @Query() query: CatalogListQuery,
@@ -273,24 +262,17 @@ export class CatalogController {
     try {
       const result = await this.catalogService.listProducts(query, ctx);
 
-      this.logger.log(
-        `Listed ${result.products.length} products for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Listed ${result.products.length} products for tenant: ${ctx.tenantId}`);
 
       return result;
     } catch (error) {
-      this.logger.error(
-        `Failed to list products for tenant: ${ctx.tenantId}`,
-        error,
-      );
+      this.logger.error(`Failed to list products for tenant: ${ctx.tenantId}`, error);
 
       if (error instanceof BadRequestException) {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to list products due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to list products due to internal error');
     }
   }
 
@@ -316,44 +298,41 @@ export class CatalogController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Publish a product',
-    description: 'Explicitly publishes a product making it publicly visible. Validates required data and sets published timestamp.'
+    description:
+      'Explicitly publishes a product making it publicly visible. Validates required data and sets published timestamp.',
   })
   @ApiParam({
     name: 'productId',
     description: 'Product ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiResponse({
     status: 200,
     description: 'Product successfully published',
-    type: 'ProductResponse'
+    type: 'ProductResponse',
   })
   @ApiResponse({
     status: 400,
-    description: 'Product cannot be published (missing required data)'
+    description: 'Product cannot be published (missing required data)',
   })
   @ApiResponse({
     status: 404,
-    description: 'Product not found or not accessible'
+    description: 'Product not found or not accessible',
   })
   @ApiResponse({
     status: 409,
-    description: 'Product is already published'
+    description: 'Product is already published',
   })
   public async publishProduct(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.log(
-      `Publishing product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Publishing product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
       const product = await this.catalogService.publishProduct(productId, ctx);
 
-      this.logger.log(
-        `Product published successfully: ${productId} for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Product published successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
@@ -374,9 +353,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to publish product due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to publish product due to internal error');
     }
   }
 
@@ -397,36 +374,33 @@ export class CatalogController {
   @Get('products/:productId')
   @ApiOperation({
     summary: 'Get a product by ID',
-    description: 'Retrieves a single product with variants and inventory. Access is limited to tenant scope.'
+    description:
+      'Retrieves a single product with variants and inventory. Access is limited to tenant scope.',
   })
   @ApiParam({
     name: 'productId',
     description: 'Product ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiResponse({
     status: 200,
     description: 'Product retrieved successfully',
-    type: 'ProductResponse'
+    type: 'ProductResponse',
   })
   @ApiResponse({
     status: 404,
-    description: 'Product not found or not accessible'
+    description: 'Product not found or not accessible',
   })
   public async getProduct(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.log(
-      `Retrieving product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Retrieving product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
       const product = await this.catalogService.getProduct(productId, ctx);
 
-      this.logger.log(
-        `Product retrieved successfully: ${productId} for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Product retrieved successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
@@ -439,9 +413,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to retrieve product due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to retrieve product due to internal error');
     }
   }
 
@@ -466,29 +438,29 @@ export class CatalogController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a new variant',
-    description: 'Creates a new variant under a specified product. SKU must be unique per tenant.'
+    description: 'Creates a new variant under a specified product. SKU must be unique per tenant.',
   })
   @ApiBody({ type: 'VariantCreateRequest' })
   @ApiResponse({
     status: 201,
     description: 'Variant successfully created',
-    type: 'ProductResponse' // Returns updated product with variants
+    type: 'ProductResponse', // Returns updated product with variants
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid request payload'
+    description: 'Invalid request payload',
   })
   @ApiResponse({
     status: 404,
-    description: 'Product not found or not accessible'
+    description: 'Product not found or not accessible',
   })
   @ApiResponse({
     status: 409,
-    description: 'SKU already exists in tenant'
+    description: 'SKU already exists in tenant',
   })
   @ApiResponse({
     status: 500,
-    description: 'Internal server error'
+    description: 'Internal server error',
   })
   public async createVariant(
     @Body() request: VariantCreateRequest,
@@ -524,9 +496,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to create variant due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to create variant due to internal error');
     }
   }
 
@@ -551,57 +521,47 @@ export class CatalogController {
   @Patch('variants/:variantId')
   @ApiOperation({
     summary: 'Update an existing variant',
-    description: 'Partially updates a variant. Only provided fields are updated. SKU changes must remain unique per tenant.'
+    description:
+      'Partially updates a variant. Only provided fields are updated. SKU changes must remain unique per tenant.',
   })
   @ApiParam({
     name: 'variantId',
     description: 'Variant ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiBody({ type: 'VariantUpdateRequest' })
   @ApiResponse({
     status: 200,
     description: 'Variant successfully updated',
-    type: 'ProductResponse' // Returns updated product with variants
+    type: 'ProductResponse', // Returns updated product with variants
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid request payload'
+    description: 'Invalid request payload',
   })
   @ApiResponse({
     status: 404,
-    description: 'Variant not found or not accessible'
+    description: 'Variant not found or not accessible',
   })
   @ApiResponse({
     status: 409,
-    description: 'SKU already exists in tenant'
+    description: 'SKU already exists in tenant',
   })
   public async updateVariant(
     @Param('variantId') variantId: string,
     @Body() request: VariantUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<ProductResponse> {
-    this.logger.log(
-      `Updating variant: ${variantId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Updating variant: ${variantId} in tenant: ${ctx.tenantId}`);
 
     try {
-      const product = await this.catalogService.updateVariant(
-        variantId,
-        request,
-        ctx,
-      );
+      const product = await this.catalogService.updateVariant(variantId, request, ctx);
 
-      this.logger.log(
-        `Variant updated successfully: ${variantId} in tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Variant updated successfully: ${variantId} in tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
-      this.logger.error(
-        `Failed to update variant: ${variantId} in tenant: ${ctx.tenantId}`,
-        error,
-      );
+      this.logger.error(`Failed to update variant: ${variantId} in tenant: ${ctx.tenantId}`, error);
 
       if (error instanceof NotFoundException) {
         throw error;
@@ -615,9 +575,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to update variant due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to update variant due to internal error');
     }
   }
 
@@ -638,36 +596,33 @@ export class CatalogController {
   @Get('variants/:variantId')
   @ApiOperation({
     summary: 'Get a variant by ID',
-    description: 'Retrieves a single variant with product information. Access is limited to tenant scope.'
+    description:
+      'Retrieves a single variant with product information. Access is limited to tenant scope.',
   })
   @ApiParam({
     name: 'variantId',
     description: 'Variant ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiResponse({
     status: 200,
     description: 'Variant retrieved successfully',
-    type: 'ProductResponse' // Returns product with the specific variant
+    type: 'ProductResponse', // Returns product with the specific variant
   })
   @ApiResponse({
     status: 404,
-    description: 'Variant not found or not accessible'
+    description: 'Variant not found or not accessible',
   })
   public async getVariant(
     @Param('variantId') variantId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
-    this.logger.log(
-      `Retrieving variant: ${variantId} for tenant: ${ctx.tenantId}`,
-    );
+  ): Promise<VariantListResponse['data'][number]> {
+    this.logger.log(`Retrieving variant: ${variantId} for tenant: ${ctx.tenantId}`);
 
     try {
       const product = await this.catalogService.getVariant(variantId, ctx);
 
-      this.logger.log(
-        `Variant retrieved successfully: ${variantId} for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Variant retrieved successfully: ${variantId} for tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
@@ -680,9 +635,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to retrieve variant due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to retrieve variant due to internal error');
     }
   }
 
@@ -704,36 +657,32 @@ export class CatalogController {
   @Get('products/:productId/variants')
   @ApiOperation({
     summary: 'List variants for a product',
-    description: 'Returns all variants for a specified product. Access is limited to tenant scope.'
+    description: 'Returns all variants for a specified product. Access is limited to tenant scope.',
   })
   @ApiParam({
     name: 'productId',
     description: 'Product ULID identifier',
-    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D'
+    example: '01HXYKJ2R5E4X2Y3Z4A5B6C7D',
   })
   @ApiResponse({
     status: 200,
     description: 'Variants retrieved successfully',
-    type: 'ProductResponse' // Returns product with all variants
+    type: 'ProductResponse', // Returns product with all variants
   })
   @ApiResponse({
     status: 404,
-    description: 'Product not found or not accessible'
+    description: 'Product not found or not accessible',
   })
   public async listVariants(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
-    this.logger.log(
-      `Listing variants for product: ${productId} in tenant: ${ctx.tenantId}`,
-    );
+  ): Promise<VariantListResponse> {
+    this.logger.log(`Listing variants for product: ${productId} in tenant: ${ctx.tenantId}`);
 
     try {
       const product = await this.catalogService.listVariants(productId, ctx);
 
-      this.logger.log(
-        `Listed variants for product: ${productId} in tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Listed variants for product: ${productId} in tenant: ${ctx.tenantId}`);
 
       return product;
     } catch (error) {
@@ -746,9 +695,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to list variants due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to list variants due to internal error');
     }
   }
 
@@ -771,21 +718,21 @@ export class CatalogController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create taxonomy node' })
   @ApiBody({ type: 'TaxonomyCreateRequest' })
-  @ApiResponse({ status: 201, description: 'Taxonomy node created successfully', type: 'TaxonomyResponse' })
+  @ApiResponse({
+    status: 201,
+    description: 'Taxonomy node created successfully',
+    type: 'TaxonomyResponse',
+  })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
   @ApiResponse({ status: 409, description: 'Label already exists in parent scope' })
   public async createTaxonomy(
     @Body() request: TaxonomyCreateRequest,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.log(
-      `Creating taxonomy: ${request.label} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Creating taxonomy: ${request.label} in tenant: ${ctx.tenantId}`);
     try {
       const taxonomy = await this.catalogService.createTaxonomy(request, ctx);
-      this.logger.log(
-        `Taxonomy created successfully: ${taxonomy.id} in tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Taxonomy created successfully: ${taxonomy.id} in tenant: ${ctx.tenantId}`);
       return taxonomy;
     } catch (error) {
       this.logger.error(
@@ -797,9 +744,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to create taxonomy due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to create taxonomy due to internal error');
     }
   }
 
@@ -824,7 +769,11 @@ export class CatalogController {
   @ApiOperation({ summary: 'Update taxonomy node' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
   @ApiBody({ type: 'TaxonomyUpdateRequest' })
-  @ApiResponse({ status: 200, description: 'Taxonomy node updated successfully', type: 'TaxonomyResponse' })
+  @ApiResponse({
+    status: 200,
+    description: 'Taxonomy node updated successfully',
+    type: 'TaxonomyResponse',
+  })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
   @ApiResponse({ status: 404, description: 'Taxonomy node not found' })
   @ApiResponse({ status: 409, description: 'Label already exists in parent scope' })
@@ -833,18 +782,10 @@ export class CatalogController {
     @Body() request: TaxonomyUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.log(
-      `Updating taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Updating taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`);
     try {
-      const taxonomy = await this.catalogService.updateTaxonomy(
-        taxonomyId,
-        request,
-        ctx,
-      );
-      this.logger.log(
-        `Taxonomy updated successfully: ${taxonomyId} in tenant: ${ctx.tenantId}`,
-      );
+      const taxonomy = await this.catalogService.updateTaxonomy(taxonomyId, request, ctx);
+      this.logger.log(`Taxonomy updated successfully: ${taxonomyId} in tenant: ${ctx.tenantId}`);
       return taxonomy;
     } catch (error) {
       this.logger.error(
@@ -852,13 +793,15 @@ export class CatalogController {
         error,
       );
 
-      if (error instanceof NotFoundException || error instanceof ConflictException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ConflictException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to update taxonomy due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to update taxonomy due to internal error');
     }
   }
 
@@ -878,20 +821,20 @@ export class CatalogController {
   @Get('taxonomies/:taxonomyId')
   @ApiOperation({ summary: 'Get taxonomy node by ID' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
-  @ApiResponse({ status: 200, description: 'Taxonomy node retrieved successfully', type: 'TaxonomyResponse' })
+  @ApiResponse({
+    status: 200,
+    description: 'Taxonomy node retrieved successfully',
+    type: 'TaxonomyResponse',
+  })
   @ApiResponse({ status: 404, description: 'Taxonomy node not found' })
   public async getTaxonomy(
     @Param('taxonomyId') taxonomyId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.log(
-      `Retrieving taxonomy: ${taxonomyId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Retrieving taxonomy: ${taxonomyId} for tenant: ${ctx.tenantId}`);
     try {
       const taxonomy = await this.catalogService.getTaxonomy(taxonomyId, ctx);
-      this.logger.log(
-        `Taxonomy retrieved successfully: ${taxonomyId} for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Taxonomy retrieved successfully: ${taxonomyId} for tenant: ${ctx.tenantId}`);
       return taxonomy;
     } catch (error) {
       this.logger.error(
@@ -903,9 +846,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to retrieve taxonomy due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to retrieve taxonomy due to internal error');
     }
   }
 
@@ -922,28 +863,23 @@ export class CatalogController {
    */
   @Get('taxonomies')
   @ApiOperation({ summary: 'List all taxonomy nodes' })
-  @ApiResponse({ status: 200, description: 'Taxonomy nodes retrieved successfully', type: 'TaxonomyListResponse' })
+  @ApiResponse({
+    status: 200,
+    description: 'Taxonomy nodes retrieved successfully',
+    type: 'TaxonomyListResponse',
+  })
   public async listTaxonomies(
     @CurrentRequest() ctx: RequestContext,
   ): Promise<TaxonomyListResponse> {
-    this.logger.log(
-      `Listing taxonomies for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Listing taxonomies for tenant: ${ctx.tenantId}`);
     try {
       const taxonomies = await this.catalogService.listTaxonomies(ctx);
-      this.logger.log(
-        `Listed ${taxonomies.total} taxonomies for tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Listed ${taxonomies.total} taxonomies for tenant: ${ctx.tenantId}`);
       return taxonomies;
     } catch (error) {
-      this.logger.error(
-        `Failed to list taxonomies for tenant: ${ctx.tenantId}`,
-        error,
-      );
+      this.logger.error(`Failed to list taxonomies for tenant: ${ctx.tenantId}`, error);
 
-      throw new InternalServerErrorException(
-        'Failed to list taxonomies due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to list taxonomies due to internal error');
     }
   }
 
@@ -968,7 +904,11 @@ export class CatalogController {
   @ApiOperation({ summary: 'Assign product to taxonomy node' })
   @ApiParam({ name: 'productId', description: 'Product ID' })
   @ApiBody({ type: 'ClassificationAssignRequest' })
-  @ApiResponse({ status: 201, description: 'Classification assignment created successfully', type: 'ClassificationAssignmentResponse' })
+  @ApiResponse({
+    status: 201,
+    description: 'Classification assignment created successfully',
+    type: 'ClassificationAssignmentResponse',
+  })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
   @ApiResponse({ status: 404, description: 'Product or taxonomy not found' })
   @ApiResponse({ status: 409, description: 'Assignment already exists' })
@@ -992,7 +932,11 @@ export class CatalogController {
         error,
       );
 
-      if (error instanceof NotFoundException || error instanceof ConflictException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ConflictException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
 
@@ -1069,15 +1013,17 @@ export class CatalogController {
   @Get('products/:productId/classifications')
   @ApiOperation({ summary: 'List product classifications' })
   @ApiParam({ name: 'productId', description: 'Product ID' })
-  @ApiResponse({ status: 200, description: 'Product classifications retrieved successfully', type: 'ClassificationListResponse' })
+  @ApiResponse({
+    status: 200,
+    description: 'Product classifications retrieved successfully',
+    type: 'ClassificationListResponse',
+  })
   @ApiResponse({ status: 404, description: 'Product not found' })
   public async listProductClassifications(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<ClassificationListResponse> {
-    this.logger.log(
-      `Listing classifications for product ${productId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Listing classifications for product ${productId} in tenant: ${ctx.tenantId}`);
     try {
       const classifications = await this.catalogService.listProductClassifications(productId, ctx);
       this.logger.log(
@@ -1118,7 +1064,11 @@ export class CatalogController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Bulk assign products to taxonomy nodes' })
   @ApiBody({ type: 'ClassificationBulkAssignRequest' })
-  @ApiResponse({ status: 201, description: 'Bulk classification assignments processed', type: 'ClassificationBulkAssignResponse' })
+  @ApiResponse({
+    status: 201,
+    description: 'Bulk classification assignments processed',
+    type: 'ClassificationBulkAssignResponse',
+  })
   @ApiResponse({ status: 400, description: 'Invalid request data' })
   public async bulkAssignProductsToTaxonomy(
     @Body() request: ClassificationBulkAssignRequest,
@@ -1134,10 +1084,7 @@ export class CatalogController {
       );
       return results;
     } catch (error) {
-      this.logger.error(
-        `Failed to bulk assign classifications in tenant: ${ctx.tenantId}`,
-        error,
-      );
+      this.logger.error(`Failed to bulk assign classifications in tenant: ${ctx.tenantId}`, error);
 
       if (error instanceof BadRequestException) {
         throw error;
@@ -1168,15 +1115,17 @@ export class CatalogController {
   @Delete('taxonomies/:taxonomyId/soft')
   @ApiOperation({ summary: 'Soft delete taxonomy node' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
-  @ApiResponse({ status: 200, description: 'Taxonomy node soft deleted successfully', type: 'TaxonomyResponse' })
+  @ApiResponse({
+    status: 200,
+    description: 'Taxonomy node soft deleted successfully',
+    type: 'TaxonomyResponse',
+  })
   @ApiResponse({ status: 404, description: 'Taxonomy node not found' })
   public async softDeleteTaxonomy(
     @Param('taxonomyId') taxonomyId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<TaxonomyResponse> {
-    this.logger.log(
-      `Soft deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Soft deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`);
     try {
       const taxonomy = await this.catalogService.softDeleteTaxonomy(taxonomyId, ctx);
       this.logger.log(
@@ -1225,9 +1174,7 @@ export class CatalogController {
     @Param('taxonomyId') taxonomyId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<{ message: string }> {
-    this.logger.log(
-      `Hard deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Hard deleting taxonomy: ${taxonomyId} in tenant: ${ctx.tenantId}`);
     try {
       // Check for platform permissions
       if (ctx.actor.kind !== 'platform') {
@@ -1280,14 +1227,10 @@ export class CatalogController {
     @Param('variantId') variantId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<any> {
-    this.logger.log(
-      `Soft deleting variant: ${variantId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Soft deleting variant: ${variantId} in tenant: ${ctx.tenantId}`);
     try {
       const variant = await this.catalogService.softDeleteVariant(variantId, ctx);
-      this.logger.log(
-        `Variant soft deleted successfully: ${variantId} in tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Variant soft deleted successfully: ${variantId} in tenant: ${ctx.tenantId}`);
       return variant;
     } catch (error) {
       this.logger.error(
@@ -1299,9 +1242,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to soft delete variant due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to soft delete variant due to internal error');
     }
   }
 
@@ -1331,9 +1272,7 @@ export class CatalogController {
     @Param('variantId') variantId: string,
     @CurrentRequest() ctx: RequestContext,
   ): Promise<{ message: string }> {
-    this.logger.log(
-      `Hard deleting variant: ${variantId} in tenant: ${ctx.tenantId}`,
-    );
+    this.logger.log(`Hard deleting variant: ${variantId} in tenant: ${ctx.tenantId}`);
     try {
       // Check for platform permissions
       if (ctx.actor.kind !== 'platform') {
@@ -1341,9 +1280,7 @@ export class CatalogController {
       }
 
       await this.catalogService.hardDeleteVariant(variantId, ctx);
-      this.logger.log(
-        `Variant hard deleted successfully: ${variantId} in tenant: ${ctx.tenantId}`,
-      );
+      this.logger.log(`Variant hard deleted successfully: ${variantId} in tenant: ${ctx.tenantId}`);
       return { message: 'Variant hard deleted successfully' };
     } catch (error) {
       this.logger.error(
@@ -1355,9 +1292,7 @@ export class CatalogController {
         throw error;
       }
 
-      throw new InternalServerErrorException(
-        'Failed to hard delete variant due to internal error',
-      );
+      throw new InternalServerErrorException('Failed to hard delete variant due to internal error');
     }
   }
 }

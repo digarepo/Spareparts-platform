@@ -7,6 +7,7 @@ Provide category browsing UX and breadcrumbs for navigation.
 ## Implementation Notes
 
 Implement components:
+
 - `CategoryNav`
 - `Breadcrumbs`
 

@@ -1,6 +1,7 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { withAuthContext, AuthContext } from "./auth-context.extension";
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
+import { withAuthContext, PrismaAuthContext } from './auth-context.extension';
 
 /**
  * Extended Prisma client with auth context capabilities.
@@ -11,8 +12,8 @@ import { withAuthContext, AuthContext } from "./auth-context.extension";
  * - Used for type-safe service implementation
  */
 interface ExtendedPrismaClient extends PrismaClient {
-  $setAuthContext(context: AuthContext): void;
-  $getAuthContext(): AuthContext | undefined;
+  $setAuthContext(context: PrismaAuthContext): void;
+  $getAuthContext(): PrismaAuthContext | undefined;
 }
 
 /**
@@ -30,7 +31,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   private prismaWithAuth!: ExtendedPrismaClient;
 
   constructor() {
-    this.prisma = new PrismaClient();
+    this.prisma = createPrismaClient(process.env.DATABASE_URL);
   }
 
   /**
@@ -61,7 +62,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
    * - All subsequent queries will use this context for RLS
    * - Context automatically clears when request completes
    */
-  setAuthContext(context: AuthContext): void {
+  setAuthContext(context: PrismaAuthContext): void {
     this.prismaWithAuth.$setAuthContext(context);
   }
 
@@ -70,7 +71,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
    *
    * @returns Current auth context or undefined
    */
-  getAuthContext(): AuthContext | undefined {
+  getAuthContext(): PrismaAuthContext | undefined {
     return this.prismaWithAuth.$getAuthContext();
   }
 

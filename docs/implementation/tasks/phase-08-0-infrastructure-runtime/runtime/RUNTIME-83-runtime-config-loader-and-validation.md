@@ -1,4 +1,5 @@
 # Task: RUNTIME-83 — Runtime config loader + validation (startup fail-fast)
+
 Blueprint: Domain B (config external to domain), Domain AE (ops independence)
 Phase: 08 Infrastructure & Runtime
 
@@ -16,27 +17,27 @@ Implement a single runtime configuration loader that validates all required envi
 
 ## Implementation Location
 
-* packages/runtime/src/config/runtime-config.ts
-* apps/api/src/bootstrap/config.ts
-* apps/worker/src/bootstrap/config.ts
+- packages/runtime/src/config/runtime-config.ts
+- apps/api/src/bootstrap/config.ts
+- apps/worker/src/bootstrap/config.ts
 
 ## Implementation Notes
 
-* Domain packages must not read env vars.
-* Validation must:
-  * verify presence
-  * verify formats
-  * ensure environment isolation (no shared secrets)
-* Fail fast at startup rather than failing mid-request.
+- Domain packages must not read env vars.
+- Validation must:
+  - verify presence
+  - verify formats
+  - ensure environment isolation (no shared secrets)
+- Fail fast at startup rather than failing mid-request.
 
 ## Acceptance Criteria
 
-* API and worker boot with validated config.
-* Misconfiguration prevents startup.
+- API and worker boot with validated config.
+- Misconfiguration prevents startup.
 
 ## Dependencies
 
-* Domain B
+- Domain B
 
 ## Estimated Effort
 

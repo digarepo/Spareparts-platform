@@ -10,7 +10,7 @@
       "dependsOn": ["^build", "generate"]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^typecheck", "generate"],
       "cache": true
     },
     "preview": {
@@ -18,21 +18,31 @@
       "cache": false
     },
     "generate": {
-      "cache": true
+      "cache": false
     },
     "migrate:dev": {
       "dependsOn": ["^migrate:dev"]
     },
     "migrate:deploy": {
       "dependsOn": ["^migrate:deploy"]
+    },
+    "test": {
+      "dependsOn": ["^test", "generate"]
     }
   },
   "plugins": [
     {
+      "plugin": "@nx/js/typescript",
+      "options": {
+        "typecheck": {
+          "targetName": "typecheck"
+        }
+      }
+    },
+    {
       "plugin": "@nx/vite/plugin",
       "options": {
         "buildTargetName": "build",
-        "testTargetName": "test",
         "serveTargetName": "serve",
         "devTargetName": "dev",
         "previewTargetName": "preview",
@@ -40,6 +50,13 @@
         "typecheckTargetName": "typecheck",
         "buildDepsTargetName": "build-deps",
         "watchDepsTargetName": "watch-deps"
+      }
+    },
+    {
+      "plugin": "@nx/vitest",
+      "include": ["**/vitest.config.{js,ts,mjs,mts,cjs,cts}"],
+      "options": {
+        "testTargetName": "test"
       }
     }
   ],
@@ -51,5 +68,8 @@
       }
     }
   },
-  "analytics": true
+  "analytics": true,
+  "affected": {
+    "legacy": true
+  }
 }

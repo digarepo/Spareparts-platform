@@ -3,6 +3,7 @@
 This phase operationalizes the rules that make release and cutover a deliberate, auditable governance act.
 
 Primary blueprints:
+
 - Domain AF — Release Readiness & Launch Governance
 - Domain AG — Migration, Cutover & Change Governance
 

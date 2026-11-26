@@ -1,4 +1,4 @@
-import { ulid } from "ulid";
+import { ulid } from 'ulid';
 
 /**
  * Represents a globally unique identifier used across the platform.

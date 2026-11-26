@@ -13,75 +13,81 @@ export function createMockPrisma() {
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
-    
+
     // AuthContext extension methods
     $setAuthContext: vi.fn(),
     $getAuthContext: vi.fn(),
-    
+
     // $extends method that properly simulates the auth-context extension
     $extends: vi.fn().mockImplementation((extension) => {
       const extendedClient = { ...mockPrisma };
-      
+
       // Store the extension for later use
       (extendedClient as any)._authExtension = extension;
-      
+
       // Wrap model operations with auth context checks
       const wrapOperation = (modelName: string, operationName: string, originalFn: any) => {
         return vi.fn().mockImplementation(async (...args) => {
           // Simulate the auth context check from auth-context.extension.ts
           const authContext = getCurrentAuthContext();
-          
+
           // Check if this is a system model that can operate without context
-          const isSystemModel = (model: string) => 
+          const isSystemModel = (model: string) =>
             ['AuthEvent', 'Tenant', 'Migration'].includes(model);
-          
+
           // Fail-closed logic: require auth context for protected models
           if (!authContext && !isSystemModel(modelName)) {
-            const error = new Error(`Access denied: Model '${modelName}' requires authentication context`);
+            const error = new Error(
+              `Access denied: Model '${modelName}' requires authentication context`,
+            );
             error.name = 'PrismaClientKnownRequestError';
             (error as any).code = 'P2002';
             (error as any).meta = {
               model: modelName,
               operation: operationName,
               reason: 'AUTH_CONTEXT_REQUIRED',
-              timestamp: new Date().toISOString()
+              timestamp: new Date().toISOString(),
             };
             throw error;
           }
-          
+
           // Log internal system bypasses
           if (authContext?.isInternalSystem) {
-            console.warn(`INTERNAL SYSTEM BYPASS: ${(authContext as any).systemType} accessing ${modelName}.${operationName}`);
+            console.warn(
+              `INTERNAL SYSTEM BYPASS: ${(authContext as any).systemType} accessing ${modelName}.${operationName}`,
+            );
           }
-          
+
           // Execute the original operation
           return originalFn(...args);
         });
       };
-      
+
       // Wrap all model operations
-      Object.keys(mockPrisma).forEach(modelName => {
-        if (typeof mockPrisma[modelName] === 'object' && 
-            !modelName.startsWith('$') && 
-            modelName !== '_authExtension') {
+      Object.keys(mockPrisma).forEach((modelName) => {
+        if (
+          typeof mockPrisma[modelName] === 'object' &&
+          !modelName.startsWith('$') &&
+          modelName !== '_authExtension'
+        ) {
           const model = mockPrisma[modelName];
           extendedClient[modelName] = {};
-          
-          Object.keys(model).forEach(operationName => {
+
+          Object.keys(model).forEach((operationName) => {
             if (typeof model[operationName] === 'function') {
               extendedClient[modelName][operationName] = wrapOperation(
-                modelName, 
-                operationName, 
-                model[operationName]
+                modelName,
+                operationName,
+                model[operationName],
               );
             }
           });
         }
       });
-      
+
       return extendedClient;
     }),
-    
+
     // Model definitions - these will be extended in tests
     identity: {
       findMany: vi.fn(),
@@ -145,7 +151,7 @@ export function createMockPrisma() {
       create: vi.fn(),
     },
   };
-  
+
   return mockPrisma;
 }
 
@@ -154,11 +160,11 @@ export function createMockPrisma() {
  */
 class MockAsyncLocalStorage<T> {
   private store: T | undefined;
-  
+
   getStore(): T | undefined {
     return this.store;
   }
-  
+
   run<R>(store: T, callback: (...args: any[]) => R): R {
     const previousStore = this.store;
     this.store = store;

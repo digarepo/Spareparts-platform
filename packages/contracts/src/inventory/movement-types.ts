@@ -32,4 +32,4 @@ export const StockMovementTypeSchema = [
 /**
  * Type inference for StockMovementType.
  */
-export type StockMovementType = typeof StockMovementTypeSchema[number];
+export type StockMovementType = (typeof StockMovementTypeSchema)[number];

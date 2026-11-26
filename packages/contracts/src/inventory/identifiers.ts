@@ -11,7 +11,6 @@ import { z } from 'zod';
 export const InventoryItemIdSchema = z.ulid();
 export type InventoryItemId = z.infer<typeof InventoryItemIdSchema>;
 
-
 /**
  * Inventory reservation identifier.
  *
@@ -22,7 +21,6 @@ export type InventoryItemId = z.infer<typeof InventoryItemIdSchema>;
  */
 export const InventoryReservationIdSchema = z.ulid();
 export type InventoryReservationId = z.infer<typeof InventoryReservationIdSchema>;
-
 
 /**
  * Inventory allocation identifier.
@@ -35,7 +33,6 @@ export type InventoryReservationId = z.infer<typeof InventoryReservationIdSchema
 export const InventoryAllocationIdSchema = z.ulid();
 export type InventoryAllocationId = z.infer<typeof InventoryAllocationIdSchema>;
 
-
 /**
  * Stock movement identifier.
  *
@@ -47,7 +44,6 @@ export type InventoryAllocationId = z.infer<typeof InventoryAllocationIdSchema>;
 export const StockMovementIdSchema = z.ulid();
 export type StockMovementId = z.infer<typeof StockMovementIdSchema>;
 
-
 /**
  * Catalog variant identifier reference.
  *
@@ -58,7 +54,6 @@ export type StockMovementId = z.infer<typeof StockMovementIdSchema>;
  */
 export const CatalogVariantIdSchema = z.ulid();
 export type CatalogVariantId = z.infer<typeof CatalogVariantIdSchema>;
-
 
 /**
  * Tenant identifier for inventory scoping.

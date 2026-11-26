@@ -1,4 +1,5 @@
 # Task: RLS-51 — Implement customer-scope cart ownership policies
+
 Blueprint: Domain N (Cart & Order Intent Model), Domain C (Identity, Scope, Authorization)
 Phase: 05 Cart & Orders
 
@@ -18,26 +19,26 @@ Tenants must never read or mutate carts.
 
 ## Implementation Location
 
-* packages/db/rls/checkout.sql
+- packages/db/rls/checkout.sql
 
 ## Implementation Notes
 
-* Cart read/write policies must:
-  * require customer scope
-  * require customer identity match to cart owner
-* Guest carts:
-  * if supported, policies must use an explicit guest cart token/context and must remain isolated
-* Tenant and platform scopes must not have cart write access.
+- Cart read/write policies must:
+  - require customer scope
+  - require customer identity match to cart owner
+- Guest carts:
+  - if supported, policies must use an explicit guest cart token/context and must remain isolated
+- Tenant and platform scopes must not have cart write access.
 
 ## Acceptance Criteria
 
-* Customer A cannot read/mutate Customer B carts
-* Tenant scope cannot read/mutate carts
-* Policies are documented and repeatable
+- Customer A cannot read/mutate Customer B carts
+- Tenant scope cannot read/mutate carts
+- Policies are documented and repeatable
 
 ## Dependencies
 
-* RLS-50 — Enable RLS on cart, order, and related tables
+- RLS-50 — Enable RLS on cart, order, and related tables
 
 ## Estimated Effort
 

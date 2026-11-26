@@ -1,4 +1,5 @@
 # Task: API-30 — Auth module and routing surface
+
 Blueprints: Domain A (Repository Architecture), Domain E (Authentication & Trust)
 Phase: 03 IAM
 
@@ -21,26 +22,25 @@ apps/api/src/http/routes/auth/ (or equivalent NestJS module structure)
 
 ## Implementation Notes
 
-* Create an Auth module that registers:
-  * Controllers for register/login/refresh/logout
-  * Middleware/guards for authentication (token verification)
-* Ensure:
-  * Tenant context introduction remains separate from authentication (Domain E)
-  * Authentication middleware attaches identity + session context only
-  * Authorization is enforced separately (Domain F)
+- Create an Auth module that registers:
+  - Controllers for register/login/refresh/logout
+  - Middleware/guards for authentication (token verification)
+- Ensure:
+  - Tenant context introduction remains separate from authentication (Domain E)
+  - Authentication middleware attaches identity + session context only
+  - Authorization is enforced separately (Domain F)
 
 ## Acceptance Criteria
 
-* Auth module exists and is wired into the API application
-* Routing structure is clear and does not duplicate responsibilities
-* Middleware hooks establish identity context for downstream handlers
+- Auth module exists and is wired into the API application
+- Routing structure is clear and does not duplicate responsibilities
+- Middleware hooks establish identity context for downstream handlers
 
 ## Dependencies
 
-* CONTRACTS-31 — Auth request/response contracts
-* DOMAIN-31 — Authentication services and token issuance
+- CONTRACTS-31 — Auth request/response contracts
+- DOMAIN-31 — Authentication services and token issuance
 
 ## Estimated Effort
 
 60–90 minutes
-

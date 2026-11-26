@@ -1,5 +1,4 @@
-
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get } from '@nestjs/common';
 
 /**
  * Health endpoint for liveness checks.
@@ -7,7 +6,7 @@ import { Controller, Get } from "@nestjs/common";
  * @remarks
  * This endpoint must remain non-authoritative and side-effect free.
  */
-@Controller("health")
+@Controller('health')
 export class HealthController {
   /**
    * Liveness check.

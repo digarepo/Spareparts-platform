@@ -1,4 +1,5 @@
 # Blueprint Domain W — Admin UI Purpose, Scope & Authority Model
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -30,6 +31,7 @@ The Admin UI:
 - Supports compliance, audit, and operational oversight
 
 The Admin UI answers:
+
 > “What is happening across the platform, and what platform-level actions are permitted?”
 
 It does **not** exist to operate tenant businesses.

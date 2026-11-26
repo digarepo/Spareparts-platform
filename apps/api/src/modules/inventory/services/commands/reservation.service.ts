@@ -10,7 +10,7 @@ import {
   InventoryAggregate,
   InventoryAggregateFactory,
   InventoryAggregateValidator,
-  InventoryQuantityCalculator
+  InventoryQuantityCalculator,
 } from '@spareparts/domains/inventory';
 import { InventoryReservationService } from '@spareparts/domains/inventory';
 
@@ -27,9 +27,7 @@ import { InventoryReservationService } from '@spareparts/domains/inventory';
 export class ReservationService {
   private readonly logger = new Logger(ReservationService.name);
 
-  constructor(
-    private readonly inventoryRepository: InventoryRepository,
-  ) {}
+  constructor(private readonly inventoryRepository: InventoryRepository) {}
 
   /**
    * Creates a reservation with pure domain delegation and atomic audit trail.
@@ -41,23 +39,23 @@ export class ReservationService {
    */
   async createReservation(
     request: CreateReservationDto,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<CreateReservationResponse> {
     this.logger.log(
       `Processing reservation: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `quantity=${request.quantity}, purpose=${request.purpose}`
+        `quantity=${request.quantity}, purpose=${request.purpose}`,
     );
 
     // Step 1: Load current inventory for domain validation
     const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
       request.tenantId,
       request.catalogVariantId,
-      context
+      context,
     );
 
     if (!inventoryEntity) {
       throw new ConflictException(
-        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`
+        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }
 
@@ -70,20 +68,20 @@ export class ReservationService {
     // Step 3: PURE DOMAIN DELEGATION - Check availability using domain calculator
     const canReserve = InventoryQuantityCalculator.canReserve(
       inventoryAggregate.quantities,
-      request.quantity
+      request.quantity,
     );
 
     if (!canReserve) {
       const availableQuantity = inventoryAggregate.quantities.available;
       throw new ConflictException(
-        `Insufficient available quantity. Available: ${availableQuantity}, Requested: ${request.quantity}`
+        `Insufficient available quantity. Available: ${availableQuantity}, Requested: ${request.quantity}`,
       );
     }
 
     // Step 4: PURE DOMAIN DELEGATION - Calculate new quantities using domain calculator
     const newQuantities = InventoryQuantityCalculator.applyReservation(
       inventoryAggregate.quantities,
-      request.quantity
+      request.quantity,
     );
 
     // Step 5: Domain invariant validation
@@ -94,7 +92,7 @@ export class ReservationService {
       });
     } catch (error) {
       throw new ConflictException(
-        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
 
@@ -107,7 +105,7 @@ export class ReservationService {
       `Reservation for ${request.purpose}`,
       request.referenceId,
       request.metadata,
-      context
+      context,
     );
 
     // Step 7: Calculate final quantities for response (using domain-calculated values)
@@ -115,12 +113,15 @@ export class ReservationService {
       onHand: updatedInventory.onHandQuantity,
       reserved: updatedInventory.reservedQuantity,
       allocated: updatedInventory.allocatedQuantity,
-      available: updatedInventory.onHandQuantity - updatedInventory.reservedQuantity - updatedInventory.allocatedQuantity,
+      available:
+        updatedInventory.onHandQuantity -
+        updatedInventory.reservedQuantity -
+        updatedInventory.allocatedQuantity,
     };
 
     this.logger.log(
       `Reservation created atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `reservationId=${reservationId}, quantity=${request.quantity}`
+        `reservationId=${reservationId}, quantity=${request.quantity}`,
     );
 
     // Step 8: Map to response contract
@@ -136,7 +137,10 @@ export class ReservationService {
         referenceId: request.referenceId,
       },
       quantities: finalQuantities,
-      warnings: inventoryAggregate.quantities.available - request.quantity < 10 ? ['Low availability warning'] : undefined,
+      warnings:
+        inventoryAggregate.quantities.available - request.quantity < 10
+          ? ['Low availability warning']
+          : undefined,
     };
   }
 
@@ -155,23 +159,23 @@ export class ReservationService {
       catalogVariantId: string;
       reason: string;
     },
-    context: RequestContext
+    context: RequestContext,
   ): Promise<{ success: boolean; released: boolean; quantities: any }> {
     this.logger.log(
       `Releasing reservation: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `reservationId=${request.reservationId}`
+        `reservationId=${request.reservationId}`,
     );
 
     // Step 1: Load current inventory for domain validation
     const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
       request.tenantId,
       request.catalogVariantId,
-      context
+      context,
     );
 
     if (!inventoryEntity) {
       throw new ConflictException(
-        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`
+        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }
 
@@ -192,7 +196,10 @@ export class ReservationService {
           onHand: inventoryEntity.onHandQuantity,
           reserved: inventoryEntity.reservedQuantity,
           allocated: inventoryEntity.allocatedQuantity,
-          available: inventoryEntity.onHandQuantity - inventoryEntity.reservedQuantity - inventoryEntity.allocatedQuantity,
+          available:
+            inventoryEntity.onHandQuantity -
+            inventoryEntity.reservedQuantity -
+            inventoryEntity.allocatedQuantity,
         },
       };
     }
@@ -200,7 +207,7 @@ export class ReservationService {
     // Step 4: PURE DOMAIN DELEGATION - Calculate new quantities using domain calculator
     const newQuantities = InventoryQuantityCalculator.releaseReservation(
       inventoryAggregate.quantities,
-      releaseQuantity
+      releaseQuantity,
     );
 
     // Step 5: Domain invariant validation
@@ -211,7 +218,7 @@ export class ReservationService {
       });
     } catch (error) {
       throw new ConflictException(
-        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
 
@@ -223,7 +230,7 @@ export class ReservationService {
       request.reason,
       request.reservationId, // Use reservationId as reference
       undefined, // metadata
-      context
+      context,
     );
 
     // Step 7: Calculate final quantities for response
@@ -231,12 +238,15 @@ export class ReservationService {
       onHand: updatedInventory.onHandQuantity,
       reserved: updatedInventory.reservedQuantity,
       allocated: updatedInventory.allocatedQuantity,
-      available: updatedInventory.onHandQuantity - updatedInventory.reservedQuantity - updatedInventory.allocatedQuantity,
+      available:
+        updatedInventory.onHandQuantity -
+        updatedInventory.reservedQuantity -
+        updatedInventory.allocatedQuantity,
     };
 
     this.logger.log(
       `Reservation released atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `quantity=${releaseQuantity}, reservationId=${request.reservationId}`
+        `quantity=${releaseQuantity}, reservationId=${request.reservationId}`,
     );
 
     return {
@@ -259,12 +269,12 @@ export class ReservationService {
     tenantId: string,
     catalogVariantId: string,
     quantity: number,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<{ available: boolean; availableQuantity: number; reasons?: string[] }> {
     const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
       tenantId,
       catalogVariantId,
-      context
+      context,
     );
 
     if (!inventoryEntity) {
@@ -285,7 +295,7 @@ export class ReservationService {
     const availableQuantity = inventoryAggregate.quantities.available;
     const canReserve = InventoryQuantityCalculator.canReserve(
       inventoryAggregate.quantities,
-      quantity
+      quantity,
     );
 
     return {

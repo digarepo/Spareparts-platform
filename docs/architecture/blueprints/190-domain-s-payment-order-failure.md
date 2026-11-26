@@ -1,4 +1,5 @@
 # Blueprint Domain S — Payment–Order Integrity & Failure Semantics
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -114,9 +115,11 @@ Rules:
 - Sufficiency must not be inferred implicitly
 
 Coverage answers:
+
 > “Has the financial obligation been satisfied?”
 
 It does **not** answer:
+
 > “Is the order complete?”
 
 ---
@@ -150,9 +153,11 @@ Rules:
 - Failure must be explicitly recorded
 
 Failure answers:
+
 > “Why did the money not move?”
 
 Failure does **not** imply:
+
 - Order cancellation
 - Customer intent to cancel
 - Tenant fault
@@ -172,6 +177,7 @@ Rules:
 - Refunds are explicit, intentional financial actions
 
 Refund answers:
+
 > “Why were funds returned after settlement?”
 
 Refunds correct **financial position**, not history.
@@ -191,6 +197,7 @@ Rules:
 - Reversals must not rewrite history
 
 Reversal answers:
+
 > “How was a prior outcome corrected?”
 
 ---

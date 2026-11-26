@@ -1,4 +1,4 @@
-import type { IdentityId, IdentityStatus } from "@spareparts/contracts";
+import type { IdentityId, IdentityStatus } from '@spareparts/contracts';
 
 /**
  * Pure domain model for Identity.
@@ -10,11 +10,11 @@ import type { IdentityId, IdentityStatus } from "@spareparts/contracts";
  * - Email must be globally unique where applicable
  */
 export interface IdentityModel {
-    readonly id: IdentityId;
-    readonly email: string;
-    readonly lifecycleStatusCode: IdentityStatus;
-    readonly createdAt: Date;
-    readonly updatedAt: Date;
+  readonly id: IdentityId;
+  readonly email: string;
+  readonly lifecycleStatusCode: IdentityStatus;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
 }
 
 /**
@@ -28,7 +28,7 @@ export interface IdentityModel {
  * - Suspended/deactivated/terminated identities are blocked
  */
 export function canIdentityAuthenticate(identity: IdentityModel): boolean {
-    return identity.lifecycleStatusCode === 'active';
+  return identity.lifecycleStatusCode === 'active';
 }
 
 /**
@@ -42,5 +42,5 @@ export function canIdentityAuthenticate(identity: IdentityModel): boolean {
  * - Deactivated/terminated identities cannot create new accounts
  */
 export function canIdentityCreateAccount(identity: IdentityModel): boolean {
-    return['active', 'suspended'].includes(identity.lifecycleStatusCode);
+  return ['active', 'suspended'].includes(identity.lifecycleStatusCode);
 }

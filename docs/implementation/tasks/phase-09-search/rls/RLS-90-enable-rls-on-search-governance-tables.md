@@ -1,4 +1,5 @@
 # Task: RLS-90 — Enable RLS on search governance tables
+
 Blueprint: Domain B (tenant isolation), Domain V (governance)
 Phase: 09 Search
 
@@ -16,24 +17,24 @@ Enable row-level security on search governance tables so configuration and audit
 
 ## Implementation Location
 
-* packages/db/rls/search.sql
+- packages/db/rls/search.sql
 
 ## Implementation Notes
 
-* Enable RLS on:
-  * search_index_metadata
-  * search_relevance_config (synonyms/weights)
-  * search_audit_log
-* Default deny.
+- Enable RLS on:
+  - search_index_metadata
+  - search_relevance_config (synonyms/weights)
+  - search_audit_log
+- Default deny.
 
 ## Acceptance Criteria
 
-* RLS is enabled for all search governance tables.
-* No table is readable without explicit policies.
+- RLS is enabled for all search governance tables.
+- No table is readable without explicit policies.
 
 ## Dependencies
 
-* PRISMA-90..92
+- PRISMA-90..92
 
 ## Estimated Effort
 

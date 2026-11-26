@@ -1,8 +1,4 @@
-import type {
-  TaxonomyId,
-  TaxonomyNode,
-  TaxonomyPath
-} from "@spareparts/contracts";
+import type { TaxonomyId, TaxonomyNode, TaxonomyPath } from '@spareparts/contracts';
 
 /**
  * Represents a taxonomy tree with nested children.
@@ -65,18 +61,15 @@ export function buildTaxonomyTree(nodes: TaxonomyNode[]): TaxonomyTree[] {
  *
  * @throws Error when node is not found or cycle is detected
  */
-export function getAncestorPath(
-  nodeId: TaxonomyId,
-  nodes: TaxonomyNode[]
-): TaxonomyPath {
-  const nodeMap = new Map(nodes.map(n => [n.id, n]));
+export function getAncestorPath(nodeId: TaxonomyId, nodes: TaxonomyNode[]): TaxonomyPath {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const path: TaxonomyNode[] = [];
   const visited = new Set<TaxonomyId>();
   let currentId: TaxonomyId | null = nodeId;
 
   while (currentId !== null) {
     if (visited.has(currentId)) {
-      throw new Error("Cycle detected in taxonomy hierarchy");
+      throw new Error('Cycle detected in taxonomy hierarchy');
     }
 
     const node = nodeMap.get(currentId);
@@ -99,11 +92,8 @@ export function getAncestorPath(
  * @param nodes - Flat array of all taxonomy nodes
  * @returns Set of descendant node IDs (including the root)
  */
-export function getDescendantIds(
-  nodeId: TaxonomyId,
-  nodes: TaxonomyNode[]
-): Set<TaxonomyId> {
-  const nodeMap = new Map(nodes.map(n => [n.id, n]));
+export function getDescendantIds(nodeId: TaxonomyId, nodes: TaxonomyNode[]): Set<TaxonomyId> {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const descendants = new Set<TaxonomyId>();
   const toVisit = [nodeId];
 
@@ -131,7 +121,7 @@ export function getDescendantIds(
  */
 export function validateTaxonomyStructure(nodes: TaxonomyNode[]): boolean {
   // Check for orphaned children
-  const roots = nodes.filter(n => n.parentId === null);
+  const roots = nodes.filter((n) => n.parentId === null);
   for (const root of roots) {
     getAncestorPath(root.id, nodes); // throws if cycle detected
   }

@@ -72,7 +72,9 @@ export const ClassificationAssignmentResponseSchema = z.object({
   assignedAt: z.date(),
   assignedBy: z.string(), // Actor ID
 });
-export type ClassificationAssignmentResponse = z.infer<typeof ClassificationAssignmentResponseSchema>;
+export type ClassificationAssignmentResponse = z.infer<
+  typeof ClassificationAssignmentResponseSchema
+>;
 
 /**
  * Response schema for listing product classifications.
@@ -110,14 +112,18 @@ export type ClassificationBulkAssignRequest = z.infer<typeof ClassificationBulkA
  * - Enables partial success handling
  */
 export const ClassificationBulkAssignResponseSchema = z.object({
-  results: z.array(z.object({
-    request: ClassificationAssignRequestSchema,
-    success: z.boolean(),
-    assignment: ClassificationAssignmentResponseSchema.optional(),
-    error: z.string().optional(),
-  })),
+  results: z.array(
+    z.object({
+      request: ClassificationAssignRequestSchema,
+      success: z.boolean(),
+      assignment: ClassificationAssignmentResponseSchema.optional(),
+      error: z.string().optional(),
+    }),
+  ),
   totalProcessed: z.number(),
   totalSucceeded: z.number(),
   totalFailed: z.number(),
 });
-export type ClassificationBulkAssignResponse = z.infer<typeof ClassificationBulkAssignResponseSchema>;
+export type ClassificationBulkAssignResponse = z.infer<
+  typeof ClassificationBulkAssignResponseSchema
+>;

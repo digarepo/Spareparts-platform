@@ -7,12 +7,14 @@ Create reusable page shell components to standardize tenant dashboard layout and
 ## Implementation Notes
 
 Create components:
+
 - `TenantPage`
 - `TenantPageHeader`
 - `TenantSection`
 - `TenantCard`
 
 These must:
+
 - be presentation-only
 - support degraded banners
 

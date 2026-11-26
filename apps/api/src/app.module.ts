@@ -1,12 +1,17 @@
-import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 
-import { HealthController } from "./health/health.controller";
-import { RequestContextMiddleware } from "./http/request-context.middleware";
-import { PrismaModule } from "./prisma/prisma.module";
-import { TenancyModule } from "./tenancy/tenancy.module";
-import { CatalogModule } from "./catalog/catalog.module";
+import { HealthController } from './health/health.controller';
+import { RequestContextMiddleware } from './http/request-context.middleware';
+import { AuthContextInterceptor } from './auth/interceptors/auth-context.interceptor';
+import { PrismaModule } from './prisma/prisma.module';
+import { TenancyModule } from './tenancy/tenancy.module';
+import { AuthModule } from './auth/auth.module';
+import { CatalogModule } from './catalog/catalog.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
+import { CartsModule } from './modules/carts/carts.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { RedisModule } from './redis/redis.module';
 
 /**
@@ -21,16 +26,23 @@ import { RedisModule } from './redis/redis.module';
   imports: [
     PrismaModule,
     TenancyModule,
+    AuthModule,
     CatalogModule,
     OrdersModule,
     CheckoutModule,
+    CartsModule,
+    InventoryModule,
     RedisModule,
   ],
   controllers: [HealthController],
-  providers: [],
+  providers: [
+    // Runs after AuthGuard: publishes the verified AuthContext to ALS and
+    // upgrades the anonymous RequestContext actor for guarded routes.
+    { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestContextMiddleware).forRoutes("*");
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
   }
 }

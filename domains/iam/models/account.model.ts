@@ -1,4 +1,4 @@
-import type { AccountId, IdentityId, AccountStatus, Scope } from "@spareparts/contracts";
+import type { AccountId, IdentityId, AccountStatus, Scope } from '@spareparts/contracts';
 
 /**
  * Pure domain model for Account.
@@ -35,7 +35,7 @@ export interface AccountModel {
 export function isAccountInScope(
   account: AccountModel,
   scopeCode: Scope,
-  tenantId?: string
+  tenantId?: string,
 ): boolean {
   if (account.scopeCode !== scopeCode) {
     return false;
@@ -59,5 +59,5 @@ export function isAccountInScope(
  * - Suspended/closed accounts cannot authenticate
  */
 export function canAccountAuthenticate(account: AccountModel): boolean {
-    return account.accountStatusCode === 'active';
+  return account.accountStatusCode === 'active';
 }

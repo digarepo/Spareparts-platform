@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { OrderRepository } from '../repositories/order.repository';
 import { CartRepository } from '../repositories/cart.repository';
 import { ProductCatalogService } from '../../catalog/services/product-catalog.service';
@@ -46,10 +52,16 @@ export class OrderService {
    * @throws {BadRequestException} When validation fails
    */
   async createOrderFromCart(command: CreateOrderCommand): Promise<OrderResponseDto> {
-    this.logger.log(`Creating order from cart: ${command.cartId} for customer: ${command.customerId}`);
+    this.logger.log(
+      `Creating order from cart: ${command.cartId} for customer: ${command.customerId}`,
+    );
 
     // Validate cart exists and belongs to customer
-    const cart = await this.validateCartForConversion(command.cartId, command.customerId, command.tenantId);
+    const cart = await this.validateCartForConversion(
+      command.cartId,
+      command.customerId,
+      command.tenantId,
+    );
 
     // Validate all products are still available and get current pricing
     const validatedItems = await this.validateCartItems(cart.items, command.tenantId);
@@ -82,7 +94,7 @@ export class OrderService {
     });
 
     this.logger.log(`Successfully created order: ${order.id} from cart: ${command.cartId}`);
-    return this.mapToResponseDto(Object.assign(order, { items: [] }));
+    return this.mapToResponseDto(order);
   }
 
   /**
@@ -118,17 +130,13 @@ export class OrderService {
   async getCustomerOrders(query: GetCustomerOrdersQuery): Promise<ListOrdersResponseDto> {
     this.logger.debug(`Retrieving orders for customer: ${query.customerId}`);
 
-    const result = await this.orderRepository.findByCustomerId(
-      query.customerId,
-      query.tenantId,
-      {
-        status: query.statuses?.[0], // TODO: Handle multiple statuses in repository
-        dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
-        dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
-        page: query.page,
-        limit: query.limit,
-      },
-    );
+    const result = await this.orderRepository.findByCustomerId(query.customerId, query.tenantId, {
+      status: query.statuses?.[0], // TODO: Handle multiple statuses in repository
+      dateFrom: query.dateFrom ? new Date(query.dateFrom) : undefined,
+      dateTo: query.dateTo ? new Date(query.dateTo) : undefined,
+      page: query.page,
+      limit: query.limit,
+    });
 
     this.logger.debug(`Retrieved ${result.orders.length} orders for customer: ${query.customerId}`);
     return this.mapToListResponseDto(result);
@@ -247,21 +255,21 @@ export class OrderService {
 
     // Check if order can be cancelled (business rule)
     if (!this.canCancelOrder(order)) {
-      throw new ConflictException(`Order ${orderId} cannot be cancelled in current status: ${order.status}`);
+      throw new ConflictException(
+        `Order ${orderId} cannot be cancelled in current status: ${order.status}`,
+      );
     }
 
-    // Update order status to cancelled
-    const cancelledOrder = await this.orderRepository.updateOrderStatus({
+    // Cancel the order and release its stock backing atomically.
+    const cancelledOrder = await this.orderRepository.cancelOrderAndReleaseReservations({
       orderId,
       tenantId,
+      customerId,
       newStatus: 'cancelled',
       changedBy: initiatedBy,
       actorType: 'user',
       reason,
     });
-
-    // TODO: Release inventory reservations (Phase 4 integration)
-    // await this.inventoryService.releaseReservations(orderId);
 
     this.logger.log(`Successfully cancelled order: ${orderId}`);
     return this.mapToResponseDto(Object.assign(cancelledOrder, { items: [] }));
@@ -293,8 +301,8 @@ export class OrderService {
       throw new NotFoundException(`Cart access denied for customer: ${customerId}`);
     }
 
-    if (cart.status !== 'ACTIVE') {
-      throw new ConflictException(`Cannot convert cart with status: ${cart.status}`);
+    if (cart.statusId !== 'active') {
+      throw new ConflictException(`Cannot convert cart with status: ${cart.statusId}`);
     }
 
     if (cart.items.length === 0) {
@@ -336,6 +344,13 @@ export class OrderService {
         throw new NotFoundException(`Product not found: ${item.catalogVariantId}`);
       }
 
+      if (productInfo.price === null) {
+        throw new ConflictException(
+          `Product is no longer purchasable: ${productInfo.name}. ` +
+            `Please remove it from your cart and try again.`,
+        );
+      }
+
       // Verify price tolerance (5% default)
       const observedPrice = new Decimal(item.observedUnitPrice);
       const currentPrice = new Decimal(productInfo.price);
@@ -345,12 +360,12 @@ export class OrderService {
       if (priceDifference.greaterThan(toleranceAmount)) {
         this.logger.warn(
           `Price verification failed for variant ${item.catalogVariantId}: ` +
-          `observed=${item.observedUnitPrice}, current=${productInfo.price}`
+            `observed=${item.observedUnitPrice}, current=${productInfo.price}`,
         );
 
         throw new ConflictException(
           `Product price has changed significantly for ${productInfo.name}. ` +
-          `Please refresh your cart and try again.`
+            `Please refresh your cart and try again.`,
         );
       }
 
@@ -379,7 +394,11 @@ export class OrderService {
     const customerId = cart.customerId;
 
     // Check if customer ID indicates B2B (contains 'business' or 'company' patterns)
-    if (customerId.includes('business') || customerId.includes('company') || customerId.includes('corp')) {
+    if (
+      customerId.includes('business') ||
+      customerId.includes('company') ||
+      customerId.includes('corp')
+    ) {
       return false; // B2B - VAT exclusive
     }
 
@@ -428,8 +447,8 @@ export class OrderService {
    * @private
    */
   private mapToResponseDto(order: Order & { items: OrderItem[] }): OrderResponseDto {
-    const metadata = order.metadata as Record<string, unknown> || {};
-    const shipping = metadata.shipping as Record<string, unknown> || {};
+    const metadata = (order.metadata as Record<string, unknown>) || {};
+    const shipping = (metadata.shipping as Record<string, unknown>) || {};
 
     return {
       id: order.id,
@@ -478,7 +497,7 @@ export class OrderService {
    */
   private mapToListResponseDto(result: OrderListResult): ListOrdersResponseDto {
     return {
-      orders: result.orders.map(order => this.mapToResponseDto(order)),
+      orders: result.orders.map((order) => this.mapToResponseDto(order)),
       pagination: {
         page: result.pagination.page,
         limit: result.pagination.limit,

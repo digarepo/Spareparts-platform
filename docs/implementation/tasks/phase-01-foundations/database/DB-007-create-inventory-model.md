@@ -1,4 +1,5 @@
 # Task: DB-007 — Create Inventory model
+
 Blueprint: Domain K (Inventory Core Model)
 Phase: 01 Foundations
 
@@ -20,15 +21,15 @@ packages/db/prisma/schema.prisma
 
 ## Implementation Notes
 
-* Include variant_id foreign key, quantity, unit
-* UUID primary key
-* tenant_id foreign key
+- Include variant_id foreign key, quantity, unit
+- UUID primary key
+- tenant_id foreign key
 
 ## Acceptance Criteria
 
-* Inventory model exists
-* Quantity field enforced
-* Foreign keys to Variant and Tenant defined
+- Inventory model exists
+- Quantity field enforced
+- Foreign keys to Variant and Tenant defined
 
 ## Dependencies
 

@@ -90,7 +90,7 @@ describe('InventoryRepository', () => {
       };
 
       await expect(
-        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', invalidContext as any)
+        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', invalidContext as any),
       ).rejects.toThrow('Tenant context mismatch or missing');
     });
 
@@ -107,7 +107,7 @@ describe('InventoryRepository', () => {
       };
 
       await expect(
-        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', mismatchedContext)
+        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', mismatchedContext),
       ).rejects.toThrow('Tenant context mismatch or missing');
     });
 
@@ -154,7 +154,7 @@ describe('InventoryRepository', () => {
         'Stock increase',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       // Verify CAS where clause includes current values
@@ -198,8 +198,8 @@ describe('InventoryRepository', () => {
           'Stock increase',
           'ref-123',
           { source: 'test' },
-          mockContext
-        )
+          mockContext,
+        ),
       ).rejects.toThrow('Record not found');
     });
 
@@ -226,7 +226,7 @@ describe('InventoryRepository', () => {
         'Order reservation',
         'order-123',
         { orderId: 'order-123' },
-        mockContext
+        mockContext,
       );
 
       // Verify atomic constraints in where clause
@@ -288,7 +288,7 @@ describe('InventoryRepository', () => {
         'Stock increase',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       // Verify both operations were called within transaction
@@ -335,8 +335,8 @@ describe('InventoryRepository', () => {
           'Stock increase',
           'ref-123',
           { source: 'test' },
-          mockContext
-        )
+          mockContext,
+        ),
       ).rejects.toThrow('Database error');
 
       // Verify both operations were attempted
@@ -378,7 +378,7 @@ describe('InventoryRepository', () => {
         'Order reservation',
         'order-123',
         { orderId: 'order-123' },
-        mockContext
+        mockContext,
       );
 
       // Verify atomic reservation with availability check
@@ -451,7 +451,7 @@ describe('InventoryRepository', () => {
         'Order fulfillment',
         'order-123',
         { orderId: 'order-123' },
-        mockContext
+        mockContext,
       );
 
       // Verify snapshot verification in CAS
@@ -491,8 +491,8 @@ describe('InventoryRepository', () => {
           'Order fulfillment',
           'order-123',
           { orderId: 'order-123' },
-          mockContext
-        )
+          mockContext,
+        ),
       ).rejects.toThrow(ConflictException);
 
       // Verify update was not attempted
@@ -535,7 +535,7 @@ describe('InventoryRepository', () => {
         'Complex adjustment',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       // Verify CAS includes all changed fields
@@ -600,7 +600,7 @@ describe('InventoryRepository', () => {
         'Stock increase',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
@@ -644,7 +644,7 @@ describe('InventoryRepository', () => {
         'Stock decrease',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
@@ -675,7 +675,7 @@ describe('InventoryRepository', () => {
         'Stock allocation',
         'ref-123',
         { source: 'test' },
-        mockContext
+        mockContext,
       );
 
       // No stock movement is created when only allocatedQuantity changes

@@ -9,7 +9,7 @@ import { randomUUID } from 'crypto';
 import {
   InventoryAggregate,
   InventoryAggregateFactory,
-  InventoryAggregateValidator
+  InventoryAggregateValidator,
 } from '@spareparts/domains/inventory';
 import { InventoryAdjustmentService } from '@spareparts/domains/inventory';
 
@@ -26,9 +26,7 @@ import { InventoryAdjustmentService } from '@spareparts/domains/inventory';
 export class StockAdjustmentService {
   private readonly logger = new Logger(StockAdjustmentService.name);
 
-  constructor(
-    private readonly inventoryRepository: InventoryRepository,
-  ) {}
+  constructor(private readonly inventoryRepository: InventoryRepository) {}
 
   /**
    * Adjusts stock with pure domain delegation and atomic audit trail.
@@ -40,23 +38,23 @@ export class StockAdjustmentService {
    */
   async adjustStock(
     request: CreateAdjustmentDto,
-    context: RequestContext
+    context: RequestContext,
   ): Promise<StockAdjustmentResponse> {
     this.logger.log(
       `Processing stock adjustment: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `type=${request.adjustment.adjustmentType}, quantity=${request.adjustment.quantity}`
+        `type=${request.adjustment.adjustmentType}, quantity=${request.adjustment.quantity}`,
     );
 
     // Step 1: Load current inventory for domain validation
     const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
       request.tenantId,
       request.catalogVariantId,
-      context
+      context,
     );
 
     if (!inventoryEntity) {
       throw new ConflictException(
-        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`
+        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }
 
@@ -67,27 +65,22 @@ export class StockAdjustmentService {
     });
 
     // Step 3: PURE DOMAIN DELEGATION - Validate using domain service
-    const validationResult = InventoryAdjustmentService.validateAdjustment(
-      inventoryAggregate,
-      {
-        type: request.adjustment.adjustmentType,
-        quantity: request.adjustment.quantity,
-        reason: request.adjustment.reason,
-        referenceId: request.adjustment.referenceId,
-      }
-    );
+    const validationResult = InventoryAdjustmentService.validateAdjustment(inventoryAggregate, {
+      type: request.adjustment.adjustmentType,
+      quantity: request.adjustment.quantity,
+      reason: request.adjustment.reason,
+      referenceId: request.adjustment.referenceId,
+    });
 
     if (!validationResult.isValid) {
-      throw new ConflictException(
-        `Validation failed: ${validationResult.errors.join(', ')}`
-      );
+      throw new ConflictException(`Validation failed: ${validationResult.errors.join(', ')}`);
     }
 
     // Step 4: PURE DOMAIN DELEGATION - Calculate new quantities using domain service
     const newQuantities = InventoryAdjustmentService.calculateNewQuantities(
       inventoryAggregate,
       request.adjustment.adjustmentType,
-      request.adjustment.quantity
+      request.adjustment.quantity,
     );
 
     // Step 5: Domain invariant validation
@@ -98,12 +91,15 @@ export class StockAdjustmentService {
           onHand: newQuantities.onHandQuantity,
           reserved: newQuantities.reservedQuantity,
           allocated: newQuantities.allocatedQuantity,
-          available: newQuantities.onHandQuantity - newQuantities.reservedQuantity - newQuantities.allocatedQuantity,
+          available:
+            newQuantities.onHandQuantity -
+            newQuantities.reservedQuantity -
+            newQuantities.allocatedQuantity,
         },
       });
     } catch (error) {
       throw new ConflictException(
-        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`
+        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
 
@@ -120,12 +116,12 @@ export class StockAdjustmentService {
       request.adjustment.reason,
       request.adjustment.referenceId,
       request.metadata,
-      context
+      context,
     );
 
     this.logger.log(
       `Stock adjustment completed atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-      `newOnHand=${updatedInventory.onHandQuantity}, movementId=${movementId}`
+        `newOnHand=${updatedInventory.onHandQuantity}, movementId=${movementId}`,
     );
 
     // Step 7: Map to response contract
@@ -135,8 +131,9 @@ export class StockAdjustmentService {
         onHand: updatedInventory.onHandQuantity,
         reserved: updatedInventory.reservedQuantity,
         allocated: updatedInventory.allocatedQuantity,
-        available: updatedInventory.onHandQuantity - 
-          updatedInventory.reservedQuantity - 
+        available:
+          updatedInventory.onHandQuantity -
+          updatedInventory.reservedQuantity -
           updatedInventory.allocatedQuantity,
       },
       movementId: movementId,
@@ -154,19 +151,16 @@ export class StockAdjustmentService {
    * @param context - Request context for tenant isolation
    * @returns Validation result
    */
-  async validateAdjustment(
-    request: CreateAdjustmentDto,
-    context: RequestContext
-  ) {
+  async validateAdjustment(request: CreateAdjustmentDto, context: RequestContext) {
     this.logger.log(
-      `Validating adjustment: tenant=${request.tenantId}, variant=${request.catalogVariantId}`
+      `Validating adjustment: tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
     );
 
     // Load current state
     const currentInventory = await this.inventoryRepository.findByTenantAndVariant(
       request.tenantId,
       request.catalogVariantId,
-      context
+      context,
     );
 
     if (!currentInventory) {
@@ -184,15 +178,12 @@ export class StockAdjustmentService {
     });
 
     // PURE DOMAIN DELEGATION - Validate using domain service
-    return InventoryAdjustmentService.validateAdjustment(
-      inventoryAggregate,
-      {
-        type: request.adjustment.adjustmentType,
-        quantity: request.adjustment.quantity,
-        reason: request.adjustment.reason,
-        referenceId: request.adjustment.referenceId,
-      }
-    );
+    return InventoryAdjustmentService.validateAdjustment(inventoryAggregate, {
+      type: request.adjustment.adjustmentType,
+      quantity: request.adjustment.quantity,
+      reason: request.adjustment.reason,
+      referenceId: request.adjustment.referenceId,
+    });
   }
 
   /**
@@ -203,25 +194,19 @@ export class StockAdjustmentService {
    * @param context - Request context for tenant isolation
    * @returns Stock movement history
    */
-  async getAdjustmentHistory(
-    tenantId: string,
-    catalogVariantId: string,
-    context: RequestContext
-  ) {
-    this.logger.log(
-      `Getting adjustment history: tenant=${tenantId}, variant=${catalogVariantId}`
-    );
+  async getAdjustmentHistory(tenantId: string, catalogVariantId: string, context: RequestContext) {
+    this.logger.log(`Getting adjustment history: tenant=${tenantId}, variant=${catalogVariantId}`);
 
     const detailedInventory = await this.inventoryRepository.getDetailed(
       tenantId,
       catalogVariantId,
-      context
+      context,
     );
 
     return {
       inventoryId: detailedInventory.id,
       catalogVariantId: detailedInventory.catalogVariantId,
-      movements: detailedInventory.stockMovements.map(movement => ({
+      movements: detailedInventory.stockMovements.map((movement) => ({
         id: movement.id,
         movementType: movement.movementType,
         quantity: movement.quantity,
@@ -233,7 +218,10 @@ export class StockAdjustmentService {
         onHand: detailedInventory.onHandQuantity,
         reserved: detailedInventory.reservedQuantity,
         allocated: detailedInventory.allocatedQuantity,
-        available: detailedInventory.onHandQuantity - detailedInventory.reservedQuantity - detailedInventory.allocatedQuantity,
+        available:
+          detailedInventory.onHandQuantity -
+          detailedInventory.reservedQuantity -
+          detailedInventory.allocatedQuantity,
       },
     };
   }

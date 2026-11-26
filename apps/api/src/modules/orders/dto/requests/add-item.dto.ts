@@ -8,7 +8,7 @@ import {
   IsObject,
   Min,
   Max,
-  IsDecimal
+  IsDecimal,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -98,15 +98,15 @@ export class AddCartItemDto implements AddCartItemRequest {
   @ApiProperty({
     description: 'Observed unit price at time of addition (robust decimal validation)',
     example: '1500.50',
-    pattern: '^[0-9]+(\.[0-9]{1,2})?$',
+    pattern: '^[0-9]+(\\.[0-9]{1,2})?$',
   })
   @IsString({ message: 'Observed unit price must be a string' })
   @IsNotEmpty({ message: 'Observed unit price is required' })
   @Matches(/^[0-9]+(\.[0-9]{1,2})?$/, {
-    message: 'Observed unit price must be a valid decimal with up to 2 decimal places'
+    message: 'Observed unit price must be a valid decimal with up to 2 decimal places',
   })
   @IsDecimal({
-    decimal_digits: '2'
+    decimal_digits: '2',
   })
   observedUnitPrice!: string;
 
@@ -119,7 +119,7 @@ export class AddCartItemDto implements AddCartItemRequest {
   @IsNotEmpty({ message: 'Product name is required' })
   @Length(1, 200, { message: 'Product name must be between 1 and 200 characters' })
   @Matches(/^[a-zA-Z0-9\\s\\-\\._\\(\\)\\/\\[\\]]+$/, {
-    message: 'Product name contains invalid characters'
+    message: 'Product name contains invalid characters',
   })
   productName!: string;
 
@@ -132,7 +132,7 @@ export class AddCartItemDto implements AddCartItemRequest {
   @IsNotEmpty({ message: 'Variant name is required' })
   @Length(1, 200, { message: 'Variant name must be between 1 and 200 characters' })
   @Matches(/^[a-zA-Z0-9\\s\\-\\._\\(\\)\\/\\[\\]]+$/, {
-    message: 'Variant name contains invalid characters'
+    message: 'Variant name contains invalid characters',
   })
   variantName!: string;
 

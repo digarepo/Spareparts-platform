@@ -1,4 +1,5 @@
 # Task: RLS-43 — Implement guarded mutation policies for inventory operations
+
 Blueprint: Domain M (Inventory Governance & Consistency), Domain B (Data & Environment Enforcement)
 Phase: 04 Inventory
 
@@ -18,30 +19,30 @@ This task enforces that writes cannot occur without valid tenant context and can
 
 ## Implementation Location
 
-* packages/db/rls/inventory.sql
+- packages/db/rls/inventory.sql
 
 ## Implementation Notes
 
-* Inventory mutations:
-  * allow updates/inserts only when row tenant_id matches session tenant
-  * disallow updates that would violate basic invariants if enforceable via SQL (additional check constraints in Prisma are authoritative)
-* Reservation mutations:
-  * allow insert/release updates only within tenant scope
-  * ensure reservation rows cannot be reassigned across tenants
-* Event insert:
-  * allow append-only inserts within tenant scope
+- Inventory mutations:
+  - allow updates/inserts only when row tenant_id matches session tenant
+  - disallow updates that would violate basic invariants if enforceable via SQL (additional check constraints in Prisma are authoritative)
+- Reservation mutations:
+  - allow insert/release updates only within tenant scope
+  - ensure reservation rows cannot be reassigned across tenants
+- Event insert:
+  - allow append-only inserts within tenant scope
 
 ## Acceptance Criteria
 
-* Cross-tenant writes are denied
-* Writes without tenant context are denied
-* Tenant-scoped writes succeed
-* Policies are committed and repeatable
+- Cross-tenant writes are denied
+- Writes without tenant context are denied
+- Tenant-scoped writes succeed
+- Policies are committed and repeatable
 
 ## Dependencies
 
-* RLS-41 — Enable RLS on inventory, reservation, and inventory event tables
-* PRISMA-43 — Generate/apply inventory migrations and verify constraints
+- RLS-41 — Enable RLS on inventory, reservation, and inventory event tables
+- PRISMA-43 — Generate/apply inventory migrations and verify constraints
 
 ## Estimated Effort
 

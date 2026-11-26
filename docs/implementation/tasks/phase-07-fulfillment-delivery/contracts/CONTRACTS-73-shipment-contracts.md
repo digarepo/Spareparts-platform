@@ -1,4 +1,5 @@
 # Task: CONTRACTS-73 — Shipment contracts (transport execution)
+
 Blueprint: Domain AJ (Shipment Logistics Model)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,24 +17,24 @@ Define contracts for shipment creation and shipment state transitions, strictly 
 
 ## Implementation Location
 
-* packages/contracts/src/fulfillment-delivery/shipment.schema.ts
-* packages/contracts/src/fulfillment-delivery/shipment-commands.schema.ts
+- packages/contracts/src/fulfillment-delivery/shipment.schema.ts
+- packages/contracts/src/fulfillment-delivery/shipment-commands.schema.ts
 
 ## Implementation Notes
 
-* Shipment must reference an existing fulfillment.
-* Shipment is tenant-scoped and must never cross tenant boundaries.
-* Carrier/tracking identifiers are explicit fields.
-* State transitions are explicit and auditable.
+- Shipment must reference an existing fulfillment.
+- Shipment is tenant-scoped and must never cross tenant boundaries.
+- Carrier/tracking identifiers are explicit fields.
+- State transitions are explicit and auditable.
 
 ## Acceptance Criteria
 
-* Shipment create/query schemas exist.
-* Shipment state transition command schemas exist.
+- Shipment create/query schemas exist.
+- Shipment state transition command schemas exist.
 
 ## Dependencies
 
-* CONTRACTS-71
+- CONTRACTS-71
 
 ## Estimated Effort
 

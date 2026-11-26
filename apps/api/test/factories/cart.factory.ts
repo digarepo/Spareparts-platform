@@ -1,4 +1,9 @@
-import { generateUlid, createEthiopianAmount, createPriceTimestamp, createEthiopianAddress } from './index';
+import {
+  generateUlid,
+  createEthiopianAmount,
+  createPriceTimestamp,
+  createEthiopianAddress,
+} from './index';
 
 /**
  * Factory for creating Cart test data matching the Prisma schema.
@@ -61,9 +66,9 @@ export class CartFactory {
       status: 'active',
       totalItems: 2,
       subtotalAmount: createEthiopianAmount('250.00'), // 2 items at different prices
-      metadata: { 
+      metadata: {
         readyForCheckout: true,
-        priceFreshnessValid: true 
+        priceFreshnessValid: true,
       },
     });
   }
@@ -99,8 +104,8 @@ export class CartItemFactory {
   }
 
   static createCartItemForCart(
-    cartId: string, 
-    customerId: string, 
+    cartId: string,
+    customerId: string,
     tenantId: string,
     productInfo: {
       variantId: string;
@@ -108,11 +113,11 @@ export class CartItemFactory {
       variantName: string;
       price: string;
       quantity: number;
-    }
+    },
   ): CartItem {
     const now = new Date();
     const lineTotal = createEthiopianAmount(
-      String(parseFloat(productInfo.price) * productInfo.quantity)
+      String(parseFloat(productInfo.price) * productInfo.quantity),
     );
 
     return this.createCartItem({
@@ -130,18 +135,13 @@ export class CartItemFactory {
   }
 
   static createEthiopianCartItem(cartId: string, customerId: string, tenantId: string): CartItem {
-    return this.createCartItemForCart(
-      cartId,
-      customerId,
-      tenantId,
-      {
-        variantId: generateUlid(),
-        name: 'Ethiopian Coffee',
-        variantName: 'Premium Grade - 1kg',
-        price: createEthiopianAmount('450.00'),
-        quantity: 2,
-      }
-    );
+    return this.createCartItemForCart(cartId, customerId, tenantId, {
+      variantId: generateUlid(),
+      name: 'Ethiopian Coffee',
+      variantName: 'Premium Grade - 1kg',
+      price: createEthiopianAmount('450.00'),
+      quantity: 2,
+    });
   }
 }
 

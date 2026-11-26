@@ -1,0 +1,64 @@
+/**
+ * Payment method selection (STOREUI12-034/008).
+ *
+ * @remarks
+ * - **Scope:** checkout feature.
+ * - **Invariants:** payment is declared intent only — COD and bank
+ *   transfer are supported today; online methods render as explicitly
+ *   unavailable, never as a fake payment UI.
+ */
+export type PaymentMethod = 'cash_on_delivery' | 'bank_transfer';
+
+const OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
+  {
+    value: 'cash_on_delivery',
+    label: 'Cash on delivery',
+    hint: 'Pay when your parts arrive.',
+  },
+  {
+    value: 'bank_transfer',
+    label: 'Bank transfer',
+    hint: 'We will share transfer details after ordering.',
+  },
+];
+
+export function CheckoutPaymentSection({
+  value,
+  onChange,
+}: {
+  value: PaymentMethod;
+  onChange: (value: PaymentMethod) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="text-sm font-semibold text-foreground">Payment</legend>
+      <div className="flex flex-col gap-2">
+        {OPTIONS.map((opt) => (
+          <label
+            key={opt.value}
+            className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm ${
+              value === opt.value ? 'border-primary bg-accent/50' : 'border-border bg-card'
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentMethod"
+              value={opt.value}
+              checked={value === opt.value}
+              onChange={() => onChange(opt.value)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="block font-medium text-foreground">{opt.label}</span>
+              <span className="block text-xs text-muted-foreground">{opt.hint}</span>
+            </span>
+          </label>
+        ))}
+        <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+          Card and mobile money aren't available yet — they'll appear here when the shop enables
+          them.
+        </p>
+      </div>
+    </fieldset>
+  );
+}

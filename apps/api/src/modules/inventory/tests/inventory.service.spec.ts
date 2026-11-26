@@ -64,7 +64,7 @@ const mockInventoryEntity = {
   lowStockThreshold: 5,
   location: 'warehouse-1',
   source: 'manual',
-  unitCost: 10.50,
+  unitCost: 10.5,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -75,14 +75,10 @@ describe('Inventory Services (Unit Tests)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    
-    stockAdjustmentService = new StockAdjustmentService(
-      mockInventoryRepository as any
-    );
-    
-    reservationService = new ReservationService(
-      mockInventoryRepository as any
-    );
+
+    stockAdjustmentService = new StockAdjustmentService(mockInventoryRepository as any);
+
+    reservationService = new ReservationService(mockInventoryRepository as any);
   });
 
   afterEach(() => {
@@ -112,16 +108,12 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
-        ).rejects.toThrow(
-          ConflictException
-        );
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
 
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
-        ).rejects.toThrow(
-          'Inventory not found for tenant=test-tenant-id, variant=variant-123'
-        );
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
+        ).rejects.toThrow('Inventory not found for tenant=test-tenant-id, variant=variant-123');
       });
     });
 
@@ -129,10 +121,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should correctly calculate available quantity as onHand - reserved - allocated', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -166,7 +161,10 @@ describe('Inventory Services (Unit Tests)', () => {
         mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
 
         // Act
-        const result = await stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext);
+        const result = await stockAdjustmentService.adjustStock(
+          validAdjustmentRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result.quantities.available).toBe(80); // 110 - 20 - 10
@@ -185,10 +183,13 @@ describe('Inventory Services (Unit Tests)', () => {
         };
 
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(complexInventory);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 200,
@@ -243,10 +244,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should bubble up ConflictException from repository CAS failure', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -270,17 +274,17 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
         ).rejects.toThrow(casError);
       });
 
       it('should handle domain validation errors and convert to ConflictException', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService } = 
+
+        const { InventoryAggregateFactory, InventoryAdjustmentService } =
           await import('@spareparts/domains/inventory');
-        
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -293,25 +297,26 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
-        ).rejects.toThrow(
-          ConflictException
-        );
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
 
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
         ).rejects.toThrow(
-          'Validation failed: Insufficient stock for decrease, Negative quantity not allowed'
+          'Validation failed: Insufficient stock for decrease, Negative quantity not allowed',
         );
       });
 
       it('should handle domain invariant violations and convert to ConflictException', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -335,16 +340,12 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
-        ).rejects.toThrow(
-          ConflictException
-        );
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
 
         await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext)
-        ).rejects.toThrow(
-          'Invariant violation: On-hand quantity cannot be negative'
-        );
+          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
+        ).rejects.toThrow('Invariant violation: On-hand quantity cannot be negative');
       });
     });
 
@@ -352,10 +353,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should prevent adjustment that results in negative on-hand quantity', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -388,19 +392,20 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          stockAdjustmentService.adjustStock(negativeRequest, mockContext)
-        ).rejects.toThrow(
-          'Invariant violation: On-hand quantity cannot be negative'
-        );
+          stockAdjustmentService.adjustStock(negativeRequest, mockContext),
+        ).rejects.toThrow('Invariant violation: On-hand quantity cannot be negative');
       });
 
       it('should allow adjustment that results in zero on-hand quantity', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryAdjustmentService, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryAdjustmentService,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -469,16 +474,12 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          reservationService.createReservation(validReservationRequest, mockContext)
-        ).rejects.toThrow(
-          ConflictException
-        );
+          reservationService.createReservation(validReservationRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
 
         await expect(
-          reservationService.createReservation(validReservationRequest, mockContext)
-        ).rejects.toThrow(
-          'Inventory not found for tenant=test-tenant-id, variant=variant-123'
-        );
+          reservationService.createReservation(validReservationRequest, mockContext),
+        ).rejects.toThrow('Inventory not found for tenant=test-tenant-id, variant=variant-123');
       });
     });
 
@@ -486,10 +487,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should correctly calculate available quantity as onHand - reserved - allocated', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -517,7 +521,10 @@ describe('Inventory Services (Unit Tests)', () => {
         mockInventoryRepository.reserveStock.mockResolvedValue(updatedInventory);
 
         // Act
-        const result = await reservationService.createReservation(validReservationRequest, mockContext);
+        const result = await reservationService.createReservation(
+          validReservationRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result.quantities.available).toBe(50); // 100 - 40 - 10
@@ -529,10 +536,10 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should prevent reservation when available quantity is insufficient', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator } = 
+
+        const { InventoryAggregateFactory, InventoryQuantityCalculator } =
           await import('@spareparts/domains/inventory');
-        
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -551,16 +558,12 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          reservationService.createReservation(largeReservationRequest, mockContext)
-        ).rejects.toThrow(
-          ConflictException
-        );
+          reservationService.createReservation(largeReservationRequest, mockContext),
+        ).rejects.toThrow(ConflictException);
 
         await expect(
-          reservationService.createReservation(largeReservationRequest, mockContext)
-        ).rejects.toThrow(
-          'Insufficient available quantity. Available: 70, Requested: 100'
-        );
+          reservationService.createReservation(largeReservationRequest, mockContext),
+        ).rejects.toThrow('Insufficient available quantity. Available: 70, Requested: 100');
       });
     });
 
@@ -568,10 +571,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should bubble up ConflictException from repository CAS failure', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -591,17 +597,20 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          reservationService.createReservation(validReservationRequest, mockContext)
+          reservationService.createReservation(validReservationRequest, mockContext),
         ).rejects.toThrow(casError);
       });
 
       it('should handle domain invariant violations and convert to ConflictException', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -621,10 +630,8 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          reservationService.createReservation(validReservationRequest, mockContext)
-        ).rejects.toThrow(
-          'Invariant violation: Reserved quantity cannot exceed on-hand quantity'
-        );
+          reservationService.createReservation(validReservationRequest, mockContext),
+        ).rejects.toThrow('Invariant violation: Reserved quantity cannot exceed on-hand quantity');
       });
     });
 
@@ -632,10 +639,10 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should prevent reservation that would result in negative available quantity', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator } = 
+
+        const { InventoryAggregateFactory, InventoryQuantityCalculator } =
           await import('@spareparts/domains/inventory');
-        
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -654,19 +661,20 @@ describe('Inventory Services (Unit Tests)', () => {
 
         // Act & Assert
         await expect(
-          reservationService.createReservation(oversizeReservationRequest, mockContext)
-        ).rejects.toThrow(
-          'Insufficient available quantity. Available: 70, Requested: 80'
-        );
+          reservationService.createReservation(oversizeReservationRequest, mockContext),
+        ).rejects.toThrow('Insufficient available quantity. Available: 70, Requested: 80');
       });
 
       it('should allow reservation that uses all available quantity', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -699,7 +707,10 @@ describe('Inventory Services (Unit Tests)', () => {
         };
 
         // Act
-        const result = await reservationService.createReservation(maxReservationRequest, mockContext);
+        const result = await reservationService.createReservation(
+          maxReservationRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result.quantities.available).toBe(0);
@@ -719,10 +730,13 @@ describe('Inventory Services (Unit Tests)', () => {
         };
 
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(lowStockInventory);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: {
             onHand: 100,
@@ -755,7 +769,10 @@ describe('Inventory Services (Unit Tests)', () => {
         };
 
         // Act
-        const result = await reservationService.createReservation(smallReservationRequest, mockContext);
+        const result = await reservationService.createReservation(
+          smallReservationRequest,
+          mockContext,
+        );
 
         // Assert
         expect(result.warnings).toEqual(['Low availability warning']);
@@ -764,10 +781,13 @@ describe('Inventory Services (Unit Tests)', () => {
       it('should handle reservation with default expiration when none provided', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-        
-        const { InventoryAggregateFactory, InventoryQuantityCalculator, InventoryAggregateValidator } = 
-          await import('@spareparts/domains/inventory');
-        
+
+        const {
+          InventoryAggregateFactory,
+          InventoryQuantityCalculator,
+          InventoryAggregateValidator,
+        } = await import('@spareparts/domains/inventory');
+
         (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
           quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
         });
@@ -795,7 +815,10 @@ describe('Inventory Services (Unit Tests)', () => {
         };
 
         // Act
-        const result = await reservationService.createReservation(reservationWithoutExpiration, mockContext);
+        const result = await reservationService.createReservation(
+          reservationWithoutExpiration,
+          mockContext,
+        );
 
         // Assert
         expect(result.reservation.expiresAt).toBeInstanceOf(Date);
@@ -809,17 +832,17 @@ describe('Inventory Services (Unit Tests)', () => {
   describe('Service Integration', () => {
     it('should demonstrate coordination between adjustment and reservation services', async () => {
       // This test shows how the services work together to maintain inventory integrity
-      
+
       // Arrange - Initial state: 100 on-hand, 20 reserved, 10 allocated = 70 available
       mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-      
-      const { 
-        InventoryAggregateFactory, 
-        InventoryAdjustmentService, 
-        InventoryQuantityCalculator, 
-        InventoryAggregateValidator 
+
+      const {
+        InventoryAggregateFactory,
+        InventoryAdjustmentService,
+        InventoryQuantityCalculator,
+        InventoryAggregateValidator,
       } = await import('@spareparts/domains/inventory');
-      
+
       // Mock adjustment service domain calls
       (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
         quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
@@ -864,7 +887,10 @@ describe('Inventory Services (Unit Tests)', () => {
         },
       };
 
-      const adjustmentResult = await stockAdjustmentService.adjustStock(adjustmentRequest, mockContext);
+      const adjustmentResult = await stockAdjustmentService.adjustStock(
+        adjustmentRequest,
+        mockContext,
+      );
 
       // Assert - After adjustment: 150 on-hand, 20 reserved, 10 allocated = 120 available
       expect(adjustmentResult.quantities.onHand).toBe(150);
@@ -900,16 +926,19 @@ describe('Inventory Services (Unit Tests)', () => {
         },
       };
 
-      const reservationResult = await reservationService.createReservation(reservationRequest, mockContext);
+      const reservationResult = await reservationService.createReservation(
+        reservationRequest,
+        mockContext,
+      );
 
       // Assert - Final state: 150 on-hand, 70 reserved, 10 allocated = 70 available
       expect(reservationResult.quantities.onHand).toBe(150);
       expect(reservationResult.quantities.reserved).toBe(70);
       expect(reservationResult.quantities.available).toBe(70); // 150 - 70 - 10
-      
+
       // Verify the math integrity throughout the flow
       expect(adjustmentResult.quantities.available).toBe(120); // After adjustment
-      expect(reservationResult.quantities.available).toBe(70);  // After reservation
+      expect(reservationResult.quantities.available).toBe(70); // After reservation
       expect(adjustmentResult.quantities.onHand).toBe(reservationResult.quantities.onHand); // On-hand unchanged by reservation
     });
   });

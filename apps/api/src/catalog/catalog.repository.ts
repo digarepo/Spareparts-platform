@@ -1,4 +1,13 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuthContextManager } from '../prisma/auth-context.extension';
 import type {
   RequestContext,
   ProductResponse,
@@ -20,9 +29,9 @@ import type {
   CatalogFilterCriteria,
   ProductId,
   TaxonomyId,
-  VariantId
+  VariantId,
 } from '@spareparts/contracts';
-import { getTenantPrismaClient } from '../prisma/tenant-prisma.client';
+import { generateULID } from '@spareparts/contracts';
 
 // Database entity types
 interface ProductEntity {
@@ -85,6 +94,22 @@ interface VariantEntity {
 export class CatalogRepository {
   private readonly logger = new Logger(CatalogRepository.name);
 
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Runs a catalog read under the correct context: the caller's
+   * authenticated ALS context when a tenant is bound, or the bounded
+   * public-read context (actor_kind='public') for anonymous storefront
+   * traffic. All queries execute through the fail-closed extension —
+   * there is no raw-client path.
+   */
+  private readScoped<T>(tenantId: string | undefined, fn: (db: unknown) => Promise<T>): Promise<T> {
+    if (tenantId) {
+      return fn(this.prisma.db);
+    }
+    return AuthContextManager.withPublicReadContext(() => fn(this.prisma.db));
+  }
+
   /**
    * Creates a new product in the database.
    *
@@ -97,34 +122,25 @@ export class CatalogRepository {
    * - Database triggers handle audit trail creation
    * - PublishedAt is set to null for draft products
    */
-  async create(
-    productData: ProductCreateRequest,
-    ctx: RequestContext,
-  ): Promise<ProductEntity> {
+  async create(productData: ProductCreateRequest, ctx: RequestContext): Promise<ProductEntity> {
     this.logger.debug(
       `Creating product in database: ${productData.slug} for tenant: ${ctx.tenantId}`,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const product = await (prisma as any).product.create({
       data: {
+        id: generateULID(),
         ...productData,
         publishedAt: productData.status === 'published' ? new Date() : null,
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
-    this.logger.debug(
-      `Product created in database: ${product.id} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Product created in database: ${product.id} for tenant: ${ctx.tenantId}`);
 
     return product;
   }
@@ -147,11 +163,9 @@ export class CatalogRepository {
     updateData: ProductUpdateRequest,
     ctx: RequestContext,
   ): Promise<ProductEntity> {
-    this.logger.debug(
-      `Updating product in database: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Updating product in database: ${productId} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     // Handle publishedAt timestamp for status changes
     let publishedAtUpdate = {};
@@ -169,18 +183,11 @@ export class CatalogRepository {
         updatedAt: new Date(),
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
-    this.logger.debug(
-      `Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`);
 
     return product;
   }
@@ -196,15 +203,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes variants and related data
    */
-  async findBySlug(
-    slug: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding product by slug: ${slug} for tenant: ${tenantId}`,
-    );
+  async findBySlug(slug: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding product by slug: ${slug} for tenant: ${tenantId}`);
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = this.prisma.db;
 
     const product = await (prisma as any).product.findFirst({
       where: {
@@ -212,12 +214,7 @@ export class CatalogRepository {
         tenantId,
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -235,32 +232,21 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes variants and related data
    */
-  async findById(
-    productId: ProductId,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding product by ID: ${productId} for tenant: ${tenantId}`,
-    );
+  async findById(productId: ProductId, tenantId: string | undefined): Promise<any> {
+    this.logger.debug(`Finding product by ID: ${productId} for tenant: ${tenantId ?? 'public'}`);
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
-
-    const product = await (prisma as any).product.findFirst({
-      where: {
-        id: productId,
-        tenantId,
-      },
-      include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
+    return this.readScoped(tenantId, (db) =>
+      (db as any).product.findFirst({
+        where: {
+          id: productId,
+          tenantId: tenantId ?? undefined,
         },
-      },
-    });
-
-    return product;
+        include: {
+          variants: true,
+          tenant: { select: { name: true } },
+        },
+      }),
+    );
   }
 
   /**
@@ -274,23 +260,13 @@ export class CatalogRepository {
    * - Used for SKU uniqueness validation
    * - Tenant-scoped via RLS policies
    */
-  async findBySku(
-    sku: string,
-    tenantId: string,
-  ): Promise<any | null> {
-    this.logger.debug(
-      `Finding variant by SKU: ${sku} for tenant: ${tenantId}`,
-    );
+  async findBySku(sku: string, tenantId: string): Promise<any | null> {
+    this.logger.debug(`Finding variant by SKU: ${sku} for tenant: ${tenantId}`);
 
-    const ctx = { tenantId, correlationId: '', actor: { kind: 'platform' as const, scope: 'platform' as const, userId: '' } };
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.findUnique({
       where: { sku },
-      include: {
-        price: true,
-        quantity: true,
-      },
     });
 
     this.logger.debug(
@@ -299,7 +275,6 @@ export class CatalogRepository {
 
     return variant;
   }
-
 
   /**
    * Lists products with filtering and pagination.
@@ -313,45 +288,37 @@ export class CatalogRepository {
    * - Supports status, taxonomy, and search filters
    * - Pagination uses offset/limit for database efficiency
    */
-  async list(
-    criteria: CatalogFilterCriteria,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing products for tenant: ${ctx.tenantId} with criteria:`,
-      criteria,
-    );
+  async list(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
-    const prisma = getTenantPrismaClient(ctx);
-
-    const products = await (prisma as any).product.findMany({
-      where: {
-        tenantId: ctx.tenantId,
-        status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds ? {
-          hasSome: Array.from(criteria.taxonomyIds)
-        } : undefined,
-        OR: criteria.searchText ? [
-          { name: { contains: criteria.searchText, mode: 'insensitive' } },
-          { description: { contains: criteria.searchText, mode: 'insensitive' } }
-        ] : undefined
-      },
-      include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
+    return this.readScoped(ctx.tenantId, (db) =>
+      (db as any).product.findMany({
+        where: {
+          tenantId: ctx.tenantId ?? undefined,
+          status: criteria.status,
+          taxonomy: criteria.taxonomyIds
+            ? {
+                some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } },
+              }
+            : undefined,
+          OR: criteria.searchText
+            ? [
+                { name: { contains: criteria.searchText, mode: 'insensitive' } },
+                { description: { contains: criteria.searchText, mode: 'insensitive' } },
+              ]
+            : undefined,
         },
-      },
-      orderBy: {
-        createdAt: 'desc'
-      },
-      skip: criteria.pagination.offset,
-      take: criteria.pagination.limit
-    });
-
-    return products;
+        include: {
+          variants: true,
+          tenant: { select: { name: true } },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        skip: criteria.pagination.offset,
+        take: criteria.pagination.limit,
+      }),
+    );
   }
 
   /**
@@ -365,15 +332,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes product information
    */
-  async findByVariantSku(
-    sku: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding variant by SKU: ${sku} for tenant: ${tenantId}`,
-    );
+  async findByVariantSku(sku: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding variant by SKU: ${sku} for tenant: ${tenantId}`);
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.findFirst({
       where: {
@@ -383,12 +345,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -409,30 +366,20 @@ export class CatalogRepository {
    * - Sets publishedAt timestamp
    * - Records publication event in audit trail
    */
-  async publish(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Publishing product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+  async publish(productId: ProductId, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Publishing product: ${productId} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const product = await (prisma as any).product.update({
       where: { id: productId },
       data: {
         status: 'published',
         publishedAt: new Date(),
-        updatedAt: new Date()
+        updatedAt: new Date(),
       },
       include: {
-        variants: {
-          include: {
-            price: true,
-            quantity: true,
-          },
-        },
+        variants: true,
       },
     });
 
@@ -455,14 +402,13 @@ export class CatalogRepository {
     taxonomyData: TaxonomyCreateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
-    this.logger.debug(
-      `Creating taxonomy: ${taxonomyData.label} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Creating taxonomy: ${taxonomyData.label} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomyNode.create({
+    const taxonomy = await (prisma as any).taxonomy.create({
       data: {
+        id: generateULID(),
         ...taxonomyData,
         tenantId: taxonomyData.isPlatformOwned ? null : ctx.tenantId,
       },
@@ -492,9 +438,9 @@ export class CatalogRepository {
       `Finding taxonomy by label: ${label} with parent: ${parentId} for tenant: ${tenantId}`,
     );
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: {
         label,
         parentId,
@@ -528,7 +474,7 @@ export class CatalogRepository {
       `Creating classification assignment for product: ${assignmentData.productId} and taxonomy: ${assignmentData.taxonomyId}`,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const assignment = await (prisma as any).productTaxonomyAssignment.create({
       data: {
@@ -561,7 +507,7 @@ export class CatalogRepository {
       `Finding classification assignment for product: ${productId} and taxonomy: ${taxonomyId}`,
     );
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = this.prisma.db;
 
     const assignment = await (prisma as any).productTaxonomyAssignment.findFirst({
       where: {
@@ -595,7 +541,7 @@ export class CatalogRepository {
       `Deleting classification assignment for product: ${productId} and taxonomy: ${taxonomyId}`,
     );
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     await (prisma as any).productTaxonomyAssignment.delete({
       where: {
@@ -618,15 +564,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes taxonomy information
    */
-  async listClassificationAssignments(
-    productId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing classification assignments for product: ${productId}`,
-    );
+  async listClassificationAssignments(productId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing classification assignments for product: ${productId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const assignments = await (prisma as any).productTaxonomyAssignment.findMany({
       where: {
@@ -653,17 +594,12 @@ export class CatalogRepository {
    * - Sets deletedAt timestamp
    * - Validates permissions
    */
-  async softDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Soft deleting taxonomy: ${taxonomyId}`,
-    );
+  async softDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Soft deleting taxonomy: ${taxonomyId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomyNode.update({
+    const taxonomy = await (prisma as any).taxonomy.update({
       where: { id: taxonomyId },
       data: {
         deletedAt: new Date(),
@@ -686,17 +622,12 @@ export class CatalogRepository {
    * - Permanently removes the taxonomy
    * - Requires platform operator permissions
    */
-  async hardDeleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting taxonomy: ${taxonomyId}`,
-    );
+  async hardDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting taxonomy: ${taxonomyId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomyNode.delete({
+    await (prisma as any).taxonomy.delete({
       where: { id: taxonomyId },
     });
   }
@@ -712,15 +643,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Sets deletedAt timestamp
    */
-  async softDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Soft deleting variant: ${variantId}`,
-    );
+  async softDeleteVariant(variantId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Soft deleting variant: ${variantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.update({
       where: { id: variantId },
@@ -745,15 +671,10 @@ export class CatalogRepository {
    * - Permanently removes the variant
    * - Requires platform operator permissions
    */
-  async hardDeleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Hard deleting variant: ${variantId}`,
-    );
+  async hardDeleteVariant(variantId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Hard deleting variant: ${variantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     await (prisma as any).variant.delete({
       where: { id: variantId },
@@ -776,26 +697,20 @@ export class CatalogRepository {
     variantData: VariantCreateRequest,
     ctx: RequestContext,
   ): Promise<VariantEntity> {
-    this.logger.debug(
-      `Creating variant: ${variantData.sku} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Creating variant: ${variantData.sku} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.create({
       data: {
+        id: generateULID(),
         ...variantData,
         tenantId: ctx.tenantId,
       },
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -815,36 +730,24 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes product information
    */
-  async findVariantById(
-    variantId: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding variant by ID: ${variantId} for tenant: ${tenantId}`,
-    );
+  async findVariantById(variantId: string, tenantId: string | undefined): Promise<any> {
+    this.logger.debug(`Finding variant by ID: ${variantId} for tenant: ${tenantId ?? 'public'}`);
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
-
-    const variant = await (prisma as any).variant.findFirst({
-      where: {
-        id: variantId,
-        tenantId,
-      },
-      include: {
-        product: {
-          include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
+    return this.readScoped(tenantId, (db) =>
+      (db as any).variant.findFirst({
+        where: {
+          id: variantId,
+          tenantId: tenantId ?? undefined,
+        },
+        include: {
+          product: {
+            include: {
+              variants: true,
             },
           },
         },
-      },
-    });
-
-    return variant;
+      }),
+    );
   }
 
   /**
@@ -865,11 +768,9 @@ export class CatalogRepository {
     updateData: VariantUpdateRequest,
     ctx: RequestContext,
   ): Promise<VariantEntity> {
-    this.logger.debug(
-      `Updating variant: ${variantId} for tenant: ${ctx.tenantId}`,
-    );
+    this.logger.debug(`Updating variant: ${variantId} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const variant = await (prisma as any).variant.update({
       where: { id: variantId },
@@ -880,12 +781,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: {
-              include: {
-                price: true,
-                quantity: true,
-              },
-            },
+            variants: true,
           },
         },
       },
@@ -905,28 +801,17 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes pricing and inventory information
    */
-  async listVariants(
-    productId: string,
-    ctx: RequestContext,
-  ): Promise<any> {
-    this.logger.debug(
-      `Listing variants for product: ${productId}`,
+  async listVariants(productId: string, ctx: RequestContext): Promise<any> {
+    this.logger.debug(`Listing variants for product: ${productId}`);
+
+    return this.readScoped(ctx.tenantId, (db) =>
+      (db as any).variant.findMany({
+        where: {
+          productId,
+          tenantId: ctx.tenantId ?? undefined,
+        },
+      }),
     );
-
-    const prisma = getTenantPrismaClient(ctx);
-
-    const variants = await (prisma as any).variant.findMany({
-      where: {
-        productId,
-        tenantId: ctx.tenantId,
-      },
-      include: {
-        price: true,
-        quantity: true,
-      },
-    });
-
-    return variants;
   }
 
   /**
@@ -940,17 +825,12 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Includes hierarchy information
    */
-  async findTaxonomyById(
-    taxonomyId: string,
-    tenantId: string,
-  ): Promise<any> {
-    this.logger.debug(
-      `Finding taxonomy by ID: ${taxonomyId} for tenant: ${tenantId}`,
-    );
+  async findTaxonomyById(taxonomyId: string, tenantId: string): Promise<any> {
+    this.logger.debug(`Finding taxonomy by ID: ${taxonomyId} for tenant: ${tenantId}`);
 
-    const prisma = getTenantPrismaClient({ tenantId } as RequestContext);
+    const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: {
         id: taxonomyId,
         OR: [
@@ -978,26 +858,17 @@ export class CatalogRepository {
    * - Includes both tenant and platform taxonomies
    */
   async listTaxonomies(ctx: RequestContext): Promise<any> {
-    this.logger.debug(
-      `Listing taxonomies for tenant: ${ctx.tenantId}`,
+    this.logger.debug(`Listing taxonomies for tenant: ${ctx.tenantId ?? 'public'}`);
+
+    return this.readScoped(ctx.tenantId, (db) =>
+      (db as any).taxonomy.findMany({
+        include: {
+          parent: true,
+          children: true,
+        },
+        orderBy: { sortOrder: 'asc' },
+      }),
     );
-
-    const prisma = getTenantPrismaClient(ctx);
-
-    const taxonomies = await (prisma as any).taxonomyNode.findMany({
-      where: {
-        OR: [
-          { tenantId: ctx.tenantId },
-          { tenantId: null }, // Platform taxonomies
-        ],
-      },
-      include: {
-        parent: true,
-        children: true,
-      },
-    });
-
-    return taxonomies;
   }
 
   /**
@@ -1018,13 +889,11 @@ export class CatalogRepository {
     updateData: TaxonomyUpdateRequest,
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
-    this.logger.debug(
-      `Updating taxonomy: ${taxonomyId}`,
-    );
+    this.logger.debug(`Updating taxonomy: ${taxonomyId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomyNode.update({
+    const taxonomy = await (prisma as any).taxonomy.update({
       where: { id: taxonomyId },
       data: {
         ...updateData,
@@ -1056,14 +925,12 @@ export class CatalogRepository {
     ancestorId: string,
     ctx: RequestContext,
   ): Promise<boolean> {
-    this.logger.debug(
-      `Checking if taxonomy: ${taxonomyId} is descendant of: ${ancestorId}`,
-    );
+    this.logger.debug(`Checking if taxonomy: ${taxonomyId} is descendant of: ${ancestorId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     // Simple implementation - in production would use recursive CTE
-    const taxonomy = await (prisma as any).taxonomyNode.findFirst({
+    const taxonomy = await (prisma as any).taxonomy.findFirst({
       where: { id: taxonomyId },
       include: { parent: true },
     });
@@ -1090,15 +957,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Cascades to variants and assignments
    */
-  async delete(
-    productId: ProductId,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting product: ${productId} for tenant: ${ctx.tenantId}`,
-    );
+  async delete(productId: ProductId, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting product: ${productId} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     await (prisma as any).product.delete({
       where: { id: productId },
@@ -1116,15 +978,10 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Removes variant and associated data
    */
-  async deleteVariant(
-    variantId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting variant: ${variantId} for tenant: ${ctx.tenantId}`,
-    );
+  async deleteVariant(variantId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting variant: ${variantId} for tenant: ${ctx.tenantId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     await (prisma as any).variant.delete({
       where: { id: variantId },
@@ -1142,17 +999,12 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Validates no descendants exist
    */
-  async deleteTaxonomy(
-    taxonomyId: string,
-    ctx: RequestContext,
-  ): Promise<void> {
-    this.logger.debug(
-      `Deleting taxonomy: ${taxonomyId}`,
-    );
+  async deleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
+    this.logger.debug(`Deleting taxonomy: ${taxonomyId}`);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomyNode.delete({
+    await (prisma as any).taxonomy.delete({
       where: { id: taxonomyId },
     });
   }
@@ -1168,28 +1020,26 @@ export class CatalogRepository {
    * - Uses tenant-scoped Prisma client with RLS
    * - Used for pagination calculations
    */
-  async count(
-    criteria: CatalogFilterCriteria,
-    ctx: RequestContext,
-  ): Promise<number> {
-    this.logger.debug(
-      `Counting products for tenant: ${ctx.tenantId} with criteria:`,
-      criteria,
-    );
+  async count(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<number> {
+    this.logger.debug(`Counting products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
-    const prisma = getTenantPrismaClient(ctx);
+    const prisma = this.prisma.db;
 
     const count = await (prisma as any).product.count({
       where: {
         tenantId: ctx.tenantId,
         status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds ? {
-          hasSome: Array.from(criteria.taxonomyIds)
-        } : undefined,
-        OR: criteria.searchText ? [
-          { name: { contains: criteria.searchText, mode: 'insensitive' } },
-          { description: { contains: criteria.searchText, mode: 'insensitive' } }
-        ] : undefined
+        taxonomyIds: criteria.taxonomyIds
+          ? {
+              hasSome: Array.from(criteria.taxonomyIds),
+            }
+          : undefined,
+        OR: criteria.searchText
+          ? [
+              { name: { contains: criteria.searchText, mode: 'insensitive' } },
+              { description: { contains: criteria.searchText, mode: 'insensitive' } },
+            ]
+          : undefined,
       },
     });
 
@@ -1209,6 +1059,8 @@ export class CatalogRepository {
   private mapToProductResponse(product: ProductEntity): ProductResponse {
     return {
       id: product.id,
+      tenantId: product.tenantId,
+      tenantName: (product as ProductEntity & { tenant?: { name: string } | null }).tenant?.name,
       name: product.name,
       slug: product.slug,
       status: product.status,
@@ -1250,7 +1102,9 @@ export class CatalogRepository {
    * - Transforms database fields to API format
    * - Includes related taxonomy information
    */
-  private mapToClassificationAssignmentResponse(assignment: ClassificationAssignmentEntity): ClassificationAssignmentResponse {
+  private mapToClassificationAssignmentResponse(
+    assignment: ClassificationAssignmentEntity,
+  ): ClassificationAssignmentResponse {
     return {
       id: assignment.id,
       productId: assignment.productId,
@@ -1271,9 +1125,13 @@ export class CatalogRepository {
    * - Transforms database fields to API format
    * - Includes taxonomy information for each assignment
    */
-  private mapToClassificationListResponse(assignments: ClassificationAssignmentEntity[]): ClassificationListResponse {
+  private mapToClassificationListResponse(
+    assignments: ClassificationAssignmentEntity[],
+  ): ClassificationListResponse {
     return {
-      assignments: assignments.map(assignment => this.mapToClassificationAssignmentResponse(assignment)),
+      assignments: assignments.map((assignment) =>
+        this.mapToClassificationAssignmentResponse(assignment),
+      ),
       total: assignments.length,
     };
   }
@@ -1290,7 +1148,7 @@ export class CatalogRepository {
    */
   private mapToTaxonomyListResponse(taxonomies: TaxonomyEntity[]): TaxonomyListResponse {
     return {
-      taxonomies: taxonomies.map(taxonomy => this.mapToTaxonomyResponse(taxonomy)),
+      taxonomies: taxonomies.map((taxonomy) => this.mapToTaxonomyResponse(taxonomy)),
       total: taxonomies.length,
     };
   }
@@ -1308,7 +1166,7 @@ export class CatalogRepository {
    */
   private mapToProductListResponse(products: ProductEntity[]): ProductListResponse {
     return {
-      products: products.map(product => this.mapToProductResponse(product)),
+      products: products.map((product) => this.mapToProductResponse(product)),
     };
   }
 
@@ -1323,12 +1181,25 @@ export class CatalogRepository {
    * - Includes pricing and inventory information
    */
   private mapToVariantResponse(variant: VariantEntity): VariantResponse {
+    const attrs = variant.attributes as Record<string, unknown> | undefined;
+    const attrPrice = attrs?.['price'];
+    const attrStock = attrs?.['stock'];
     return {
       id: variant.id,
       productId: variant.productId,
       sku: variant.sku,
       name: variant.name,
       attributes: variant.attributes,
+      price:
+        variant.price ??
+        (attrPrice !== undefined && attrPrice !== null && !Number.isNaN(Number(attrPrice))
+          ? Number(attrPrice)
+          : undefined),
+      quantity:
+        variant.quantity ??
+        (attrStock !== undefined && attrStock !== null && !Number.isNaN(Number(attrStock))
+          ? Number(attrStock)
+          : undefined),
     };
   }
 
@@ -1344,7 +1215,7 @@ export class CatalogRepository {
    */
   private mapToVariantListResponse(variants: VariantEntity[]): VariantListResponse {
     return {
-      data: variants.map(variant => this.mapToVariantResponse(variant)),
+      data: variants.map((variant) => this.mapToVariantResponse(variant)),
       pagination: {
         page: 1,
         limit: variants.length,

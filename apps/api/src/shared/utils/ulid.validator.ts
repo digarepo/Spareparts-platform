@@ -31,7 +31,7 @@ export function isValidUlid(id: string): boolean {
   if (!id || typeof id !== 'string') {
     return false;
   }
-  
+
   return ULID_REGEX.test(id);
 }
 
@@ -46,14 +46,14 @@ export function validateUlid(id: string, context: string = 'ID'): void {
   if (!id) {
     throw new Error(`${context} is required`);
   }
-  
+
   if (typeof id !== 'string') {
     throw new Error(`${context} must be a string`);
   }
-  
+
   if (!isValidUlid(id)) {
     throw new Error(
-      `Invalid ${context} format: '${id}'. Expected 26-character ULID format (Crockford's Base32)`
+      `Invalid ${context} format: '${id}'. Expected 26-character ULID format (Crockford's Base32)`,
     );
   }
 }
@@ -66,15 +66,18 @@ export function validateUlid(id: string, context: string = 'ID'): void {
  * @returns string - Validated ULID
  * @throws {Error} When parameter is invalid
  */
-export function sanitizeUlidParam(param: string | string[] | undefined, context: string = 'ID'): string {
+export function sanitizeUlidParam(
+  param: string | string[] | undefined,
+  context: string = 'ID',
+): string {
   if (Array.isArray(param)) {
     throw new Error(`${context} cannot be an array`);
   }
-  
+
   if (!param) {
     throw new Error(`${context} is required`);
   }
-  
+
   validateUlid(param, context);
   return param;
 }

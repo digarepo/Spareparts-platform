@@ -1,4 +1,5 @@
 # Task: CONTRACTS-90 — Search contracts structure (derived, non-authoritative)
+
 Blueprint: Domain T (Search purpose & index boundaries), Domain U (visibility context), Domain V (governance)
 Phase: 09 Search
 
@@ -16,25 +17,25 @@ Define the authoritative Search contract surface while preserving the hard bound
 
 ## Implementation Location
 
-* packages/contracts/src/search/index.ts
-* packages/contracts/src/search/search.contracts.ts
+- packages/contracts/src/search/index.ts
+- packages/contracts/src/search/search.contracts.ts
 
 ## Implementation Notes
 
-* Contracts must make explicit:
-  * visibility context requirements
-  * result staleness / eventual consistency semantics
-  * fail-closed behavior when context cannot be validated
-* Contracts must not imply search is authoritative.
+- Contracts must make explicit:
+  - visibility context requirements
+  - result staleness / eventual consistency semantics
+  - fail-closed behavior when context cannot be validated
+- Contracts must not imply search is authoritative.
 
 ## Acceptance Criteria
 
-* Search contracts module exists with exports used by API.
-* Response contracts include non-authoritative disclaimer fields (e.g. `freshness` metadata).
+- Search contracts module exists with exports used by API.
+- Response contracts include non-authoritative disclaimer fields (e.g. `freshness` metadata).
 
 ## Dependencies
 
-* Domains T/U/V
+- Domains T/U/V
 
 ## Estimated Effort
 

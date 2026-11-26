@@ -1,261 +1,181 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { withAuthContext, AuthContextManager } from '../../src/prisma/auth-context.extension';
+/**
+ * Real tenant-isolation tests — database-level RLS enforcement.
+ *
+ * Unlike the previous mock-based spec (which extended a `globalThis.prisma`
+ * mock and proved nothing about the database), this suite runs against the
+ * real PostgreSQL test database as the restricted `test_spareparts` role
+ * (no SUPERUSER, no BYPASSRLS). Fixtures are seeded through a privileged
+ * migration-role connection; every assertion then goes through the extended
+ * application client so RLS policies are the actual enforcement layer.
+ */
+import 'reflect-metadata';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import {
+  AuthContextManager,
+  AuthContext,
+  withAuthContext,
+} from '../../src/prisma/auth-context.extension';
+import { withRlsTransaction } from '@spareparts/db/rls/transaction';
 
-describe('Tenant Isolation', () => {
-  let prisma: any;
-  let mockPrisma: any;
+// Capture the privileged dev URL (sourced from .env) BEFORE overriding it —
+// the seed connection uses the migration role's credentials on the test DB.
+const DEV_URL = process.env.DATABASE_URL;
 
-  beforeEach(() => {
-    // Get the mocked Prisma instance from the global setup
-    mockPrisma = (globalThis as any).prisma;
+// The application's client must use the restricted application role.
+const TEST_URL =
+  process.env.TEST_DATABASE_URL ||
+  'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts';
+process.env.DATABASE_URL = TEST_URL;
 
-    // Extend the mock with additional models needed for these tests
-    Object.assign(mockPrisma, {
-      account: {
-        findMany: vi.fn(),
-        findUnique: vi.fn(),
-      },
-      identity: {
-        findMany: vi.fn(),
-        findUnique: vi.fn(),
-      },
-      order: {
-        findMany: vi.fn(),
-        create: vi.fn(),
-      },
-      product: {
-        findMany: vi.fn(),
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        delete: vi.fn(),
-      },
-      $transaction: vi.fn(),
-      $executeRaw: vi.fn(),
-    });
+// Seed/migration role — privileged, bypasses RLS, used ONLY to arrange
+// fixtures. Same credentials as the dev URL, pointed at the test database.
+const SEED_URL =
+  process.env.SEED_DATABASE_URL ||
+  (DEV_URL
+    ? DEV_URL.replace(/\/[^/?]+(\?.*)?$/, `/${new URL(TEST_URL).pathname.slice(1)}`)
+    : TEST_URL);
 
-    // Apply the withAuthContext extension directly to the mock
-    prisma = withAuthContext(mockPrisma);
+const RUN = `rls${Date.now().toString(36)}`;
+const TENANT_A = `tenant-a-${RUN}`;
+const TENANT_B = `tenant-b-${RUN}`;
+const ACCOUNT_A = `acct-a-${RUN}`;
+const ACCOUNT_B = `acct-b-${RUN}`;
+const IDENTITY_A = `idn-a-${RUN}`;
+const IDENTITY_B = `idn-b-${RUN}`;
+
+const tenantContext = (tenantId: string, accountId: string): AuthContext => ({
+  scope: 'tenant',
+  tenantId,
+  accountId,
+  identityId: accountId.replace('acct', 'idn'),
+});
+
+describe('Tenant isolation (real RLS, restricted role)', () => {
+  let prisma: PrismaService;
+  let seed: PrismaClient;
+
+  beforeAll(async () => {
+    // Arrange fixtures as the privileged migration role.
+    seed = createPrismaClient(SEED_URL);
+    await seed.$executeRaw`
+      INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt")
+      VALUES (${IDENTITY_A}, ${IDENTITY_A + '@example.com'}, 'active', now(), now()),
+             (${IDENTITY_B}, ${IDENTITY_B + '@example.com'}, 'active', now(), now())`;
+    await seed.$executeRaw`
+      INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt")
+      VALUES (${ACCOUNT_A}, ${IDENTITY_A}, 'tenant', ${TENANT_A}, 'active', now(), now()),
+             (${ACCOUNT_B}, ${IDENTITY_B}, 'tenant', ${TENANT_B}, 'active', now(), now())`;
+
+    prisma = new PrismaService();
+    await prisma.onModuleInit();
   });
 
-  /**
-   * Scenario Description: Tests that users from Tenant A cannot access Tenant B's data.
-   * This validates the core tenant isolation security invariant.
-   */
-  it('should prevent cross-tenant data access', async () => {
-    // Arrange: Setup Tenant A user context
-    const tenantAContext = {
-      accountId: 'acct_tenantA_123',
-      identityId: 'ident_123',
-      scope: 'tenant',
-      tenantId: 'tenant_A_id'
-    };
-
-    // Mock database operations to return Tenant B data
-    const tenantBProducts = [
-      { id: 'prod_B1', tenantId: 'tenant_B_id', name: 'Tenant B Product 1' },
-      { id: 'prod_B2', tenantId: 'tenant_B_id', name: 'Tenant B Product 2' }
-    ];
-
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.product.findMany.mockResolvedValue(tenantBProducts);
-
-    // Act: Attempt to access products with Tenant A context
-    AuthContextManager.setContext(tenantAContext);
-    const products = await prisma.product.findMany();
-
-    // Assert: RLS should filter out Tenant B data
-    // In a real implementation, this would return empty or only Tenant A data
-    // For this test, we verify the RLS context was set correctly
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'acct_tenantA_123'
-    );
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'tenant_A_id'
-    );
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'tenant'
-    );
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'ident_123'
-    );
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+    await seed.$executeRaw`DELETE FROM "Account" WHERE id IN (${ACCOUNT_A}, ${ACCOUNT_B})`;
+    await seed.$executeRaw`DELETE FROM "Identity" WHERE id IN (${IDENTITY_A}, ${IDENTITY_B})`;
+    await seed.$disconnect();
   });
 
-  /**
-   * Scenario Description: Tests that users can only access their own tenant's data.
-   * This validates successful tenant-scoped access patterns.
-   */
-  it('should allow access to own tenant data', async () => {
-    // Arrange: Setup Tenant A user context and data
-    const tenantAContext = {
-      accountId: 'acct_tenantA_123',
-      identityId: 'ident_123',
-      scope: 'tenant',
-      tenantId: 'tenant_A_id'
-    };
-
-    const tenantAProducts = [
-      { id: 'prod_A1', tenantId: 'tenant_A_id', name: 'Tenant A Product 1' },
-      { id: 'prod_A2', tenantId: 'tenant_A_id', name: 'Tenant A Product 2' }
-    ];
-
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.product.findMany.mockResolvedValue(tenantAProducts);
-
-    // Act: Access products with correct tenant context
-    AuthContextManager.setContext(tenantAContext);
-    const products = await prisma.product.findMany();
-
-    // Assert: Should succeed and return Tenant A data
-    expect(products).toEqual(tenantAProducts);
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'tenant_A_id' // Correct tenant ID set
+  it('tenant A sees only tenant A accounts', async () => {
+    const rows = await AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
+      prisma.db.account.findMany(),
     );
+    const ids = rows.map((r) => r.id);
+    expect(ids).toContain(ACCOUNT_A);
+    expect(ids).not.toContain(ACCOUNT_B);
   });
 
-  /**
-   * Scenario Description: Tests that tenant isolation works for all data operations.
-   * This validates comprehensive tenant boundary enforcement.
-   */
-  it('should enforce tenant isolation across all operations', async () => {
-    // Arrange: Setup tenant context
-    const tenantContext = {
-      accountId: 'acct_123',
-      identityId: 'ident_123',
-      scope: 'tenant',
-      tenantId: 'tenant_X_id'
-    };
-
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.product.findUnique.mockResolvedValue({ id: 'prod_1' });
-    mockPrisma.product.create.mockResolvedValue({ id: 'prod_new' });
-    mockPrisma.product.update.mockResolvedValue({ id: 'prod_updated' });
-    mockPrisma.product.delete.mockResolvedValue({ id: 'prod_deleted' });
-
-    AuthContextManager.setContext(tenantContext);
-
-    // Act: Perform various operations
-    await prisma.product.findUnique({ where: { id: 'prod_1' } });
-    await prisma.product.create({ data: { name: 'New Product' } });
-    await prisma.product.update({ where: { id: 'prod_1' }, data: { name: 'Updated' } });
-    await prisma.product.delete({ where: { id: 'prod_1' } });
-
-    // Assert: All operations should have tenant context set
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(16); // 4 operations × 4 context sets each (RLS overhead)
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object), // SQL template
-      tenantContext.accountId, // Current account ID
+  it('tenant B sees only tenant B accounts — no cross-tenant visibility', async () => {
+    const rows = await AuthContextManager.withContext(tenantContext(TENANT_B, ACCOUNT_B), () =>
+      prisma.db.account.findMany(),
     );
+    const ids = rows.map((r) => r.id);
+    expect(ids).toContain(ACCOUNT_B);
+    expect(ids).not.toContain(ACCOUNT_A);
   });
 
-  /**
-   * Scenario Description: Tests that platform scope bypasses tenant restrictions.
-   * This validates platform-level administrative access.
-   */
-  it('should allow platform scope to bypass tenant restrictions', async () => {
-    // Arrange: Setup platform context
-    const platformContext = {
-      accountId: 'acct_platform_123',
-      identityId: 'ident_platform',
-      scope: 'platform',
-      tenantId: undefined // Platform scope has no tenant
-    };
-
-    const allTenantProducts = [
-      { id: 'prod_A1', tenantId: 'tenant_A_id', name: 'Tenant A Product' },
-      { id: 'prod_B1', tenantId: 'tenant_B_id', name: 'Tenant B Product' },
-    ];
-
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.product.findMany.mockResolvedValue(allTenantProducts);
-
-    // Act: Access all products with platform scope
-    AuthContextManager.setContext(platformContext);
-    const products = await prisma.product.findMany();
-
-    // Assert: Should return all products
-    expect(products).toEqual(allTenantProducts);
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      null // No tenant ID for platform scope
+  it('a tenant actor cannot read a specific account from another tenant', async () => {
+    const row = await AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
+      prisma.db.account.findUnique({ where: { id: ACCOUNT_B } }),
     );
+    expect(row).toBeNull();
   });
 
-  /**
-   * Scenario Description: Tests that customer scope respects tenant boundaries.
-   * This validates customer access within tenant context.
-   */
-  it('should enforce tenant boundaries for customer scope', async () => {
-    // Arrange: Setup customer context with tenant
-    const customerContext = {
-      accountId: 'acct_customer_123',
-      identityId: 'ident_customer',
-      scope: 'customer',
-      tenantId: 'tenant_A_id'
-    };
+  it("a tenant actor cannot mutate another tenant's account", async () => {
+    await expect(
+      AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
+        prisma.db.account.update({
+          where: { id: ACCOUNT_B },
+          data: { accountStatusCode: 'suspended' },
+        }),
+      ),
+    ).rejects.toBeTruthy();
 
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.order.findMany.mockResolvedValue([
-      { id: 'order_1', tenantId: 'tenant_A_id', customerId: 'customer_123' }
-    ]);
-
-    // Act: Access orders with customer context
-    AuthContextManager.setContext(customerContext);
-    const orders = await prisma.order.findMany();
-
-    // Assert: Should have tenant context set
-    expect(orders).toHaveLength(1);
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'tenant_A_id'
-    );
+    // Verify no mutation happened (via the privileged seed connection).
+    const unchanged = await seed.account.findUnique({ where: { id: ACCOUNT_B } });
+    expect(unchanged?.accountStatusCode).toBe('active');
   });
 
-  /**
-   * Scenario Description: Tests direct tenant ID manipulation attempts.
-   * This validates that explicit tenant ID in queries doesn't bypass RLS.
-   */
-  it('should prevent explicit tenant ID manipulation', async () => {
-    // Arrange: Setup Tenant A user trying to access Tenant B data explicitly
-    const tenantAContext = {
-      accountId: 'acct_tenantA_123',
-      identityId: 'ident_123',
-      scope: 'tenant',
-      tenantId: 'tenant_A_id'
-    };
+  it('a tenant actor cannot insert an account into another tenant', async () => {
+    await expect(
+      AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
+        prisma.db.account.create({
+          data: {
+            id: `forged-${RUN}`,
+            identityId: IDENTITY_A,
+            scopeCode: 'tenant',
+            tenantId: TENANT_B,
+            accountStatusCode: 'active',
+          },
+        }),
+      ),
+    ).rejects.toBeTruthy();
+  });
 
-    mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-      return callback(mockPrisma);
-    });
-    mockPrisma.product.findMany.mockResolvedValue([]); // RLS should block this
+  it('isolates concurrent tenants and rollback state on one reused pg connection', async () => {
+    const url = new URL(TEST_URL);
+    url.searchParams.set('connection_limit', '1');
+    const raw = createPrismaClient(url.toString());
+    const scoped = withAuthContext(raw);
+    const where = { id: { in: [ACCOUNT_A, ACCOUNT_B] } };
+    try {
+      const [before] = await raw.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      const results = await Promise.all(
+        Array.from({ length: 16 }, (_, index) => {
+          const isA = index % 2 === 0;
+          return AuthContextManager.withContext(
+            tenantContext(isA ? TENANT_A : TENANT_B, isA ? ACCOUNT_A : ACCOUNT_B),
+            () => scoped.account.findMany({ where }),
+          );
+        }),
+      );
+      results.forEach((rows, index) => {
+        expect(rows.map((row) => row.id)).toEqual([index % 2 === 0 ? ACCOUNT_A : ACCOUNT_B]);
+      });
+      await expect(
+        withRlsTransaction(raw, { actorKind: 'tenant', tenantId: TENANT_A }, async (tx) => {
+          expect((await tx.account.findMany({ where })).map((row) => row.id)).toEqual([ACCOUNT_A]);
+          throw new Error('ROLLBACK_ISOLATION_PROBE');
+        }),
+      ).rejects.toThrow('ROLLBACK_ISOLATION_PROBE');
+      const [after] = await raw.$queryRaw<{ pid: number; actor: string; tenant: string }[]>`
+        SELECT pg_backend_pid() AS pid,
+               coalesce(current_setting('app.actor_kind', true), '') AS actor,
+               coalesce(current_setting('app.tenant_id', true), '') AS tenant`;
+      expect(after).toEqual({ pid: before.pid, actor: '', tenant: '' });
+      expect(await raw.account.findMany({ where })).toEqual([]);
+    } finally {
+      await raw.$disconnect();
+    }
+  });
 
-    AuthContextManager.setContext(tenantAContext);
-
-    // Act: Try to explicitly query Tenant B data
-    const products = await prisma.product.findMany({
-      where: { tenantId: 'tenant_B_id' } // Explicitly trying Tenant B ID
-    });
-
-    // Assert: RLS should still enforce Tenant A context
-    expect(products).toEqual([]);
-    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
-      expect.any(Object),
-      'tenant_A_id' // RLS context, not the explicit tenant ID
+  it('denies all access without an auth context (fail-closed)', async () => {
+    await expect(prisma.db.account.findMany()).rejects.toSatisfy(
+      (e) => (e as { meta?: { reason?: string } }).meta?.reason === 'AUTH_CONTEXT_REQUIRED',
     );
   });
 });

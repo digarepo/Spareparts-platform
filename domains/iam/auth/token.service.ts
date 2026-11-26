@@ -58,7 +58,7 @@ export class TokenService {
       scope: Scope;
       tenantId?: string;
     },
-    expiresIn: string = '15m'
+    expiresIn: string = '15m',
   ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
 
@@ -98,7 +98,7 @@ export class TokenService {
       tenantId?: string;
     },
     tokenFamily: ULID,
-    expiresIn: string = '7d'
+    expiresIn: string = '7d',
   ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
 

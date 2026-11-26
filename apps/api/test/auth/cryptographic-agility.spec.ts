@@ -1,25 +1,28 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { PasswordService } from '../../src/infrastructure/password.service';
 
 describe('Cryptographic Agility', () => {
   let passwordService: PasswordService;
-  let mockDomainPasswordService: any;
-  let mockLogger: any;
+  let hashSpy: ReturnType<typeof vi.spyOn>;
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  let errorSpy: ReturnType<typeof vi.spyOn>;
 
+  // PasswordService instantiates its domain service internally — spy on the
+  // instance's hash method and Logger prototype rather than injecting mocks
+  // the constructor does not accept.
   beforeEach(() => {
-    mockLogger = {
-      log: vi.fn(),
-      error: vi.fn(),
-      warn: vi.fn(),
-    };
-
-    mockDomainPasswordService = {
-      hashPassword: vi.fn(),
-      verifyPassword: vi.fn(),
-      generateSecurePassword: vi.fn(),
-    };
-
-    passwordService = new PasswordService(mockDomainPasswordService, mockLogger);
+    passwordService = new PasswordService();
+    hashSpy = vi.spyOn(
+      (
+        passwordService as unknown as {
+          passwordService: { hashPassword: (p: string) => Promise<string> };
+        }
+      ).passwordService,
+      'hashPassword',
+    );
+    logSpy = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   });
 
   /**
@@ -36,9 +39,9 @@ describe('Cryptographic Agility', () => {
         timeCost: 3,
         parallelism: 4,
         saltLength: 16,
-        hashLength: 32
+        hashLength: 32,
       },
-      deprecated: false
+      deprecated: false,
     };
 
     // Act: Check if rehash is needed
@@ -62,10 +65,10 @@ describe('Cryptographic Agility', () => {
         timeCost: 3,
         parallelism: 4,
         saltLength: 16,
-        hashLength: 32
+        hashLength: 32,
       },
       deprecated: true,
-      deprecationDate: new Date('2024-01-01')
+      deprecationDate: new Date('2024-01-01'),
     };
 
     // Act: Check if rehash is needed
@@ -107,15 +110,15 @@ describe('Cryptographic Agility', () => {
           timeCost: 3,
           parallelism: 4,
           saltLength: 16,
-          hashLength: 32
+          hashLength: 32,
         },
-        deprecated: false
+        deprecated: false,
       },
-      createdAt: new Date('2024-01-01')
+      createdAt: new Date('2024-01-01'),
     };
 
     const newHash = '$argon2id$v=19$m=131072,t=4,p=4$...';
-    mockDomainPasswordService.hashPassword.mockResolvedValue(newHash);
+    hashSpy.mockResolvedValue(newHash);
 
     // Act: Upgrade hash
     const result = await passwordService.upgradeHash(password, outdatedHash);
@@ -128,13 +131,13 @@ describe('Cryptographic Agility', () => {
     expect(result.createdAt.getTime()).toBeGreaterThan(Date.now() - 1000);
 
     // Verify logging
-    expect(mockLogger.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       'Upgrading password hash',
       expect.objectContaining({
         fromVersion: 1,
         toVersion: 2,
-        algorithm: 'argon2id'
-      })
+        algorithm: 'argon2id',
+      }),
     );
   });
 
@@ -171,13 +174,13 @@ describe('Cryptographic Agility', () => {
         timeCost: 3,
         parallelism: 4,
         saltLength: 16,
-        hashLength: 32
+        hashLength: 32,
       },
-      deprecated: false
+      deprecated: false,
     };
 
     const expectedHash = '$argon2id$v=19$m=65536,t=3,p=4$...';
-    mockDomainPasswordService.hashPassword.mockResolvedValue(expectedHash);
+    hashSpy.mockResolvedValue(expectedHash);
 
     // Act: Hash with specific version
     const result = await passwordService.hashPassword(password, specificVersion);
@@ -188,13 +191,13 @@ describe('Cryptographic Agility', () => {
     expect(result.createdAt).toBeInstanceOf(Date);
 
     // Verify logging
-    expect(mockLogger.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       'Hashing password with versioned algorithm',
       expect.objectContaining({
         algorithm: 'argon2id',
         version: 1,
-        passwordLength: password.length
-      })
+        passwordLength: password.length,
+      }),
     );
   });
 
@@ -206,7 +209,7 @@ describe('Cryptographic Agility', () => {
     // Arrange: Setup password and mock
     const password = 'testPassword123';
     const expectedHash = '$argon2id$v=19$m=131072,t=4,p=4$...';
-    mockDomainPasswordService.hashPassword.mockResolvedValue(expectedHash);
+    hashSpy.mockResolvedValue(expectedHash);
 
     // Act: Hash without specifying version
     const result = await passwordService.hashPassword(password);
@@ -234,27 +237,28 @@ describe('Cryptographic Agility', () => {
           timeCost: 3,
           parallelism: 4,
           saltLength: 16,
-          hashLength: 32
+          hashLength: 32,
         },
-        deprecated: false
+        deprecated: false,
       },
-      createdAt: new Date('2024-01-01')
+      createdAt: new Date('2024-01-01'),
     };
 
-    mockDomainPasswordService.hashPassword.mockRejectedValue(new Error('Hashing failed'));
+    hashSpy.mockRejectedValue(new Error('Hashing failed'));
 
     // Act & Assert: Should throw error
-    await expect(passwordService.upgradeHash(password, outdatedHash))
-      .rejects.toThrow('Password hashing failed');
+    await expect(passwordService.upgradeHash(password, outdatedHash)).rejects.toThrow(
+      'Password hashing failed',
+    );
 
     // Verify error logging
-    expect(mockLogger.error).toHaveBeenCalledWith(
+    expect(errorSpy).toHaveBeenCalledWith(
       'Password hashing failed',
       expect.objectContaining({
         passwordLength: 15,
         stack: expect.stringContaining('Hashing failed'),
-        version: 2
-      })
+        version: 2,
+      }),
     );
   });
 
@@ -267,7 +271,7 @@ describe('Cryptographic Agility', () => {
     const supportedVersions = passwordService.getSupportedVersions();
 
     // Act & Assert: Verify structure supports future algorithms
-    supportedVersions.forEach(version => {
+    supportedVersions.forEach((version) => {
       expect(version.algorithm).toBeDefined();
       expect(version.version).toBeGreaterThan(0);
       expect(version.parameters).toBeDefined();
@@ -276,9 +280,9 @@ describe('Cryptographic Agility', () => {
 
     // Verify current version is always the latest non-deprecated
     const currentVersion = passwordService.getCurrentVersion();
-    const maxVersion = Math.max(...supportedVersions
-      .filter(v => !v.deprecated)
-      .map(v => v.version));
+    const maxVersion = Math.max(
+      ...supportedVersions.filter((v) => !v.deprecated).map((v) => v.version),
+    );
     expect(currentVersion.version).toBe(maxVersion);
   });
 });

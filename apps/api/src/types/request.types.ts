@@ -11,7 +11,7 @@ import { Request } from 'express';
 export interface AuthenticatedUser {
   sub: string; // User ID
   scopes: string[]; // User scopes/permissions
-  tenantId: string; // Tenant context
+  tenantId?: string; // Tenant context (absent for customer/platform scopes)
   [key: string]: unknown; // Additional user properties
 }
 

@@ -3,7 +3,7 @@ import {
   CartIdSchema,
   OrderIdSchema,
   CheckoutCustomerIdSchema,
-  CheckoutTenantIdSchema
+  CheckoutTenantIdSchema,
 } from './identifiers';
 import { CartStatusCodeSchema, OrderStatusCodeSchema, CurrencyAmountSchema } from './value-objects';
 
@@ -127,7 +127,13 @@ export type CartConvertedEvent = z.infer<typeof CartConvertedEventSchema>;
  * - Scope: order state machine events
  */
 export const OrderStatusChangedEventSchema = BaseCheckoutEventSchema.extend({
-  eventType: z.enum(['order_confirmed', 'order_cancelled', 'order_shipped', 'order_completed', 'order_failed']),
+  eventType: z.enum([
+    'order_confirmed',
+    'order_cancelled',
+    'order_shipped',
+    'order_completed',
+    'order_failed',
+  ]),
   orderId: OrderIdSchema,
   data: z.object({
     previousStatusId: OrderStatusCodeSchema,

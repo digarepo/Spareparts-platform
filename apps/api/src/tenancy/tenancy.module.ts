@@ -1,6 +1,6 @@
-import { Module } from "@nestjs/common";
+import { Module } from '@nestjs/common';
 
-import { TenancyController } from "./tenancy.controller";
+import { TenancyController } from './tenancy.controller';
 
 /**
  * Tenancy module.

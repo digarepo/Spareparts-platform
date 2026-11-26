@@ -1,4 +1,5 @@
 # Blueprint Domain Z — Seller UI Purpose, Authority & Scope
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -30,6 +31,7 @@ The Seller UI:
 - Provides visibility into tenant-scoped outcomes
 
 The Seller UI answers:
+
 > “How does this tenant run its business on the platform?”
 
 The Seller UI does **not** exist to govern the platform, represent customers, or arbitrate between tenants.
@@ -87,9 +89,11 @@ Rules:
 - Authority never extends beyond the active tenant
 
 Seller UI authority answers:
+
 > “What may this tenant staff member do for this tenant?”
 
 Seller UI authority must never answer:
+
 > “What may the platform do?” or “What may other tenants do?”
 
 ---

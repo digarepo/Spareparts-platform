@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { TokenService } from '../infrastructure/token.service';
 import { PasswordService } from '../infrastructure/password.service';
 import { AuthGuard } from './guards/auth.guard';
+import { OptionalAuthGuard } from './guards/optional-auth.guard';
 import { AuditService } from './audit.service';
 import { AuthContextInterceptor } from './interceptors/auth-context.interceptor';
 
@@ -19,23 +20,25 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
  * - **RLS Integration:** Includes Prisma extension for database context
  */
 @Module({
-    imports: [PrismaModule, TenancyModule],
-    controllers: [AuthController],
-    providers: [
-        AuthService,
-        TokenService,
-        PasswordService,
-        AuditService,
-        AuthGuard,
-        AuthContextInterceptor,
-    ],
-    exports: [
-        AuthService,
-        TokenService,
-        PasswordService,
-        AuditService,
-        AuthGuard,
-        AuthContextInterceptor,
-    ],
+  imports: [PrismaModule, TenancyModule],
+  controllers: [AuthController],
+  providers: [
+    AuthService,
+    TokenService,
+    PasswordService,
+    AuditService,
+    AuthGuard,
+    OptionalAuthGuard,
+    AuthContextInterceptor,
+  ],
+  exports: [
+    AuthService,
+    TokenService,
+    PasswordService,
+    AuditService,
+    AuthGuard,
+    OptionalAuthGuard,
+    AuthContextInterceptor,
+  ],
 })
 export class AuthModule {}

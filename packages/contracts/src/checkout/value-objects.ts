@@ -10,16 +10,20 @@ import { z } from 'zod';
  * - String-coerced to prevent float precision errors
  * - Scope: checkout pricing and financial calculations
  */
-export const CurrencyAmountSchema = z.string().regex(/^\d{1,11}(\.\d{1,2})?$/, {
-    message: "Amount must be a valid decimal with maximum 2 decimal places and value <== 99,999,999,999.99"
-}).transform((val) => {
+export const CurrencyAmountSchema = z
+  .string()
+  .regex(/^\d{1,11}(\.\d{1,2})?$/, {
+    message:
+      'Amount must be a valid decimal with maximum 2 decimal places and value <== 99,999,999,999.99',
+  })
+  .transform((val) => {
     // ensure exactly 2 decimal places for db consistency
     const num = parseFloat(val);
-    if(isNaN(num) || num < 0 || num > 99999999999.99) {
-        throw new Error("Invalid currency amount");
+    if (isNaN(num) || num < 0 || num > 99999999999.99) {
+      throw new Error('Invalid currency amount');
     }
     return num.toFixed(2);
-});
+  });
 export type CurrencyAmount = z.infer<typeof CurrencyAmountSchema>;
 
 /**

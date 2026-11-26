@@ -1,4 +1,5 @@
 # Blueprint Domain I — Taxonomy, Classification & Navigation
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -41,12 +42,13 @@ A **Category** is a **logical grouping** used to organize products for browsing 
 
 A category:
 
-- Describes *where a product appears* in navigation
+- Describes _where a product appears_ in navigation
 - Does **not** define what a product is
 - Does **not** imply compatibility, equivalence, pricing, or availability
 - Has no authority over product behavior
 
 A category answers:
+
 > “Under which navigational grouping can this product be found?”
 
 ---
@@ -78,7 +80,7 @@ A taxonomy:
 - Defines relationships between categories
 - May be hierarchical or multi-level
 - Exists to support **navigation and discovery**
-- Encodes *organizational intent*, not business rules
+- Encodes _organizational intent_, not business rules
 
 Taxonomy describes **structure**, not **semantics**.
 
@@ -109,7 +111,7 @@ Rules:
 - Classification does not imply equivalence across products
 - Absence of classification is valid
 
-Classification answers *where a product appears*, not *what it is*.
+Classification answers _where a product appears_, not _what it is_.
 
 ---
 

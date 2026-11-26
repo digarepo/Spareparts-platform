@@ -36,7 +36,7 @@ export const TenantContext = createParamDecorator(
 
     if (!tenantContext) {
       throw new Error(
-        'Tenant context not found in request. Ensure RequestContextMiddleware is properly configured and attaches context to the request object.'
+        'Tenant context not found in request. Ensure RequestContextMiddleware is properly configured and attaches context to the request object.',
       );
     }
 

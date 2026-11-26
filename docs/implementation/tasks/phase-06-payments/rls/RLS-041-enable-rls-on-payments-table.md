@@ -1,4 +1,5 @@
 # Task: RLS-041 — Enable RLS on payments table
+
 Blueprint: Domain Q (Payment Model)
 Phase: 06 Payments
 
@@ -20,12 +21,12 @@ packages/db/rls/payments.sql
 
 ## Implementation Notes
 
-* Enable RLS
-* Prepare for tenant policies
+- Enable RLS
+- Prepare for tenant policies
 
 ## Acceptance Criteria
 
-* RLS enabled
+- RLS enabled
 
 ## Dependencies
 

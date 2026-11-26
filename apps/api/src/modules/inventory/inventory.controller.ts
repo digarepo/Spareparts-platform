@@ -6,7 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
-  UnauthorizedException
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { StockAdjustmentService } from './services/commands/stock-adjustment.service';
@@ -52,12 +52,12 @@ export class InventoryController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Adjust inventory quantities',
-    description: 'Atomically adjusts inventory with proper domain validation and audit trail'
+    description: 'Atomically adjusts inventory with proper domain validation and audit trail',
   })
   async adjustStock(@Body() request: CreateAdjustmentDto): Promise<StockAdjustmentResponse> {
     // Extract tenant context from authenticated token (ZERO TRUST - no fallbacks)
     const context: RequestContext = getRequestContext();
-    
+
     if (!context.tenantId) {
       throw new UnauthorizedException('Tenant context is required');
     }
@@ -77,7 +77,7 @@ export class InventoryController {
 
     this.logger.log(
       `Stock adjustment requested: tenant=${context.tenantId}, variant=${secureRequest.catalogVariantId}, ` +
-      `type=${secureRequest.adjustment.adjustmentType}, quantity=${secureRequest.adjustment.quantity}`
+        `type=${secureRequest.adjustment.adjustmentType}, quantity=${secureRequest.adjustment.quantity}`,
     );
 
     // Process adjustment through service layer - NO TRY/CATCH (global exception filter handles it)
@@ -85,7 +85,7 @@ export class InventoryController {
 
     this.logger.log(
       `Stock adjustment completed: tenant=${context.tenantId}, variant=${secureRequest.catalogVariantId}, ` +
-      `movementId=${result.movementId}`
+        `movementId=${result.movementId}`,
     );
 
     return result;
@@ -103,12 +103,15 @@ export class InventoryController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create inventory reservation',
-    description: 'Atomically reserves inventory with availability validation and expiration handling'
+    description:
+      'Atomically reserves inventory with availability validation and expiration handling',
   })
-  async createReservation(@Body() request: CreateReservationDto): Promise<CreateReservationResponse> {
+  async createReservation(
+    @Body() request: CreateReservationDto,
+  ): Promise<CreateReservationResponse> {
     // Extract tenant context from authenticated token (ZERO TRUST - no fallbacks)
     const context: RequestContext = getRequestContext();
-    
+
     if (!context.tenantId) {
       throw new UnauthorizedException('Tenant context is required');
     }
@@ -126,7 +129,7 @@ export class InventoryController {
 
     this.logger.log(
       `Reservation requested: tenant=${context.tenantId}, variant=${secureRequest.catalogVariantId}, ` +
-      `quantity=${secureRequest.quantity}, purpose=${secureRequest.purpose}`
+        `quantity=${secureRequest.quantity}, purpose=${secureRequest.purpose}`,
     );
 
     // Process reservation through service layer - NO TRY/CATCH (global exception filter handles it)
@@ -134,7 +137,7 @@ export class InventoryController {
 
     this.logger.log(
       `Reservation completed: tenant=${context.tenantId}, variant=${secureRequest.catalogVariantId}, ` +
-      `reservationId=${result.reservation.id}`
+        `reservationId=${result.reservation.id}`,
     );
 
     return result;
@@ -152,16 +155,14 @@ export class InventoryController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Release inventory reservation',
-    description: 'Atomically releases reservation and updates available quantities'
+    description: 'Atomically releases reservation and updates available quantities',
   })
-  async releaseReservation(@Body() request: {
-    reservationId: string;
-    catalogVariantId: string;
-    reason?: string;
-  }) {
+  async releaseReservation(
+    @Body() request: { reservationId: string; catalogVariantId: string; reason?: string },
+  ) {
     // Extract tenant context from authenticated token (ZERO TRUST - no fallbacks)
     const context: RequestContext = getRequestContext();
-    
+
     if (!context.tenantId) {
       throw new UnauthorizedException('Tenant context is required');
     }
@@ -175,14 +176,14 @@ export class InventoryController {
     };
 
     this.logger.log(
-      `Reservation release requested: tenant=${context.tenantId}, reservationId=${secureRequest.reservationId}`
+      `Reservation release requested: tenant=${context.tenantId}, reservationId=${secureRequest.reservationId}`,
     );
 
     // Process release through service layer - NO TRY/CATCH (global exception filter handles it)
     const result = await this.reservationService.releaseReservation(secureRequest, context);
 
     this.logger.log(
-      `Reservation release completed: tenant=${context.tenantId}, reservationId=${secureRequest.reservationId}`
+      `Reservation release completed: tenant=${context.tenantId}, reservationId=${secureRequest.reservationId}`,
     );
 
     return result;

@@ -1,4 +1,4 @@
-import type { Product, ProductStatus } from "@spareparts/contracts";
+import type { Product, ProductStatus } from '@spareparts/contracts';
 
 /**
  * Validates whether a product can be published.
@@ -19,7 +19,7 @@ export function canPublishProduct(product: Product): boolean {
   }
 
   // Must not already be published
-  if (product.status === "published") {
+  if (product.status === 'published') {
     return false;
   }
 
@@ -45,7 +45,7 @@ export function determineProductVisibility(product: Product): {
   isSearchable: boolean;
   isOrderable: boolean;
 } {
-  const isVisible = product.status === "published";
+  const isVisible = product.status === 'published';
   const isSearchable = isVisible;
   const isOrderable = isVisible;
 
@@ -70,19 +70,19 @@ export function determineProductVisibility(product: Product): {
 export function canTransitionProductStatus(
   currentStatus: ProductStatus,
   targetStatus: ProductStatus,
-  product: Product
+  product: Product,
 ): boolean {
   if (currentStatus === targetStatus) {
     return false; // No-op transition
   }
 
   switch (targetStatus) {
-    case "published":
+    case 'published':
       return canPublishProduct(product);
-    case "draft":
-      return currentStatus === "inactive";
-    case "inactive":
-      return currentStatus === "draft" || currentStatus === "published";
+    case 'draft':
+      return currentStatus === 'inactive';
+    case 'inactive':
+      return currentStatus === 'draft' || currentStatus === 'published';
     default:
       return false;
   }

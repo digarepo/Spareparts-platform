@@ -1,4 +1,5 @@
 # Task: RUNTIME-80 â€” Tenant context introduction + validation for background executions
+
 Blueprint: Domain B (Tenant context boundaries), Domain AD (Validation Before Mutation)
 Phase: 08 Infrastructure & Runtime
 
@@ -16,23 +17,23 @@ Ensure background jobs introduce, validate, and carry tenant context explicitlyâ
 
 ## Implementation Location
 
-* apps/worker/src/runtime/job-context.ts
-* packages/runtime/src/tenant-context.ts
+- apps/worker/src/runtime/job-context.ts
+- packages/runtime/src/tenant-context.ts
 
 ## Implementation Notes
 
-* Tenant context must be introduced at job entry.
-* Tenant context must be validated before any domain/data access.
-* Tenant context is immutable for the lifetime of execution.
+- Tenant context must be introduced at job entry.
+- Tenant context must be validated before any domain/data access.
+- Tenant context is immutable for the lifetime of execution.
 
 ## Acceptance Criteria
 
-* Job handler signature requires explicit `TenantContext`.
-* Missing/invalid context fails closed before any mutation.
+- Job handler signature requires explicit `TenantContext`.
+- Missing/invalid context fails closed before any mutation.
 
 ## Dependencies
 
-* Domain B tenant context model
+- Domain B tenant context model
 
 ## Estimated Effort
 

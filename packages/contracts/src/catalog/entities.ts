@@ -14,6 +14,10 @@ import { ProductSlugSchema, ProductStatusSchema } from './product-state.schema';
  */
 export const ProductSchema = z.object({
   id: ProductIdSchema,
+  /** Seller tenant — needed by storefronts to group carts per seller. */
+  tenantId: z.string().min(1).optional(),
+  /** Seller display name for storefront attribution. */
+  tenantName: z.string().optional(),
   name: z.string().min(1).max(255),
   slug: ProductSlugSchema,
   status: ProductStatusSchema,
@@ -36,12 +40,20 @@ export const VariantSchema = z.object({
   description: z.string().max(1000).optional(),
   // TODO: Add variant-defining attributes (color, size, etc.)
   attributes: z.record(z.string(), z.string()).optional(),
+  /** Unit price in the tenant's currency (major units). */
+  price: z.number().nonnegative().optional(),
+  /** Available quantity when the backend exposes it. */
+  quantity: z.number().int().nonnegative().optional(),
   // TODO: Add product images with alt text and sorting
-  images: z.array(z.object({
-    url: z.string().url(),
-    alt: z.string().optional(),
-    sortOrder: z.number().int().nonnegative().default(0),
-  })).optional(),
+  images: z
+    .array(
+      z.object({
+        url: z.string().url(),
+        alt: z.string().optional(),
+        sortOrder: z.number().int().nonnegative().default(0),
+      }),
+    )
+    .optional(),
 });
 export type Variant = z.infer<typeof VariantSchema>;
 
@@ -56,7 +68,11 @@ export const ProductWithVariantsSchema = ProductSchema.extend({
 export type ProductWithVariants = z.infer<typeof ProductWithVariantsSchema>;
 
 // TODO: Request/Response schemas for API layer
-export const CreateProductRequestSchema = ProductSchema.omit({ id: true, createdAt: true, updatedAt: true });
+export const CreateProductRequestSchema = ProductSchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 export type CreateProductRequest = z.infer<typeof CreateProductRequestSchema>;
 
 export const CreateVariantRequestSchema = VariantSchema.omit({ id: true }).extend({

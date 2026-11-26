@@ -1,5 +1,13 @@
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'platform_supervisor') THEN
+        CREATE ROLE platform_supervisor NOLOGIN;
+    END IF;
+END;
+$$;
+
 -- Materialized view for inventory summaries (performance optimization)
-CREATE MATERIALIZED VIEW inventory_summary_mv AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS inventory_summary_mv AS
 SELECT
     ii.tenant_id,
     COUNT(*) as total_variants,
@@ -13,7 +21,7 @@ FROM inventory_items ii
 GROUP BY ii.tenant_id;
 
 -- Index for materialized view performance
-CREATE UNIQUE INDEX idx_inventory_summary_tenant ON inventory_summary_mv (tenant_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inventory_summary_tenant ON inventory_summary_mv (tenant_id);
 
 -- Function to refresh materialized view
 CREATE OR REPLACE FUNCTION refresh_inventory_summary()
@@ -47,7 +55,7 @@ BEGIN
     FROM inventory_summary_mv
     ORDER BY tenant_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION get_tenant_inventory_details(p_tenant_id TEXT)
 RETURNS TABLE (
@@ -88,7 +96,7 @@ BEGIN
     WHERE ii.tenant_id = p_tenant_id
     ORDER BY ii.updated_at DESC;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Audit functions for supervisors (with fixed joins)
 CREATE OR REPLACE FUNCTION get_inventory_audit_events(
@@ -140,7 +148,7 @@ BEGIN
     ORDER BY iae.created_at DESC
     LIMIT p_limit;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Supervisor access with audit trail
 CREATE OR REPLACE FUNCTION supervisor_view_inventory(p_tenant_id TEXT, p_catalog_variant_id TEXT)
@@ -175,6 +183,7 @@ BEGIN
 
     -- Log supervisor access
     INSERT INTO inventory_audit_events (
+        id,
         tenant_id,
         inventory_id,
         event_type,
@@ -182,6 +191,7 @@ BEGIN
         initiated_by,
         metadata
     ) VALUES (
+        gen_random_uuid()::text,
         p_tenant_id,
         (SELECT id FROM inventory_items WHERE tenant_id = p_tenant_id AND catalog_variant_id = p_catalog_variant_id LIMIT 1),
         'supervisor_access',
@@ -213,7 +223,7 @@ BEGIN
     WHERE ii.tenant_id = p_tenant_id
     AND ii.catalog_variant_id = p_catalog_variant_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Supervisor access logging table
 CREATE TABLE IF NOT EXISTS supervisor_access_log (
@@ -231,6 +241,7 @@ CREATE TABLE IF NOT EXISTS supervisor_access_log (
 ALTER TABLE supervisor_access_log ENABLE ROW LEVEL SECURITY;
 
 -- Policy for supervisor access log
+DROP POLICY IF EXISTS supervisor_access_log_policy ON supervisor_access_log;
 CREATE POLICY supervisor_access_log_policy ON supervisor_access_log
 FOR ALL TO platform_supervisor
 USING (supervisor_id = current_setting('app.current_identity_id', true));
@@ -261,4 +272,14 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+REVOKE ALL ON FUNCTION get_all_inventory_summary() FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_tenant_inventory_details(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_inventory_audit_events(TEXT, TEXT, TIMESTAMP, TIMESTAMP, BIGINT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION supervisor_view_inventory(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION log_supervisor_access() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION get_all_inventory_summary() TO platform_supervisor;
+GRANT EXECUTE ON FUNCTION get_tenant_inventory_details(TEXT) TO platform_supervisor;
+GRANT EXECUTE ON FUNCTION get_inventory_audit_events(TEXT, TEXT, TIMESTAMP, TIMESTAMP, BIGINT) TO platform_supervisor;
+GRANT EXECUTE ON FUNCTION supervisor_view_inventory(TEXT, TEXT) TO platform_supervisor;

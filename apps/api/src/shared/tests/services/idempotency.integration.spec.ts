@@ -26,19 +26,16 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       }
     } catch (error) {
       console.error('❌ Redis connection failed:', error);
-      throw new Error('INFRASTRUCTURE_NOT_READY: Redis connection failed');
+      throw new Error('INFRASTRUCTURE_NOT_READY: Redis connection failed', { cause: error });
     }
 
     // Manual Prisma connection verification
     try {
-      const { PrismaClient } = await import('@prisma/client');
-      const testPrisma = new PrismaClient({
-        datasources: {
-          db: {
-            url: process.env.TEST_DATABASE_URL || 'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
-          },
-        },
-      });
+      const { createPrismaClient } = await import('@spareparts/db/client');
+      const testPrisma = createPrismaClient(
+        process.env.TEST_DATABASE_URL ||
+          'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts',
+      );
 
       await testPrisma.$connect();
       const queryResult = await testPrisma.$queryRaw`SELECT 1 as test`;
@@ -46,7 +43,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       await testPrisma.$disconnect();
     } catch (error) {
       console.error('❌ Prisma connection failed:', error);
-      throw new Error('INFRASTRUCTURE_NOT_READY: Prisma connection failed');
+      throw new Error('INFRASTRUCTURE_NOT_READY: Prisma connection failed', { cause: error });
     }
 
     // Initialize IdempotencyService with real Redis
@@ -110,7 +107,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       expect(result.isNew).toBe(true);
 
       // Key should exist with correct TTL (5 minutes)
-      let exists = await testRedis.exists(key);
+      const exists = await testRedis.exists(key);
       expect(exists).toBe(1);
 
       const ttl = await testRedis.ttl(key);
@@ -133,20 +130,20 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
 
       // Fire multiple concurrent requests
       const promises = Array.from({ length: concurrentRequests }, () =>
-        idempotencyService.checkAndMarkProcessing(key)
+        idempotencyService.checkAndMarkProcessing(key),
       );
 
       const results = await Promise.all(promises);
 
       // Only one should succeed (isNew = true)
-      const successful = results.filter(r => r.isNew);
-      const failed = results.filter(r => !r.isNew);
+      const successful = results.filter((r) => r.isNew);
+      const failed = results.filter((r) => !r.isNew);
 
       expect(successful).toHaveLength(1);
       expect(failed).toHaveLength(concurrentRequests - 1);
 
       // All should return processing state for the ones that failed (isNew=false)
-      results.forEach(result => {
+      results.forEach((result) => {
         if (!result.isNew) {
           expect(result.result?.state).toBe(IdempotencyState.PROCESSING);
         } else {
@@ -157,20 +154,20 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
 
     it('should handle concurrent success marking safely', async () => {
       const key = 'test:idempotency:concurrent-success';
-      const successData = { orderId: 'order-123', amount: 250.00 };
+      const successData = { orderId: 'order-123', amount: 250.0 };
 
       // First, mark as processing
       await idempotencyService.checkAndMarkProcessing(key);
 
       // Fire multiple concurrent success operations
       const promises = Array.from({ length: 5 }, () =>
-        idempotencyService.saveSuccessResult(key, successData)
+        idempotencyService.saveSuccessResult(key, successData),
       );
 
       const results = await Promise.allSettled(promises);
 
       // All should succeed (Redis SET is idempotent for same value)
-      results.forEach(result => {
+      results.forEach((result) => {
         expect(result.status).toBe('fulfilled');
       });
 
@@ -186,7 +183,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
   describe('Result Replay and Caching', () => {
     it('should replay cached success results', async () => {
       const key = 'test:idempotency:replay-success';
-      const originalData = { orderId: 'order-456', total: 450.00 };
+      const originalData = { orderId: 'order-456', total: 450.0 };
 
       // Mark as processing
       await idempotencyService.checkAndMarkProcessing(key);
@@ -258,13 +255,17 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       const key = 'test:idempotency:cleanup-test';
 
       // Create and immediately expire a key
-      await testRedis.setex(key, 1, JSON.stringify({
-        state: IdempotencyState.PROCESSING,
-        timestamp: Date.now()
-      }));
+      await testRedis.setex(
+        key,
+        1,
+        JSON.stringify({
+          state: IdempotencyState.PROCESSING,
+          timestamp: Date.now(),
+        }),
+      );
 
       // Wait for expiration
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
 
       // Key should be gone and we should be able to create new one
       const result = await idempotencyService.checkAndMarkProcessing(key);
@@ -289,7 +290,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       const endTime = Date.now();
 
       // All should succeed (unique keys)
-      const successful = results.filter(r => r.isNew);
+      const successful = results.filter((r) => r.isNew);
       expect(successful).toHaveLength(operationCount);
 
       // Performance check (should complete in reasonable time)

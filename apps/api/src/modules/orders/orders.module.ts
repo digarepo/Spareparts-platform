@@ -3,7 +3,9 @@ import { OrdersController } from './orders.controller';
 import { OrderService } from './services/order.service';
 import { OrderRepository } from './repositories/order.repository';
 import { CartRepository } from './repositories/cart.repository';
+import { ProductCatalogService } from '../catalog/services/product-catalog.service';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { AuthModule } from '../../auth/auth.module';
 import { CatalogModule } from '../../catalog/catalog.module';
 
 /**
@@ -23,21 +25,9 @@ import { CatalogModule } from '../../catalog/catalog.module';
  * - Production-grade error handling and logging
  */
 @Module({
-  imports: [
-    PrismaModule,
-    CatalogModule,
-  ],
-  controllers: [
-    OrdersController,
-  ],
-  providers: [
-    OrderService,
-    OrderRepository,
-    CartRepository,
-  ],
-  exports: [
-    OrderService,
-    OrderRepository,
-  ],
+  imports: [PrismaModule, AuthModule, CatalogModule],
+  controllers: [OrdersController],
+  providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService],
+  exports: [OrderService, OrderRepository],
 })
 export class OrdersModule {}

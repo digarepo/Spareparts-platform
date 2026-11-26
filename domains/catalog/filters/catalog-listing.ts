@@ -1,8 +1,4 @@
-import type {
-  CatalogListQuery,
-  ProductStatus,
-  TaxonomyId
-} from "@spareparts/contracts";
+import type { CatalogListQuery, ProductStatus, TaxonomyId } from '@spareparts/contracts';
 
 /**
  * Represents domain-level catalog filtering criteria.
@@ -72,16 +68,16 @@ export function applyCatalogFilters(query: CatalogListQuery): CatalogFilterCrite
 export function validateCatalogFilters(criteria: CatalogFilterCriteria): boolean {
   // Validate pagination bounds
   if (criteria.pagination.limit < 1 || criteria.pagination.limit > 100) {
-    throw new Error("Pagination limit must be between 1 and 100");
+    throw new Error('Pagination limit must be between 1 and 100');
   }
 
   if (criteria.pagination.offset < 0) {
-    throw new Error("Pagination offset must be non-negative");
+    throw new Error('Pagination offset must be non-negative');
   }
 
   // Validate search text length
   if (criteria.searchText && criteria.searchText.length > 255) {
-    throw new Error("Search text must be 255 characters or less");
+    throw new Error('Search text must be 255 characters or less');
   }
 
   return true;
@@ -105,7 +101,7 @@ export function matchesCatalogFilters(
     name: string;
     description?: string;
   },
-  criteria: CatalogFilterCriteria
+  criteria: CatalogFilterCriteria,
 ): boolean {
   // Status filter
   if (product.status !== criteria.status) {
@@ -114,8 +110,8 @@ export function matchesCatalogFilters(
 
   // Taxonomy filter
   if (criteria.taxonomyIds && product.taxonomyIds) {
-    const hasMatchingTaxonomy = [...criteria.taxonomyIds].some(id =>
-      product.taxonomyIds!.has(id)
+    const hasMatchingTaxonomy = [...criteria.taxonomyIds].some((id) =>
+      product.taxonomyIds!.has(id),
     );
     if (!hasMatchingTaxonomy) {
       return false;

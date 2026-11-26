@@ -5,7 +5,7 @@ import type {
   CartItemId,
   CartQuantity,
   CurrencyAmount,
-  CheckoutCatalogVariantId as CatalogVariantId
+  CheckoutCatalogVariantId as CatalogVariantId,
 } from '@spareparts/contracts';
 import { CartStatus } from './value-objects/cart-status';
 import { DomainIdGenerator } from './value-objects/id-generator';
@@ -140,14 +140,17 @@ export class CartAggregateFactory {
    * - Enforces tenant isolation
    * - FIXED: Tracks price capture timestamp for freshness validation
    */
-  static addItem(cart: CartAggregate, params: {
-    tenantId: TenantId;
-    catalogVariantId: CatalogVariantId;
-    quantity: CartQuantity;
-    observedUnitPrice: CurrencyAmount;
-    productName: string;
-    variantName: string;
-  }): CartAggregate {
+  static addItem(
+    cart: CartAggregate,
+    params: {
+      tenantId: TenantId;
+      catalogVariantId: CatalogVariantId;
+      quantity: CartQuantity;
+      observedUnitPrice: CurrencyAmount;
+      productName: string;
+      variantName: string;
+    },
+  ): CartAggregate {
     if (!cart.status.canBeConverted()) {
       throw new Error(`Cannot add items to cart with status: ${cart.status.value}`);
     }
@@ -162,7 +165,8 @@ export class CartAggregateFactory {
 
     const now = new Date();
     const existingItemIndex = cart.items.findIndex(
-      item => item.catalogVariantId === params.catalogVariantId && item.tenantId === params.tenantId
+      (item) =>
+        item.catalogVariantId === params.catalogVariantId && item.tenantId === params.tenantId,
     );
 
     let updatedItems: CartItem[];
@@ -224,12 +228,12 @@ export class CartAggregateFactory {
       throw new Error(`Cannot remove items from cart with status: ${cart.status.value}`);
     }
 
-    const itemIndex = cart.items.findIndex(item => item.id === itemId);
+    const itemIndex = cart.items.findIndex((item) => item.id === itemId);
     if (itemIndex < 0) {
       throw new Error(`Item not found in cart: ${itemId}`);
     }
 
-    const updatedItems = cart.items.filter(item => item.id !== itemId);
+    const updatedItems = cart.items.filter((item) => item.id !== itemId);
 
     return {
       ...cart,
@@ -252,7 +256,11 @@ export class CartAggregateFactory {
    * - Prevents zero or negative quantities
    * - Removes item if quantity becomes zero
    */
-  static updateItemQuantity(cart: CartAggregate, itemId: CartItemId, newQuantity: CartQuantity): CartAggregate {
+  static updateItemQuantity(
+    cart: CartAggregate,
+    itemId: CartItemId,
+    newQuantity: CartQuantity,
+  ): CartAggregate {
     if (!cart.status.canBeConverted()) {
       throw new Error(`Cannot update items in cart with status: ${cart.status.value}`);
     }
@@ -261,7 +269,7 @@ export class CartAggregateFactory {
       return this.removeItem(cart, itemId);
     }
 
-    const itemIndex = cart.items.findIndex(item => item.id === itemId);
+    const itemIndex = cart.items.findIndex((item) => item.id === itemId);
     if (itemIndex < 0) {
       throw new Error(`Item not found in cart: ${itemId}`);
     }
@@ -331,11 +339,14 @@ export class CartAggregateFactory {
   static validatePriceFreshness(
     cart: CartAggregate,
     getCurrentPrice: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<string>,
-    getItemMetadata: (tenantId: TenantId, catalogVariantId: CatalogVariantId) => Promise<{
+    getItemMetadata: (
+      tenantId: TenantId,
+      catalogVariantId: CatalogVariantId,
+    ) => Promise<{
       productCategory: string;
       isImported: boolean;
       supplierReliability: number;
-    }>
+    }>,
   ): Promise<PriceFreshnessResult[]> {
     return Promise.all(
       cart.items.map(async (item) => {
@@ -359,7 +370,7 @@ export class CartAggregateFactory {
           currentPrice,
           observedPrice: item.observedUnitPrice,
         };
-      })
+      }),
     );
   }
 
@@ -378,7 +389,7 @@ export class CartAggregateFactory {
    */
   static canBeConverted(
     cart: CartAggregate,
-    priceFreshnessResults?: PriceFreshnessResult[]
+    priceFreshnessResults?: PriceFreshnessResult[],
   ): boolean {
     if (!cart.status.canBeConverted()) {
       return false;
@@ -395,7 +406,7 @@ export class CartAggregateFactory {
     // NEW: Check price freshness if provided
     if (priceFreshnessResults) {
       const hasBlockedItems = priceFreshnessResults.some(
-        result => result.recommendedAction === 'block'
+        (result) => result.recommendedAction === 'block',
       );
       if (hasBlockedItems) {
         return false;
@@ -419,7 +430,11 @@ export class CartAggregateFactory {
    * - Creates audit trail context
    * - Prevents unauthorized status changes
    */
-  static transitionStatus(cart: CartAggregate, newStatus: string, initiatedBy: string): CartAggregate {
+  static transitionStatus(
+    cart: CartAggregate,
+    newStatus: string,
+    initiatedBy: string,
+  ): CartAggregate {
     const updatedStatus = cart.status.transitionTo(newStatus, initiatedBy);
 
     return {

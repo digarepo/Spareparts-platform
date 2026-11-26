@@ -8,7 +8,7 @@ import {
   IsArray,
   ArrayMinSize,
   IsOptional,
-  IsEnum
+  IsEnum,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -32,7 +32,7 @@ class EthiopiaAddressDto {
   @IsNotEmpty({ message: 'Street is required' })
   @Length(5, 200, { message: 'Street must be between 5 and 200 characters' })
   @Matches(/^[a-zA-Z0-9\\s\\-\\._\\(\\)\\/\\[\\],#]+$/, {
-    message: 'Street contains invalid characters'
+    message: 'Street contains invalid characters',
   })
   street!: string;
 
@@ -119,7 +119,7 @@ class OrderMetadataDto {
   })
   @IsString({ message: 'Payment method must be a string' })
   @IsEnum(['mobile_money', 'bank_transfer', 'cash_on_delivery', 'card'], {
-    message: 'Invalid payment method'
+    message: 'Invalid payment method',
   })
   paymentMethod!: string;
 
@@ -142,7 +142,7 @@ class OrderMetadataDto {
   @IsString({ message: 'Delivery notes must be a string' })
   @Length(1, 500, { message: 'Delivery notes must be between 1 and 500 characters' })
   @Matches(/^[a-zA-Z0-9\\s\\-\\._\\(\\)\\/\\[\\],#!?]+$/, {
-    message: 'Delivery notes contain invalid characters'
+    message: 'Delivery notes contain invalid characters',
   })
   deliveryNotes?: string;
 }

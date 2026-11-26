@@ -1,4 +1,5 @@
 # Task: DOMAIN-75 — Implement delivery confirmation immutability + integrity
+
 Blueprint: Domain AK (Delivery & Tracking Governance)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,23 +17,23 @@ Implement delivery confirmation as the immutable final verified state that a shi
 
 ## Implementation Location
 
-* domains/logistics/src/delivery/delivery-confirmation.service.ts
+- domains/logistics/src/delivery/delivery-confirmation.service.ts
 
 ## Implementation Notes
 
-* Delivery confirmation must reference a shipment.
-* Confirmation is immutable once recorded.
-* Confirmation does not retroactively mutate tracking history.
+- Delivery confirmation must reference a shipment.
+- Confirmation is immutable once recorded.
+- Confirmation does not retroactively mutate tracking history.
 
 ## Acceptance Criteria
 
-* Delivery confirmation cannot be edited or deleted.
-* Recording delivery confirmation is explicit and auditable.
+- Delivery confirmation cannot be edited or deleted.
+- Recording delivery confirmation is explicit and auditable.
 
 ## Dependencies
 
-* DOMAIN-72
-* PRISMA-74
+- DOMAIN-72
+- PRISMA-74
 
 ## Estimated Effort
 

@@ -1,4 +1,5 @@
 # Blueprint Domain R — Payment Authority, Control & Escrow Semantics
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -46,6 +47,7 @@ Rules:
 - Platform ownership is **explicit only**, never default
 
 Ownership answers:
+
 > “For which tenant obligation is this money intended?”
 
 ---
@@ -171,6 +173,7 @@ Rules:
 - A hold must resolve explicitly
 
 A hold answers:
+
 > “Are funds temporarily blocked?”
 
 ---
@@ -194,6 +197,7 @@ Rules:
 - Escrow must resolve explicitly
 
 Escrow answers:
+
 > “Who controls the funds while conditions are unmet?”
 
 ---
@@ -217,6 +221,7 @@ Rules:
 - Release must be auditable
 
 Release answers:
+
 > “What is the final disposition of the funds?”
 
 ---

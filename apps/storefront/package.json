@@ -7,19 +7,22 @@
     "build": "react-router build",
     "serve": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
-    "typecheck": "react-router typegen && tsc"
+    "typecheck": "react-router typegen && tsc",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@react-router/node": "7.12.0",
-    "@react-router/serve": "7.12.0",
+    "@react-router/node": "7.18.5",
+    "@react-router/serve": "7.18.5",
+    "@tanstack/react-query": "^5.90.12",
     "isbot": "^5.1.31",
+    "lucide-react": "^0.577.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "react-router": "7.12.0",
+    "react-router": "7.18.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@react-router/dev": "7.12.0",
+    "@react-router/dev": "7.18.5",
     "@tailwindcss/vite": "^4.1.13",
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",

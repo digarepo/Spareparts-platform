@@ -6,7 +6,7 @@ import {
   IsEnum,
   ValidateNested,
   IsObject,
-  IsOptional
+  IsOptional,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
@@ -56,7 +56,7 @@ export class UpdateOrderDto implements UpdateOrderStatusRequest {
   })
   @IsOptional()
   @IsEnum(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'failed'], {
-    message: 'Invalid order status'
+    message: 'Invalid order status',
   })
   status?: 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled' | 'failed';
 
@@ -86,7 +86,7 @@ export class UpdateOrderDto implements UpdateOrderStatusRequest {
   @IsString({ message: 'Reason must be a string' })
   @Length(1, 500, { message: 'Reason must be between 1 and 500 characters' })
   @Matches(/^[a-zA-Z0-9\\s\\-\\._\\(\\)\\/\\[\\],#!?]+$/, {
-    message: 'Reason contains invalid characters'
+    message: 'Reason contains invalid characters',
   })
   reason?: string;
 

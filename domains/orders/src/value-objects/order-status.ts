@@ -8,82 +8,82 @@
  * - **Security:** prevents invalid state transitions that could cause fraud
  */
 export class OrderStatus {
-    private static readonly VALID_TRANSITIONS: Record<string, string[]> = {
-        PENDING: ['CONFIRMED', 'CANCELLED'],
-        CONFIRMED: ['IN_PROGRESS', 'CANCELLED'],
-        IN_PROGRESS: ['SHIPPED', 'CANCELLED', 'FAILED'],
-        SHIPPED: ['COMPLETED', 'FAILED'],
-        COMPLETED: [],
-        CANCELLED: [],
-        FAILED: ['PENDING'],
-    };
+  private static readonly VALID_TRANSITIONS: Record<string, string[]> = {
+    PENDING: ['CONFIRMED', 'CANCELLED'],
+    CONFIRMED: ['IN_PROGRESS', 'CANCELLED'],
+    IN_PROGRESS: ['SHIPPED', 'CANCELLED', 'FAILED'],
+    SHIPPED: ['COMPLETED', 'FAILED'],
+    COMPLETED: [],
+    CANCELLED: [],
+    FAILED: ['PENDING'],
+  };
 
-    private static readonly TERMINAL_STATES = new Set(['COMPLETED', 'CANCELLED']);
+  private static readonly TERMINAL_STATES = new Set(['COMPLETED', 'CANCELLED']);
 
-    constructor(
-        public readonly value: string,
-        public readonly timestamp: Date = new Date()
-    ) {
-        this.validateStatusCode(value);
-    }
-    /**
-     * Validates status code against allowed values.
-     *
-     * @param statusCode - Status code to validate
-     * @throws Error - If status code is invalid
-     *
-     * @remarks
-     * - Enforces business rule compliance
-     * - Prevents injection of invalid status codes
-     * - Used in constructor for immediate validation
-     */
-    private validateStatusCode(statusCode: string): void {
-        if(!statusCode || statusCode.trim().length === 0) {
-            throw new Error('Order status code cannot be empty');
-        }
-
-        if(!Object.keys(OrderStatus.VALID_TRANSITIONS).includes(statusCode)) {
-            throw new Error(`Invalid order status code: ${statusCode}`);
-        }
+  constructor(
+    public readonly value: string,
+    public readonly timestamp: Date = new Date(),
+  ) {
+    this.validateStatusCode(value);
+  }
+  /**
+   * Validates status code against allowed values.
+   *
+   * @param statusCode - Status code to validate
+   * @throws Error - If status code is invalid
+   *
+   * @remarks
+   * - Enforces business rule compliance
+   * - Prevents injection of invalid status codes
+   * - Used in constructor for immediate validation
+   */
+  private validateStatusCode(statusCode: string): void {
+    if (!statusCode || statusCode.trim().length === 0) {
+      throw new Error('Order status code cannot be empty');
     }
 
-    /**
-     * Checks if transition to new status is allowed.
-     *
-     * @param newStatus - Target status to transition to
-     * @returns True if transition is valid
-     *
-     * @remarks
-     * - Enforces state machine business rules
-     * - Prevents fraudulent status changes
-     * - Used in order update workflows
-     */
-    canTransitionTo(newStatus: OrderStatus): boolean{
-        return OrderStatus.VALID_TRANSITIONS[this.value]?.includes(newStatus.value) ?? false;
+    if (!Object.keys(OrderStatus.VALID_TRANSITIONS).includes(statusCode)) {
+      throw new Error(`Invalid order status code: ${statusCode}`);
     }
+  }
 
-    /**
-     * Creates transition to new status with validation.
-     *
-     * @param newStatusCode - Target status code
-     * @param initiatedBy - Who initiated the transition (sanitized for logging)
-     * @returns New OrderStatus instance
-     * @throws Error - If transition is not allowed
-     *
-     * @remarks
-     * - Atomic transition operation
-     * - Includes audit trail context
-     * - Prevents unauthorized state changes
-     * - SECURITY: Sanitizes initiatedBy to prevent PII leakage in logs
-     */
-    transitionTo(newStatusCode: string, initiatedBy: string): OrderStatus {
+  /**
+   * Checks if transition to new status is allowed.
+   *
+   * @param newStatus - Target status to transition to
+   * @returns True if transition is valid
+   *
+   * @remarks
+   * - Enforces state machine business rules
+   * - Prevents fraudulent status changes
+   * - Used in order update workflows
+   */
+  canTransitionTo(newStatus: OrderStatus): boolean {
+    return OrderStatus.VALID_TRANSITIONS[this.value]?.includes(newStatus.value) ?? false;
+  }
+
+  /**
+   * Creates transition to new status with validation.
+   *
+   * @param newStatusCode - Target status code
+   * @param initiatedBy - Who initiated the transition (sanitized for logging)
+   * @returns New OrderStatus instance
+   * @throws Error - If transition is not allowed
+   *
+   * @remarks
+   * - Atomic transition operation
+   * - Includes audit trail context
+   * - Prevents unauthorized state changes
+   * - SECURITY: Sanitizes initiatedBy to prevent PII leakage in logs
+   */
+  transitionTo(newStatusCode: string, initiatedBy: string): OrderStatus {
     const newStatus = new OrderStatus(newStatusCode);
 
     if (!this.canTransitionTo(newStatus)) {
       // SECURITY: Sanitize initiatedBy to prevent PII in error logs
       const sanitizedInitiator = this.sanitizeForLogging(initiatedBy);
       throw new Error(
-        `Invalid status transition from ${this.value} to ${newStatusCode}. Initiator: ${sanitizedInitiator}`
+        `Invalid status transition from ${this.value} to ${newStatusCode}. Initiator: ${sanitizedInitiator}`,
       );
     }
 
@@ -127,7 +127,7 @@ export class OrderStatus {
    * - Used in business logic to prevent modifications
    * - Ensures data integrity for completed orders
    */
-  isTerminal(): boolean{
+  isTerminal(): boolean {
     return OrderStatus.TERMINAL_STATES.has(this.value);
   }
 
@@ -140,7 +140,7 @@ export class OrderStatus {
    * - Business rule: only non-terminal states can be cancelled
    * - Prevents cancellation of completed orders
    */
-  canBeCancelled(): boolean{
+  canBeCancelled(): boolean {
     return !this.isTerminal() && this.value !== 'CANCELLED';
   }
 
@@ -156,7 +156,7 @@ export class OrderStatus {
    * const status = OrderStatus.from('PENDING');
    * ```
    */
-  static from(statusCode: string): OrderStatus{
+  static from(statusCode: string): OrderStatus {
     return new OrderStatus(statusCode);
   }
 

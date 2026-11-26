@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ScopeSchema } from '@spareparts/contracts/scope';
+import { ScopeSchema } from '../../scope';
 
 /**
  * Authentication request contracts.
@@ -20,10 +20,10 @@ import { ScopeSchema } from '@spareparts/contracts/scope';
  *  - TenantId required for tenant scope
  */
 export const PasswordAuthRequestSchema = z.object({
-    email: z.email().max(255),
-    password: z.string().min(8).max(128),
-    scopeCode: ScopeSchema,
-    tenantId: z.string().optional()
+  email: z.email().max(255),
+  password: z.string().min(8).max(128),
+  scopeCode: ScopeSchema,
+  tenantId: z.string().optional(),
 });
 export type PasswordAuthRequest = z.infer<typeof PasswordAuthRequestSchema>;
 
@@ -36,7 +36,7 @@ export type PasswordAuthRequest = z.infer<typeof PasswordAuthRequestSchema>;
  *  - Generates new session tokens
  */
 export const RefreshTokenRequestSchema = z.object({
-    refreshToken: z.string().min(32).max(512),
+  refreshToken: z.string().min(32).max(512),
 });
 export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequestSchema>;
 
@@ -49,8 +49,8 @@ export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequestSchema>;
  *  - Used for explicit session termination
  */
 export const LogoutRequestSchema = z.object({
-    refreshToken: z.string().min(32).max(512),
-    sessionId: z.string().optional(),
-    logoutAll: z.boolean().default(false),
+  refreshToken: z.string().min(32).max(512),
+  sessionId: z.string().optional(),
+  logoutAll: z.boolean().default(false),
 });
 export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;

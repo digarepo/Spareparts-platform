@@ -58,7 +58,7 @@ export function isSessionValid(session: SessionModel, now: Date = new Date()): b
 export function isSessionInScope(
   session: SessionModel,
   scopeCode: Scope,
-  tenantId?: string
+  tenantId?: string,
 ): boolean {
   if (session.scopeCode !== scopeCode) {
     return false;

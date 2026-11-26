@@ -55,7 +55,8 @@ export class PriceFreshnessValidator {
 
     if (!isFresh && priceChanged) {
       recommendedAction = 'block';
-    } else if (!isFresh || priceDifference > (currentPriceNum * 0.05)) { // 5% threshold
+    } else if (!isFresh || priceDifference > currentPriceNum * 0.05) {
+      // 5% threshold
       recommendedAction = 'warn';
     }
 
@@ -86,9 +87,7 @@ export class PriceFreshnessValidator {
     isImported: boolean;
     supplierReliability: number;
   }): boolean {
-    const highVolatilityCategories = [
-      'engine_parts', 'electronics', 'sensors', 'imported_parts'
-    ];
+    const highVolatilityCategories = ['engine_parts', 'electronics', 'sensors', 'imported_parts'];
 
     const isHighVolatilityCategory = highVolatilityCategories.includes(params.productCategory);
     const isLowReliabilitySupplier = params.supplierReliability < 0.7;

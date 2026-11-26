@@ -7,6 +7,7 @@ Execute a formal post-release validation phase immediately after cutover (Domain
 ## Implementation Notes
 
 Validation must explicitly confirm:
+
 - semantic conformance (no unintended exposure)
 - tenant isolation holds under load/failure
 - data integrity + auditability

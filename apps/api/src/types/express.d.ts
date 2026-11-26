@@ -6,7 +6,7 @@ declare global {
       user?: {
         sub: string;
         scopes: string[];
-        tenantId: string;
+        tenantId?: string;
         [key: string]: unknown;
       };
     }

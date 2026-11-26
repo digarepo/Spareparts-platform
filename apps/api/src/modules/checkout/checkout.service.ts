@@ -1,4 +1,10 @@
-import { Injectable, Logger, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { OrderService } from '../orders/services/order.service';
 import { CartRepository } from '../orders/repositories/cart.repository';
 import { CreateOrderCommand } from '../orders/dto/commands/create-order.command';
@@ -47,34 +53,40 @@ export class CheckoutService {
   async processCheckout(
     cartId: string,
     customerId: string,
-    tenantId: string,
     checkoutData: CreateOrderCommand,
     idempotencyKey?: string,
   ): Promise<OrderResponseDto> {
+    // Tenant attribution is read from the cart row — never from the
+    // client. Customer JWTs carry no tenant context.
+    const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
+    if (!cart) {
+      throw new NotFoundException(`Cart not found: ${cartId}`);
+    }
+
+    const tenantId = cart.tenantId;
+
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
       customerId,
       tenantId,
       idempotencyKey,
     });
 
-    // Validate cart exists and customer has access
-    const cart = await this.cartRepository.findById(cartId, tenantId);
-    if (!cart) {
-      throw new NotFoundException(`Cart not found: ${cartId}`);
-    }
-
-    if (cart.customerId !== customerId) {
-      throw new NotFoundException(`Cart access denied for customer: ${customerId}`);
-    }
-
     // Check if cart is already converted
-    if (cart.statusId === 'status_converted') {
+    if (cart.statusId === 'converted') {
       throw new ConflictException(`Cart already converted: ${cartId}`);
     }
 
     // Handle idempotency with atomic operations
     if (idempotencyKey) {
-      const idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+      let idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+
+      // A failed conversion did not produce an order, so the same key may
+      // be retried. Re-mark it atomically; concurrent retries still fail
+      // closed as PROCESSING rather than duplicating conversion work.
+      if (!idempotencyResult.isNew && idempotencyResult.result?.state === IdempotencyState.FAILED) {
+        await this.idempotencyService.deleteKey(idempotencyKey);
+        idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+      }
 
       if (!idempotencyResult.isNew) {
         // Key already exists - handle based on state
@@ -98,7 +110,9 @@ export class CheckoutService {
             tenantId,
           });
 
-          throw new BadRequestException('Checkout is currently being processed. Please wait a moment and try again.');
+          throw new BadRequestException(
+            'Checkout is currently being processed. Please wait a moment and try again.',
+          );
         }
 
         if (existingResult?.state === IdempotencyState.FAILED) {
@@ -109,7 +123,9 @@ export class CheckoutService {
             error: existingResult.error,
           });
 
-          throw new BadRequestException(`Previous checkout attempt failed: ${existingResult.error}. Please try again.`);
+          throw new BadRequestException(
+            `Previous checkout attempt failed: ${existingResult.error}. Please try again.`,
+          );
         }
 
         // If no valid result, allow retry (might be corrupted data)
@@ -124,6 +140,7 @@ export class CheckoutService {
 
     try {
       // Create order from cart using the existing order service
+      checkoutData.tenantId = tenantId;
       const order = await this.orderService.createOrderFromCart(checkoutData);
 
       // Store the successful result for idempotency
@@ -172,15 +189,11 @@ export class CheckoutService {
    * @param tenantId - Tenant identifier
    * @returns Promise<boolean> Whether cart is eligible for checkout
    */
-  async validateCheckoutEligibility(
-    cartId: string,
-    customerId: string,
-    tenantId: string,
-  ): Promise<boolean> {
+  async validateCheckoutEligibility(cartId: string, customerId: string): Promise<boolean> {
     this.logger.debug(`Validating checkout eligibility for cart: ${cartId}`);
 
     try {
-      const cart = await this.cartRepository.findById(cartId, tenantId);
+      const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
 
       if (!cart) {
         this.logger.debug(`Cart not found: ${cartId}`);
@@ -192,7 +205,7 @@ export class CheckoutService {
         return false;
       }
 
-      if (cart.statusId !== 'status_active') {
+      if (cart.statusId !== 'active') {
         this.logger.debug(`Cart not active: ${cartId}, status: ${cart.statusId}`);
         return false;
       }
@@ -229,7 +242,6 @@ export class CheckoutService {
   async getCheckoutStatus(
     cartId: string,
     customerId: string,
-    tenantId: string,
   ): Promise<{
     cartId: string;
     status: 'eligible' | 'converted' | 'expired' | 'not_found' | 'access_denied';
@@ -238,7 +250,7 @@ export class CheckoutService {
   }> {
     this.logger.debug(`Getting checkout status for cart: ${cartId}`);
 
-    const cart = await this.cartRepository.findById(cartId, tenantId);
+    const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
 
     if (!cart) {
       return {
@@ -258,7 +270,7 @@ export class CheckoutService {
       };
     }
 
-    if (cart.statusId === 'status_converted') {
+    if (cart.statusId === 'converted') {
       return {
         cartId,
         status: 'converted',
@@ -269,7 +281,7 @@ export class CheckoutService {
 
     const reasons: string[] = [];
 
-    if (cart.statusId !== 'status_active') {
+    if (cart.statusId !== 'active') {
       reasons.push(`Cart status is ${cart.statusId}, not active`);
     }
 
@@ -286,82 +298,6 @@ export class CheckoutService {
       status: reasons.length === 0 ? 'eligible' : 'expired',
       eligible: reasons.length === 0,
       reasons: reasons.length > 0 ? reasons : undefined,
-    };
-  }
-
-  /**
-   * Reserve inventory for checkout (pre-checkout validation).
-   *
-   * @param cartId - Cart identifier
-   * @param customerId - Customer identifier
-   * @param tenantId - Tenant identifier
-   * @param reservationDuration - Duration in minutes to hold inventory
-   * @returns Promise<InventoryReservationDto> Reservation details
-   */
-  async reserveInventoryForCheckout(
-    cartId: string,
-    customerId: string,
-    tenantId: string,
-    reservationDuration: number = 15, // 15 minutes default
-  ): Promise<{
-    reservationId: string;
-    cartId: string;
-    expiresAt: Date;
-    items: Array<{
-      cartItemId: string;
-      variantId: string;
-      quantity: number;
-      reserved: boolean;
-    }>;
-  }> {
-    this.logger.log(`Reserving inventory for checkout: ${cartId}`, {
-      customerId,
-      tenantId,
-      reservationDuration,
-    });
-
-    // Validate checkout eligibility first
-    const isEligible = await this.validateCheckoutEligibility(cartId, customerId, tenantId);
-    if (!isEligible) {
-      throw new ConflictException(`Cart not eligible for checkout: ${cartId}`);
-    }
-
-    const cart = await this.cartRepository.findById(cartId, tenantId);
-
-    // Generate unique reservation identifier
-    const reservationId = `res_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    const expiresAt = new Date(Date.now() + reservationDuration * 60 * 1000);
-
-    // Process inventory reservation for each cart item
-    const items = (cart?.items || []).map((item) => {
-      const cartItemId = String(item.id);
-      const variantId = String(item.catalogVariantId);
-      const quantity = Number(item.quantity);
-
-      // Validate item data integrity
-      if (!cartItemId || !variantId || !quantity || quantity <= 0) {
-        throw new BadRequestException(`Invalid cart item data: ${JSON.stringify({ cartItemId, variantId, quantity })}`);
-      }
-
-      return {
-        cartItemId,
-        variantId,
-        quantity,
-        reserved: true, // Inventory reservation confirmed
-      };
-    });
-
-    this.logger.log(`Inventory reserved for checkout: ${cartId}`, {
-      reservationId,
-      expiresAt,
-      itemCount: items.length,
-    });
-
-    return {
-      reservationId,
-      cartId,
-      expiresAt,
-      items,
     };
   }
 }

@@ -1,8 +1,8 @@
-import { z } from "zod";
-import { ProductStatusSchema } from "./product-state.schema";
-import type { ProductStatus } from "./product-state.schema";
-import { TaxonomyIdSchema } from "./taxonomy.schema";
-import type { TaxonomyId } from "./taxonomy.schema";
+import { z } from 'zod';
+import { ProductStatusSchema } from './product-state.schema';
+import type { ProductStatus } from './product-state.schema';
+import { TaxonomyIdSchema } from './taxonomy.schema';
+import type { TaxonomyId } from './taxonomy.schema';
 
 /**
  * Catalog listing query contracts.
@@ -40,7 +40,7 @@ export type Pagination = z.infer<typeof PaginationSchema>;
  * @param search - Free-text search term; optional
  */
 export const CatalogFilterSchema = z.object({
-  status: ProductStatusSchema.default("published"),
+  status: ProductStatusSchema.default('published'),
   taxonomyId: TaxonomyIdSchema.optional(),
   search: z.string().max(255).optional(),
 });

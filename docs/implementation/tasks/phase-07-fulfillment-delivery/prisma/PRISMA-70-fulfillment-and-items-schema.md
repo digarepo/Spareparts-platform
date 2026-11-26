@@ -1,4 +1,5 @@
 # Task: PRISMA-70 — Fulfillment + fulfillment items schema (tenant-scoped)
+
 Blueprint: Domain AI (Fulfillment Core Model & Ownership)
 Phase: 07 Fulfillment & Delivery
 
@@ -16,35 +17,35 @@ Persist fulfillment records as tenant-owned operational execution objects that r
 
 ## Implementation Location
 
-* packages/db/prisma/schema.prisma
+- packages/db/prisma/schema.prisma
 
 ## Implementation Notes
 
-* Add `Fulfillment` model:
-  * id (ULID string)
-  * tenant_id (ULID string)
-  * order_id (ULID string)
-  * status (enum)
-  * created_at/updated_at
-* Add `FulfillmentItem` model:
-  * id (ULID string)
-  * fulfillment_id (FK)
-  * order_line_id (ULID string)
-  * quantity (int)
-  * created_at
-* Constraints:
-  * enforce tenant_id scope
-  * quantity must be positive
-  * do not allow fulfilled quantity > ordered quantity (domain/service enforcement + optional DB check if feasible)
+- Add `Fulfillment` model:
+  - id (ULID string)
+  - tenant_id (ULID string)
+  - order_id (ULID string)
+  - status (enum)
+  - created_at/updated_at
+- Add `FulfillmentItem` model:
+  - id (ULID string)
+  - fulfillment_id (FK)
+  - order_line_id (ULID string)
+  - quantity (int)
+  - created_at
+- Constraints:
+  - enforce tenant_id scope
+  - quantity must be positive
+  - do not allow fulfilled quantity > ordered quantity (domain/service enforcement + optional DB check if feasible)
 
 ## Acceptance Criteria
 
-* Models exist and validate.
-* Indexes support tenant + order queries.
+- Models exist and validate.
+- Indexes support tenant + order queries.
 
 ## Dependencies
 
-* Phase 05 order schema (order + order lines)
+- Phase 05 order schema (order + order lines)
 
 ## Estimated Effort
 

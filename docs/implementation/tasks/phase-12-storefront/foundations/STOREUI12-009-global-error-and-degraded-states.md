@@ -3,6 +3,7 @@
 ## Purpose
 
 Implement explicit degraded semantics:
+
 - search outages degrade discovery
 - checkout should not be blocked by search outages
 - no fabricated data

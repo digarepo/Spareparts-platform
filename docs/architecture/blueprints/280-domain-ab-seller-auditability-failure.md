@@ -1,4 +1,5 @@
 # Blueprint Domain AB — Seller Auditability, Safety & Failure Semantics
+
 **(Authoritative Source of Truth)**
 
 ---

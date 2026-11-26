@@ -22,10 +22,10 @@ import type { ProductSlug, ProductStatus } from './product-state.schema';
  * @throws ValidationError when required fields are missing or invalid
  */
 export const ProductCreateRequestSchema = z.object({
-    name: z.string().min(1).max(255),
-    slug: ProductSlugSchema,
-    description: z.string().max(2000).optional(),
-    status: ProductStatusSchema.default("draft"),
+  name: z.string().min(1).max(255),
+  slug: ProductSlugSchema,
+  description: z.string().max(2000).optional(),
+  status: ProductStatusSchema.default('draft'),
 });
 export type ProductCreateRequest = z.infer<typeof ProductCreateRequestSchema>;
 
@@ -43,9 +43,9 @@ export type ProductCreateRequest = z.infer<typeof ProductCreateRequestSchema>;
  * @param status - Updated publication status
  */
 export const ProductUpdateRequestSchema = z.object({
-    name: z.string().min(1).max(255).optional(),
-    slug: ProductSlugSchema.optional(),
-    description: z.string().max(2000).optional(),
-    status: ProductStatusSchema.optional(),
+  name: z.string().min(1).max(255).optional(),
+  slug: ProductSlugSchema.optional(),
+  description: z.string().max(2000).optional(),
+  status: ProductStatusSchema.optional(),
 });
 export type ProductUpdateRequest = z.infer<typeof ProductUpdateRequestSchema>;

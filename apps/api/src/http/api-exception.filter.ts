@@ -1,14 +1,9 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-} from "@nestjs/common";
-import type { Request, Response } from "express";
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { ZodError } from 'zod';
 
-import type { ApiError, ApiErrorCode } from "@spareparts/contracts";
-import { ApiErrorCodeSchema } from "@spareparts/contracts";
+import type { ApiError, ApiErrorCode } from '@spareparts/contracts';
+import { ApiErrorCodeSchema } from '@spareparts/contracts';
 
 /**
  * Global exception filter that maps server errors into the canonical API error
@@ -31,9 +26,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<Request>();
 
-    const correlationIdHeader = req.header("x-correlation-id");
+    const correlationIdHeader = req.header('x-correlation-id');
     if (correlationIdHeader) {
-      res.setHeader("x-correlation-id", correlationIdHeader);
+      res.setHeader('x-correlation-id', correlationIdHeader);
     }
 
     const { status, apiError } = this.mapException(exception);
@@ -46,20 +41,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const response = exception.getResponse();
 
-      if (typeof response === "object" && response !== null) {
+      if (typeof response === 'object' && response !== null) {
         const maybeCode = (response as { code?: unknown }).code;
         const maybeMessage = (response as { message?: unknown }).message;
         const maybeDetails = (response as { details?: unknown }).details;
 
         const codeParsed = ApiErrorCodeSchema.safeParse(maybeCode);
-        if (codeParsed.success && typeof maybeMessage === "string" && maybeMessage.length > 0) {
+        if (codeParsed.success && typeof maybeMessage === 'string' && maybeMessage.length > 0) {
           return {
             status,
             apiError: {
               code: codeParsed.data,
               message: maybeMessage,
               details:
-                typeof maybeDetails === "object" && maybeDetails !== null
+                typeof maybeDetails === 'object' && maybeDetails !== null
                   ? (maybeDetails as Record<string, unknown>)
                   : undefined,
             },
@@ -71,28 +66,57 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         apiError: {
           code: this.mapStatusToCode(status),
-          message: exception.message || "Request failed",
+          message: exception.message || 'Request failed',
         },
       };
     }
 
-    const message = exception instanceof Error ? exception.message : "Internal error";
+    // Contract-validation failures are client errors, not server faults.
+    if (exception instanceof ZodError) {
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        apiError: {
+          code: 'VALIDATION_ERROR',
+          message: 'Request validation failed',
+          details: { issues: exception.issues },
+        },
+      };
+    }
+
+    // Fail-closed data-access denials are deliberate authorization outcomes.
+    // They surface as 403 without leaking model names or internals.
+    const denialReason = (exception as { meta?: { reason?: unknown } })?.meta?.reason;
+    if (
+      denialReason === 'AUTH_CONTEXT_REQUIRED' ||
+      denialReason === 'PRE_AUTH_OPERATION_DENIED' ||
+      denialReason === 'PUBLIC_READ_OPERATION_DENIED'
+    ) {
+      return {
+        status: HttpStatus.FORBIDDEN,
+        apiError: {
+          code: 'FORBIDDEN',
+          message: 'Access denied',
+        },
+      };
+    }
+
+    const message = exception instanceof Error ? exception.message : 'Internal error';
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       apiError: {
-        code: "INTERNAL",
+        code: 'INTERNAL',
         message,
       },
     };
   }
 
   private mapStatusToCode(status: number): ApiErrorCode {
-    if (status === HttpStatus.UNAUTHORIZED) return "UNAUTHORIZED";
-    if (status === HttpStatus.FORBIDDEN) return "FORBIDDEN";
-    if (status === HttpStatus.NOT_FOUND) return "NOT_FOUND";
-    if (status === HttpStatus.CONFLICT) return "CONFLICT";
-    if (status === HttpStatus.TOO_MANY_REQUESTS) return "RATE_LIMITED";
-    if (status === HttpStatus.BAD_REQUEST) return "VALIDATION_ERROR";
-    return "INTERNAL";
+    if (status === HttpStatus.UNAUTHORIZED) return 'UNAUTHORIZED';
+    if (status === HttpStatus.FORBIDDEN) return 'FORBIDDEN';
+    if (status === HttpStatus.NOT_FOUND) return 'NOT_FOUND';
+    if (status === HttpStatus.CONFLICT) return 'CONFLICT';
+    if (status === HttpStatus.TOO_MANY_REQUESTS) return 'RATE_LIMITED';
+    if (status === HttpStatus.BAD_REQUEST) return 'VALIDATION_ERROR';
+    return 'INTERNAL';
   }
 }

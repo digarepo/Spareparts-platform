@@ -19,7 +19,7 @@ export type {
   CartStatusCode,
   OrderStatusCode,
   CartQuantity,
-  OrderQuantity
+  OrderQuantity,
 } from './checkout';
 export {
   CartIdSchema,
@@ -30,7 +30,7 @@ export {
   CartStatusCodeSchema,
   OrderStatusCodeSchema,
   CartQuantitySchema,
-  OrderQuantitySchema
+  OrderQuantitySchema,
 } from './checkout';
 
 // Re-export CatalogVariantId from checkout to avoid conflicts
