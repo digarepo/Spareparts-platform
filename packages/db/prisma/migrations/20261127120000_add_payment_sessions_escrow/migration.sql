@@ -98,9 +98,6 @@ CREATE UNIQUE INDEX "payment_session_splits_payment_session_id_order_id_key" ON 
 CREATE UNIQUE INDEX "payment_escrow_controls_payment_split_id_key" ON "payment_escrow_controls"("payment_split_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "payment_escrow_controls_resolution_idempotency_key_key" ON "payment_escrow_controls"("resolution_idempotency_key");
-
--- CreateIndex
 CREATE INDEX "payment_escrow_controls_tenant_id_status_idx" ON "payment_escrow_controls"("tenant_id", "status");
 
 -- CreateIndex

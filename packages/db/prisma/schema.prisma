@@ -1153,7 +1153,7 @@ model PaymentEscrowControl {
   status                   String    @default("held")
   resolution               String?
   resolutionReason         String?   @map("resolution_reason")
-  resolutionIdempotencyKey String?   @unique @map("resolution_idempotency_key")
+  resolutionIdempotencyKey String?   @map("resolution_idempotency_key")
   resolutionActorId        String?   @map("resolution_actor_id")
   resolutionNote           String?   @map("resolution_note")
   resolvedAt               DateTime? @map("resolved_at")

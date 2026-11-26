@@ -10,6 +10,17 @@ type PaymentWithAttempts = Prisma.PaymentGetPayload<{
   include: { attempts: { orderBy: { createdAt: 'desc' } } };
 }>;
 
+type PaymentSessionWithRelations = Prisma.PaymentSessionGetPayload<{
+  include: {
+    orders: true;
+    splits: true;
+    payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } };
+    escrowControls: true;
+  };
+}>;
+
+type EscrowControlRecord = Prisma.PaymentEscrowControlGetPayload<object>;
+
 export interface CreatePaymentAttemptRecord {
   orderId: string;
   tenantId: string;
@@ -201,6 +212,311 @@ export class PaymentRepository {
     });
   }
 
+  /** Finds a customer-owned payment session replay by idempotency key. */
+  async findSessionByIdempotencyKey(
+    customerId: string,
+    key: string,
+  ): Promise<PaymentSessionWithRelations | null> {
+    return this.prisma.paymentSession.findFirst({
+      where: { customerId, idempotencyKey: key },
+      include: {
+        orders: true,
+        splits: true,
+        payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+        escrowControls: true,
+      },
+    });
+  }
+
+  /** Finds a payment session under the current RLS context. */
+  async findSessionById(id: string): Promise<PaymentSessionWithRelations | null> {
+    return this.prisma.paymentSession.findUnique({
+      where: { id },
+      include: {
+        orders: true,
+        splits: true,
+        payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+        escrowControls: true,
+      },
+    });
+  }
+
+  /** Lists sessions covering one order under the current RLS context. */
+  async findSessionsByOrderId(orderId: string): Promise<PaymentSessionWithRelations[]> {
+    return this.prisma.paymentSession.findMany({
+      where: { orders: { some: { orderId } } },
+      include: {
+        orders: true,
+        splits: true,
+        payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+        escrowControls: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /** Creates a payment session, immutable splits, and obligation payment rows atomically. */
+  async createInitiatedSession(data: {
+    customerId: string;
+    currency: string;
+    totalAmountMinor: number;
+    provider: string;
+    method: string;
+    idempotencyKey: string;
+    requestFingerprint: string;
+    metadata?: Record<string, unknown>;
+    obligations: Array<{
+      orderId: string;
+      tenantId: string;
+      amountMinor: number;
+    }>;
+  }): Promise<PaymentSessionWithRelations> {
+    return this.withSystemTransaction(async (tx) => {
+      const paymentSessionId = ulid();
+      await tx.paymentSession.create({
+        data: {
+          id: paymentSessionId,
+          customerId: data.customerId,
+          currency: data.currency,
+          totalAmountMinor: BigInt(data.totalAmountMinor),
+          status: 'pending',
+          provider: data.provider,
+          idempotencyKey: data.idempotencyKey,
+          requestFingerprint: data.requestFingerprint,
+          metadata: {
+            ...(data.metadata ?? {}),
+            method: data.method,
+            initiatedByCustomerId: data.customerId,
+          },
+        },
+      });
+      await tx.paymentSessionOrder.createMany({
+        data: data.obligations.map((obligation) => ({
+          paymentSessionId,
+          orderId: obligation.orderId,
+        })),
+      });
+      const splitRows = data.obligations.map((obligation) => ({
+        id: ulid(),
+        paymentSessionId,
+        orderId: obligation.orderId,
+        tenantId: obligation.tenantId,
+        amountMinor: BigInt(obligation.amountMinor),
+        currency: data.currency,
+      }));
+      await tx.paymentSessionSplit.createMany({ data: splitRows });
+      await tx.payment.createMany({
+        data: data.obligations.map((obligation) => ({
+          id: ulid(),
+          orderId: obligation.orderId,
+          tenantId: obligation.tenantId,
+          customerId: data.customerId,
+          currency: data.currency,
+          amountMinor: BigInt(obligation.amountMinor),
+          status: 'pending',
+          provider: data.provider,
+          paymentSessionId,
+          metadata: {
+            method: data.method,
+            paymentSessionId,
+            obligationAllocation: true,
+          },
+        })),
+      });
+      return tx.paymentSession.findUniqueOrThrow({
+        where: { id: paymentSessionId },
+        include: {
+          orders: true,
+          splits: true,
+          payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+          escrowControls: true,
+        },
+      });
+    });
+  }
+
+  /** Records successful provider initiation for one payment session. */
+  async completeProviderSessionInitiation(input: {
+    paymentSessionId: string;
+    providerSessionReference?: string;
+    clientAction: Record<string, unknown>;
+    providerPayload?: Record<string, unknown>;
+  }): Promise<PaymentSessionWithRelations> {
+    return this.withSystemTransaction(async (tx) => {
+      await tx.paymentSession.update({
+        where: { id: input.paymentSessionId },
+        data: {
+          status: 'processing',
+          providerSessionReference: input.providerSessionReference,
+          providerPayload: {
+            ...(input.providerPayload ?? {}),
+            clientAction: input.clientAction,
+          } as Prisma.InputJsonValue,
+        },
+      });
+      await tx.payment.updateMany({
+        where: { paymentSessionId: input.paymentSessionId },
+        data: { status: 'processing' },
+      });
+      return tx.paymentSession.findUniqueOrThrow({
+        where: { id: input.paymentSessionId },
+        include: {
+          orders: true,
+          splits: true,
+          payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+          escrowControls: true,
+        },
+      });
+    });
+  }
+
+  /** Marks a pre-reference provider session initiation as definitively failed. */
+  async markSessionInitiationFailed(
+    paymentSessionId: string,
+    reason: string,
+  ): Promise<PaymentSessionWithRelations> {
+    return this.withSystemTransaction(async (tx) => {
+      await tx.paymentSession.update({
+        where: { id: paymentSessionId },
+        data: { status: 'failed', failureReason: reason.slice(0, 500) },
+      });
+      await tx.payment.updateMany({
+        where: { paymentSessionId },
+        data: { status: 'failed' },
+      });
+      return tx.paymentSession.findUniqueOrThrow({
+        where: { id: paymentSessionId },
+        include: {
+          orders: true,
+          splits: true,
+          payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+          escrowControls: true,
+        },
+      });
+    });
+  }
+
+  /** Finds a session for webhook mapping by internal id or opaque provider reference. */
+  async findSessionForWebhook(input: {
+    paymentSessionId?: string;
+    provider: string;
+    providerReference?: string;
+  }): Promise<PaymentSessionWithRelations | null> {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentSession.findFirst({
+        where: {
+          provider: input.provider,
+          ...(input.paymentSessionId ? { id: input.paymentSessionId } : {}),
+          ...(input.providerReference ? { providerSessionReference: input.providerReference } : {}),
+        },
+        include: {
+          orders: true,
+          splits: true,
+          payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+          escrowControls: true,
+        },
+      }),
+    );
+  }
+
+  /** Applies a validated session webhook transition and creates escrow controls on success. */
+  async applySessionProviderEventTransition(input: {
+    eventId?: string;
+    paymentSessionId: string;
+    paymentStatus: string;
+    failureReason?: string;
+    processingError?: string;
+  }): Promise<void> {
+    await this.withSystemTransaction(async (tx) => {
+      const session = await tx.paymentSession.findUniqueOrThrow({
+        where: { id: input.paymentSessionId },
+        include: { splits: true },
+      });
+      await tx.paymentSession.update({
+        where: { id: input.paymentSessionId },
+        data: {
+          status: input.paymentStatus,
+          failureReason: input.failureReason,
+        },
+      });
+      await tx.payment.updateMany({
+        where: { paymentSessionId: input.paymentSessionId },
+        data: { status: input.paymentStatus },
+      });
+      if (input.paymentStatus === 'succeeded') {
+        await tx.paymentEscrowControl.createMany({
+          data: session.splits.map((split) => ({
+            id: ulid(),
+            paymentSessionId: input.paymentSessionId,
+            paymentSplitId: split.id,
+            tenantId: split.tenantId,
+            amountMinor: split.amountMinor,
+            currency: split.currency,
+            status: 'in_escrow',
+          })),
+          skipDuplicates: true,
+        });
+      }
+      if (input.eventId) {
+        await tx.paymentProviderEvent.update({
+          where: { id: input.eventId },
+          data: {
+            processingStatus: input.processingError ? 'failed' : 'processed',
+            processingError: input.processingError,
+          },
+        });
+      }
+    });
+  }
+
+  /** Finds one escrow control under the current RLS context. */
+  async findEscrowById(id: string): Promise<EscrowControlRecord | null> {
+    return this.prisma.paymentEscrowControl.findUnique({ where: { id } });
+  }
+
+  /** Finds one escrow control through the system-mediated write boundary. */
+  async findEscrowByIdSystem(id: string): Promise<EscrowControlRecord | null> {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentEscrowControl.findUnique({ where: { id } }),
+    );
+  }
+
+  /** Lists escrow controls for a session under the current RLS context. */
+  async findEscrowBySessionId(paymentSessionId: string): Promise<EscrowControlRecord[]> {
+    return this.prisma.paymentEscrowControl.findMany({
+      where: { paymentSessionId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /** Applies a terminal platform escrow resolution exactly once. */
+  async markEscrowResolved(input: {
+    id: string;
+    status: 'released' | 'returned';
+    resolution: 'released_to_tenant' | 'returned_to_customer';
+    reason: string;
+    idempotencyKey: string;
+    actorId: string;
+    note?: string;
+  }): Promise<EscrowControlRecord | null> {
+    return this.withSystemTransaction(async (tx) => {
+      const updated = await tx.paymentEscrowControl.updateMany({
+        where: { id: input.id, status: { in: ['held', 'in_escrow'] } },
+        data: {
+          status: input.status,
+          resolution: input.resolution,
+          resolutionReason: input.reason,
+          resolutionIdempotencyKey: input.idempotencyKey,
+          resolutionActorId: input.actorId,
+          resolutionNote: input.note,
+          resolvedAt: new Date(),
+        },
+      });
+      if (updated.count === 0) return null;
+      return tx.paymentEscrowControl.findUniqueOrThrow({ where: { id: input.id } });
+    });
+  }
+
   /** Inserts a provider event into the append-only inbox. */
   async insertProviderEvent(data: {
     provider: string;
@@ -210,6 +526,7 @@ export class PaymentRepository {
     rawPayload: unknown;
     paymentId?: string;
     paymentAttemptId?: string;
+    paymentSessionId?: string;
   }): Promise<{ id: string; duplicate: boolean }> {
     const baseData = {
       id: ulid(),

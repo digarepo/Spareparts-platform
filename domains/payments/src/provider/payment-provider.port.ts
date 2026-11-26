@@ -31,6 +31,24 @@ export interface PaymentProviderInitiationResult {
   providerPayload?: Record<string, unknown>;
 }
 
+/** Provider-facing payment-session initiation input. */
+export interface PaymentProviderSessionInitiationInput {
+  paymentSessionId: string;
+  customerId: string;
+  orderIds: string[];
+  totalAmount: MoneyMinor;
+  method: PaymentMethod;
+  returnUrl?: string;
+  cancelUrl?: string;
+}
+
+/** Provider-facing payment-session initiation result. */
+export interface PaymentProviderSessionInitiationResult {
+  providerSessionReference?: string;
+  clientAction: PaymentClientAction;
+  providerPayload?: Record<string, unknown>;
+}
+
 /**
  * Payment provider port.
  *
@@ -44,4 +62,8 @@ export interface PaymentProviderPort {
   createPaymentIntent(
     input: PaymentProviderInitiationInput,
   ): Promise<PaymentProviderInitiationResult>;
+
+  createPaymentSession(
+    input: PaymentProviderSessionInitiationInput,
+  ): Promise<PaymentProviderSessionInitiationResult>;
 }
