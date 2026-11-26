@@ -24,6 +24,10 @@ After completing Phase 12 tasks, the Storefront should be considered MVP-complet
 - Optional account surfaces exist (sign-in, orders list, order detail) without making accounts mandatory.
 - Degraded mode behavior is explicit (search outages, payment failures, API failures).
 
+## Current implementation record
+
+See `../../../implementation/phase-12-storefront-completion.md` for the stabilized purchase-journey baseline, verification evidence, remaining MVP gaps, and payment-phase entry point.
+
 ## Task numbering convention
 
 Files in this phase use IDs of the form `STOREUI12-###`.
