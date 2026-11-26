@@ -1,9 +1,13 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'path';
 
-// Set test environment variables
+// Set test environment variables. Provider selection is forced so local
+// development credentials in the workspace .env cannot silently change the
+// meaning of the payment test suites.
 process.env.JWT_ACCESS_SECRET = 'test-secret-123';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-456';
+process.env.PAYMENT_PROVIDER_DRIVER = 'sandbox';
+process.env.PAYMENT_RETURN_ALLOWED_ORIGINS = 'https://storefront.example,http://localhost:5173';
 
 import * as swc from '@swc/core';
 

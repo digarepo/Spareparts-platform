@@ -7,6 +7,7 @@ import {
   type PaymentSessionListView,
 } from '../contracts/payment.views';
 import { ensureCartSession } from '../cart/server-cart';
+import { ROUTES } from '../../shell/nav';
 
 /**
  * Customer payment client.
@@ -36,10 +37,30 @@ export async function initiatePaymentSession(input: {
       orderIds: input.orderIds,
       method: input.method,
       idempotencyKey: input.idempotencyKey,
+      ...browserPaymentNavigationUrls(input.orderIds),
     },
     { headers: await paymentHeaders(input.idempotencyKey) },
     CreatePaymentSessionResponseViewSchema,
   );
+}
+
+/** Builds same-origin browser-return targets for hosted-checkout providers. */
+export function buildPaymentNavigationUrls(
+  orderIds: string[],
+  origin: string,
+): { returnUrl: string; cancelUrl: string } {
+  const query = `orders=${encodeURIComponent(orderIds.join(','))}&payment=1`;
+  return {
+    returnUrl: new URL(`${ROUTES.checkoutSuccess}?${query}`, origin).toString(),
+    cancelUrl: new URL(`${ROUTES.checkoutFailure}?${query}`, origin).toString(),
+  };
+}
+
+function browserPaymentNavigationUrls(
+  orderIds: string[],
+): { returnUrl: string; cancelUrl: string } | Record<string, never> {
+  if (typeof window === 'undefined') return {};
+  return buildPaymentNavigationUrls(orderIds, window.location.origin);
 }
 
 /** Reads customer-safe payment sessions covering one order. */
