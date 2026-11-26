@@ -228,6 +228,31 @@ describe('Payments E2E', () => {
       }),
     ).toBe(0);
 
+    const unknownReferencePayload = {
+      provider: 'sandbox',
+      providerEventId: `evt-${ulid()}`,
+      eventType: 'payment.succeeded',
+      occurredAt: new Date().toISOString(),
+      paymentId: ulid(),
+      paymentAttemptId: ulid(),
+      payload: {},
+    };
+    await request(server)
+      .post('/payments/webhook')
+      .set('x-payment-signature', webhookSignature(unknownReferencePayload))
+      .send(unknownReferencePayload)
+      .expect(400);
+    const orphanEvent = await prisma.paymentProviderEvent.findUniqueOrThrow({
+      where: {
+        provider_providerEventId: {
+          provider: 'sandbox',
+          providerEventId: unknownReferencePayload.providerEventId,
+        },
+      },
+    });
+    expect(orphanEvent.paymentId).toBeNull();
+    expect(orphanEvent.processingStatus).toBe('failed');
+
     await request(server)
       .post('/payments/webhook')
       .set('x-payment-signature', webhookSignature(unsignedPayload))

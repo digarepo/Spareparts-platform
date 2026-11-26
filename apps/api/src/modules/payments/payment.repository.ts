@@ -211,16 +211,19 @@ export class PaymentRepository {
     paymentId?: string;
     paymentAttemptId?: string;
   }): Promise<{ id: string; duplicate: boolean }> {
+    const baseData = {
+      id: ulid(),
+      provider: data.provider,
+      providerEventId: data.providerEventId,
+      eventType: data.eventType,
+      occurredAt: data.occurredAt,
+      rawPayload: data.rawPayload as Prisma.InputJsonValue,
+    };
     try {
       const event = await this.withSystemTransaction((tx) =>
         tx.paymentProviderEvent.create({
           data: {
-            id: ulid(),
-            provider: data.provider,
-            providerEventId: data.providerEventId,
-            eventType: data.eventType,
-            occurredAt: data.occurredAt,
-            rawPayload: data.rawPayload as Prisma.InputJsonValue,
+            ...baseData,
             paymentId: data.paymentId,
             paymentAttemptId: data.paymentAttemptId,
           },
@@ -228,8 +231,19 @@ export class PaymentRepository {
       );
       return { id: event.id, duplicate: false };
     } catch (error) {
-      if ((error as Prisma.PrismaClientKnownRequestError).code === 'P2002') {
+      const code = (error as Prisma.PrismaClientKnownRequestError).code;
+      if (code === 'P2002') {
         return { id: '', duplicate: true };
+      }
+      // A syntactically valid signed webhook may reference a payment this
+      // platform has not seen (or a mismatched attempt pair). The first
+      // transaction is rolled back; preserve the append-only inbox row without
+      // those optional references in a fresh transaction.
+      if (code === 'P2003') {
+        const event = await this.withSystemTransaction((tx) =>
+          tx.paymentProviderEvent.create({ data: baseData }),
+        );
+        return { id: event.id, duplicate: false };
       }
       throw error;
     }
