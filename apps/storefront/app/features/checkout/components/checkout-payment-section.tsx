@@ -3,11 +3,11 @@
  *
  * @remarks
  * - **Scope:** checkout feature.
- * - **Invariants:** payment is declared intent only — COD and bank
- *   transfer are supported today; online methods render as explicitly
- *   unavailable, never as a fake payment UI.
+ * - **Invariants:** payment is initiated only after the order obligation
+ *   exists; unsupported methods render as explicitly unavailable, never as
+ *   a fake payment UI.
  */
-export type PaymentMethod = 'cash_on_delivery' | 'bank_transfer';
+export type PaymentMethod = 'cash_on_delivery' | 'bank_transfer' | 'mobile_money';
 
 const OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
   {
@@ -18,7 +18,12 @@ const OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
   {
     value: 'bank_transfer',
     label: 'Bank transfer',
-    hint: 'We will share transfer details after ordering.',
+    hint: 'Start a transfer payment after your order is placed.',
+  },
+  {
+    value: 'mobile_money',
+    label: 'Mobile money',
+    hint: 'Start a mobile money payment after your order is placed.',
   },
 ];
 
@@ -55,8 +60,7 @@ export function CheckoutPaymentSection({
           </label>
         ))}
         <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          Card and mobile money aren't available yet — they'll appear here when the shop enables
-          them.
+          Card payments aren't available yet — they'll appear here when the shop enables them.
         </p>
       </div>
     </fieldset>

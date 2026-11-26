@@ -87,6 +87,7 @@ export const CreatePaymentIntentResponseSchema = z.object({
   status: PaymentStatusSchema,
   attemptStatus: PaymentAttemptStatusSchema,
   provider: PaymentProviderSchema,
+  method: PaymentMethodSchema.optional(),
   amount: MoneyMinorSchema,
   providerReference: ProviderReferenceSchema.optional(),
   clientAction: PaymentClientActionSchema,
@@ -102,6 +103,7 @@ export const PaymentAttemptViewSchema = z.object({
   status: PaymentAttemptStatusSchema,
   providerReference: ProviderReferenceSchema.optional(),
   failureReason: z.string().optional(),
+  clientAction: PaymentClientActionSchema.optional(),
   createdAt: z.iso.datetime(),
   completedAt: z.iso.datetime().optional(),
 });
@@ -115,6 +117,7 @@ export const PaymentViewSchema = z.object({
   customerId: PaymentCustomerIdSchema,
   status: PaymentStatusSchema,
   provider: PaymentProviderSchema,
+  method: PaymentMethodSchema.optional(),
   amount: MoneyMinorSchema,
   attempts: z.array(PaymentAttemptViewSchema),
   createdAt: z.iso.datetime(),

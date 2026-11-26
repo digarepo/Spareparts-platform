@@ -14,7 +14,13 @@ export default function CheckoutSuccess() {
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
-  return <CheckoutSuccessPage orderId={params.get('order') ?? undefined} orderIds={orderIds} />;
+  return (
+    <CheckoutSuccessPage
+      orderId={params.get('order') ?? undefined}
+      orderIds={orderIds}
+      paymentRequired={params.get('payment') === '1'}
+    />
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

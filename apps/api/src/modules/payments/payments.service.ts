@@ -374,12 +374,23 @@ export class PaymentsService {
       status: payment.status,
       attemptStatus: attempt.status,
       provider: payment.provider,
+      method: this.readPaymentMethod((payment as { metadata?: unknown }).metadata),
       amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
       providerReference: attempt.providerPaymentId ?? attempt.providerIntentId ?? undefined,
       clientAction: this.readClientAction(attempt.providerPayload),
       idempotentReplay: replay,
       createdAt: payment.createdAt.toISOString(),
     });
+  }
+
+  private readPaymentMethod(metadata: unknown): PaymentView['method'] {
+    if (metadata && typeof metadata === 'object') {
+      const method = (metadata as Record<string, unknown>).method;
+      if (method === 'mobile_money' || method === 'card' || method === 'bank_transfer') {
+        return method;
+      }
+    }
+    return undefined;
   }
 
   private readClientAction(payload: unknown): PaymentClientAction {
@@ -410,6 +421,7 @@ export class PaymentsService {
       providerIntentId: string | null;
       providerPaymentId: string | null;
       failureReason: string | null;
+      providerPayload?: unknown;
       createdAt: Date;
       completedAt: Date | null;
     }>;
@@ -421,6 +433,7 @@ export class PaymentsService {
       customerId: payment.customerId,
       status: payment.status as PaymentView['status'],
       provider: payment.provider,
+      method: this.readPaymentMethod((payment as { metadata?: unknown }).metadata),
       amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
       attempts: payment.attempts.map((attempt) => ({
         id: attempt.id,
@@ -428,6 +441,7 @@ export class PaymentsService {
         status: attempt.status as PaymentView['attempts'][number]['status'],
         providerReference: attempt.providerPaymentId ?? attempt.providerIntentId ?? undefined,
         failureReason: attempt.failureReason ?? undefined,
+        clientAction: this.readClientAction(attempt.providerPayload),
         createdAt: attempt.createdAt.toISOString(),
         completedAt: attempt.completedAt?.toISOString(),
       })),

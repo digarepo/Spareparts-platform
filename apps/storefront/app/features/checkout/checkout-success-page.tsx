@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Button } from '@spareparts/ui';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
+import { PaymentRecoveryPanel } from './components/payment-recovery-panel';
 
 /**
  * Order confirmation (STOREUI12-091).
@@ -14,13 +15,17 @@ import { ROUTES } from '../../shell/nav';
 export function CheckoutSuccessPage({
   orderId,
   orderIds = [],
+  paymentRequired = false,
 }: {
   orderId?: string;
   orderIds?: string[];
+  paymentRequired?: boolean;
 }) {
   const ids = orderIds.length > 0 ? orderIds : orderId ? [orderId] : [];
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+    <div
+      className={`mx-auto flex ${paymentRequired ? 'max-w-2xl' : 'max-w-md'} flex-col items-center gap-4 py-16 text-center`}
+    >
       <StatusPill status="confirmed" label="Order placed" />
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
         Thank you — your order{ids.length === 1 ? ' is' : 's are'} in
@@ -36,10 +41,19 @@ export function CheckoutSuccessPage({
       )}
       <p className="text-sm text-muted-foreground">
         {ids.length > 1
-          ? 'Each seller will confirm their part of the purchase and arrange delivery.'
-          : 'The seller will confirm availability and arrange delivery.'}
-        You'll pay on delivery or by bank transfer as selected.
+          ? 'Each seller will confirm their part of the purchase and arrange delivery. '
+          : 'The seller will confirm availability and arrange delivery. '}
+        {paymentRequired
+          ? 'Online payment is tracked separately below; payment failure never cancels your order.'
+          : "You'll pay on delivery as selected."}
       </p>
+      {paymentRequired && ids.length > 0 && (
+        <div className="mt-4 flex w-full flex-col gap-3">
+          {ids.map((id) => (
+            <PaymentRecoveryPanel key={id} orderId={id} redirectOnFailure failureOrderIds={ids} />
+          ))}
+        </div>
+      )}
       <div className="flex gap-2">
         <Button asChild>
           <Link to={ROUTES.home}>Keep shopping</Link>

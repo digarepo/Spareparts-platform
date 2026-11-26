@@ -257,7 +257,9 @@ describe('Payments E2E', () => {
       .set('x-cart-session', fixture.token)
       .expect(200);
     expect(paymentView.body.status).toBe('succeeded');
+    expect(paymentView.body.method).toBe('mobile_money');
     expect(paymentView.body.attempts[0].status).toBe('completed');
+    expect(paymentView.body.attempts[0].clientAction.type).toBe('instructions');
     expect(paymentView.body.attempts[0].providerReference).toBe(initiated.body.providerReference);
 
     const orderPayments = await request(server)
