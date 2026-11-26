@@ -7,6 +7,8 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsWebhookController } from './payments-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
+import { OrderReconciliationPort } from '@spareparts/domains/payments';
+import { LoggingOrderReconciliationPort } from './reconciliation/logging-order-reconciliation.port';
 
 /**
  * Payment module for obligation-scoped intent initiation, status queries,
@@ -15,7 +17,12 @@ import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
 @Module({
   imports: [PrismaModule, AuthModule, CartsModule],
   controllers: [PaymentsController, PaymentsWebhookController],
-  providers: [PaymentsService, PaymentRepository, SandboxPaymentProvider],
+  providers: [
+    PaymentsService,
+    PaymentRepository,
+    SandboxPaymentProvider,
+    { provide: OrderReconciliationPort, useClass: LoggingOrderReconciliationPort },
+  ],
   exports: [PaymentsService, PaymentRepository],
 })
 export class PaymentsModule {}

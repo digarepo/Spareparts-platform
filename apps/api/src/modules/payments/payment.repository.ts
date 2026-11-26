@@ -482,6 +482,35 @@ export class PaymentRepository {
     );
   }
 
+  /** Reads order and payment facts for coverage reconciliation through the system boundary. */
+  async findCoverageFactsSystem(orderId: string): Promise<{
+    order: {
+      id: string;
+      tenantId: string;
+      totalAmount: string;
+      currency: string;
+    } | null;
+    payments: Array<{
+      id: string;
+      status: string;
+      amountMinor: bigint;
+      currency: string;
+    }>;
+  }> {
+    return this.withSystemTransaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: { id: true, tenantId: true, totalAmount: true, currency: true },
+      });
+      const payments = await tx.payment.findMany({
+        where: { orderId },
+        select: { id: true, status: true, amountMinor: true, currency: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      return { order, payments };
+    });
+  }
+
   /** Lists escrow controls for a session under the current RLS context. */
   async findEscrowBySessionId(paymentSessionId: string): Promise<EscrowControlRecord[]> {
     return this.prisma.paymentEscrowControl.findMany({

@@ -38,6 +38,7 @@ import {
   evaluatePaymentCoverage,
   mapProviderEventType,
   sumPaymentSessionSplits,
+  OrderReconciliationPort,
 } from '@spareparts/domains/payments';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentRepository } from './payment.repository';
@@ -63,6 +64,7 @@ export class PaymentsService {
     private readonly prismaService: PrismaService,
     private readonly repository: PaymentRepository,
     private readonly provider: SandboxPaymentProvider,
+    private readonly reconciliation: OrderReconciliationPort,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
@@ -613,6 +615,7 @@ export class PaymentsService {
         paymentStatus: transition.paymentStatus,
         failureReason: transition.failureReason,
       });
+      await this.emitOrderCoverage(attempt.payment.orderId);
       this.logger.warn('Definitive provider event reconciled a timed-out payment attempt', {
         eventType: webhook.eventType,
         paymentId: attempt.paymentId,
@@ -644,6 +647,7 @@ export class PaymentsService {
       attemptStatus: transition.attemptStatus,
       failureReason: this.providerFailureReason(webhook, transition.failureReason),
     });
+    await this.emitOrderCoverage(attempt.payment.orderId);
     this.logger.log('Provider payment event applied', {
       eventType: webhook.eventType,
       paymentId: attempt.paymentId,
@@ -659,6 +663,7 @@ export class PaymentsService {
     session: {
       id: string;
       status: string;
+      orders: Array<{ orderId: string }>;
     },
   ): Promise<void> {
     const transition = mapProviderEventType(webhook.eventType);
@@ -689,11 +694,41 @@ export class PaymentsService {
       paymentStatus: transition.paymentStatus,
       failureReason: this.providerFailureReason(webhook, transition.failureReason),
     });
+    for (const order of session.orders) {
+      await this.emitOrderCoverage(order.orderId);
+    }
     this.logger.log('Provider payment session event applied', {
       eventType: webhook.eventType,
       paymentSessionId: session.id,
       paymentStatus: transition.paymentStatus,
     });
+  }
+
+  /** Emits an explicit coverage fact without allowing projection failure to rewrite payment truth. */
+  private async emitOrderCoverage(orderId: string): Promise<void> {
+    try {
+      const facts = await this.repository.findCoverageFactsSystem(orderId);
+      if (!facts.order) return;
+      const evaluation = evaluatePaymentCoverage({
+        orderId: facts.order.id,
+        tenantId: facts.order.tenantId,
+        amountDue: {
+          amountMinor: decimalStringToMinorUnits(facts.order.totalAmount, facts.order.currency),
+          currency: facts.order.currency,
+        },
+        payments: facts.payments.map((payment) => ({
+          id: payment.id,
+          status: payment.status as PaymentView['status'],
+          amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
+        })),
+      });
+      await this.reconciliation.publishPaymentCoverage(evaluation);
+    } catch (error) {
+      this.logger.warn('Payment coverage reconciliation emission failed', {
+        orderId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private providerFailureReason(

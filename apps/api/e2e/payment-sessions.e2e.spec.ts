@@ -8,6 +8,8 @@ import { ulid } from 'ulid';
 import { AppModule } from '../src/app.module';
 import { TokenService } from '../src/infrastructure/token.service';
 import { SandboxPaymentProvider } from '../src/modules/payments/providers/sandbox-payment.provider';
+import { OrderReconciliationPort } from '@spareparts/domains/payments';
+import type { PaymentCoverageEvaluation } from '@spareparts/contracts/payments';
 
 const address = {
   street: 'Bole Road, Building 123',
@@ -33,6 +35,7 @@ describe('Payment sessions E2E', () => {
   let server: ReturnType<typeof app.getHttpServer>;
   let prisma: PrismaClient;
   let platformToken: string;
+  const coverageEvents: PaymentCoverageEvaluation[] = [];
 
   beforeAll(async () => {
     const adminDatabaseUrl = process.env.SEED_DATABASE_URL || process.env.DATABASE_URL;
@@ -50,7 +53,14 @@ describe('Payment sessions E2E', () => {
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
-    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(OrderReconciliationPort)
+      .useValue({
+        publishPaymentCoverage: async (evaluation: PaymentCoverageEvaluation) => {
+          coverageEvents.push(evaluation);
+        },
+      })
+      .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
     process.env.DATABASE_URL = originalDatabaseUrl;
@@ -267,6 +277,13 @@ describe('Payment sessions E2E', () => {
       ),
     ).toBe(true);
 
+    const emittedForOrders = coverageEvents.filter((event) =>
+      fixture.orderIds.includes(event.orderId),
+    );
+    expect(emittedForOrders).toHaveLength(2);
+    expect(emittedForOrders.every((event) => event.coverageStatus === 'complete')).toBe(true);
+    expect(new Set(emittedForOrders.map((event) => event.tenantId)).size).toBe(2);
+
     const firstControl = escrow.body.escrowControls[0];
     const releaseKey = `release-${ulid()}`;
     const released = await request(server)
@@ -332,6 +349,11 @@ describe('Payment sessions E2E', () => {
         where: { paymentSessionId: first.body.paymentSessionId },
       }),
     ).toBe(0);
+    const failureEvents = coverageEvents.filter(
+      (event) =>
+        fixture.orderIds.includes(event.orderId) && event.coverageStatus === 'insufficient',
+    );
+    expect(failureEvents.length).toBeGreaterThanOrEqual(2);
     for (const order of fixture.orders) {
       const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
       expect(persisted.status).toBe(order.status);
