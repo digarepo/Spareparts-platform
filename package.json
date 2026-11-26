@@ -35,9 +35,7 @@
       "smol-toml": "1.9.1",
       "undici": "7.30.2"
     },
-    "@nx/react": {
-      "qs": "6.17.1"
-    },
+    "qs": "6.17.1",
     "@prisma/config@7.10.1": {
       "effect": "3.22.4"
     },
@@ -69,12 +67,12 @@
     "@babel/preset-react": "^7.28.5",
     "@eslint/compat": "^1.2.4",
     "@eslint/js": "^9.18.0",
-    "@nx/eslint": "23.3.2",
-    "@nx/js": "23.3.2",
-    "@nx/react": "23.3.2",
-    "@nx/vite": "23.3.2",
-    "@nx/vitest": "23.3.2",
-    "@nx/web": "23.3.2",
+    "@nx/eslint": "24.0.6",
+    "@nx/js": "24.0.6",
+    "@nx/react": "24.0.6",
+    "@nx/vite": "24.0.6",
+    "@nx/vitest": "24.0.6",
+    "@nx/web": "24.0.6",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.18",
     "@swc/helpers": "~0.5.19",
@@ -98,13 +96,15 @@
     "jiti": "2.6.1",
     "jsdom": "~29.0.0",
     "lint-staged": "^16.4.0",
-    "nx": "23.3.2",
+    "nx": "24.0.6",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.18.2",
     "vite": "^7.3.1",
     "vite-plugin-dts": "^4.3.0",
+    "vite-plugin-static-copy": "4.1.1",
+    "vite-tsconfig-paths": "5.1.4",
     "vitest": "4.1.12"
   },
   "dependencies": {

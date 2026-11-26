@@ -51,10 +51,14 @@ test('keeps frontend Node typings aligned with the root declaration', () => {
 
 test('keeps the complete installed dependency graph valid', () => {
   const report = JSON.parse(
-    execFileSync('npm', ['ls', '--all', '--json'], {
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-    }),
+    execFileSync(
+      'npx',
+      ['--yes', '--prefer-offline', '--package=npm@11.21.3', 'npm', 'ls', '--all', '--json'],
+      {
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    ),
   );
   assert.deepEqual(report.problems ?? [], []);
 });
