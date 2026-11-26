@@ -402,6 +402,7 @@ export class PaymentRepository {
     provider: string;
     providerReference?: string;
   }): Promise<PaymentSessionWithRelations | null> {
+    if (!input.paymentSessionId && !input.providerReference) return null;
     return this.withSystemTransaction((tx) =>
       tx.paymentSession.findFirst({
         where: {

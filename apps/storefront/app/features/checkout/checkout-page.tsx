@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { Button } from '@spareparts/ui';
 import { normalizeApiError } from '../../lib/api';
-import { initiatePayment, paymentAttemptKey } from '../../lib/payment/payment-client';
+import { initiatePaymentSession, paymentSessionKey } from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
   groupLinesByTenant,
@@ -123,29 +123,32 @@ export function CheckoutPage() {
       });
 
       const onlinePayment = paymentMethod !== 'cash_on_delivery';
-      const paymentContexts = onlinePayment
-        ? result.orders.flatMap((order) => {
-            const tenantId = order.items[0]?.tenantId;
-            return tenantId ? [{ orderId: order.id, tenantId, method: paymentMethod }] : [];
-          })
-        : [];
-      storePaymentCheckoutContexts(paymentContexts);
+      const orderIds = result.orders.map((order) => order.id);
+      const initialSessionKey = paymentSessionKey(idempotencyKeyRef.current);
+      if (onlinePayment) {
+        storePaymentCheckoutContexts(
+          orderIds.map((orderId) => ({
+            orderId,
+            method: paymentMethod,
+            sessionKey: initialSessionKey,
+          })),
+        );
+      }
 
       let paymentInitiationFailed = false;
-      if (paymentContexts.length > 0) {
-        const initiations = await Promise.allSettled(
-          paymentContexts.map((context) =>
-            initiatePayment({
-              ...context,
-              idempotencyKey: paymentAttemptKey(idempotencyKeyRef.current, context.orderId),
-            }),
-          ),
-        );
-        paymentInitiationFailed = initiations.some((result) => result.status === 'rejected');
+      if (onlinePayment && orderIds.length > 0) {
+        try {
+          await initiatePaymentSession({
+            orderIds,
+            method: paymentMethod,
+            idempotencyKey: initialSessionKey,
+          });
+        } catch {
+          paymentInitiationFailed = true;
+        }
       }
 
       clear();
-      const orderIds = result.orders.map((order) => order.id);
       const query = `orders=${encodeURIComponent(orderIds.join(','))}${onlinePayment ? '&payment=1' : ''}`;
       void navigate(
         `${paymentInitiationFailed ? ROUTES.checkoutFailure : ROUTES.checkoutSuccess}?${query}`,

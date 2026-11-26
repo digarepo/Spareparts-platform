@@ -814,6 +814,7 @@ export class PaymentsService {
     totalAmountMinor: bigint;
     currency: string;
     providerSessionReference: string | null;
+    providerPayload?: unknown;
     failureReason: string | null;
     createdAt: Date;
     updatedAt: Date;
@@ -845,6 +846,7 @@ export class PaymentsService {
         createdAt: split.createdAt.toISOString(),
       })),
       providerReference: session.providerSessionReference ?? undefined,
+      clientAction: this.readClientAction(session.providerPayload),
       failureReason: session.failureReason ?? undefined,
       createdAt: session.createdAt.toISOString(),
       updatedAt: session.updatedAt.toISOString(),

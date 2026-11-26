@@ -49,9 +49,7 @@ export function CheckoutSuccessPage({
       </p>
       {paymentRequired && ids.length > 0 && (
         <div className="mt-4 flex w-full flex-col gap-3">
-          {ids.map((id) => (
-            <PaymentRecoveryPanel key={id} orderId={id} redirectOnFailure failureOrderIds={ids} />
-          ))}
+          <PaymentRecoveryPanel orderIds={ids} redirectOnFailure />
         </div>
       )}
       <div className="flex gap-2">

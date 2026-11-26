@@ -62,6 +62,7 @@ export const PaymentSessionViewSchema = z.object({
   orderIds: z.array(PaymentOrderIdSchema).min(1),
   splits: z.array(PaymentSplitSchema).min(1),
   providerReference: ProviderReferenceSchema.optional(),
+  clientAction: PaymentClientActionSchema.optional(),
   failureReason: z.string().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

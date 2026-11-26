@@ -93,3 +93,60 @@ export const CreatePaymentIntentResponseViewSchema = z.object({
   createdAt: z.string(),
 });
 export type CreatePaymentIntentResponseView = z.infer<typeof CreatePaymentIntentResponseViewSchema>;
+
+export const PaymentSplitViewSchema = z.object({
+  id: z.string().min(1),
+  paymentSessionId: z.string().min(1),
+  orderId: z.string().min(1),
+  tenantId: z.string().min(1),
+  amount: z.object({
+    amountMinor: z.number().int().positive().safe(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+  }),
+  createdAt: z.string(),
+});
+export type PaymentSplitView = z.infer<typeof PaymentSplitViewSchema>;
+
+export const PaymentSessionViewSchema = z.object({
+  id: z.string().min(1),
+  customerId: z.string().min(1),
+  status: PaymentStatusViewSchema,
+  provider: z.string().min(1),
+  method: PaymentMethodViewSchema.optional(),
+  totalAmount: z.object({
+    amountMinor: z.number().int().positive().safe(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+  }),
+  orderIds: z.array(z.string().min(1)).min(1),
+  splits: z.array(PaymentSplitViewSchema).min(1),
+  providerReference: z.string().optional(),
+  clientAction: PaymentClientActionViewSchema.optional(),
+  failureReason: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type PaymentSessionView = z.infer<typeof PaymentSessionViewSchema>;
+
+export const PaymentSessionListViewSchema = z.object({
+  sessions: z.array(PaymentSessionViewSchema),
+});
+export type PaymentSessionListView = z.infer<typeof PaymentSessionListViewSchema>;
+
+export const CreatePaymentSessionResponseViewSchema = z.object({
+  paymentSessionId: z.string().min(1),
+  status: PaymentStatusViewSchema,
+  provider: z.string().min(1),
+  method: PaymentMethodViewSchema.optional(),
+  totalAmount: z.object({
+    amountMinor: z.number().int().positive().safe(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+  }),
+  splits: z.array(PaymentSplitViewSchema).min(1),
+  providerReference: z.string().optional(),
+  clientAction: PaymentClientActionViewSchema,
+  idempotentReplay: z.boolean(),
+  createdAt: z.string(),
+});
+export type CreatePaymentSessionResponseView = z.infer<
+  typeof CreatePaymentSessionResponseViewSchema
+>;

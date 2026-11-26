@@ -1,19 +1,20 @@
 import { api } from '../api';
 import {
-  CreatePaymentIntentResponseViewSchema,
-  PaymentListViewSchema,
-  type CreatePaymentIntentResponseView,
-  type PaymentListView,
+  CreatePaymentSessionResponseViewSchema,
+  PaymentSessionListViewSchema,
+  type CreatePaymentSessionResponseView,
   type PaymentMethodView,
+  type PaymentSessionListView,
 } from '../contracts/payment.views';
 import { ensureCartSession } from '../cart/server-cart';
 
 /**
  * Customer payment client.
  *
- * @remarks Payment initiation is always attached to one server-created order
- * obligation. Amounts are never sent by the browser; the API derives them
- * from the order snapshot. Guest possession uses the same cart-session token
+ * @remarks Payment initiation is attached to server-created order obligations
+ * through one customer-facing payment session. Amounts are never sent by the
+ * browser; the API derives them from order snapshots and deterministic
+ * per-tenant splits. Guest possession uses the same cart-session token
  * boundary as checkout.
  */
 async function paymentHeaders(idempotencyKey?: string): Promise<Record<string, string>> {
@@ -23,36 +24,34 @@ async function paymentHeaders(idempotencyKey?: string): Promise<Record<string, s
   return headers;
 }
 
-/** Initiates or replays one payment attempt for an order obligation. */
-export async function initiatePayment(input: {
-  orderId: string;
-  tenantId: string;
+/** Initiates or replays one customer-facing payment session across order obligations. */
+export async function initiatePaymentSession(input: {
+  orderIds: string[];
   method: PaymentMethodView;
   idempotencyKey: string;
-}): Promise<CreatePaymentIntentResponseView> {
+}): Promise<CreatePaymentSessionResponseView> {
   return api.post(
-    '/payments/intents',
+    '/payments/sessions',
     {
-      orderId: input.orderId,
-      tenantId: input.tenantId,
+      orderIds: input.orderIds,
       method: input.method,
       idempotencyKey: input.idempotencyKey,
     },
     { headers: await paymentHeaders(input.idempotencyKey) },
-    CreatePaymentIntentResponseViewSchema,
+    CreatePaymentSessionResponseViewSchema,
   );
 }
 
-/** Reads customer-safe payment state for one order. */
-export async function fetchOrderPayments(orderId: string): Promise<PaymentListView> {
+/** Reads customer-safe payment sessions covering one order. */
+export async function fetchOrderPaymentSessions(orderId: string): Promise<PaymentSessionListView> {
   return api.get(
-    `/payments/order/${encodeURIComponent(orderId)}`,
+    `/payments/sessions/order/${encodeURIComponent(orderId)}`,
     { headers: await paymentHeaders() },
-    PaymentListViewSchema,
+    PaymentSessionListViewSchema,
   );
 }
 
-/** Builds a bounded unique idempotency key for one order payment attempt. */
-export function paymentAttemptKey(checkoutKey: string, orderId: string): string {
-  return `pay-${checkoutKey}-${orderId}`.slice(0, 255);
+/** Builds the deterministic initial payment-session key for one checkout conversion. */
+export function paymentSessionKey(checkoutKey: string): string {
+  return `pay-session-${checkoutKey}`.slice(0, 255);
 }
