@@ -30,23 +30,34 @@ describe('Guest checkout journey E2E', () => {
   let app: INestApplication;
   let server: ReturnType<typeof app.getHttpServer>;
   let prisma: PrismaClient;
+  let restrictedPrisma: PrismaClient;
 
   beforeAll(async () => {
-    if (!process.env.DATABASE_URL) {
-      throw new Error('DATABASE_URL is required for checkout journey fixtures');
+    const adminDatabaseUrl = process.env.SEED_DATABASE_URL || process.env.DATABASE_URL;
+    const restrictedDatabaseUrl = process.env.TEST_DATABASE_URL;
+    if (!adminDatabaseUrl || !restrictedDatabaseUrl) {
+      throw new Error('DATABASE_URL/SEED_DATABASE_URL and TEST_DATABASE_URL are required');
     }
-    prisma = createPrismaClient(process.env.DATABASE_URL);
+    prisma = createPrismaClient(adminDatabaseUrl);
+    restrictedPrisma = createPrismaClient(restrictedDatabaseUrl);
     await prisma.$connect();
+    await restrictedPrisma.$connect();
 
+    // The application under test uses the restricted application role while
+    // fixtures/assertions use the privileged migration role.
+    const originalDatabaseUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = restrictedDatabaseUrl;
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleFixture.createNestApplication();
     await app.init();
+    process.env.DATABASE_URL = originalDatabaseUrl;
     server = app.getHttpServer();
   });
 
   afterAll(async () => {
     await app.close();
     await prisma.$disconnect();
+    await restrictedPrisma.$disconnect();
   });
 
   async function ensureProductStatuses() {
@@ -166,6 +177,18 @@ describe('Guest checkout journey E2E', () => {
     });
     expect(reservation.status).toBe('active');
     expect(reservation.quantity).toBe(2);
+
+    await restrictedPrisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.actor_kind', 'customer', true)`;
+      await tx.$executeRaw`SELECT set_config('app.current_customer_id', 'guest:unrelated', true)`;
+      expect(await tx.inventoryItem.count({ where: { id: fixture.inventoryId } })).toBe(0);
+      expect(
+        await tx.inventoryItem.updateMany({
+          where: { id: fixture.inventoryId },
+          data: { reservedQuantity: 99 },
+        }),
+      ).toEqual({ count: 0 });
+    });
   });
 
   it('reports price and stock drift explicitly without mutating the cart', async () => {
