@@ -10,7 +10,7 @@
       "dependsOn": ["^build", "generate"]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^typecheck", "generate"],
       "cache": true
     },
     "preview": {
@@ -18,13 +18,16 @@
       "cache": false
     },
     "generate": {
-      "cache": true
+      "cache": false
     },
     "migrate:dev": {
       "dependsOn": ["^migrate:dev"]
     },
     "migrate:deploy": {
       "dependsOn": ["^migrate:deploy"]
+    },
+    "test": {
+      "dependsOn": ["^test", "generate"]
     }
   },
   "plugins": [

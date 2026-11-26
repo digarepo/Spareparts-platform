@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import { ESLint } from 'eslint';
 
@@ -61,6 +62,13 @@ test('keeps the complete installed dependency graph valid', () => {
     ),
   );
   assert.deepEqual(report.problems ?? [], []);
+});
+
+test('keeps Prisma generation ahead of dependent verification targets', () => {
+  const nx = JSON.parse(readFileSync(new URL('../nx.json', import.meta.url), 'utf8'));
+  assert.equal(nx.targetDefaults.generate.cache, false);
+  assert.ok(nx.targetDefaults.typecheck.dependsOn.includes('generate'));
+  assert.ok(nx.targetDefaults.test.dependsOn.includes('generate'));
 });
 
 test('keeps API and Nest RxJS type identity aligned', () => {
