@@ -63,6 +63,12 @@ test('keeps the complete installed dependency graph valid', () => {
   assert.deepEqual(report.problems ?? [], []);
 });
 
+test('keeps API and Nest RxJS type identity aligned', () => {
+  const apiRequire = createRequire(new URL('../apps/api/package.json', import.meta.url));
+  const nestRequire = createRequire(apiRequire.resolve('@nestjs/common'));
+  assert.equal(apiRequire.resolve('rxjs'), nestRequire.resolve('rxjs'));
+});
+
 test('preserves the core prefer-const error', async () => {
   const diagnostics = await messages('let value = 1; export { value };');
   assert.ok(

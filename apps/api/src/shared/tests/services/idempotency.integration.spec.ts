@@ -26,7 +26,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       }
     } catch (error) {
       console.error('❌ Redis connection failed:', error);
-      throw new Error('INFRASTRUCTURE_NOT_READY: Redis connection failed');
+      throw new Error('INFRASTRUCTURE_NOT_READY: Redis connection failed', { cause: error });
     }
 
     // Manual Prisma connection verification
@@ -43,7 +43,7 @@ describe('IdempotencyService Integration - Real Redis Infrastructure', () => {
       await testPrisma.$disconnect();
     } catch (error) {
       console.error('❌ Prisma connection failed:', error);
-      throw new Error('INFRASTRUCTURE_NOT_READY: Prisma connection failed');
+      throw new Error('INFRASTRUCTURE_NOT_READY: Prisma connection failed', { cause: error });
     }
 
     // Initialize IdempotencyService with real Redis

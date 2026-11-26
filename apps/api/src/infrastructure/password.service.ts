@@ -155,7 +155,7 @@ export class PasswordService {
         passwordLength: password.length,
         version: version?.version || CURRENT_HASH_VERSION.version,
       });
-      throw new Error('Password hashing failed');
+      throw new Error('Password hashing failed', { cause: error });
     }
   }
 
@@ -281,7 +281,7 @@ export class PasswordService {
         stack: error instanceof Error ? error.stack : undefined,
         requestedLength: length,
       });
-      throw new Error('Password generation failed');
+      throw new Error('Password generation failed', { cause: error });
     }
   }
 }

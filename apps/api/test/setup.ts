@@ -49,7 +49,9 @@ async function initializeRedis(): Promise<Redis> {
     return redisClient;
   } catch (error) {
     console.error('❌ Redis test connection failed:', error);
-    throw new Error('REDIS_NOT_READY: Unable to connect to Redis test database');
+    throw new Error('REDIS_NOT_READY: Unable to connect to Redis test database', {
+      cause: error,
+    });
   }
 }
 
@@ -68,7 +70,7 @@ async function initializePrisma(): Promise<PrismaClient> {
     return testPrisma;
   } catch (error) {
     console.error('❌ Prisma test connection failed:', error);
-    throw new Error('DATABASE_NOT_READY: Unable to connect to test database');
+    throw new Error('DATABASE_NOT_READY: Unable to connect to test database', { cause: error });
   }
 }
 

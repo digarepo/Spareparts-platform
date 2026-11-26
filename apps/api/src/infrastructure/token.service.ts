@@ -43,7 +43,7 @@ export class TokenService {
       };
       return await this.tokenService.generateAccessToken(typedPayload, expiresIn);
     } catch (error) {
-      throw new Error('Access token generation failed');
+      throw new Error('Access token generation failed', { cause: error });
     }
   }
 
@@ -75,7 +75,7 @@ export class TokenService {
         tokenLength: token.length,
         tokenPrefix: token.substring(0, 10) + '...',
       });
-      throw new Error('Invalid access token');
+      throw new Error('Invalid access token', { cause: error });
     }
   }
 
@@ -108,7 +108,7 @@ export class TokenService {
       };
       return await this.tokenService.generateRefreshToken(typedPayload, tokenFamily, expiresIn);
     } catch (error) {
-      throw new Error('Refresh token generation failed');
+      throw new Error('Refresh token generation failed', { cause: error });
     }
   }
 
@@ -141,7 +141,7 @@ export class TokenService {
         tokenLength: token.length,
         tokenPrefix: token.substring(0, 10) + '...',
       });
-      throw new Error('Invalid refresh token');
+      throw new Error('Invalid refresh token', { cause: error });
     }
   }
 
@@ -158,7 +158,7 @@ export class TokenService {
     try {
       return this.tokenService.generateTokenFamily();
     } catch (error) {
-      throw new Error('Token family generation failed');
+      throw new Error('Token family generation failed', { cause: error });
     }
   }
 }

@@ -158,6 +158,7 @@ export class CartOrderConversionService {
 
           throw new Error(
             `Failed to create inventory reservation for item ${item.catalogVariantId}: ${(error as Error).message}. All reservations have been cancelled.`,
+            { cause: error },
           );
         }
       }
