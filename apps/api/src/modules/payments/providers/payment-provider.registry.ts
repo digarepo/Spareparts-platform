@@ -7,24 +7,28 @@ import {
 import type { PaymentProviderPort } from '@spareparts/domains/payments';
 import { ChapaPaymentProvider } from './chapa-payment.provider';
 import { SandboxPaymentProvider } from './sandbox-payment.provider';
+import { TelebirrPaymentProvider } from './telebirr.provider';
 
 /**
  * Explicit provider registry and configuration boundary.
  *
  * @remarks Provider selection is server-controlled. Customer requests may name
  * a provider only as a preference among explicitly registered adapters; they
- * cannot supply credentials, provider URLs, references, or amounts. Telebirr
- * remains a future adapter behind this same port pending its sandbox contract
- * and credentials.
+ * cannot supply credentials, provider URLs, references, or amounts.
  */
 @Injectable()
 export class PaymentProviderRegistry implements OnModuleInit {
   private readonly providers: ReadonlyMap<string, PaymentProviderPort>;
 
-  constructor(sandbox: SandboxPaymentProvider, chapa: ChapaPaymentProvider) {
+  constructor(
+    sandbox: SandboxPaymentProvider,
+    chapa: ChapaPaymentProvider,
+    telebirr: TelebirrPaymentProvider,
+  ) {
     const entries: Array<[string, PaymentProviderPort]> = [
       [sandbox.name, sandbox],
       [chapa.name, chapa],
+      [telebirr.name, telebirr],
     ];
     this.providers = new Map(entries);
   }
@@ -40,6 +44,10 @@ export class PaymentProviderRegistry implements OnModuleInit {
     if (driver === 'chapa') {
       const chapa = this.providers.get('chapa');
       if (chapa instanceof ChapaPaymentProvider) chapa.assertConfiguration();
+    }
+    if (driver === 'telebirr') {
+      const telebirr = this.providers.get('telebirr');
+      if (telebirr instanceof TelebirrPaymentProvider) telebirr.assertConfiguration();
     }
     if (driver === 'sandbox' && process.env.NODE_ENV === 'production') {
       throw new ServiceUnavailableException(

@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
 
@@ -28,6 +28,27 @@ export class PaymentsWebhookController {
     @Req() request: RawBodyRequest,
   ) {
     return this.payments.processWebhook(payload, signature, 'sandbox', request.rawBody);
+  }
+
+  /** Telebirr notification endpoint; Telebirr retries any non-200 acknowledgement. */
+  @HttpCode(200)
+  @Post('telebirr')
+  async receiveTelebirrWebhook(
+    @Body() payload: unknown,
+    @Headers('x-payment-signature') paymentSignature: string | undefined,
+    @Req() request: RawBodyRequest,
+  ) {
+    const result = await this.payments.processWebhook(
+      payload,
+      paymentSignature,
+      'telebirr',
+      request.rawBody,
+    );
+    return {
+      success: true,
+      duplicate: result.duplicate,
+      providerEventId: result.providerEventId,
+    };
   }
 
   /** Provider-native webhook endpoint, for example `/payments/webhook/chapa`. */

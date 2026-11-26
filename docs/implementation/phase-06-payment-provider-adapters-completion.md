@@ -68,9 +68,10 @@ Behavior:
 - method, currency, direct-intent, and session support are checked against
   explicit capabilities before initiation.
 
-Telebirr is deliberately **not** registered yet. Configuring it as the driver
-fails fast as an unregistered provider rather than silently falling back to
-sandbox or another provider.
+At the completion of that adapter branch, Telebirr was deliberately **not**
+registered yet. Telebirr is now implemented in the follow-up phase recorded in
+`phase-06-payment-telebirr-provider-completion.md`; the fail-closed registry
+boundary remains unchanged.
 
 ### Chapa v2 hosted checkout adapter
 
