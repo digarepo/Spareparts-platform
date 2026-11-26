@@ -129,7 +129,7 @@ export const PaymentListViewSchema = z.object({
 export type PaymentListView = z.infer<typeof PaymentListViewSchema>;
 
 const PAYMENT_TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
-  pending: ['processing', 'cancelled', 'expired'],
+  pending: ['processing', 'failed', 'cancelled', 'expired'],
   processing: ['authorized', 'held', 'succeeded', 'failed', 'cancelled', 'expired'],
   authorized: ['held', 'succeeded', 'cancelled', 'expired'],
   held: ['succeeded', 'cancelled', 'refunded'],
