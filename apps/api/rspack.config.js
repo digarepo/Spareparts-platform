@@ -13,6 +13,10 @@ module.exports = () => ({
         __dirname,
         '../../domains/payments/src/index.ts',
       ),
+      '@spareparts/domains/fulfillment': path.resolve(
+        __dirname,
+        '../../domains/fulfillment/src/index.ts',
+      ),
     },
   },
   externals: [

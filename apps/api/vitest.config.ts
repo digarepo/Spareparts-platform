@@ -59,6 +59,7 @@ export default defineConfig({
       '@spareparts/db': resolve(__dirname, '../../packages/db/src'),
       '@spareparts/domains/inventory': resolve(__dirname, '../../domains/inventory/src'),
       '@spareparts/domains/payments': resolve(__dirname, '../../domains/payments/src'),
+      '@spareparts/domains/fulfillment': resolve(__dirname, '../../domains/fulfillment/src'),
       '@spareparts/domains': resolve(__dirname, '../../domains/inventory/src'),
       '@': resolve(__dirname, 'src'),
     },

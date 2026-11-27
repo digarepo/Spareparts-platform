@@ -885,6 +885,7 @@ model Order {
   paymentCoverageProjection PaymentCoverageProjection?
   paymentSessionOrders      PaymentSessionOrder[]
   paymentSessionSplits      PaymentSessionSplit[]
+  fulfillments              Fulfillment[]
   statusHistory             OrderStatusHistory[]
 
   @@index([tenantId, status]) // For tenant order management
@@ -948,13 +949,202 @@ model OrderItem {
   pricingMetadata        Json?    @map("pricing_metadata")
   createdAt              DateTime @default(now()) @map("created_at")
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fulfillmentItems FulfillmentItem[]
 
   @@index([tenantId, catalogVariantId]) // For catalog analytics
   @@index([orderId]) // For order item queries
   @@index([inventoryReservationId]) // For inventory tracking
   @@index([customerId]) // For customer order queries (RLS optimization)
   @@map("order_items")
+}
+
+/// *
+///  * Tenant-owned operational execution for preparing ordered goods.
+///  *
+///  * Notes:
+///  * - References order truth without embedding payment or inventory meaning.
+///  * - Partial fulfillment is represented through bounded fulfillment items.
+///  * - Status transitions are explicit and reconstructed through history.
+model Fulfillment {
+  id        String   @id
+  tenantId  String   @map("tenant_id")
+  orderId   String   @map("order_id")
+  status    String   @default("created")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order         Order                      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  items         FulfillmentItem[]
+  statusHistory FulfillmentStatusHistory[]
+  shipments     Shipment[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, orderId])
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("fulfillments")
+}
+
+/// *
+///  * One bounded order-line quantity included in a fulfillment.
+///  *
+///  * Notes:
+///  * - Composition is immutable after creation.
+///  * - tenant_id is denormalized for scoped indexing and RLS enforcement.
+model FulfillmentItem {
+  id            String   @id
+  fulfillmentId String   @map("fulfillment_id")
+  tenantId      String   @map("tenant_id")
+  orderItemId   String   @map("order_item_id")
+  quantity      Int
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  fulfillment  Fulfillment  @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+  orderItem    OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  shipmentItems ShipmentItem[]
+
+  @@unique([fulfillmentId, orderItemId])
+  @@index([tenantId, fulfillmentId])
+  @@index([tenantId, orderItemId])
+  @@index([orderItemId])
+  @@map("fulfillment_items")
+}
+
+/// *
+///  * Append-only fulfillment state transition audit history.
+model FulfillmentStatusHistory {
+  id           String   @id
+  fulfillmentId String  @map("fulfillment_id")
+  tenantId     String   @map("tenant_id")
+  fromStatus   String?  @map("from_status")
+  toStatus     String   @map("to_status")
+  actorId      String?  @map("actor_id")
+  actorType    String   @default("tenant") @map("actor_type")
+  reason       String?
+  occurredAt   DateTime @default(now()) @map("occurred_at")
+
+  fulfillment Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, fulfillmentId])
+  @@index([fulfillmentId, occurredAt])
+  @@index([tenantId, occurredAt])
+  @@map("fulfillment_status_history")
+}
+
+/// *
+///  * Transport execution for goods prepared by one fulfillment.
+///  *
+///  * Notes:
+///  * - Shipment is transport only; it never mutates order, payment, or fulfillment meaning.
+///  * - Carrier identity and carrier-owned tracking references are explicit opaque fields.
+model Shipment {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  fulfillmentId  String   @map("fulfillment_id")
+  carrier        String
+  trackingNumber String?  @map("tracking_number")
+  shippingService String? @map("shipping_service")
+  status         String   @default("created")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  fulfillment         Fulfillment              @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  items               ShipmentItem[]
+  statusHistory       ShipmentStatusHistory[]
+  trackingEvents      TrackingEvent[]
+  deliveryConfirmation DeliveryConfirmation?
+
+  @@index([tenantId, status])
+  @@index([tenantId, fulfillmentId])
+  @@index([fulfillmentId])
+  @@index([tenantId, carrier, trackingNumber])
+  @@index([createdAt])
+  @@map("shipments")
+}
+
+/// *
+///  * One bounded fulfilled-item quantity included in a shipment.
+model ShipmentItem {
+  id                String   @id
+  shipmentId        String   @map("shipment_id")
+  tenantId          String   @map("tenant_id")
+  fulfillmentItemId String   @map("fulfillment_item_id")
+  quantity          Int
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  fulfillmentItem FulfillmentItem @relation(fields: [fulfillmentItemId], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, fulfillmentItemId])
+  @@index([tenantId, shipmentId])
+  @@index([tenantId, fulfillmentItemId])
+  @@index([fulfillmentItemId])
+  @@map("shipment_items")
+}
+
+/// *
+///  * Append-only shipment transport transition audit history.
+model ShipmentStatusHistory {
+  id         String   @id
+  shipmentId String   @map("shipment_id")
+  tenantId   String   @map("tenant_id")
+  fromStatus String?  @map("from_status")
+  toStatus   String   @map("to_status")
+  actorId    String?  @map("actor_id")
+  actorType  String   @default("tenant") @map("actor_type")
+  reason     String?
+  occurredAt DateTime @default(now()) @map("occurred_at")
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, shipmentId])
+  @@index([shipmentId, occurredAt])
+  @@index([tenantId, occurredAt])
+  @@map("shipment_status_history")
+}
+
+/// *
+///  * Append-only observational tracking event for shipment movement.
+///  *
+///  * Notes:
+///  * - Tracking provides visibility only and never mutates shipment state.
+///  * - Corrections are represented as new events.
+model TrackingEvent {
+  id          String   @id
+  shipmentId  String   @map("shipment_id")
+  eventType   String   @map("event_type")
+  eventTime   DateTime @map("event_time")
+  location    String?
+  description String?
+  recordedBy  String?  @map("recorded_by")
+  actorType   String   @default("tenant") @map("actor_type")
+  recordedAt  DateTime @default(now()) @map("recorded_at")
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId, eventTime])
+  @@index([shipmentId, recordedAt])
+  @@index([eventType])
+  @@map("tracking_events")
+}
+
+/// *
+///  * Immutable final confirmation that one shipment reached its destination.
+model DeliveryConfirmation {
+  id              String   @id
+  shipmentId      String   @unique @map("shipment_id")
+  deliveredAt     DateTime @map("delivered_at")
+  recipientName   String?  @map("recipient_name")
+  proofOfDelivery Json?    @map("proof_of_delivery")
+  recordedBy      String?  @map("recorded_by")
+  actorType       String   @default("tenant") @map("actor_type")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([deliveredAt])
+  @@map("delivery_confirmations")
 }
 
 /// *
