@@ -7,12 +7,13 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsWebhookController } from './payments-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { PaymentReconciliationService } from './payment-reconciliation.service';
+import { PaymentReconciliationScheduler } from './payment-reconciliation.scheduler';
 import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
 import { ChapaPaymentProvider } from './providers/chapa-payment.provider';
 import { TelebirrPaymentProvider } from './providers/telebirr.provider';
 import { PaymentProviderRegistry } from './providers/payment-provider.registry';
 import { OrderReconciliationPort } from '@spareparts/domains/payments';
-import { LoggingOrderReconciliationPort } from './reconciliation/logging-order-reconciliation.port';
+import { DurableOrderReconciliationPort } from './reconciliation/durable-order-reconciliation.port';
 
 /**
  * Payment module for obligation-scoped intent initiation, status queries,
@@ -24,12 +25,13 @@ import { LoggingOrderReconciliationPort } from './reconciliation/logging-order-r
   providers: [
     PaymentsService,
     PaymentReconciliationService,
+    PaymentReconciliationScheduler,
     PaymentRepository,
     SandboxPaymentProvider,
     ChapaPaymentProvider,
     TelebirrPaymentProvider,
     PaymentProviderRegistry,
-    { provide: OrderReconciliationPort, useClass: LoggingOrderReconciliationPort },
+    { provide: OrderReconciliationPort, useClass: DurableOrderReconciliationPort },
   ],
   exports: [PaymentsService, PaymentReconciliationService, PaymentRepository],
 })

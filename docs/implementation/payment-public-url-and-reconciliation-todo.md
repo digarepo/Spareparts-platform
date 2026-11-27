@@ -94,15 +94,16 @@ Provider-aware reconciliation has now been implemented on
 docs/implementation/phase-06-payment-reconciliation-completion.md
 ```
 
-The implemented boundary is operator-triggered rather than a continuously
-running scheduler. The public-URL blocker above still applies to real Chapa and
-Telebirr hosted-checkout smoke tests.
+The implemented boundary now has both an operator-triggered endpoint and an
+automatic coordinated scheduler. Durable coverage projection and platform
+operations visibility are completed in
+`phase-06-payment-operations-hardening-completion.md`. The public-URL blocker
+above still applies to real Chapa and Telebirr hosted-checkout smoke tests.
 
 ## Open follow-ups after reconciliation jobs
 
 - real public-domain or tunnel smoke tests for Chapa and Telebirr;
-- durable order projection/event bus consuming coverage facts;
 - refunds and reversals, still deferred by the payment task documents;
 - fulfillment-triggered escrow automation;
-- finance/reconciliation operational UI;
+- privacy-tiered finance/reconciliation operational UI in Phase 10;
 - production secrets management and provider key rotation procedures.

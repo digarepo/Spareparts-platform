@@ -1,11 +1,22 @@
-import { Body, Controller, Get, Headers, Param, Post, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Post,
+  Query,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { CustomerContextGuard } from '../carts/customer-context.guard';
 import { PaymentsService } from './payments.service';
-import { PaymentReconciliationService } from './payment-reconciliation.service';
+import { PaymentReconciliationScheduler } from './payment-reconciliation.scheduler';
 import type { AuthenticatedRequest } from '../../types/request.types';
 
 /**
@@ -20,7 +31,7 @@ import type { AuthenticatedRequest } from '../../types/request.types';
 export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
-    private readonly reconciliation: PaymentReconciliationService,
+    private readonly reconciliationScheduler: PaymentReconciliationScheduler,
   ) {}
 
   /** Initiates payment for one existing order obligation. */
@@ -137,12 +148,28 @@ export class PaymentsController {
     });
   }
 
+  /** Lists bounded durable coverage projections for platform finance operations. */
+  @Get('reconciliation/coverage')
+  @UseGuards(AuthGuard, ScopesGuard)
+  @Scopes('platform')
+  listCoverageProjections(
+    @Query('tenantId') tenantId?: string,
+    @Query('coverageStatus') coverageStatus?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.payments.listCoverageProjections({ tenantId, coverageStatus, limit });
+  }
+
   /** Runs one bounded provider-verification reconciliation pass under platform authority. */
   @Post('reconciliation/run')
   @UseGuards(AuthGuard, ScopesGuard)
   @Scopes('platform')
-  runPaymentReconciliation(@Body() body: unknown) {
-    return this.reconciliation.run(body);
+  async runPaymentReconciliation(@Body() body: unknown) {
+    const result = await this.reconciliationScheduler.runWithDistributedLock(body);
+    if (!result) {
+      throw new ConflictException('Another payment reconciliation pass is already running');
+    }
+    return result;
   }
 
   /** Retrieves one tenant-scoped payment for merchant observability. */

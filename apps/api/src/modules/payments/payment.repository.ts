@@ -482,6 +482,22 @@ export class PaymentRepository {
     );
   }
 
+  /** Lists bounded durable coverage projections under the current RLS context. */
+  async listCoverageProjections(input: {
+    tenantId?: string;
+    coverageStatus?: string;
+    limit: number;
+  }) {
+    return this.prisma.paymentCoverageProjection.findMany({
+      where: {
+        ...(input.tenantId ? { tenantId: input.tenantId } : {}),
+        ...(input.coverageStatus ? { coverageStatus: input.coverageStatus } : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: input.limit,
+    });
+  }
+
   /** Reads order and payment facts for coverage reconciliation through the system boundary. */
   async findCoverageFactsSystem(orderId: string): Promise<{
     order: {
@@ -516,6 +532,28 @@ export class PaymentRepository {
     return this.prisma.paymentEscrowControl.findMany({
       where: { paymentSessionId },
       orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /** Finds order obligations whose durable coverage projection is missing or older than payment facts. */
+  async findOrdersRequiringCoverageProjection(input: {
+    limit: number;
+    provider?: string;
+  }): Promise<Array<{ orderId: string }>> {
+    return this.withSystemTransaction(async (tx) => {
+      const providerFilter = input.provider
+        ? Prisma.sql`AND p.provider = ${input.provider}`
+        : Prisma.empty;
+      return tx.$queryRaw<Array<{ orderId: string }>>(Prisma.sql`
+        SELECT p.order_id AS "orderId"
+        FROM payments p
+        LEFT JOIN payment_coverage_projections cp ON cp.order_id = p.order_id
+        WHERE 1 = 1 ${providerFilter}
+        GROUP BY p.order_id, cp.order_id, cp.evaluated_at
+        HAVING cp.order_id IS NULL OR cp.evaluated_at < MAX(p.updated_at)
+        ORDER BY MAX(p.updated_at) ASC
+        LIMIT ${input.limit}
+      `);
     });
   }
 
