@@ -5,6 +5,7 @@ import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { CustomerContextGuard } from '../carts/customer-context.guard';
 import { PaymentsService } from './payments.service';
+import { PaymentReconciliationService } from './payment-reconciliation.service';
 import type { AuthenticatedRequest } from '../../types/request.types';
 
 /**
@@ -17,7 +18,10 @@ import type { AuthenticatedRequest } from '../../types/request.types';
 @ApiTags('payments')
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly reconciliation: PaymentReconciliationService,
+  ) {}
 
   /** Initiates payment for one existing order obligation. */
   @Post('intents')
@@ -131,6 +135,14 @@ export class PaymentsController {
       actorId: request.user.sub,
       body,
     });
+  }
+
+  /** Runs one bounded provider-verification reconciliation pass under platform authority. */
+  @Post('reconciliation/run')
+  @UseGuards(AuthGuard, ScopesGuard)
+  @Scopes('platform')
+  runPaymentReconciliation(@Body() body: unknown) {
+    return this.reconciliation.run(body);
   }
 
   /** Retrieves one tenant-scoped payment for merchant observability. */
