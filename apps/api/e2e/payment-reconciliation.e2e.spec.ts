@@ -260,6 +260,11 @@ describe('Payment reconciliation E2E', () => {
     verificationBehavior.set(initiated.providerReference, { providerStatus: 'SUCCESS' });
 
     await request(server).post('/payments/reconciliation/run').send({}).expect(401);
+    await request(server)
+      .post('/payments/reconciliation/run')
+      .set('authorization', `Bearer ${platformToken}`)
+      .send({ provider: 'not-a-provider' })
+      .expect(400);
 
     const result = await runReconciliation();
     const item = result.body.items.find(

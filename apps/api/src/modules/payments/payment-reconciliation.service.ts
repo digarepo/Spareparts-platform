@@ -79,6 +79,7 @@ export class PaymentReconciliationService {
       this.configuredNumber('PAYMENT_RECONCILIATION_MIN_AGE_MINUTES', 5);
     const limit = request.limit ?? this.configuredNumber('PAYMENT_RECONCILIATION_BATCH_LIMIT', 25);
     const boundedLimit = Math.max(1, Math.min(100, limit));
+    if (request.provider) this.providers.get(request.provider);
     const cutoff = new Date(startedAt.getTime() - Math.max(0, olderThanMinutes) * 60_000);
 
     const interruptedEvents = await this.repository.findReceivedProviderEvents({
