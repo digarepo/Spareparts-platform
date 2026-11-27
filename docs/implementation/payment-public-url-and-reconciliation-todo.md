@@ -85,6 +85,19 @@ Reconciliation must not infer success from elapsed time, webhook absence, or
 customer return behavior. It must use authenticated server-side provider
 evidence before applying financial success.
 
+## Implementation status update
+
+Provider-aware reconciliation has now been implemented on
+`feat/payment-reconciliation-jobs`. See:
+
+```text
+docs/implementation/phase-06-payment-reconciliation-completion.md
+```
+
+The implemented boundary is operator-triggered rather than a continuously
+running scheduler. The public-URL blocker above still applies to real Chapa and
+Telebirr hosted-checkout smoke tests.
+
 ## Open follow-ups after reconciliation jobs
 
 - real public-domain or tunnel smoke tests for Chapa and Telebirr;
