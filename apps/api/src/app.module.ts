@@ -19,6 +19,8 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { RedisModule } from './redis/redis.module';
+import { SearchModule } from './modules/search/search.module';
+import { SearchAdminModule } from './modules/search-admin/search-admin.module';
 
 /**
  * Root NestJS module for the API application.
@@ -41,6 +43,8 @@ import { RedisModule } from './redis/redis.module';
     PaymentsModule,
     FulfillmentModule,
     RedisModule,
+    SearchModule,
+    SearchAdminModule,
   ],
   controllers: [HealthController],
   providers: [

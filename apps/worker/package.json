@@ -9,6 +9,8 @@
     "start": "node dist/apps/worker/src/main.js"
   },
   "dependencies": {
-    "@spareparts/observability": "^0.1.0"
+    "@spareparts/observability": "^0.1.0",
+    "@spareparts/search-infrastructure": "^0.1.0",
+    "@spareparts/contracts": "^0.1.0"
   }
 }

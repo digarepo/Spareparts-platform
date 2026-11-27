@@ -19,6 +19,7 @@ model Tenant {
   updatedAt   DateTime           @updatedAt
   products    Product[]
   memberships TenantMembership[]
+  searchRelevanceConfigs SearchRelevanceConfig[]
 }
 
 /// *
@@ -1413,6 +1414,71 @@ model PaymentEscrowControl {
   @@index([tenantId, status])
   @@index([paymentSessionId])
   @@map("payment_escrow_controls")
+}
+
+
+/// *
+///  * Authoritative metadata for logical search index versions and rebuild state.
+model SearchIndexMetadata {
+  id            String    @id
+  indexName     String    @map("index_name")
+  entityType    String    @map("entity_type")
+  version       Int
+  mappingHash   String    @map("mapping_hash")
+  active        Boolean   @default(false)
+  rebuildState  String    @default("building") @map("rebuild_state")
+  lastRebuildAt DateTime? @map("last_rebuild_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([indexName, version])
+  @@index([entityType, active])
+  @@index([rebuildState])
+  @@map("search_index_metadata")
+}
+
+/// *
+///  * Versioned governed relevance configuration for synonyms and neutral field weights.
+model SearchRelevanceConfig {
+  id         String   @id
+  scopeType  String   @map("scope_type")
+  tenantId   String?  @map("tenant_id")
+  configType String   @map("config_type")
+  key        String
+  value      Json
+  version    Int
+  status     String   @default("active")
+  reason     String
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([scopeType, tenantId, configType, key, status])
+  @@index([tenantId])
+  @@map("search_relevance_config")
+}
+
+/// *
+///  * Immutable audit log for search relevance, ranking, and index lifecycle changes.
+model SearchAuditLog {
+  id             String   @id
+  actorId        String   @map("actor_id")
+  actorScope     String   @map("actor_scope")
+  changeType     String   @map("change_type")
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  beforeState    Json?    @map("before_state")
+  afterState     Json?    @map("after_state")
+  reason         String
+  correlationId  String?  @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([actorScope, createdAt])
+  @@index([changeType, createdAt])
+  @@index([entityType, entityId])
+  @@map("search_audit_log")
 }
 
 /// *

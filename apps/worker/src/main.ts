@@ -4,6 +4,12 @@ import { validateWorkerRuntimeConfig } from './runtime/runtime-config';
 import { TenantJobRegistry } from './jobs/job-registry';
 import { TenantJobRunner } from './jobs/job-runner';
 import { tenantContextSmokeJob } from './jobs/smoke.job';
+import { createSearchProductProjectionJob } from './jobs/search/search-projection.job';
+import {
+  createElasticsearchClient,
+  ElasticsearchSearchAdapter,
+  validateSearchInfrastructureConfig,
+} from '@spareparts/search-infrastructure';
 
 /** Worker entrypoint. The skeleton is explicit and does not start hidden consumers. */
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -21,6 +27,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
 
   const registry = new TenantJobRegistry();
   registry.register(tenantContextSmokeJob);
+  const searchConfig = validateSearchInfrastructureConfig(env);
+  const searchAdapter = new ElasticsearchSearchAdapter(
+    createElasticsearchClient(searchConfig),
+    searchConfig,
+  );
+  registry.register(
+    createSearchProductProjectionJob({
+      indexDocuments: (indexName, documents) =>
+        searchAdapter.indexProductDocuments(indexName, documents),
+    }),
+  );
   console.log(
     formatStructuredLog('info', 'worker startup ready', undefined, {
       type: 'worker_startup',

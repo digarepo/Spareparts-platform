@@ -1,3 +1,4 @@
+import { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { assertValidFeatureGateValues } from './feature-gates';
 export interface WorkerRuntimeConfig {
   databaseUrl: string;
@@ -31,6 +32,11 @@ export function validateWorkerRuntimeConfig(
         issues.push(`${name} must be configured with at least 32 characters in production`);
       }
     }
+  }
+  try {
+    validateSearchInfrastructureConfig(env);
+  } catch (error) {
+    issues.push(error instanceof Error ? error.message : String(error));
   }
   if (issues.length) throw new Error(`Worker runtime configuration invalid: ${issues.join('; ')}`);
   return Object.freeze({

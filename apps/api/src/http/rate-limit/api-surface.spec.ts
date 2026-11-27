@@ -9,6 +9,8 @@ describe('API surface classification', () => {
     expect(classifyApiSurface('/payments/reconciliation/run', 'POST')).toBe('platform');
     expect(classifyApiSurface('/fulfillments/123', 'PATCH')).toBe('tenant');
     expect(classifyApiSurface('/catalog/products', 'GET')).toBe('public_read');
+    expect(classifyApiSurface('/search/products', 'GET')).toBe('public_read');
+    expect(classifyApiSurface('/admin/search/reindex', 'POST')).toBe('platform');
     expect(classifyApiSurface('/orders/123', 'GET')).toBe('customer');
   });
 

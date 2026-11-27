@@ -12,7 +12,13 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@spareparts/contracts/search': fileURLToPath(
+        new URL('../../packages/contracts/src/search/index.ts', import.meta.url),
+      ),
       '@spareparts/observability': observabilitySrc,
+      '@spareparts/search-infrastructure': fileURLToPath(
+        new URL('../../packages/infra/search/src/index.ts', import.meta.url),
+      ),
     },
   },
 });

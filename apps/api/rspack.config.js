@@ -17,6 +17,7 @@ module.exports = () => ({
         __dirname,
         '../../domains/fulfillment/src/index.ts',
       ),
+      '@spareparts/domains/search': path.resolve(__dirname, '../../domains/search/src/index.ts'),
     },
   },
   externals: [

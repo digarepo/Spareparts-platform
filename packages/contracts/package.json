@@ -52,6 +52,11 @@
       "types": "./dist/fulfillment-delivery/index.d.ts",
       "require": "./dist/fulfillment-delivery/index.js",
       "default": "./dist/fulfillment-delivery/index.js"
+    },
+    "./search": {
+      "types": "./dist/search/index.d.ts",
+      "require": "./dist/search/index.js",
+      "default": "./dist/search/index.js"
     }
   }
 }
