@@ -15,6 +15,7 @@ import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { LogisticsActorContextGuard } from './logistics-actor-context.guard';
 import { FulfillmentService } from './fulfillment.service';
+import { ReceiptConfirmationService } from './receipt-confirmation.service';
 import type { AuthenticatedRequest } from '../../types/request.types';
 
 /**
@@ -27,7 +28,10 @@ import type { AuthenticatedRequest } from '../../types/request.types';
 @ApiTags('fulfillment')
 @Controller()
 export class FulfillmentController {
-  constructor(private readonly fulfillment: FulfillmentService) {}
+  constructor(
+    private readonly fulfillment: FulfillmentService,
+    private readonly receiptConfirmations: ReceiptConfirmationService,
+  ) {}
 
   @Post('fulfillments')
   @UseGuards(AuthGuard, ScopesGuard)
@@ -136,6 +140,60 @@ export class FulfillmentController {
       actorId: request.user.sub,
       body,
     });
+  }
+
+  @Get('orders/:orderId/tracking')
+  @UseGuards(LogisticsActorContextGuard, ScopesGuard)
+  @Scopes('customer', 'tenant', 'platform')
+  getOrderTracking(@Param('orderId') orderId: string, @Request() request: AuthenticatedRequest) {
+    const actor = this.logisticsActor(request);
+    return this.receiptConfirmations.getOrderTracking({
+      orderId,
+      actorScope: actor.scope,
+      customerId: actor.scope === 'customer' ? request.user.sub : undefined,
+      tenantId: actor.scope === 'tenant' ? request.user.tenantId : undefined,
+    });
+  }
+
+  @Get('orders/:orderId/receipt-confirmation')
+  @UseGuards(LogisticsActorContextGuard, ScopesGuard)
+  @Scopes('customer', 'tenant', 'platform')
+  getOrderReceiptConfirmation(
+    @Param('orderId') orderId: string,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    const actor = this.logisticsActor(request);
+    return this.receiptConfirmations.getReceiptConfirmation({
+      orderId,
+      actorScope: actor.scope,
+      customerId: actor.scope === 'customer' ? request.user.sub : undefined,
+      tenantId: actor.scope === 'tenant' ? request.user.tenantId : undefined,
+    });
+  }
+
+  @Post('orders/:orderId/receipt-confirmation')
+  @UseGuards(LogisticsActorContextGuard, ScopesGuard)
+  @Scopes('customer')
+  confirmOrderReceipt(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    return this.receiptConfirmations.confirmReceipt({
+      orderId,
+      customerId: request.user.sub,
+      body,
+    });
+  }
+
+  private logisticsActor(request: AuthenticatedRequest): {
+    scope: 'customer' | 'tenant' | 'platform';
+  } {
+    const scope = request.user.scopes.find((entry): entry is 'customer' | 'tenant' | 'platform' =>
+      ['customer', 'tenant', 'platform'].includes(entry),
+    );
+    if (!scope) throw new UnauthorizedException('Customer, tenant, or platform scope is required');
+    return { scope };
   }
 
   private tenantId(request: AuthenticatedRequest): string {

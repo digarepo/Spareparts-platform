@@ -41,7 +41,13 @@ export type PaymentReconciliationOutcome = z.infer<typeof PaymentReconciliationO
 
 /** Operator-safe reconciliation detail. Raw provider payloads are excluded. */
 export const PaymentReconciliationItemSchema = z.object({
-  targetType: z.enum(['payment', 'payment_session', 'provider_event', 'coverage_projection']),
+  targetType: z.enum([
+    'payment',
+    'payment_session',
+    'provider_event',
+    'coverage_projection',
+    'escrow_resolution',
+  ]),
   paymentId: PaymentIdSchema.optional(),
   paymentSessionId: PaymentSessionIdSchema.optional(),
   provider: PaymentProviderSchema.optional(),

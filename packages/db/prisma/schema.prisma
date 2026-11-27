@@ -879,13 +879,14 @@ model Order {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  statusRelation            OrderStatus           @relation(fields: [status], references: [code])
+  statusRelation            OrderStatus                @relation(fields: [status], references: [code])
   items                     OrderItem[]
   payments                  Payment[]
   paymentCoverageProjection PaymentCoverageProjection?
   paymentSessionOrders      PaymentSessionOrder[]
   paymentSessionSplits      PaymentSessionSplit[]
   fulfillments              Fulfillment[]
+  buyerReceiptConfirmation  BuyerReceiptConfirmation?
   statusHistory             OrderStatusHistory[]
 
   @@index([tenantId, status]) // For tenant order management
@@ -967,12 +968,13 @@ model OrderItem {
 ///  * - Partial fulfillment is represented through bounded fulfillment items.
 ///  * - Status transitions are explicit and reconstructed through history.
 model Fulfillment {
-  id        String   @id
-  tenantId  String   @map("tenant_id")
-  orderId   String   @map("order_id")
-  status    String   @default("created")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                String   @id
+  tenantId          String   @map("tenant_id")
+  orderId           String   @map("order_id")
+  fulfillmentMethod String   @default("carrier_delivery") @map("fulfillment_method")
+  status            String   @default("created")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   order         Order                      @relation(fields: [orderId], references: [id], onDelete: Restrict)
   items         FulfillmentItem[]
@@ -1000,8 +1002,8 @@ model FulfillmentItem {
   quantity      Int
   createdAt     DateTime @default(now()) @map("created_at")
 
-  fulfillment  Fulfillment  @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
-  orderItem    OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  fulfillment   Fulfillment    @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+  orderItem     OrderItem      @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
   shipmentItems ShipmentItem[]
 
   @@unique([fulfillmentId, orderItemId])
@@ -1014,15 +1016,15 @@ model FulfillmentItem {
 /// *
 ///  * Append-only fulfillment state transition audit history.
 model FulfillmentStatusHistory {
-  id           String   @id
-  fulfillmentId String  @map("fulfillment_id")
-  tenantId     String   @map("tenant_id")
-  fromStatus   String?  @map("from_status")
-  toStatus     String   @map("to_status")
-  actorId      String?  @map("actor_id")
-  actorType    String   @default("tenant") @map("actor_type")
-  reason       String?
-  occurredAt   DateTime @default(now()) @map("occurred_at")
+  id            String   @id
+  fulfillmentId String   @map("fulfillment_id")
+  tenantId      String   @map("tenant_id")
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  actorId       String?  @map("actor_id")
+  actorType     String   @default("tenant") @map("actor_type")
+  reason        String?
+  occurredAt    DateTime @default(now()) @map("occurred_at")
 
   fulfillment Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
 
@@ -1039,20 +1041,20 @@ model FulfillmentStatusHistory {
 ///  * - Shipment is transport only; it never mutates order, payment, or fulfillment meaning.
 ///  * - Carrier identity and carrier-owned tracking references are explicit opaque fields.
 model Shipment {
-  id             String   @id
-  tenantId       String   @map("tenant_id")
-  fulfillmentId  String   @map("fulfillment_id")
-  carrier        String
-  trackingNumber String?  @map("tracking_number")
-  shippingService String? @map("shipping_service")
-  status         String   @default("created")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  fulfillmentId   String   @map("fulfillment_id")
+  carrier         String
+  trackingNumber  String?  @map("tracking_number")
+  shippingService String?  @map("shipping_service")
+  status          String   @default("created")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  fulfillment         Fulfillment              @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
-  items               ShipmentItem[]
-  statusHistory       ShipmentStatusHistory[]
-  trackingEvents      TrackingEvent[]
+  fulfillment          Fulfillment             @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  items                ShipmentItem[]
+  statusHistory        ShipmentStatusHistory[]
+  trackingEvents       TrackingEvent[]
   deliveryConfirmation DeliveryConfirmation?
 
   @@index([tenantId, status])
@@ -1148,6 +1150,30 @@ model DeliveryConfirmation {
 }
 
 /// *
+///  * Immutable buyer confirmation that one complete order was received.
+///  *
+///  * Notes:
+///  * - This is explicit buyer evidence, not shipment state or financial state.
+///  * - The confirmation is one immutable signal that may authorize the
+///    platform policy boundary to release the order's held escrow.
+///  * - Guest customers use the same synthetic customer identifier carried by
+///    their order.
+model BuyerReceiptConfirmation {
+  id          String   @id
+  orderId     String   @unique @map("order_id")
+  tenantId    String   @map("tenant_id")
+  customerId  String   @map("customer_id")
+  note        String?
+  confirmedAt DateTime @default(now()) @map("confirmed_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, confirmedAt])
+  @@index([customerId])
+  @@map("buyer_receipt_confirmations")
+}
+
+/// *
 ///  * Financial payment attached to exactly one tenant-scoped order obligation.
 ///  *
 ///  * Notes:
@@ -1191,17 +1217,17 @@ model Payment {
 ///  * - The projection never rewrites order meaning or lifecycle.
 ///  * - One row exists per order in the current tenant-scoped order model.
 model PaymentCoverageProjection {
-  orderId                 String   @id @map("order_id")
-  tenantId                String   @map("tenant_id")
-  customerId              String   @map("customer_id")
-  currency                String
-  amountDueMinor          BigInt   @map("amount_due_minor")
-  amountCoveredMinor      BigInt   @map("amount_covered_minor")
-  coverageStatus          String   @map("coverage_status")
-  contributingPaymentIds  Json     @map("contributing_payment_ids")
-  evaluatedAt             DateTime @map("evaluated_at")
-  createdAt               DateTime @default(now()) @map("created_at")
-  updatedAt               DateTime @updatedAt @map("updated_at")
+  orderId                String   @id @map("order_id")
+  tenantId               String   @map("tenant_id")
+  customerId             String   @map("customer_id")
+  currency               String
+  amountDueMinor         BigInt   @map("amount_due_minor")
+  amountCoveredMinor     BigInt   @map("amount_covered_minor")
+  coverageStatus         String   @map("coverage_status")
+  contributingPaymentIds Json     @map("contributing_payment_ids")
+  evaluatedAt            DateTime @map("evaluated_at")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

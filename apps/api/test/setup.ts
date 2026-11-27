@@ -107,6 +107,7 @@ const CLEANUP_TABLES = [
   'fulfillment_status_history',
   'fulfillment_items',
   'fulfillments',
+  'buyer_receipt_confirmations',
   'payment_coverage_projections',
   'payment_provider_events',
   'payment_escrow_controls',

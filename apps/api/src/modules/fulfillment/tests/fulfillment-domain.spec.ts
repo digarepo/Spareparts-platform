@@ -72,6 +72,37 @@ describe('fulfillment domain invariants', () => {
     ).toThrow('Invalid shipment status transition');
   });
 
+  it('separates carrier delivery and in-store pickup fulfillment transitions', () => {
+    expect(
+      createFulfillmentTransitionEvent({
+        fromStatus: 'packed',
+        toStatus: 'ready_for_pickup',
+        method: 'in_store_pickup',
+      }).toStatus,
+    ).toBe('ready_for_pickup');
+    expect(
+      createFulfillmentTransitionEvent({
+        fromStatus: 'ready_for_pickup',
+        toStatus: 'completed',
+        method: 'in_store_pickup',
+      }).toStatus,
+    ).toBe('completed');
+    expect(() =>
+      createFulfillmentTransitionEvent({
+        fromStatus: 'packed',
+        toStatus: 'ready_for_pickup',
+        method: 'carrier_delivery',
+      }),
+    ).toThrow('Invalid fulfillment status transition');
+    expect(() =>
+      createFulfillmentTransitionEvent({
+        fromStatus: 'packed',
+        toStatus: 'dispatched',
+        method: 'in_store_pickup',
+      }),
+    ).toThrow('Invalid fulfillment status transition');
+  });
+
   it('keeps tracking observational and delivery confirmation immutable', () => {
     const fact = createTrackingEventFact({ shipmentId: 'shipment-1', eventType: 'in_transit' });
     expect(fact.eventTime).toBeInstanceOf(Date);

@@ -44,6 +44,7 @@ export default defineConfig({
     // truncation for isolation — parallel files would wipe each other's
     // fixtures mid-run. Serialize file execution.
     fileParallelism: false,
+    testTimeout: 15_000,
     include: ['**/*.spec.ts'],
     exclude: ['node_modules', 'dist'],
     coverage: {

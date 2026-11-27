@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ulid } from 'ulid';
 import {
   AppendTrackingEventRequestSchema,
+  ConfirmOrderReceiptResponseSchema,
   CreateFulfillmentRequestSchema,
   CreateShipmentRequestSchema,
   isValidFulfillmentStatusTransition,
@@ -33,6 +34,43 @@ describe('fulfillment delivery contracts', () => {
     expect(isValidFulfillmentStatusTransition('created', 'processing')).toBe(true);
     expect(isValidFulfillmentStatusTransition('created', 'completed')).toBe(false);
     expect(TransitionFulfillmentRequestSchema.parse({ status: 'packed' }).status).toBe('packed');
+  });
+
+  it('separates carrier delivery and in-store pickup transition contracts', () => {
+    const parsed = CreateFulfillmentRequestSchema.parse({
+      orderId: ulid(),
+      method: 'in_store_pickup',
+      items: [{ orderItemId: ulid(), quantity: 1 }],
+    });
+    expect(parsed.method).toBe('in_store_pickup');
+    expect(
+      isValidFulfillmentStatusTransition('packed', 'ready_for_pickup', 'in_store_pickup'),
+    ).toBe(true);
+    expect(
+      isValidFulfillmentStatusTransition('ready_for_pickup', 'completed', 'in_store_pickup'),
+    ).toBe(true);
+    expect(
+      isValidFulfillmentStatusTransition('packed', 'ready_for_pickup', 'carrier_delivery'),
+    ).toBe(false);
+    expect(isValidFulfillmentStatusTransition('packed', 'dispatched', 'in_store_pickup')).toBe(
+      false,
+    );
+  });
+
+  it('validates customer-safe buyer receipt confirmation responses', () => {
+    expect(
+      ConfirmOrderReceiptResponseSchema.safeParse({
+        confirmation: {
+          id: ulid(),
+          orderId: ulid(),
+          tenantId: ulid(),
+          customerId: 'guest:test-customer',
+          confirmedAt: new Date().toISOString(),
+        },
+        idempotentReplay: false,
+        escrowRelease: { status: 'released', escrowId: ulid() },
+      }).success,
+    ).toBe(true);
   });
 
   it('requires bounded shipment composition and explicit carrier identity', () => {
