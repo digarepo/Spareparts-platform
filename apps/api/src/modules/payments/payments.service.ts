@@ -15,6 +15,9 @@ import {
   EscrowControlViewSchema,
   PaymentClientActionSchema,
   PaymentIdempotencyKeySchema,
+  PaymentCoverageProjectionListResponseSchema,
+  PaymentCoverageStatusSchema,
+  PaymentTenantIdSchema,
   PaymentProviderWebhookSchema,
   ResolveEscrowRequestSchema,
   ResolveEscrowResponseSchema,
@@ -183,6 +186,7 @@ export class PaymentsService {
         }
         throw error;
       });
+    await this.emitOrderCoverage(created.orderId);
     const attempt = created.attempts[0];
     if (!attempt) throw new Error('Payment attempt was not persisted');
 
@@ -375,6 +379,10 @@ export class PaymentsService {
         throw error;
       });
 
+    for (const orderId of request.orderIds) {
+      await this.emitOrderCoverage(orderId);
+    }
+
     let initiation;
     try {
       initiation = await provider.createPaymentSession({
@@ -440,6 +448,54 @@ export class PaymentsService {
         id: payment.id,
         status: payment.status as PaymentView['status'],
         amount: { amountMinor: Number(payment.amountMinor), currency: payment.currency },
+      })),
+    });
+  }
+
+  /** Lists bounded durable coverage projections under platform finance authority. */
+  async listCoverageProjections(input: {
+    tenantId?: string;
+    coverageStatus?: string;
+    limit?: string;
+  }) {
+    if (
+      input.coverageStatus &&
+      !PaymentCoverageStatusSchema.safeParse(input.coverageStatus).success
+    ) {
+      throw new BadRequestException('Invalid payment coverage status');
+    }
+    if (input.tenantId && !PaymentTenantIdSchema.safeParse(input.tenantId).success) {
+      throw new BadRequestException('Invalid tenant identifier');
+    }
+    if (input.limit !== undefined && !/^\d+$/.test(input.limit)) {
+      throw new BadRequestException('Coverage projection limit must be an integer');
+    }
+    const parsedLimit = input.limit === undefined ? 50 : Number.parseInt(input.limit, 10);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+      throw new BadRequestException('Coverage projection limit must be between 1 and 100');
+    }
+    const projections = await this.repository.listCoverageProjections({
+      ...(input.tenantId ? { tenantId: input.tenantId } : {}),
+      ...(input.coverageStatus ? { coverageStatus: input.coverageStatus } : {}),
+      limit: parsedLimit,
+    });
+    return PaymentCoverageProjectionListResponseSchema.parse({
+      projections: projections.map((projection) => ({
+        orderId: projection.orderId,
+        tenantId: projection.tenantId,
+        customerId: projection.customerId,
+        amountDue: {
+          amountMinor: Number(projection.amountDueMinor),
+          currency: projection.currency,
+        },
+        amountCovered: {
+          amountMinor: Number(projection.amountCoveredMinor),
+          currency: projection.currency,
+        },
+        coverageStatus: projection.coverageStatus,
+        contributingPaymentIds: projection.contributingPaymentIds,
+        evaluatedAt: projection.evaluatedAt.toISOString(),
+        updatedAt: projection.updatedAt.toISOString(),
       })),
     });
   }
@@ -817,11 +873,16 @@ export class PaymentsService {
     });
   }
 
-  /** Emits an explicit coverage fact without allowing projection failure to rewrite payment truth. */
-  private async emitOrderCoverage(orderId: string): Promise<void> {
+  /**
+   * Recomputes and durably projects coverage for one obligation.
+   *
+   * @remarks This internal reconciliation boundary returns whether projection
+   * succeeded. It never mutates order meaning or payment state.
+   */
+  async reprojectOrderCoverage(orderId: string): Promise<boolean> {
     try {
       const facts = await this.repository.findCoverageFactsSystem(orderId);
-      if (!facts.order) return;
+      if (!facts.order) return false;
       const evaluation = evaluatePaymentCoverage({
         orderId: facts.order.id,
         tenantId: facts.order.tenantId,
@@ -836,12 +897,19 @@ export class PaymentsService {
         })),
       });
       await this.reconciliation.publishPaymentCoverage(evaluation);
+      return true;
     } catch (error) {
       this.logger.warn('Payment coverage reconciliation emission failed', {
         orderId,
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
+  }
+
+  /** Emits an explicit coverage fact without allowing projection failure to rewrite payment truth. */
+  private async emitOrderCoverage(orderId: string): Promise<void> {
+    await this.reprojectOrderCoverage(orderId);
   }
 
   /**

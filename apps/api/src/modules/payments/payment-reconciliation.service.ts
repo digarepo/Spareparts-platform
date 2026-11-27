@@ -116,6 +116,25 @@ export class PaymentReconciliationService {
       items.push(item);
     }
 
+    // Durable coverage is a convergent projection. Repair missing/stale rows
+    // in the same bounded pass so a transient projection write failure cannot
+    // permanently strand an otherwise correct financial fact.
+    const staleCoverageOrders = await this.repository.findOrdersRequiringCoverageProjection({
+      limit: boundedLimit,
+      ...(request.provider ? { provider: request.provider } : {}),
+    });
+    for (const { orderId } of staleCoverageOrders) {
+      const repaired = await this.payments.reprojectOrderCoverage(orderId);
+      items.push({
+        targetType: 'coverage_projection',
+        orderId,
+        outcome: repaired ? 'reconciled' : 'error',
+        message: repaired
+          ? 'Durable payment coverage projection converged'
+          : 'Durable payment coverage projection could not be converged',
+      });
+    }
+
     return PaymentReconciliationRunResponseSchema.parse({
       scanned: items.length,
       reconciled: items.filter((item) => item.outcome === 'reconciled').length,

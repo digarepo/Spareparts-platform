@@ -6,6 +6,9 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { AppModule } from '../src/app.module';
+import { PaymentReconciliationScheduler } from '../src/modules/payments/payment-reconciliation.scheduler';
+import { PaymentReconciliationService } from '../src/modules/payments/payment-reconciliation.service';
+import { PrismaService } from '../src/prisma/prisma.service';
 import { TokenService } from '../src/infrastructure/token.service';
 
 const address = {
@@ -295,6 +298,38 @@ describe('Payment reconciliation E2E', () => {
     expect(evidence.processingStatus).toBe('processed');
     expect(JSON.stringify(evidence.rawPayload)).toContain('server_side_verification');
 
+    const projection = await prisma.paymentCoverageProjection.findUniqueOrThrow({
+      where: { orderId: fixture.orderId },
+    });
+    expect(projection.coverageStatus).toBe('complete');
+    expect(Number(projection.amountCoveredMinor)).toBe(initiated.amount.amountMinor);
+    expect(Number(projection.amountDueMinor)).toBe(initiated.amount.amountMinor);
+    expect(projection.contributingPaymentIds).toEqual([initiated.paymentId]);
+
+    await request(server).get('/payments/reconciliation/coverage').expect(401);
+    await request(server)
+      .get('/payments/reconciliation/coverage?coverageStatus=not-a-status')
+      .set('authorization', `Bearer ${platformToken}`)
+      .expect(400);
+    const operations = await request(server)
+      .get(
+        `/payments/reconciliation/coverage?tenantId=${fixture.tenantId}&coverageStatus=complete&limit=10`,
+      )
+      .set('authorization', `Bearer ${platformToken}`)
+      .expect(200);
+    const projected = operations.body.projections.find(
+      (entry: { orderId?: string }) => entry.orderId === fixture.orderId,
+    );
+    expect(projected).toEqual(
+      expect.objectContaining({
+        orderId: fixture.orderId,
+        tenantId: fixture.tenantId,
+        coverageStatus: 'complete',
+        amountDue: initiated.amount,
+        amountCovered: initiated.amount,
+      }),
+    );
+
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fixture.orderId } });
     expect(order.status).toBe(fixture.orderStatus);
 
@@ -304,6 +339,21 @@ describe('Payment reconciliation E2E', () => {
         (entry: { paymentId?: string }) => entry.paymentId === initiated.paymentId,
       ),
     ).toBe(false);
+
+    await prisma.paymentCoverageProjection.delete({
+      where: { orderId: fixture.orderId },
+    });
+    const repairRun = await runReconciliation();
+    const repairItem = repairRun.body.items.find(
+      (entry: { targetType?: string; orderId?: string }) =>
+        entry.targetType === 'coverage_projection' && entry.orderId === fixture.orderId,
+    );
+    expect(repairItem).toEqual(expect.objectContaining({ outcome: 'reconciled' }));
+    const repairedProjection = await prisma.paymentCoverageProjection.findUniqueOrThrow({
+      where: { orderId: fixture.orderId },
+    });
+    expect(repairedProjection.coverageStatus).toBe('complete');
+    expect(Number(repairedProjection.amountCoveredMinor)).toBe(initiated.amount.amountMinor);
   });
 
   it('reconciles a failed payment session without creating escrow', async () => {
@@ -352,6 +402,12 @@ describe('Payment reconciliation E2E', () => {
         where: { paymentSessionId: session.id },
       }),
     ).toBe(0);
+
+    const projection = await prisma.paymentCoverageProjection.findUniqueOrThrow({
+      where: { orderId: fixture.orderId },
+    });
+    expect(projection.coverageStatus).toBe('insufficient');
+    expect(Number(projection.amountCoveredMinor)).toBe(0);
 
     const coverage = await request(server)
       .get(`/payments/coverage/order/${fixture.orderId}`)
@@ -538,5 +594,37 @@ describe('Payment reconciliation E2E', () => {
         }),
       ).toBe(0);
     }
+  });
+
+  it('coordinates concurrent automatic reconciliation workers with a database advisory lock', async () => {
+    const prismaService = app.get(PrismaService);
+    const reconciliation = app.get(PaymentReconciliationService);
+    const firstWorker = app.get(PaymentReconciliationScheduler);
+    const secondWorker = new PaymentReconciliationScheduler(prismaService, reconciliation);
+    const response = {
+      scanned: 0,
+      reconciled: 0,
+      pending: 0,
+      mismatched: 0,
+      skipped: 0,
+      duplicates: 0,
+      errors: 0,
+      items: [],
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+    };
+    const runSpy = vi.spyOn(reconciliation, 'run').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return response;
+    });
+
+    const [first, second] = await Promise.all([
+      firstWorker.runWithDistributedLock(),
+      secondWorker.runWithDistributedLock(),
+    ]);
+
+    expect(runSpy).toHaveBeenCalledTimes(1);
+    expect([first, second].filter((value) => value !== undefined)).toHaveLength(1);
+    runSpy.mockRestore();
   });
 });

@@ -879,12 +879,13 @@ model Order {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  statusRelation       OrderStatus           @relation(fields: [status], references: [code])
-  items                OrderItem[]
-  payments             Payment[]
-  paymentSessionOrders PaymentSessionOrder[]
-  paymentSessionSplits PaymentSessionSplit[]
-  statusHistory        OrderStatusHistory[]
+  statusRelation            OrderStatus           @relation(fields: [status], references: [code])
+  items                     OrderItem[]
+  payments                  Payment[]
+  paymentCoverageProjection PaymentCoverageProjection?
+  paymentSessionOrders      PaymentSessionOrder[]
+  paymentSessionSplits      PaymentSessionSplit[]
+  statusHistory             OrderStatusHistory[]
 
   @@index([tenantId, status]) // For tenant order management
   @@index([tenantId, customerId]) // For customer order lookup
@@ -989,6 +990,35 @@ model Payment {
   @@index([tenantId, status])
   @@index([orderId])
   @@map("payments")
+}
+
+/// *
+///  * Durable projection of explicit payment coverage for one tenant-scoped
+///  * order obligation.
+///  *
+///  * Notes:
+///  * - This is reconstructable financial evidence, not order state.
+///  * - The projection never rewrites order meaning or lifecycle.
+///  * - One row exists per order in the current tenant-scoped order model.
+model PaymentCoverageProjection {
+  orderId                 String   @id @map("order_id")
+  tenantId                String   @map("tenant_id")
+  customerId              String   @map("customer_id")
+  currency                String
+  amountDueMinor          BigInt   @map("amount_due_minor")
+  amountCoveredMinor      BigInt   @map("amount_covered_minor")
+  coverageStatus          String   @map("coverage_status")
+  contributingPaymentIds  Json     @map("contributing_payment_ids")
+  evaluatedAt             DateTime @map("evaluated_at")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, coverageStatus])
+  @@index([customerId])
+  @@index([evaluatedAt])
+  @@map("payment_coverage_projections")
 }
 
 /// *

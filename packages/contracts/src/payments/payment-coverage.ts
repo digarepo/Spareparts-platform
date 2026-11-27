@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { PaymentIdSchema, PaymentOrderIdSchema, PaymentTenantIdSchema } from './identifiers';
+import {
+  PaymentCustomerIdSchema,
+  PaymentIdSchema,
+  PaymentOrderIdSchema,
+  PaymentTenantIdSchema,
+} from './identifiers';
 import { NonNegativeMoneyMinorSchema } from './money';
 
 /**
@@ -25,3 +30,18 @@ export const PaymentCoverageEvaluationSchema = z.object({
   evaluatedAt: z.iso.datetime(),
 });
 export type PaymentCoverageEvaluation = z.infer<typeof PaymentCoverageEvaluationSchema>;
+
+/** Operator-safe durable coverage projection row. */
+export const PaymentCoverageProjectionViewSchema = PaymentCoverageEvaluationSchema.extend({
+  customerId: PaymentCustomerIdSchema,
+  updatedAt: z.iso.datetime(),
+});
+export type PaymentCoverageProjectionView = z.infer<typeof PaymentCoverageProjectionViewSchema>;
+
+/** Bounded platform finance/operations coverage projection listing. */
+export const PaymentCoverageProjectionListResponseSchema = z.object({
+  projections: z.array(PaymentCoverageProjectionViewSchema),
+});
+export type PaymentCoverageProjectionListResponse = z.infer<
+  typeof PaymentCoverageProjectionListResponseSchema
+>;

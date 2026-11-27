@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { PaymentIdSchema, PaymentSessionIdSchema, ProviderReferenceSchema } from './identifiers';
+import {
+  PaymentIdSchema,
+  PaymentOrderIdSchema,
+  PaymentSessionIdSchema,
+  ProviderReferenceSchema,
+} from './identifiers';
 import { PaymentProviderSchema, PaymentStatusSchema } from './payment-intent';
 
 /**
@@ -36,12 +41,13 @@ export type PaymentReconciliationOutcome = z.infer<typeof PaymentReconciliationO
 
 /** Operator-safe reconciliation detail. Raw provider payloads are excluded. */
 export const PaymentReconciliationItemSchema = z.object({
-  targetType: z.enum(['payment', 'payment_session', 'provider_event']),
+  targetType: z.enum(['payment', 'payment_session', 'provider_event', 'coverage_projection']),
   paymentId: PaymentIdSchema.optional(),
   paymentSessionId: PaymentSessionIdSchema.optional(),
-  provider: PaymentProviderSchema,
+  provider: PaymentProviderSchema.optional(),
   providerReference: ProviderReferenceSchema.optional(),
   providerEventId: z.string().min(1).max(255).optional(),
+  orderId: PaymentOrderIdSchema.optional(),
   outcome: PaymentReconciliationOutcomeSchema,
   paymentStatus: PaymentStatusSchema.optional(),
   message: z.string().max(500).optional(),

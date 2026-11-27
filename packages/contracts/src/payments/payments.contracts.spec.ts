@@ -9,6 +9,7 @@ import {
   CreatePaymentSessionRequestSchema,
   EscrowControlViewSchema,
   PaymentCoverageEvaluationSchema,
+  PaymentCoverageProjectionViewSchema,
   PaymentProviderWebhookSchema,
   PaymentReconciliationRunRequestSchema,
   PaymentReconciliationRunResponseSchema,
@@ -86,6 +87,21 @@ describe('payment contracts', () => {
     expect(result.success).toBe(true);
   });
 
+  it('validates durable coverage projection operations views', () => {
+    const result = PaymentCoverageProjectionViewSchema.safeParse({
+      orderId: ulid(),
+      tenantId: ulid(),
+      customerId: `guest:${ulid()}`,
+      amountDue: { amountMinor: 10000, currency: 'ETB' },
+      amountCovered: { amountMinor: 0, currency: 'ETB' },
+      coverageStatus: 'insufficient',
+      contributingPaymentIds: [],
+      evaluatedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    expect(result.success).toBe(true);
+  });
+
   it('validates escrow control and platform resolution command contracts', () => {
     const escrow = {
       id: ulid(),
@@ -139,6 +155,26 @@ describe('payment contracts', () => {
       completedAt: new Date().toISOString(),
     });
     expect(response.success).toBe(true);
+
+    const projectionRepair = PaymentReconciliationRunResponseSchema.safeParse({
+      scanned: 1,
+      reconciled: 1,
+      pending: 0,
+      mismatched: 0,
+      skipped: 0,
+      duplicates: 0,
+      errors: 0,
+      items: [
+        {
+          targetType: 'coverage_projection',
+          orderId: ulid(),
+          outcome: 'reconciled',
+        },
+      ],
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+    });
+    expect(projectionRepair.success).toBe(true);
   });
 
   it('accepts provider webhook envelopes without trusting signature data in payload', () => {
