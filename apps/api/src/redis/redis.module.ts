@@ -1,6 +1,7 @@
 import { Module, Global, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { redisOptionsFromEnv } from './redis-config';
+import { DistributedLockService } from './distributed-lock.service';
 
 /**
  * Redis Module Configuration.
@@ -14,6 +15,7 @@ import { redisOptionsFromEnv } from './redis-config';
 @Global()
 @Module({
   providers: [
+    DistributedLockService,
     {
       provide: 'REDIS_CLIENT',
       useFactory: () => {
@@ -36,6 +38,6 @@ import { redisOptionsFromEnv } from './redis-config';
       },
     },
   ],
-  exports: ['REDIS_CLIENT'],
+  exports: ['REDIS_CLIENT', DistributedLockService],
 })
 export class RedisModule {}

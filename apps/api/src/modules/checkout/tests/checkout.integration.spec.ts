@@ -101,6 +101,8 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
 
     cartRepository = new CartRepository(prismaServiceWrapper);
 
+    const orderResponses = new Map<string, any>();
+
     // Mock OrderService with createOrderFromCart method
     orderService = {
       createOrderFromCart: vi.fn().mockImplementation(async (command: CreateOrderCommand) => {
@@ -180,7 +182,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         );
 
         // Return OrderResponseDto structure
-        return {
+        const response = {
           id: order.id,
           customerId: order.customerId,
           statusId: order.status,
@@ -203,6 +205,13 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
             totalAmount: order.totalAmount,
           },
         };
+        orderResponses.set(order.id, response);
+        return response;
+      }),
+      getOrder: vi.fn().mockImplementation(async (query: any) => {
+        const response = orderResponses.get(query.orderId);
+        if (!response) throw new NotFoundException(`Order not found: ${query.orderId}`);
+        return response;
       }),
     } as any;
 

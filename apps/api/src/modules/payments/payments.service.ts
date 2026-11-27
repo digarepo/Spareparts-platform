@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
@@ -49,6 +50,11 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentRepository } from './payment.repository';
 import { PaymentProviderRegistry } from './providers/payment-provider.registry';
+import {
+  DistributedLockService,
+  RedisLockUnavailableError,
+} from '../../redis/distributed-lock.service';
+import { providerEventLockKey } from '../../redis/redis-keys';
 
 /**
  * Payment application service.
@@ -71,6 +77,7 @@ export class PaymentsService {
     private readonly repository: PaymentRepository,
     private readonly providers: PaymentProviderRegistry,
     private readonly reconciliation: OrderReconciliationPort,
+    private readonly locks: DistributedLockService,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
@@ -606,48 +613,68 @@ export class PaymentsService {
       throw new BadRequestException('Unsupported webhook provider');
     }
 
-    // Chapa and similarly explicit providers use webhooks as notifications,
-    // not proof. Confirm success server-side before inserting the inbox row:
-    // a transient verification failure must not poison replay deduplication.
-    let verification: PaymentProviderVerificationResult | undefined;
-    const requestedTransition = mapProviderEventType(webhook.eventType);
-    if (requestedTransition?.paymentStatus === 'succeeded' && provider.verifyPayment) {
-      if (!webhook.providerReference) {
-        throw new BadRequestException('Successful provider webhook omitted a payment reference');
-      }
-      try {
-        verification = await provider.verifyPayment(webhook.providerReference);
-      } catch (error) {
-        throw new BadGatewayException(
-          error instanceof Error
-            ? `Payment provider verification failed: ${error.message}`
-            : 'Payment provider verification failed',
-        );
-      }
-      if (verification.status === 'pending') {
-        throw new BadGatewayException('Payment provider verification is not yet definitive');
-      }
-      if (verification.status !== 'success') {
-        throw new BadRequestException('Provider webhook success contradicts server verification');
-      }
-    }
-
-    const inbox = await this.repository.insertProviderEvent({
+    const lockKey = providerEventLockKey({
       provider: webhook.provider,
       providerEventId: webhook.providerEventId,
-      eventType: webhook.eventType,
-      occurredAt: new Date(webhook.occurredAt),
-      rawPayload: webhook,
-      paymentId: webhook.paymentId,
-      paymentAttemptId: webhook.paymentAttemptId,
-      paymentSessionId: webhook.paymentSessionId,
     });
-    if (inbox.duplicate) {
-      return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
-    }
 
-    await this.processProviderEvent(webhook, inbox.id, verification);
-    return { accepted: true, duplicate: false, providerEventId: webhook.providerEventId };
+    try {
+      return await this.locks.withLock(lockKey, 30_000, async () => {
+        // Chapa and similarly explicit providers use webhooks as notifications,
+        // not proof. Confirm success server-side before inserting the inbox row:
+        // a transient verification failure must not poison replay deduplication.
+        let verification: PaymentProviderVerificationResult | undefined;
+        const requestedTransition = mapProviderEventType(webhook.eventType);
+        if (requestedTransition?.paymentStatus === 'succeeded' && provider.verifyPayment) {
+          if (!webhook.providerReference) {
+            throw new BadRequestException(
+              'Successful provider webhook omitted a payment reference',
+            );
+          }
+          try {
+            verification = await provider.verifyPayment(webhook.providerReference);
+          } catch (error) {
+            throw new BadGatewayException(
+              error instanceof Error
+                ? `Payment provider verification failed: ${error.message}`
+                : 'Payment provider verification failed',
+            );
+          }
+          if (verification.status === 'pending') {
+            throw new BadGatewayException('Payment provider verification is not yet definitive');
+          }
+          if (verification.status !== 'success') {
+            throw new BadRequestException(
+              'Provider webhook success contradicts server verification',
+            );
+          }
+        }
+
+        const inbox = await this.repository.insertProviderEvent({
+          provider: webhook.provider,
+          providerEventId: webhook.providerEventId,
+          eventType: webhook.eventType,
+          occurredAt: new Date(webhook.occurredAt),
+          rawPayload: webhook,
+          paymentId: webhook.paymentId,
+          paymentAttemptId: webhook.paymentAttemptId,
+          paymentSessionId: webhook.paymentSessionId,
+        });
+        if (inbox.duplicate) {
+          return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
+        }
+
+        await this.processProviderEvent(webhook, inbox.id, verification);
+        return { accepted: true, duplicate: false, providerEventId: webhook.providerEventId };
+      });
+    } catch (error) {
+      if (error instanceof RedisLockUnavailableError) {
+        throw new ServiceUnavailableException(
+          'Payment webhook is already being processed; retry the provider delivery',
+        );
+      }
+      throw error;
+    }
   }
 
   /**
