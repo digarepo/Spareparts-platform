@@ -92,16 +92,8 @@ export class CheckoutController {
         tenantId: cart.tenantId,
       } as CreateOrderCommand;
 
-      const operationKey = clientKey
-        ? this.checkoutService['idempotencyService'].generateKey(
-            customerId,
-            `${clientKey}:${cart.id}`,
-            'order_create',
-          )
-        : undefined;
-
       orders.push(
-        await this.checkoutService.processCheckout(cart.id, customerId, command, operationKey),
+        await this.checkoutService.processCheckout(cart.id, customerId, command, clientKey),
       );
     }
 
@@ -169,20 +161,11 @@ export class CheckoutController {
   ): Promise<OrderResponseDto> {
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
       customerId: request.user.sub,
-      idempotencyKey: request.headers['idempotency-key'],
+      idempotencyKey: request.headers['idempotency-key'] ? 'present' : 'absent',
     });
 
     // Extract idempotency key from headers
     const idempotencyKey = request.headers['idempotency-key'] as string;
-
-    // Generate operation-specific idempotency key if provided
-    const operationKey = idempotencyKey
-      ? this.checkoutService['idempotencyService'].generateKey(
-          request.user.sub,
-          cartId,
-          'order_create',
-        )
-      : undefined;
 
     // Set cart ID in checkout data — tenant is derived from the cart row
     // inside the service, never from the request.
@@ -193,7 +176,7 @@ export class CheckoutController {
       cartId,
       request.user.sub,
       checkoutData,
-      operationKey,
+      idempotencyKey,
     );
 
     this.logger.log(`Successfully processed checkout for cart: ${cartId}`, {

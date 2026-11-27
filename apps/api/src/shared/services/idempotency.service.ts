@@ -1,5 +1,7 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import Redis from 'ioredis';
+import { checkoutIdempotencyKey } from '../../redis/redis-keys';
 
 /**
  * Idempotency operation states for atomic processing.
@@ -13,9 +15,15 @@ export enum IdempotencyState {
 /**
  * Idempotency result interface for type-safe storage.
  */
+export interface IdempotencyReference {
+  type: string;
+  id: string;
+}
+
 export interface IdempotencyResult<T = unknown> {
   state: IdempotencyState;
   data?: T;
+  reference?: IdempotencyReference;
   error?: string;
   timestamp: number;
 }
@@ -54,8 +62,13 @@ export class IdempotencyService {
    * @param operation - Operation type (e.g., 'order_create', 'payment_process')
    * @returns string Generated key
    */
-  generateKey(customerId: string, cartId: string, operation: string): string {
-    return `idempotency:${operation}:${customerId}:${cartId}`;
+  generateCheckoutKey(input: {
+    tenantId: string;
+    customerId: string;
+    cartId: string;
+    clientKey: string;
+  }): string {
+    return checkoutIdempotencyKey(input);
   }
 
   /**
@@ -84,7 +97,7 @@ export class IdempotencyService {
       );
 
       if (setResult === 'OK') {
-        this.logger.debug(`Idempotency key marked as processing: ${key}`);
+        this.logger.debug(`Idempotency key marked as processing: ${this.keyFingerprint(key)}`);
         return { isNew: true };
       }
 
@@ -93,12 +106,17 @@ export class IdempotencyService {
       if (existingValue) {
         try {
           const result: IdempotencyResult = JSON.parse(existingValue);
-          this.logger.debug(`Idempotency key already exists: ${key}, state: ${result.state}`);
+          this.logger.debug(
+            `Idempotency key already exists: ${this.keyFingerprint(key)}, state: ${result.state}`,
+          );
           return { isNew: false, result };
         } catch (parseError) {
-          this.logger.error(`Failed to parse existing idempotency result: ${key}`, {
-            error: parseError instanceof Error ? parseError.message : String(parseError),
-          });
+          this.logger.error(
+            `Failed to parse existing idempotency result: ${this.keyFingerprint(key)}`,
+            {
+              error: parseError instanceof Error ? parseError.message : String(parseError),
+            },
+          );
           // Treat as failed state if we can't parse
           return {
             isNew: false,
@@ -112,7 +130,7 @@ export class IdempotencyService {
       }
 
       // Should not happen, but fail closed
-      this.logger.warn(`Unexpected state for idempotency key: ${key}`);
+      this.logger.warn(`Unexpected state for idempotency key: ${this.keyFingerprint(key)}`);
       return {
         isNew: false,
         result: {
@@ -122,7 +140,7 @@ export class IdempotencyService {
         },
       };
     } catch (error) {
-      this.logger.error(`Failed to check and mark idempotency key: ${key}`, {
+      this.logger.error(`Failed to check and mark idempotency key: ${this.keyFingerprint(key)}`, {
         error: error instanceof Error ? error.message : String(error),
       });
 
@@ -154,14 +172,45 @@ export class IdempotencyService {
       };
 
       await this.redis.setex(key, this.defaultTTL, JSON.stringify(successResult));
-      this.logger.debug(`Saved success result for idempotency key: ${key}`);
+      this.logger.debug(`Saved success result for idempotency key: ${this.keyFingerprint(key)}`);
     } catch (error) {
-      this.logger.error(`Failed to save success result for idempotency key: ${key}`, {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      this.logger.error(
+        `Failed to save success result for idempotency key: ${this.keyFingerprint(key)}`,
+        {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
 
       // Don't throw - the operation succeeded, we just failed to cache it
       // This is acceptable as the operation completed successfully
+    }
+  }
+
+  /**
+   * Save a successful authoritative-result reference for an idempotency key.
+   * Redis records only the pointer; callers re-read authoritative state from Postgres.
+   */
+  async saveSuccessReference(key: string, reference: IdempotencyReference): Promise<void> {
+    try {
+      const successResult: IdempotencyResult = {
+        state: IdempotencyState.SUCCESS,
+        reference,
+        timestamp: Date.now(),
+      };
+      await this.redis.setex(key, this.defaultTTL, JSON.stringify(successResult));
+      this.logger.debug(
+        `Saved success reference for idempotency key: ${this.keyFingerprint(key)}`,
+        {
+          referenceType: reference.type,
+        },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to save success reference for idempotency key: ${this.keyFingerprint(key)}`,
+        {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
     }
   }
 
@@ -183,13 +232,16 @@ export class IdempotencyService {
 
       // Store failures for shorter TTL to allow retry after some time
       await this.redis.setex(key, 60 * 60, JSON.stringify(failureResult)); // 1 hour for failures
-      this.logger.debug(`Saved failure result for idempotency key: ${key}`, {
+      this.logger.debug(`Saved failure result for idempotency key: ${this.keyFingerprint(key)}`, {
         error: errorMessage,
       });
     } catch (redisError) {
-      this.logger.error(`Failed to save failure result for idempotency key: ${key}`, {
-        error: redisError instanceof Error ? redisError.message : String(redisError),
-      });
+      this.logger.error(
+        `Failed to save failure result for idempotency key: ${this.keyFingerprint(key)}`,
+        {
+          error: redisError instanceof Error ? redisError.message : String(redisError),
+        },
+      );
     }
   }
 
@@ -209,7 +261,7 @@ export class IdempotencyService {
       const result: IdempotencyResult = JSON.parse(value);
       return result;
     } catch (error) {
-      this.logger.error(`Failed to retrieve idempotency key result: ${key}`, {
+      this.logger.error(`Failed to retrieve idempotency key result: ${this.keyFingerprint(key)}`, {
         error: error instanceof Error ? error.message : String(error),
       });
 
@@ -228,7 +280,7 @@ export class IdempotencyService {
       const result = await this.getResult(key);
       return result?.state === IdempotencyState.PROCESSING;
     } catch (error) {
-      this.logger.error(`Failed to check processing state for key: ${key}`, {
+      this.logger.error(`Failed to check processing state for key: ${this.keyFingerprint(key)}`, {
         error: error instanceof Error ? error.message : String(error),
       });
 
@@ -248,11 +300,15 @@ export class IdempotencyService {
       const result = await this.redis.del(key);
       return result > 0;
     } catch (error) {
-      this.logger.error(`Failed to delete idempotency key: ${key}`, {
+      this.logger.error(`Failed to delete idempotency key: ${this.keyFingerprint(key)}`, {
         error: error instanceof Error ? error.message : String(error),
       });
 
       return false;
     }
+  }
+
+  private keyFingerprint(key: string): string {
+    return createHash('sha256').update(key).digest('hex').slice(0, 12);
   }
 }

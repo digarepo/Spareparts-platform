@@ -54,7 +54,7 @@ export class CheckoutService {
     cartId: string,
     customerId: string,
     checkoutData: CreateOrderCommand,
-    idempotencyKey?: string,
+    clientIdempotencyKey?: string,
   ): Promise<OrderResponseDto> {
     // Tenant attribution is read from the cart row — never from the
     // client. Customer JWTs carry no tenant context.
@@ -65,27 +65,31 @@ export class CheckoutService {
 
     const tenantId = cart.tenantId;
 
+    const operationKey = clientIdempotencyKey
+      ? this.idempotencyService.generateCheckoutKey({
+          tenantId,
+          customerId,
+          cartId,
+          clientKey: clientIdempotencyKey,
+        })
+      : undefined;
+
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
       customerId,
       tenantId,
-      idempotencyKey,
+      idempotencyKey: operationKey ? 'present' : 'absent',
     });
 
-    // Check if cart is already converted
-    if (cart.statusId === 'converted') {
-      throw new ConflictException(`Cart already converted: ${cartId}`);
-    }
-
     // Handle idempotency with atomic operations
-    if (idempotencyKey) {
-      let idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+    if (operationKey) {
+      let idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(operationKey);
 
       // A failed conversion did not produce an order, so the same key may
       // be retried. Re-mark it atomically; concurrent retries still fail
       // closed as PROCESSING rather than duplicating conversion work.
       if (!idempotencyResult.isNew && idempotencyResult.result?.state === IdempotencyState.FAILED) {
-        await this.idempotencyService.deleteKey(idempotencyKey);
-        idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(idempotencyKey);
+        await this.idempotencyService.deleteKey(operationKey);
+        idempotencyResult = await this.idempotencyService.checkAndMarkProcessing(operationKey);
       }
 
       if (!idempotencyResult.isNew) {
@@ -93,18 +97,26 @@ export class CheckoutService {
         const existingResult = idempotencyResult.result;
 
         if (existingResult?.state === IdempotencyState.SUCCESS) {
-          this.logger.log(`Returning cached success for idempotency key: ${idempotencyKey}`, {
+          this.logger.log(`Returning cached checkout success`, {
             cartId,
             customerId,
             tenantId,
-            orderId: (existingResult.data as OrderResponseDto)?.id,
+            orderId: existingResult.reference?.id ?? (existingResult.data as OrderResponseDto)?.id,
           });
+
+          if (existingResult.reference?.type === 'order') {
+            return this.orderService.getOrder({
+              orderId: existingResult.reference.id,
+              customerId,
+              tenantId,
+            });
+          }
 
           return existingResult.data as OrderResponseDto;
         }
 
         if (existingResult?.state === IdempotencyState.PROCESSING) {
-          this.logger.log(`Checkout still processing for idempotency key: ${idempotencyKey}`, {
+          this.logger.log(`Checkout is still processing for the supplied idempotency key`, {
             cartId,
             customerId,
             tenantId,
@@ -116,7 +128,7 @@ export class CheckoutService {
         }
 
         if (existingResult?.state === IdempotencyState.FAILED) {
-          this.logger.log(`Previous checkout failed for idempotency key: ${idempotencyKey}`, {
+          this.logger.log(`Previous checkout failed for the supplied idempotency key`, {
             cartId,
             customerId,
             tenantId,
@@ -129,7 +141,7 @@ export class CheckoutService {
         }
 
         // If no valid result, allow retry (might be corrupted data)
-        this.logger.warn(`Invalid idempotency state for key: ${idempotencyKey}, allowing retry`, {
+        this.logger.warn(`Invalid idempotency state; allowing retry`, {
           cartId,
           customerId,
           tenantId,
@@ -138,21 +150,29 @@ export class CheckoutService {
       }
     }
 
+    // Check if cart is already converted
+    if (cart.statusId === 'converted') {
+      throw new ConflictException(`Cart already converted: ${cartId}`);
+    }
+
     try {
       // Create order from cart using the existing order service
       checkoutData.tenantId = tenantId;
       const order = await this.orderService.createOrderFromCart(checkoutData);
 
       // Store the successful result for idempotency
-      if (idempotencyKey) {
-        await this.idempotencyService.saveSuccessResult(idempotencyKey, order);
+      if (operationKey) {
+        await this.idempotencyService.saveSuccessReference(operationKey, {
+          type: 'order',
+          id: order.id,
+        });
       }
 
       this.logger.log(`Successfully processed checkout for cart: ${cartId}`, {
         orderId: order.id,
         customerId,
         tenantId,
-        idempotencyKey: idempotencyKey ? 'present' : 'absent',
+        idempotencyKey: operationKey ? 'present' : 'absent',
       });
 
       return order;
@@ -160,15 +180,15 @@ export class CheckoutService {
       const errorMessage = error instanceof Error ? error.message : String(error);
 
       // Save failure result for idempotency
-      if (idempotencyKey) {
-        await this.idempotencyService.saveFailureResult(idempotencyKey, errorMessage);
+      if (operationKey) {
+        await this.idempotencyService.saveFailureResult(operationKey, errorMessage);
       }
 
       this.logger.error(`Checkout failed for cart: ${cartId}`, {
         customerId,
         tenantId,
         error: errorMessage,
-        idempotencyKey: idempotencyKey ? 'present' : 'absent',
+        idempotencyKey: operationKey ? 'present' : 'absent',
       });
 
       // Re-throw known exceptions
