@@ -89,4 +89,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get db(): ExtendedPrismaClient {
     return this.prismaWithAuth;
   }
+
+  async checkConnectivity(): Promise<void> {
+    await this.prisma.$queryRaw`SELECT 1`;
+  }
 }

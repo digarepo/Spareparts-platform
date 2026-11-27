@@ -1,5 +1,6 @@
 import { Module, Global, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
+import { redisOptionsFromEnv } from './redis-config';
 
 /**
  * Redis Module Configuration.
@@ -17,14 +18,7 @@ import Redis from 'ioredis';
       provide: 'REDIS_CLIENT',
       useFactory: () => {
         const logger = new Logger('RedisModule');
-        const redis = new Redis({
-          host: process.env.REDIS_HOST || 'localhost',
-          port: parseInt(process.env.REDIS_PORT || '6379', 10),
-          password: process.env.REDIS_PASSWORD,
-          db: parseInt(process.env.REDIS_DB || '0', 10),
-          maxRetriesPerRequest: 3,
-          lazyConnect: true,
-        });
+        const redis = new Redis(redisOptionsFromEnv());
 
         redis.on('connect', () => {
           logger.log('Redis connected successfully');

@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import { HealthController } from './health/health.controller';
+import { HealthService } from './health/health.service';
 import { RequestContextMiddleware } from './http/request-context.middleware';
 import { AuthContextInterceptor } from './auth/interceptors/auth-context.interceptor';
 import { PrismaModule } from './prisma/prisma.module';
@@ -40,6 +41,7 @@ import { RedisModule } from './redis/redis.module';
   ],
   controllers: [HealthController],
   providers: [
+    HealthService,
     // Runs after AuthGuard: publishes the verified AuthContext to ALS and
     // upgrades the anonymous RequestContext actor for guarded routes.
     { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },

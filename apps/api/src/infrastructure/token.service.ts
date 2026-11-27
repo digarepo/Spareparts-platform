@@ -73,7 +73,6 @@ export class TokenService {
         error: error instanceof Error ? error.message : 'Unknown error',
         stack: error instanceof Error ? error.stack : undefined,
         tokenLength: token.length,
-        tokenPrefix: token.substring(0, 10) + '...',
       });
       throw new Error('Invalid access token', { cause: error });
     }
@@ -139,7 +138,6 @@ export class TokenService {
         error: error instanceof Error ? error.message : 'Unknown error',
         stack: error instanceof Error ? error.stack : undefined,
         tokenLength: token.length,
-        tokenPrefix: token.substring(0, 10) + '...',
       });
       throw new Error('Invalid refresh token', { cause: error });
     }
