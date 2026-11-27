@@ -100,10 +100,48 @@ operations visibility are completed in
 `phase-06-payment-operations-hardening-completion.md`. The public-URL blocker
 above still applies to real Chapa and Telebirr hosted-checkout smoke tests.
 
-## Open follow-ups after reconciliation jobs
+## Temporary Phase 6 closure state
 
-- real public-domain or tunnel smoke tests for Chapa and Telebirr;
-- refunds and reversals, still deferred by the payment task documents;
-- fulfillment-triggered escrow automation;
-- privacy-tiered finance/reconciliation operational UI in Phase 10;
-- production secrets management and provider key rotation procedures.
+Phase 6 is considered temporarily closed for implementation planning purposes.
+The payment core, sessions, splits, escrow controls, reconciliation scheduler,
+durable coverage projection, and platform operations API are implemented and
+merged into local `dev`. The items below are the deliberate remainder; they are
+operational validation, explicitly deferred scope, or later-phase integration
+rather than missing Phase 6 implementation work.
+
+### Resume checklist when a public HTTPS API host exists
+
+1. Configure the exact server-to-server endpoints documented above for Chapa
+   and Telebirr using the public host.
+2. Run a real Chapa test-mode hosted-checkout smoke: initiate checkout,
+   complete/decline the provider flow as appropriate, receive the webhook,
+   verify server-side confirmation, coverage projection, and escrow creation.
+3. Run the equivalent Telebirr H5/C2B smoke, including signed notification
+   handling and server-side order-query reconciliation.
+4. Exercise timeout/reconciliation behavior against real provider evidence
+   rather than only mocked or sandbox evidence.
+5. Confirm whether Telebirr requires IP allowlisting, provider-side callback
+   registration, or a distinct notification-verification public key.
+
+### Deliberately deferred or later-phase items
+
+- Refunds and reversals remain explicitly deferred by DOMAIN-64/API-63 and
+  related payment task documents; no refund routes are registered.
+- Fulfillment-triggered escrow automation belongs to Phase 7 integration.
+- Privacy-tiered finance/reconciliation browser UI belongs to Phase 10
+  (`ADMINUI10-090`); the backend projection and read API are already present.
+- Production credential rotation, secret-manager enrollment, and provider key
+  inventory procedures remain operational hardening work.
+- Additional payment providers should be added only behind the existing
+  provider port using authoritative contracts and credentials.
+- Customer payment-method routing can be refined from the merchant's live
+  enabled-payment-methods inventory instead of conservative static routing.
+
+### Security reminders before production use
+
+- Rotate any provider credential that has appeared in chat or shell output.
+- Do not commit generated tunnel URLs, webhook secrets, API keys, or private
+  keys.
+- Keep Telebirr private-key material in local secret storage or a secrets
+  manager; repository configuration should contain paths or variable names
+  only.
