@@ -33,7 +33,11 @@
       "@spareparts/domains/fulfillment": ["domains/fulfillment/src/index.ts"],
       "@spareparts/domains/fulfillment/*": ["domains/fulfillment/src/*"],
       "@spareparts/observability": ["packages/observability/src/index.ts"],
-      "@spareparts/observability/*": ["packages/observability/src/*"]
+      "@spareparts/observability/*": ["packages/observability/src/*"],
+      "@spareparts/domains/search": ["domains/search/src/index.ts"],
+      "@spareparts/domains/search/*": ["domains/search/src/*"],
+      "@spareparts/search-infrastructure": ["packages/infra/search/src/index.ts"],
+      "@spareparts/search-infrastructure/*": ["packages/infra/search/src/*"]
     }
   }
 }

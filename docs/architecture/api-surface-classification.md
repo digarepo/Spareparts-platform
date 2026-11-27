@@ -15,7 +15,7 @@ additions must be classified deliberately rather than hidden behind permissive d
 | `health`         | `GET /health`, `GET /health/ready`                                 | none                                                         | exempt from request rate limiting |
 | `authentication` | registration, login, refresh, logout                               | verified actor when present, otherwise client IP fingerprint | 30/minute                         |
 | `webhook`        | `/payments/webhook/:provider`                                      | provider endpoint/IP fingerprint                             | 600/minute                        |
-| `public_read`    | `GET /catalog/*` and other unauthenticated reads                   | client IP fingerprint                                        | 300/minute                        |
+| `public_read`    | `GET /catalog/*`, `GET /search*` and other discovery reads         | client IP fingerprint                                        | 300/minute                        |
 | `customer`       | customer order/cart/payment-session reads and mutations            | customer account or IP fingerprint before verification       | 240/minute                        |
 | `tenant`         | tenant catalog, inventory, order, fulfillment, shipment operations | tenant account plus tenant scope                             | 600/minute                        |
 | `platform`       | platform operations, reconciliation, finance operations            | platform account                                             | 300/minute                        |

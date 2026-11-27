@@ -1,3 +1,4 @@
+import { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { assertValidFeatureGateValues } from './feature-gates';
 
 export interface RuntimeConfigValidationResult {
@@ -38,6 +39,11 @@ export function validateRuntimeConfig(
   }
 
   validateRateLimitOverrides(env, issues);
+  try {
+    validateSearchInfrastructureConfig(env);
+  } catch (error) {
+    issues.push(error instanceof Error ? error.message : String(error));
+  }
 
   return { ok: issues.length === 0, issues };
 }
