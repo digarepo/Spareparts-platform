@@ -13,6 +13,7 @@ import { CheckoutModule } from './modules/checkout/checkout.module';
 import { CartsModule } from './modules/carts/carts.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { RedisModule } from './redis/redis.module';
 
 /**
@@ -34,6 +35,7 @@ import { RedisModule } from './redis/redis.module';
     CartsModule,
     InventoryModule,
     PaymentsModule,
+    FulfillmentModule,
     RedisModule,
   ],
   controllers: [HealthController],
