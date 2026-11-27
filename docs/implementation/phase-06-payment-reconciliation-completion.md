@@ -1,5 +1,11 @@
 # Phase 6 Payment Reconciliation — Completion Record
 
+> **Supersession note:** automatic scheduling, distributed coordination,
+> durable coverage projection, projection repair, and platform coverage
+> operations visibility are completed in
+> `phase-06-payment-operations-hardening-completion.md`. The public-provider
+> smoke-test blocker and deferred refund/reversal boundary remain accurate.
+
 ## Scope and integration state
 
 This record covers the provider-aware payment reconciliation implementation on
