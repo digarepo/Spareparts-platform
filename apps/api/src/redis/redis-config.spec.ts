@@ -37,6 +37,13 @@ describe('Redis runtime configuration', () => {
     );
   });
 
+  it('parses redis URLs at the configuration boundary', () => {
+    expect(redisOptionsFromEnv({ REDIS_URL: 'redis://:secret@redis.internal:6380' })).toEqual(
+      expect.objectContaining({ host: 'redis.internal', port: 6380, password: 'secret' }),
+    );
+    expect(() => redisOptionsFromEnv({ REDIS_URL: 'http://redis.internal' })).toThrow('redis');
+  });
+
   it('fails fast for invalid numeric configuration without exposing secret values', () => {
     expect(() => redisOptionsFromEnv({ REDIS_PORT: 'abc' })).toThrow(
       'REDIS_PORT must be an integer between 1 and 65535',

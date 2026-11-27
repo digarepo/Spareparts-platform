@@ -54,7 +54,8 @@ import {
   DistributedLockService,
   RedisLockUnavailableError,
 } from '../../redis/distributed-lock.service';
-import { providerEventLockKey } from '../../redis/redis-keys';
+import { paymentWebhookIdempotencyKey, providerEventLockKey } from '../../redis/redis-keys';
+import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
 
 /**
  * Payment application service.
@@ -78,6 +79,7 @@ export class PaymentsService {
     private readonly providers: PaymentProviderRegistry,
     private readonly reconciliation: OrderReconciliationPort,
     private readonly locks: DistributedLockService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
@@ -617,6 +619,27 @@ export class PaymentsService {
       provider: webhook.provider,
       providerEventId: webhook.providerEventId,
     });
+    const webhookIdempotencyKey = paymentWebhookIdempotencyKey({
+      provider: webhook.provider,
+      providerEventId: webhook.providerEventId,
+    });
+    const cachedCompletion = await this.idempotency.getResult(webhookIdempotencyKey);
+    if (
+      cachedCompletion?.state === IdempotencyState.SUCCESS &&
+      cachedCompletion.reference?.type === 'payment_provider_event'
+    ) {
+      // Redis stores only a replay pointer. Authoritative Postgres inbox state
+      // must confirm that this exact provider event completed before a replay
+      // can be answered without entering the processing path again.
+      const authoritativeCompletion = await this.repository.findProcessedProviderEvent({
+        id: cachedCompletion.reference.id,
+        provider: webhook.provider,
+        providerEventId: webhook.providerEventId,
+      });
+      if (authoritativeCompletion?.processed) {
+        return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
+      }
+    }
 
     try {
       return await this.locks.withLock(lockKey, 30_000, async () => {
@@ -661,10 +684,27 @@ export class PaymentsService {
           paymentSessionId: webhook.paymentSessionId,
         });
         if (inbox.duplicate) {
+          if (inbox.id) {
+            const authoritativeCompletion = await this.repository.findProcessedProviderEvent({
+              id: inbox.id,
+              provider: webhook.provider,
+              providerEventId: webhook.providerEventId,
+            });
+            if (authoritativeCompletion?.processed) {
+              await this.idempotency.saveSuccessReference(webhookIdempotencyKey, {
+                type: 'payment_provider_event',
+                id: inbox.id,
+              });
+            }
+          }
           return { accepted: true, duplicate: true, providerEventId: webhook.providerEventId };
         }
 
         await this.processProviderEvent(webhook, inbox.id, verification);
+        await this.idempotency.saveSuccessReference(webhookIdempotencyKey, {
+          type: 'payment_provider_event',
+          id: inbox.id,
+        });
         return { accepted: true, duplicate: false, providerEventId: webhook.providerEventId };
       });
     } catch (error) {

@@ -9,6 +9,7 @@ import {
 import { IdentityModel, AccountModel } from '../../../../domains/iam/models';
 import { canIdentityAuthenticate, canAccountAuthenticate } from '../../../../domains/iam/models';
 import { generateULID } from '@spareparts/contracts';
+import { jwtConfigFromEnv } from '../infrastructure/jwt-config';
 import type { AuthResponse } from '@spareparts/contracts/iam';
 import type { PasswordAuthRequest } from '@spareparts/contracts/iam';
 import type { Scope } from '@spareparts/contracts';
@@ -33,7 +34,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
   ) {
-    this.domainAuthService = new DomainAuthService();
+    this.domainAuthService = new DomainAuthService(jwtConfigFromEnv());
   }
 
   /**

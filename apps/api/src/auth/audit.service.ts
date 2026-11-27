@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateULID } from '@spareparts/contracts';
 
@@ -12,6 +12,8 @@ import { generateULID } from '@spareparts/contracts';
  */
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -50,7 +52,10 @@ export class AuditService {
       });
     } catch (error) {
       // Audit failures should not block authentication
-      console.error('Failed to record auth success audit:', error);
+      this.logger.error(
+        'Failed to record auth success audit',
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -89,7 +94,10 @@ export class AuditService {
         },
       });
     } catch (error) {
-      console.error('Failed to record auth failure audit:', error);
+      this.logger.error(
+        'Failed to record auth failure audit',
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -127,7 +135,10 @@ export class AuditService {
         },
       });
     } catch (error) {
-      console.error('Failed to record logout audit:', error);
+      this.logger.error(
+        'Failed to record logout audit',
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -165,7 +176,10 @@ export class AuditService {
         },
       });
     } catch (error) {
-      console.error('Failed to record session revocation audit:', error);
+      this.logger.error(
+        'Failed to record session revocation audit',
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 }

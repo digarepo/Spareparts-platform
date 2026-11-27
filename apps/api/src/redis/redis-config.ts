@@ -10,10 +10,11 @@ export interface RedisRuntimeOptions {
 }
 
 export function redisOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): RedisRuntimeOptions {
+  const urlConfig = redisUrlConfig(env.REDIS_URL);
   return {
-    host: env.REDIS_HOST || 'localhost',
-    port: integerEnv(env.REDIS_PORT, 'REDIS_PORT', 6379, 1, 65535),
-    password: env.REDIS_PASSWORD,
+    host: env.REDIS_HOST || urlConfig.host || 'localhost',
+    port: integerEnv(env.REDIS_PORT, 'REDIS_PORT', urlConfig.port ?? 6379, 1, 65535),
+    password: env.REDIS_PASSWORD ?? urlConfig.password,
     db: integerEnv(env.REDIS_DB, 'REDIS_DB', 0, 0, 15),
     connectTimeout: integerEnv(
       env.REDIS_CONNECT_TIMEOUT_MS,
@@ -37,6 +38,28 @@ export function redisOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): Redis
       10,
     ),
     lazyConnect: true,
+  };
+}
+
+function redisUrlConfig(value: string | undefined): {
+  host?: string;
+  port?: number;
+  password?: string;
+} {
+  if (!value) return {};
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('REDIS_URL must be a valid URL');
+  }
+  if (!['redis:', 'rediss:'].includes(url.protocol)) {
+    throw new Error('REDIS_URL must use the redis or rediss scheme');
+  }
+  return {
+    host: url.hostname || undefined,
+    port: url.port ? Number.parseInt(url.port, 10) : undefined,
+    password: url.password ? decodeURIComponent(url.password) : undefined,
   };
 }
 

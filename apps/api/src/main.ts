@@ -1,7 +1,9 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ApiExceptionFilter } from './http/api-exception.filter';
 import { AppModule } from './app.module';
 import { assertRuntimeConfig } from './infrastructure/runtime-config';
+import { StructuredNestLogger } from './infrastructure/structured-nest-logger';
 
 /**
  * Bootstraps the API application.
@@ -13,6 +15,7 @@ import { assertRuntimeConfig } from './infrastructure/runtime-config';
  */
 async function bootstrap(): Promise<void> {
   assertRuntimeConfig();
+  Logger.overrideLogger(new StructuredNestLogger());
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableCors({

@@ -752,6 +752,33 @@ export class PaymentRepository {
     }
   }
 
+  /** Reads authoritative inbox completion state for a Redis replay pointer. */
+  async findProcessedProviderEvent(input: {
+    id: string;
+    provider: string;
+    providerEventId: string;
+  }): Promise<{ id: string; processed: boolean } | null> {
+    return this.withSystemTransaction(async (tx) => {
+      const event = await tx.paymentProviderEvent.findUnique({
+        where: { id: input.id },
+        select: {
+          id: true,
+          provider: true,
+          providerEventId: true,
+          processingStatus: true,
+        },
+      });
+      if (
+        !event ||
+        event.provider !== input.provider ||
+        event.providerEventId !== input.providerEventId
+      ) {
+        return null;
+      }
+      return { id: event.id, processed: event.processingStatus === 'processed' };
+    });
+  }
+
   /** Finds an attempt by internal id or provider reference for webhook mapping. */
   async findAttemptForWebhook(input: {
     paymentAttemptId?: string;
