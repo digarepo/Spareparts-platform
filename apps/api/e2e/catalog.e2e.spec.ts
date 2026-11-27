@@ -46,6 +46,27 @@ describe('Catalog API Boundary E2E', () => {
       const response = await request(server).get('/health').expect(200);
       expect(response.body).toEqual({ ok: true });
     });
+
+    it('reports dependency readiness without tenant or secret data', async () => {
+      const response = await request(server).get('/health/ready').expect(200);
+      expect(response.body).toEqual({
+        ok: true,
+        dependencies: { postgres: 'ok', redis: 'ok' },
+      });
+    });
+
+    it('propagates and generates correlation identifiers', async () => {
+      const supplied = await request(server)
+        .get('/health')
+        .set('x-correlation-id', 'phase08-correlation-test')
+        .expect(200);
+      expect(supplied.headers['x-correlation-id']).toBe('phase08-correlation-test');
+
+      const generated = await request(server).get('/health').expect(200);
+      expect(generated.headers['x-correlation-id']).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      );
+    });
   });
 
   describe('Public catalog reads', () => {

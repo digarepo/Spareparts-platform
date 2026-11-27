@@ -1,4 +1,5 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { HealthService } from './health.service';
 
 /**
  * Health endpoint for liveness checks.
@@ -8,6 +9,7 @@ import { Controller, Get } from '@nestjs/common';
  */
 @Controller('health')
 export class HealthController {
+  constructor(private readonly health: HealthService) {}
   /**
    * Liveness check.
    *
@@ -16,5 +18,12 @@ export class HealthController {
   @Get()
   getHealth(): { ok: true } {
     return { ok: true };
+  }
+
+  @Get('ready')
+  async getReadiness() {
+    const readiness = await this.health.readiness();
+    if (!readiness.ok) throw new ServiceUnavailableException(readiness);
+    return readiness;
   }
 }

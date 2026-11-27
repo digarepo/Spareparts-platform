@@ -22,15 +22,17 @@ export class RequestContextMiddleware implements NestMiddleware {
    * Establishes request context and propagates it via AsyncLocalStorage.
    *
    * @param req - Express request.
-   * @param _res - Express response.
+   * @param res - Express response.
    * @param next - Next middleware.
    */
-  use(req: Request, _res: Response, next: NextFunction): void {
+  use(req: Request, res: Response, next: NextFunction): void {
     const ctx: RequestContext = {
       correlationId: req.header('x-correlation-id') ?? randomUUID(),
       actor: { kind: 'anonymous', scope: 'customer' },
       tenantId: undefined,
     };
+
+    res.setHeader('x-correlation-id', ctx.correlationId);
 
     // Attach context to request for decorator access
     (req as Request & { context: RequestContext }).context = ctx;

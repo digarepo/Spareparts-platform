@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ApiExceptionFilter } from './http/api-exception.filter';
 import { AppModule } from './app.module';
+import { assertRuntimeConfig } from './infrastructure/runtime-config';
 
 /**
  * Bootstraps the API application.
@@ -11,6 +12,7 @@ import { AppModule } from './app.module';
  * through Nest modules and middleware.
  */
 async function bootstrap(): Promise<void> {
+  assertRuntimeConfig();
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableCors({
