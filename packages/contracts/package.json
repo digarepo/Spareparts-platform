@@ -47,6 +47,11 @@
       "types": "./dist/payments/index.d.ts",
       "require": "./dist/payments/index.js",
       "default": "./dist/payments/index.js"
+    },
+    "./fulfillment-delivery": {
+      "types": "./dist/fulfillment-delivery/index.d.ts",
+      "require": "./dist/fulfillment-delivery/index.js",
+      "default": "./dist/fulfillment-delivery/index.js"
     }
   }
 }

@@ -9,6 +9,7 @@ export * from './catalog';
 export * from './iam';
 export * from './inventory';
 export * from './payments';
+export * from './fulfillment-delivery';
 
 // Explicit re-exports for checkout to avoid naming conflicts
 export type {
