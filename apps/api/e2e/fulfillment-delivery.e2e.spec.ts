@@ -7,6 +7,7 @@ import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { AppModule } from '../src/app.module';
 import { TokenService } from '../src/infrastructure/token.service';
+import { decimalStringToMinorUnits } from '@spareparts/contracts/payments';
 
 const address = {
   street: 'Bole Road, Building 123',
@@ -74,6 +75,58 @@ describe('Fulfillment and delivery E2E', () => {
         update: status,
       });
     }
+  }
+
+  async function createEscrowFixture(order: {
+    id: string;
+    tenantId: string;
+    customerId: string;
+    currency: string;
+    totalAmount: string;
+  }) {
+    const amountMinor = decimalStringToMinorUnits(order.totalAmount, order.currency);
+    const paymentSessionId = ulid();
+    const paymentSplitId = ulid();
+    const escrowId = ulid();
+    await prisma.$transaction(async (tx) => {
+      await tx.paymentSession.create({
+        data: {
+          id: paymentSessionId,
+          customerId: order.customerId,
+          currency: order.currency,
+          totalAmountMinor: BigInt(amountMinor),
+          status: 'succeeded',
+          provider: 'sandbox',
+          idempotencyKey: `pickup-session-${ulid()}`,
+          requestFingerprint: 'pickup-receipt-test',
+        },
+      });
+      await tx.paymentSessionOrder.create({
+        data: { paymentSessionId, orderId: order.id },
+      });
+      await tx.paymentSessionSplit.create({
+        data: {
+          id: paymentSplitId,
+          paymentSessionId,
+          orderId: order.id,
+          tenantId: order.tenantId,
+          amountMinor: BigInt(amountMinor),
+          currency: order.currency,
+        },
+      });
+      await tx.paymentEscrowControl.create({
+        data: {
+          id: escrowId,
+          paymentSessionId,
+          paymentSplitId,
+          tenantId: order.tenantId,
+          amountMinor: BigInt(amountMinor),
+          currency: order.currency,
+          status: 'in_escrow',
+        },
+      });
+    });
+    return { paymentSessionId, paymentSplitId, escrowId };
   }
 
   async function createOrderFixture(quantity = 2) {
@@ -262,6 +315,21 @@ describe('Fulfillment and delivery E2E', () => {
       }),
     ).rejects.toThrow();
 
+    const orderTracking = await request(server)
+      .get(`/orders/${fixture.order.id}/tracking`)
+      .set('x-cart-session', fixture.cartToken)
+      .expect(200);
+    expect(orderTracking.body.fulfillments[0]).toEqual(
+      expect.objectContaining({ id: created.body.id, method: 'carrier_delivery' }),
+    );
+    expect(orderTracking.body.shipments[0]).toEqual(
+      expect.objectContaining({ id: shipment.body.id, status: 'delivered' }),
+    );
+    expect(orderTracking.body.shipments[0].deliveryConfirmation.recipientName).toBe(
+      'Customer Test',
+    );
+    expect(orderTracking.body.receiptConfirmation).toBeUndefined();
+
     const unrelatedSession = await request(server).post('/carts/session').expect(200);
     await request(server)
       .get(`/shipments/${shipment.body.id}/tracking`)
@@ -366,5 +434,119 @@ describe('Fulfillment and delivery E2E', () => {
       })
       .expect(201);
     expect(replacement.body.id).not.toBe(first.body.id);
+  });
+
+  it('supports in-store pickup and releases escrow only after tenant handover plus buyer confirmation', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        method: 'in_store_pickup',
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+      })
+      .expect(201);
+    expect(created.body.method).toBe('in_store_pickup');
+
+    for (const status of ['processing', 'packed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status })
+        .expect(200);
+    }
+
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'dispatched' })
+      .expect(409);
+    await request(server)
+      .post('/shipments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        fulfillmentId: created.body.id,
+        carrier: 'not-needed-for-pickup',
+        items: [{ fulfillmentItemId: created.body.items[0].id, quantity: 1 }],
+      })
+      .expect(409);
+
+    await request(server)
+      .post(`/orders/${fixture.order.id}/receipt-confirmation`)
+      .set('x-cart-session', fixture.cartToken)
+      .send({ note: 'early confirmation attempt' })
+      .expect(409);
+
+    for (const status of ['ready_for_pickup', 'completed']) {
+      const transitioned = await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status });
+      expect(transitioned.status).toBe(200);
+      expect(transitioned.body.status).toBe(status);
+    }
+
+    const escrowFixture = await createEscrowFixture(fixture.order);
+    const confirmed = await request(server)
+      .post(`/orders/${fixture.order.id}/receipt-confirmation`)
+      .set('x-cart-session', fixture.cartToken)
+      .send({ note: 'picked up at the store' })
+      .expect(201);
+    expect(confirmed.body.confirmation.orderId).toBe(fixture.order.id);
+    expect(confirmed.body.idempotentReplay).toBe(false);
+    expect(confirmed.body.escrowRelease).toEqual({
+      status: 'released',
+      escrowId: escrowFixture.escrowId,
+    });
+
+    const escrow = await prisma.paymentEscrowControl.findUniqueOrThrow({
+      where: { id: escrowFixture.escrowId },
+    });
+    expect(escrow.status).toBe('released');
+    expect(escrow.resolution).toBe('released_to_tenant');
+    expect(escrow.resolutionReason).toBe('fulfillment_completed');
+
+    const replay = await request(server)
+      .post(`/orders/${fixture.order.id}/receipt-confirmation`)
+      .set('x-cart-session', fixture.cartToken)
+      .send({})
+      .expect(201);
+    expect(replay.body.idempotentReplay).toBe(true);
+    expect(replay.body.escrowRelease.status).toBe('already_released');
+
+    const customerReceipt = await request(server)
+      .get(`/orders/${fixture.order.id}/receipt-confirmation`)
+      .set('x-cart-session', fixture.cartToken)
+      .expect(200);
+    expect(customerReceipt.body.orderId).toBe(fixture.order.id);
+
+    const tenantReceipt = await request(server)
+      .get(`/orders/${fixture.order.id}/receipt-confirmation`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(tenantReceipt.body.id).toBe(customerReceipt.body.id);
+
+    const pickupTracking = await request(server)
+      .get(`/orders/${fixture.order.id}/tracking`)
+      .set('x-cart-session', fixture.cartToken)
+      .expect(200);
+    expect(pickupTracking.body.fulfillments[0]).toEqual(
+      expect.objectContaining({ method: 'in_store_pickup', status: 'completed' }),
+    );
+    expect(pickupTracking.body.shipments).toEqual([]);
+    expect(pickupTracking.body.receiptConfirmation.orderId).toBe(fixture.order.id);
+
+    const confirmation = await prisma.buyerReceiptConfirmation.findUniqueOrThrow({
+      where: { orderId: fixture.order.id },
+    });
+    await expect(
+      prisma.buyerReceiptConfirmation.update({
+        where: { id: confirmation.id },
+        data: { note: 'rewrite confirmation' },
+      }),
+    ).rejects.toThrow();
   });
 });

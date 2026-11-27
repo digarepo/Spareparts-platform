@@ -31,6 +31,10 @@ export type TrackingEventId = z.infer<typeof TrackingEventIdSchema>;
 export const DeliveryConfirmationIdSchema = z.ulid();
 export type DeliveryConfirmationId = z.infer<typeof DeliveryConfirmationIdSchema>;
 
+/** Stable identifier for one immutable buyer receipt confirmation. */
+export const BuyerReceiptConfirmationIdSchema = z.ulid();
+export type BuyerReceiptConfirmationId = z.infer<typeof BuyerReceiptConfirmationIdSchema>;
+
 /** Order referenced by fulfillment. */
 export const FulfillmentOrderIdSchema = z.ulid();
 export type FulfillmentOrderId = z.infer<typeof FulfillmentOrderIdSchema>;

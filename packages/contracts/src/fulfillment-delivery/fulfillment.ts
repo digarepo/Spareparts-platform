@@ -7,32 +7,55 @@ import {
   FulfillmentTenantIdSchema,
 } from './identifiers';
 
+/** Explicit fulfillment execution method selected at creation. */
+export const FulfillmentMethodSchema = z.enum(['carrier_delivery', 'in_store_pickup']);
+export type FulfillmentMethod = z.infer<typeof FulfillmentMethodSchema>;
+
 /** Closed fulfillment preparation/execution lifecycle states. */
 export const FulfillmentStatusSchema = z.enum([
   'created',
   'processing',
   'packed',
+  'ready_for_pickup',
   'dispatched',
   'completed',
   'cancelled',
 ]);
 export type FulfillmentStatus = z.infer<typeof FulfillmentStatusSchema>;
 
-const FULFILLMENT_TRANSITIONS: Readonly<Record<FulfillmentStatus, readonly FulfillmentStatus[]>> = {
+const CARRIER_FULFILLMENT_TRANSITIONS: Readonly<
+  Record<FulfillmentStatus, readonly FulfillmentStatus[]>
+> = {
   created: ['processing', 'cancelled'],
   processing: ['packed', 'cancelled'],
   packed: ['dispatched', 'cancelled'],
+  ready_for_pickup: [],
   dispatched: ['completed'],
   completed: [],
   cancelled: [],
 };
 
-/** Returns whether a fulfillment lifecycle transition is explicitly permitted. */
+const PICKUP_FULFILLMENT_TRANSITIONS: Readonly<
+  Record<FulfillmentStatus, readonly FulfillmentStatus[]>
+> = {
+  created: ['processing', 'cancelled'],
+  processing: ['packed', 'cancelled'],
+  packed: ['ready_for_pickup', 'cancelled'],
+  ready_for_pickup: ['completed', 'cancelled'],
+  dispatched: [],
+  completed: [],
+  cancelled: [],
+};
+
+/** Returns whether a fulfillment lifecycle transition is explicitly permitted for its method. */
 export function isValidFulfillmentStatusTransition(
   from: FulfillmentStatus,
   to: FulfillmentStatus,
+  method: FulfillmentMethod = 'carrier_delivery',
 ): boolean {
-  return FULFILLMENT_TRANSITIONS[from].includes(to);
+  const transitions =
+    method === 'in_store_pickup' ? PICKUP_FULFILLMENT_TRANSITIONS : CARRIER_FULFILLMENT_TRANSITIONS;
+  return transitions[from].includes(to);
 }
 
 /** Positive quantity bounded to a defensive operational maximum. */
@@ -50,6 +73,7 @@ export type FulfillmentItemInput = z.infer<typeof FulfillmentItemInputSchema>;
 export const CreateFulfillmentRequestSchema = z
   .object({
     orderId: FulfillmentOrderIdSchema,
+    method: FulfillmentMethodSchema.default('carrier_delivery'),
     items: z.array(FulfillmentItemInputSchema).min(1).max(100),
     reason: z.string().trim().min(1).max(500).optional(),
   })
@@ -101,6 +125,7 @@ export const FulfillmentViewSchema = z.object({
   id: FulfillmentIdSchema,
   tenantId: FulfillmentTenantIdSchema,
   orderId: FulfillmentOrderIdSchema,
+  method: FulfillmentMethodSchema,
   status: FulfillmentStatusSchema,
   items: z.array(FulfillmentItemViewSchema),
   statusHistory: z.array(FulfillmentStatusHistoryViewSchema),

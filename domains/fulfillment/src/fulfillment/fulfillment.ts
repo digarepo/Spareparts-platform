@@ -1,5 +1,6 @@
 import {
   isValidFulfillmentStatusTransition,
+  type FulfillmentMethod,
   type FulfillmentStatus,
 } from '@spareparts/contracts/fulfillment-delivery';
 
@@ -91,8 +92,15 @@ export function createFulfillmentTransitionEvent(input: {
   actorType?: 'tenant' | 'system';
   reason?: string;
   occurredAt?: Date;
+  method?: FulfillmentMethod;
 }): FulfillmentTransitionEvent {
-  if (!isValidFulfillmentStatusTransition(input.fromStatus, input.toStatus)) {
+  if (
+    !isValidFulfillmentStatusTransition(
+      input.fromStatus,
+      input.toStatus,
+      input.method ?? 'carrier_delivery',
+    )
+  ) {
     throw new Error(
       `Invalid fulfillment status transition: ${input.fromStatus} -> ${input.toStatus}`,
     );

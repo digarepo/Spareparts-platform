@@ -195,6 +195,7 @@ export class FulfillmentService {
       id: row.id,
       tenantId: row.tenantId,
       orderId: row.orderId,
+      method: row.fulfillmentMethod,
       status: row.status,
       items: row.items.map((item) => ({
         id: item.id,
@@ -256,6 +257,9 @@ export class FulfillmentService {
     }
     if (message === 'DELIVERY_CONFIRMATION_EXISTS') {
       throw new ConflictException('Delivery confirmation already exists');
+    }
+    if (message === 'FULFILLMENT_METHOD_NOT_SHIPPABLE') {
+      throw new ConflictException('In-store pickup fulfillments cannot have shipments');
     }
     if (message === 'ORDER_NOT_FULFILLABLE') {
       throw new ConflictException('Order is not eligible for fulfillment in its current status');

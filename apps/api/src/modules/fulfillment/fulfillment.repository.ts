@@ -90,7 +90,12 @@ export class FulfillmentRepository {
       }
 
       await tx.fulfillment.create({
-        data: { id: fulfillmentId, tenantId: input.tenantId, orderId: order.id },
+        data: {
+          id: fulfillmentId,
+          tenantId: input.tenantId,
+          orderId: order.id,
+          fulfillmentMethod: input.request.method,
+        },
       });
       await tx.fulfillmentStatusHistory.create({
         data: {
@@ -142,7 +147,7 @@ export class FulfillmentRepository {
     await this.prisma.db.$transaction(async (tx) => {
       const fulfillment = await tx.fulfillment.findFirst({
         where: { id: input.id },
-        select: { id: true, status: true },
+        select: { id: true, status: true, fulfillmentMethod: true },
       });
       if (!fulfillment) return;
 
@@ -152,6 +157,7 @@ export class FulfillmentRepository {
           toStatus: input.status,
           actorId: input.actorId,
           reason: input.reason,
+          method: fulfillment.fulfillmentMethod as never,
         });
       } catch (error) {
         throw new Error(`INVALID_TRANSITION:${(error as Error).message}`, { cause: error });
@@ -217,6 +223,9 @@ export class FulfillmentRepository {
         include: { items: true },
       });
       if (!fulfillment) throw new Error('FULFILLMENT_NOT_FOUND');
+      if (fulfillment.fulfillmentMethod !== 'carrier_delivery') {
+        throw new Error('FULFILLMENT_METHOD_NOT_SHIPPABLE');
+      }
       if (!['packed', 'dispatched'].includes(fulfillment.status)) {
         throw new Error('FULFILLMENT_NOT_READY_FOR_SHIPMENT');
       }

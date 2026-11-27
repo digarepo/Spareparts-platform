@@ -135,6 +135,16 @@ export class PaymentReconciliationService {
       });
     }
 
+    // Buyer receipt confirmation is the explicit policy signal for escrow
+    // release. Sweep confirmed orders here as well so a crash between writing
+    // the immutable confirmation and resolving escrow cannot strand funds.
+    const awaitingEscrowRelease = await this.repository.findReceiptConfirmedEscrowsAwaitingRelease({
+      limit: boundedLimit,
+    });
+    for (const escrow of awaitingEscrowRelease) {
+      items.push(await this.reconcileReceiptConfirmedEscrow(escrow));
+    }
+
     return PaymentReconciliationRunResponseSchema.parse({
       scanned: items.length,
       reconciled: items.filter((item) => item.outcome === 'reconciled').length,
@@ -147,6 +157,51 @@ export class PaymentReconciliationService {
       startedAt: startedAt.toISOString(),
       completedAt: new Date().toISOString(),
     });
+  }
+
+  /** Reconciles one unresolved escrow after explicit buyer receipt confirmation. */
+  private async reconcileReceiptConfirmedEscrow(escrow: {
+    id: string;
+    paymentSplit: {
+      orderId: string;
+      order: { buyerReceiptConfirmation: { id: string } | null };
+    };
+  }): Promise<PaymentReconciliationItem> {
+    const confirmationId = escrow.paymentSplit.order.buyerReceiptConfirmation?.id;
+    const base: PaymentReconciliationItem = {
+      targetType: 'escrow_resolution',
+      orderId: escrow.paymentSplit.orderId,
+      outcome: 'error',
+    };
+    if (!confirmationId) {
+      return { ...base, outcome: 'skipped', message: 'Receipt confirmation absent' };
+    }
+    try {
+      const result = await this.payments.resolveEscrow({
+        escrowId: escrow.id,
+        action: 'release',
+        actorId: 'buyer-receipt-reconciliation',
+        body: {
+          reason: 'fulfillment_completed',
+          idempotencyKey: `buyer-receipt-${confirmationId}`,
+          note: 'Reconciled after immutable buyer receipt confirmation',
+        },
+      });
+      return {
+        ...base,
+        outcome: result.idempotentReplay ? 'duplicate' : 'reconciled',
+        message: result.idempotentReplay
+          ? 'Escrow release was already applied for this receipt confirmation'
+          : 'Escrow released after buyer receipt confirmation',
+      };
+    } catch (error) {
+      this.logger.warn('Receipt-confirmed escrow release reconciliation failed', {
+        escrowId: escrow.id,
+        orderId: escrow.paymentSplit.orderId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { ...base, message: 'Escrow release reconciliation failed safely' };
+    }
   }
 
   /** Reprocesses one webhook/inbox row whose original synchronous processing was interrupted. */

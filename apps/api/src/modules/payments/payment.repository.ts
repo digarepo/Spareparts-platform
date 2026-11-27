@@ -482,6 +482,47 @@ export class PaymentRepository {
     );
   }
 
+  /** Finds the latest escrow control associated with one tenant-scoped order. */
+  async findEscrowByOrderIdSystem(orderId: string): Promise<EscrowControlRecord | null> {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentEscrowControl.findFirst({
+        where: { paymentSplit: { orderId } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+  }
+
+  /** Finds unresolved escrow controls whose orders have immutable buyer receipt confirmations. */
+  async findReceiptConfirmedEscrowsAwaitingRelease(input: { limit: number }): Promise<
+    Array<{
+      id: string;
+      paymentSplit: {
+        orderId: string;
+        order: { buyerReceiptConfirmation: { id: string } | null };
+      };
+    }>
+  > {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentEscrowControl.findMany({
+        where: {
+          status: { in: ['held', 'in_escrow'] },
+          paymentSplit: { order: { buyerReceiptConfirmation: { isNot: null } } },
+        },
+        select: {
+          id: true,
+          paymentSplit: {
+            select: {
+              orderId: true,
+              order: { select: { buyerReceiptConfirmation: { select: { id: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: input.limit,
+      }),
+    );
+  }
+
   /** Lists bounded durable coverage projections under the current RLS context. */
   async listCoverageProjections(input: {
     tenantId?: string;

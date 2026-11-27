@@ -416,6 +416,63 @@ describe('Payment reconciliation E2E', () => {
     expect(coverage.body.coverageStatus).toBe('insufficient');
   });
 
+  it('repairs interrupted escrow release after immutable buyer receipt confirmation', async () => {
+    const fixture = await createOrderFixture(210);
+    const key = `recon-receipt-escrow-${ulid()}`;
+    const initiated = await request(server)
+      .post('/payments/sessions')
+      .set('x-cart-session', fixture.token)
+      .set('idempotency-key', key)
+      .send({
+        orderIds: [fixture.orderId],
+        method: 'mobile_money',
+        provider: 'chapa',
+        idempotencyKey: key,
+        returnUrl: 'https://storefront.example/payment/return',
+      })
+      .expect(201);
+    verificationBehavior.set(initiated.body.providerReference, { providerStatus: 'SUCCESS' });
+
+    await runReconciliation();
+    const escrow = await prisma.paymentEscrowControl.findFirstOrThrow({
+      where: { paymentSessionId: initiated.body.paymentSessionId },
+    });
+    expect(escrow.status).toBe('in_escrow');
+
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fixture.orderId } });
+    await prisma.buyerReceiptConfirmation.create({
+      data: {
+        id: ulid(),
+        orderId: order.id,
+        tenantId: order.tenantId,
+        customerId: order.customerId,
+        note: 'test harness simulates a confirmation written before a process crash',
+      },
+    });
+
+    const repairRun = await runReconciliation();
+    const repairItem = repairRun.body.items.find(
+      (entry: { targetType?: string; orderId?: string }) =>
+        entry.targetType === 'escrow_resolution' && entry.orderId === fixture.orderId,
+    );
+    expect(repairItem).toEqual(expect.objectContaining({ outcome: 'reconciled' }));
+
+    const released = await prisma.paymentEscrowControl.findUniqueOrThrow({
+      where: { id: escrow.id },
+    });
+    expect(released.status).toBe('released');
+    expect(released.resolution).toBe('released_to_tenant');
+    expect(released.resolutionReason).toBe('fulfillment_completed');
+
+    const secondRepairRun = await runReconciliation();
+    expect(
+      secondRepairRun.body.items.some(
+        (entry: { targetType?: string; orderId?: string }) =>
+          entry.targetType === 'escrow_resolution' && entry.orderId === fixture.orderId,
+      ),
+    ).toBe(false);
+  });
+
   it('reconciles a timed-out attempt to late definitive success without rewriting attempt history', async () => {
     const fixture = await createOrderFixture(175);
     const initiated = await initiateDirectPayment(fixture);
