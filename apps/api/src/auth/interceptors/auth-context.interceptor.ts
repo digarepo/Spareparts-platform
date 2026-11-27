@@ -43,24 +43,29 @@ export class AuthContextInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    AuthContextManager.setContext(authContext);
     this.upgradeRequestActor(request, authContext);
 
-    // Ensure context is cleared when request completes
+    // Bind the lazy Observable pipeline inside an ALS run scope. enterWith is
+    // not sufficient once protective async interceptors (for example Redis
+    // rate limiting) participate in the chain: continuations can otherwise be
+    // created outside the authentication scope.
     return new Observable((subscriber) => {
-      next.handle().subscribe({
-        next: (value) => {
-          subscriber.next(value);
-        },
-        error: (error) => {
-          AuthContextManager.clearContext();
-          subscriber.error(error);
-        },
-        complete: () => {
-          AuthContextManager.clearContext();
-          subscriber.complete();
-        },
-      });
+      const subscription = AuthContextManager.runWithContext(authContext, () =>
+        next.handle().subscribe({
+          next: (value) => {
+            subscriber.next(value);
+          },
+          error: (error) => {
+            AuthContextManager.clearContext();
+            subscriber.error(error);
+          },
+          complete: () => {
+            AuthContextManager.clearContext();
+            subscriber.complete();
+          },
+        }),
+      );
+      return () => subscription.unsubscribe();
     });
   }
 

@@ -3,7 +3,7 @@ import { canIdentityAuthenticate, canAccountAuthenticate } from '../models';
 import type { Scope } from '@spareparts/contracts';
 import { ULID, generateULID } from '@spareparts/contracts';
 import { PasswordService } from './password.service';
-import { TokenService } from './token.service';
+import { TokenService, type JwtTokenConfig } from './token.service';
 // import { IdentityModel } from '../models';
 
 /**
@@ -40,9 +40,9 @@ export class AuthService {
   private readonly passwordService: PasswordService;
   private readonly tokenService: TokenService;
 
-  constructor() {
+  constructor(jwtConfig: JwtTokenConfig) {
     this.passwordService = new PasswordService();
-    this.tokenService = new TokenService();
+    this.tokenService = new TokenService(jwtConfig);
   }
 
   /**

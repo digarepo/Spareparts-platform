@@ -10,6 +10,20 @@ const TEST_DATABASE_URL =
 const REDIS_TEST_DB = parseInt(process.env.REDIS_TEST_DB || '15', 10);
 const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 
+// Integration suites intentionally exercise many requests through shared
+// loopback actors. Keep abuse controls enabled, but use high operational
+// ceilings unless a test explicitly overrides them.
+for (const name of [
+  'RATE_LIMIT_AUTHENTICATION_PER_MINUTE',
+  'RATE_LIMIT_WEBHOOK_PER_MINUTE',
+  'RATE_LIMIT_PUBLIC_READ_PER_MINUTE',
+  'RATE_LIMIT_CUSTOMER_PER_MINUTE',
+  'RATE_LIMIT_TENANT_PER_MINUTE',
+  'RATE_LIMIT_PLATFORM_PER_MINUTE',
+]) {
+  process.env[name] ??= '10000';
+}
+
 // Cleanup/fixture management runs as the privileged migration role — RLS
 // would silently filter DELETEs issued by the restricted application role
 // (no actor context → zero visible rows → false isolation). Derived from

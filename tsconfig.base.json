@@ -31,7 +31,9 @@
       "@spareparts/domains/payments": ["domains/payments/src/index.ts"],
       "@spareparts/domains/payments/*": ["domains/payments/src/*"],
       "@spareparts/domains/fulfillment": ["domains/fulfillment/src/index.ts"],
-      "@spareparts/domains/fulfillment/*": ["domains/fulfillment/src/*"]
+      "@spareparts/domains/fulfillment/*": ["domains/fulfillment/src/*"],
+      "@spareparts/observability": ["packages/observability/src/index.ts"],
+      "@spareparts/observability/*": ["packages/observability/src/*"]
     }
   }
 }

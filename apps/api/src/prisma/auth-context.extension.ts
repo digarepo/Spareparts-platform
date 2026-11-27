@@ -671,6 +671,18 @@ export class AuthContextManager {
   }
 
   /**
+   * Runs a synchronous operation within an AsyncLocalStorage auth scope.
+   *
+   * Unlike enterWith, this binds the context to the execution scope in which
+   * downstream handlers and their async continuations are created. Request
+   * interceptors must use this form when wrapping lazy Observable pipelines.
+   */
+  static runWithContext<T>(context: PrismaAuthContext, operation: () => T): T {
+    this.validateContext(context);
+    return authContextStorage.run(context, operation);
+  }
+
+  /**
    * Runs operation with auth context and error handling.
    *
    * @param context - Authentication context

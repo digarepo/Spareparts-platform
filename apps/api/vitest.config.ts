@@ -45,6 +45,9 @@ export default defineConfig({
     // fixtures mid-run. Serialize file execution.
     fileParallelism: false,
     testTimeout: 15_000,
+    // Global disposable-database setup/truncation can exceed the small
+    // default hook budget when uncached workspace builds run concurrently.
+    hookTimeout: 30_000,
     include: ['**/*.spec.ts'],
     exclude: ['node_modules', 'dist'],
     coverage: {
@@ -57,6 +60,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@spareparts/contracts': resolve(__dirname, '../../packages/contracts/src'),
+      '@spareparts/observability': resolve(__dirname, '../../packages/observability/src'),
       '@spareparts/db': resolve(__dirname, '../../packages/db/src'),
       '@spareparts/domains/inventory': resolve(__dirname, '../../domains/inventory/src'),
       '@spareparts/domains/payments': resolve(__dirname, '../../domains/payments/src'),

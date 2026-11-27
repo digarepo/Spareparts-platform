@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TokenService as DomainTokenService } from '../../../../domains/iam/auth/token.service';
+import { jwtConfigFromEnv } from './jwt-config';
 
 /**
  * Infrastructure wrapper for domain TokenService.
@@ -12,7 +13,7 @@ import { TokenService as DomainTokenService } from '../../../../domains/iam/auth
 @Injectable()
 export class TokenService {
   private readonly logger = new Logger(TokenService.name);
-  private readonly tokenService = new DomainTokenService();
+  private readonly tokenService = new DomainTokenService(jwtConfigFromEnv());
 
   /**
    * Generates an access token for authenticated identity.

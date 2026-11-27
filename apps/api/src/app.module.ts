@@ -5,6 +5,9 @@ import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { RequestContextMiddleware } from './http/request-context.middleware';
 import { AuthContextInterceptor } from './auth/interceptors/auth-context.interceptor';
+import { RateLimitInterceptor } from './http/rate-limit/rate-limit.interceptor';
+import { ObservabilityInterceptor } from './http/observability.interceptor';
+import { MetricsHooks } from './infrastructure/observability';
 import { PrismaModule } from './prisma/prisma.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { AuthModule } from './auth/auth.module';
@@ -42,8 +45,12 @@ import { RedisModule } from './redis/redis.module';
   controllers: [HealthController],
   providers: [
     HealthService,
-    // Runs after AuthGuard: publishes the verified AuthContext to ALS and
-    // upgrades the anonymous RequestContext actor for guarded routes.
+    MetricsHooks,
+    // Observability is outermost so protective-control rejections are also
+    // measured. Rate limiting and auth-context binding still execute after
+    // route guards have established verified identity.
+    { provide: APP_INTERCEPTOR, useClass: ObservabilityInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: RateLimitInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
   ],
 })

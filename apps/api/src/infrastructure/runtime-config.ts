@@ -1,3 +1,5 @@
+import { assertValidFeatureGateValues } from './feature-gates';
+
 export interface RuntimeConfigValidationResult {
   ok: boolean;
   issues: string[];
@@ -35,13 +37,28 @@ export function validateRuntimeConfig(
     }
   }
 
+  validateRateLimitOverrides(env, issues);
+
   return { ok: issues.length === 0, issues };
 }
 
 export function assertRuntimeConfig(env: NodeJS.ProcessEnv = process.env): void {
+  assertValidFeatureGateValues(env);
   const result = validateRuntimeConfig(env);
   if (!result.ok) {
     throw new Error(`Runtime configuration invalid: ${result.issues.join('; ')}`);
+  }
+}
+
+function validateRateLimitOverrides(env: NodeJS.ProcessEnv, issues: string[]): void {
+  for (const [name, value] of Object.entries(env)) {
+    if (!name.startsWith('RATE_LIMIT_') || !name.endsWith('_PER_MINUTE') || value === undefined) {
+      continue;
+    }
+    const parsed = Number.parseInt(value, 10);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1_000_000 || String(parsed) !== value) {
+      issues.push(`${name} must be an integer between 1 and 1000000`);
+    }
   }
 }
 

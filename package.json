@@ -25,7 +25,8 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
-    "prepare": "husky"
+    "prepare": "husky",
+    "check:env-parity": "node tooling/check-environment-parity.mjs"
   },
   "overrides": {
     "nx": {

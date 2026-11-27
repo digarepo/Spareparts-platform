@@ -42,6 +42,21 @@ describe('runtime configuration validation', () => {
     );
   });
 
+  it('fails fast for invalid feature gate and rate-limit override values', () => {
+    expect(() =>
+      assertRuntimeConfig({
+        DATABASE_URL: 'postgresql://user:secret@localhost/db',
+        FEATURE_EXAMPLE: 'yes',
+      }),
+    ).toThrow('FEATURE_EXAMPLE');
+    expect(
+      validateRuntimeConfig({
+        DATABASE_URL: 'postgresql://user:secret@localhost/db',
+        RATE_LIMIT_WEBHOOK_PER_MINUTE: 'invalid',
+      }).issues,
+    ).toContain('RATE_LIMIT_WEBHOOK_PER_MINUTE must be an integer between 1 and 1000000');
+  });
+
   it('throws an aggregate startup error without exposing configuration values', () => {
     expect(() =>
       assertRuntimeConfig({ DATABASE_URL: 'postgresql://user:super-secret@localhost/db' }),

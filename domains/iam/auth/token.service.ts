@@ -21,22 +21,25 @@ interface SparepartsJWTPayload extends JWTPayload {
  * - Separate access and refresh token strategies
  * - Supports token rotation and revocation
  */
+export interface JwtTokenConfig {
+  accessSecret: string;
+  refreshSecret: string;
+  issuer?: string;
+}
+
 export class TokenService {
   private readonly accessSecret: Uint8Array;
   private readonly refreshSecret: Uint8Array;
   private readonly issuer: string;
 
-  constructor() {
-    const accessSecret = process.env['JWT_ACCESS_SECRET'];
-    const refreshSecret = process.env['JWT_REFRESH_SECRET'];
-
-    if (!accessSecret || !refreshSecret) {
-      throw new Error('JWT Secrets are not defined in environment variables');
+  constructor(config: JwtTokenConfig) {
+    if (!config.accessSecret || !config.refreshSecret) {
+      throw new Error('JWT access and refresh secrets are required');
     }
 
-    this.accessSecret = new TextEncoder().encode(accessSecret);
-    this.refreshSecret = new TextEncoder().encode(refreshSecret);
-    this.issuer = process.env['JWT_ISSUER'] ?? 'spareparts-platform';
+    this.accessSecret = new TextEncoder().encode(config.accessSecret);
+    this.refreshSecret = new TextEncoder().encode(config.refreshSecret);
+    this.issuer = config.issuer ?? 'spareparts-platform';
   }
 
   /**

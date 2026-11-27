@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { RedisModule } from '../../redis/redis.module';
+import { IdempotencyService } from '../../shared/services/idempotency.service';
 import { CartsModule } from '../carts/carts.module';
 import { PaymentRepository } from './payment.repository';
 import { PaymentsController } from './payments.controller';
@@ -28,6 +29,7 @@ import { DurableOrderReconciliationPort } from './reconciliation/durable-order-r
     PaymentReconciliationService,
     PaymentReconciliationScheduler,
     PaymentRepository,
+    IdempotencyService,
     SandboxPaymentProvider,
     ChapaPaymentProvider,
     TelebirrPaymentProvider,

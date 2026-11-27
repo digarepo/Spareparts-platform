@@ -2,6 +2,9 @@ import { Module, Global, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { redisOptionsFromEnv } from './redis-config';
 import { DistributedLockService } from './distributed-lock.service';
+import { RateLimitService } from './rate-limit.service';
+import { EphemeralReservationService } from './reservation.service';
+import { CacheAsideService } from './cache-aside.service';
 
 /**
  * Redis Module Configuration.
@@ -16,6 +19,9 @@ import { DistributedLockService } from './distributed-lock.service';
 @Module({
   providers: [
     DistributedLockService,
+    RateLimitService,
+    EphemeralReservationService,
+    CacheAsideService,
     {
       provide: 'REDIS_CLIENT',
       useFactory: () => {
@@ -38,6 +44,12 @@ import { DistributedLockService } from './distributed-lock.service';
       },
     },
   ],
-  exports: ['REDIS_CLIENT', DistributedLockService],
+  exports: [
+    'REDIS_CLIENT',
+    DistributedLockService,
+    RateLimitService,
+    EphemeralReservationService,
+    CacheAsideService,
+  ],
 })
 export class RedisModule {}
