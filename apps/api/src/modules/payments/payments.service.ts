@@ -594,6 +594,22 @@ export class PaymentsService {
     return { accepted: true, duplicate: false, providerEventId: webhook.providerEventId };
   }
 
+  /**
+   * Applies one already-authenticated server-side reconciliation event.
+   *
+   * @remarks This is an internal service boundary used by the reconciliation
+   * runner after provider verification has succeeded. It deliberately reuses
+   * the same transition, financial-evidence, late-event, escrow, and coverage
+   * rules as signed webhook processing. It is not a public HTTP authority.
+   */
+  async processVerifiedReconciliationEvent(
+    webhook: PaymentProviderWebhook,
+    eventId: string,
+    verification?: PaymentProviderVerificationResult,
+  ): Promise<void> {
+    await this.processProviderEvent(webhook, eventId, verification);
+  }
+
   private async processProviderEvent(
     webhook: PaymentProviderWebhook,
     eventId: string,

@@ -10,6 +10,8 @@ import {
   EscrowControlViewSchema,
   PaymentCoverageEvaluationSchema,
   PaymentProviderWebhookSchema,
+  PaymentReconciliationRunRequestSchema,
+  PaymentReconciliationRunResponseSchema,
   ResolveEscrowRequestSchema,
 } from './index';
 
@@ -102,6 +104,41 @@ describe('payment contracts', () => {
         idempotencyKey: 'escrow-release-1',
       }).success,
     ).toBe(true);
+  });
+
+  it('validates bounded reconciliation requests and operator-safe responses', () => {
+    expect(
+      PaymentReconciliationRunRequestSchema.safeParse({
+        olderThanMinutes: 5,
+        limit: 25,
+        provider: 'chapa',
+      }).success,
+    ).toBe(true);
+    expect(PaymentReconciliationRunRequestSchema.safeParse({ limit: 101 }).success).toBe(false);
+
+    const response = PaymentReconciliationRunResponseSchema.safeParse({
+      scanned: 1,
+      reconciled: 1,
+      pending: 0,
+      mismatched: 0,
+      skipped: 0,
+      duplicates: 0,
+      errors: 0,
+      items: [
+        {
+          targetType: 'provider_event',
+          paymentSessionId: ulid(),
+          provider: 'telebirr',
+          providerEventId: 'evt-reconciliation-test',
+          providerReference: 'S01JTESTREFERENCE',
+          outcome: 'reconciled',
+          paymentStatus: 'succeeded',
+        },
+      ],
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+    });
+    expect(response.success).toBe(true);
   });
 
   it('accepts provider webhook envelopes without trusting signature data in payload', () => {

@@ -519,6 +519,71 @@ export class PaymentRepository {
     });
   }
 
+  /** Lists direct payments that remain active beyond the reconciliation cutoff. */
+  async findPaymentsAwaitingReconciliation(input: {
+    before: Date;
+    limit: number;
+    provider?: string;
+  }): Promise<PaymentWithAttempts[]> {
+    return this.withSystemTransaction((tx) =>
+      tx.payment.findMany({
+        where: {
+          status: { in: [...ACTIVE_PAYMENT_STATUSES] },
+          paymentSessionId: null,
+          updatedAt: { lt: input.before },
+          ...(input.provider ? { provider: input.provider } : {}),
+        },
+        include: { attempts: { orderBy: { createdAt: 'desc' } } },
+        orderBy: { updatedAt: 'asc' },
+        take: input.limit,
+      }),
+    );
+  }
+
+  /** Lists payment sessions that remain active beyond the reconciliation cutoff. */
+  async findSessionsAwaitingReconciliation(input: {
+    before: Date;
+    limit: number;
+    provider?: string;
+  }): Promise<PaymentSessionWithRelations[]> {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentSession.findMany({
+        where: {
+          status: { in: [...ACTIVE_PAYMENT_STATUSES] },
+          updatedAt: { lt: input.before },
+          ...(input.provider ? { provider: input.provider } : {}),
+        },
+        include: {
+          orders: true,
+          splits: true,
+          payments: { include: { attempts: { orderBy: { createdAt: 'desc' } } } },
+          escrowControls: true,
+        },
+        orderBy: { updatedAt: 'asc' },
+        take: input.limit,
+      }),
+    );
+  }
+
+  /** Lists inbox rows whose synchronous processing was interrupted before a terminal processing state. */
+  async findReceivedProviderEvents(input: {
+    before: Date;
+    limit: number;
+    provider?: string;
+  }): Promise<Array<Prisma.PaymentProviderEventGetPayload<object>>> {
+    return this.withSystemTransaction((tx) =>
+      tx.paymentProviderEvent.findMany({
+        where: {
+          processingStatus: 'received',
+          receivedAt: { lt: input.before },
+          ...(input.provider ? { provider: input.provider } : {}),
+        },
+        orderBy: { receivedAt: 'asc' },
+        take: input.limit,
+      }),
+    );
+  }
+
   /** Applies a terminal platform escrow resolution exactly once. */
   async markEscrowResolved(input: {
     id: string;
@@ -581,7 +646,18 @@ export class PaymentRepository {
     } catch (error) {
       const code = (error as Prisma.PrismaClientKnownRequestError).code;
       if (code === 'P2002') {
-        return { id: '', duplicate: true };
+        const existing = await this.withSystemTransaction((tx) =>
+          tx.paymentProviderEvent.findUnique({
+            where: {
+              provider_providerEventId: {
+                provider: data.provider,
+                providerEventId: data.providerEventId,
+              },
+            },
+            select: { id: true },
+          }),
+        );
+        return { id: existing?.id ?? '', duplicate: true };
       }
       // A syntactically valid signed webhook may reference a payment this
       // platform has not seen (or a mismatched attempt pair). The first
