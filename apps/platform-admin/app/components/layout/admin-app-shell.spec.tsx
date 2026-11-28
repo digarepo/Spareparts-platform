@@ -132,6 +132,9 @@ describe('AdminAppShell', () => {
     );
     expect(container.querySelector('[data-slot="sidebar"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Toggle navigation"]')).not.toBeNull();
+    expect(container.querySelector('header a[href="/"]')?.className).toContain(
+      'max-[399px]:hidden',
+    );
     expect(container.textContent).toContain('Platform Scope');
   });
 

@@ -245,7 +245,7 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
                   }
                   value={value}
                 >
-                  <SelectTrigger aria-label={filter.label} className="h-11 w-full sm:h-10">
+                  <SelectTrigger aria-label={filter.label} className="min-h-11 w-full sm:min-h-10">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -23,7 +23,7 @@ export function PlatformScopeBadge({ className }: PlatformScopeBadgeProps) {
     <Badge
       variant="secondary"
       className={cn(
-        'h-8 shrink-0 gap-1.5 px-3 text-xs font-semibold whitespace-nowrap sm:text-sm',
+        'h-8 shrink-0 gap-1.5 px-2.5 text-xs font-semibold whitespace-nowrap sm:px-3 sm:text-sm',
         className,
       )}
     >

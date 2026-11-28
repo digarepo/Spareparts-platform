@@ -481,7 +481,7 @@ export function AdminDataTable<TData extends object>({
                 />
                 <Input
                   aria-label={searchConfig?.label ?? 'Filter table records'}
-                  className="h-10 pl-9"
+                  className="h-11 pl-9 sm:h-10"
                   onChange={(event) => table.setGlobalFilter(event.target.value)}
                   placeholder={searchConfig?.placeholder ?? 'Filter records'}
                   type="search"
@@ -497,7 +497,7 @@ export function AdminDataTable<TData extends object>({
           {columnVisibility !== false ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="h-10" type="button" variant="outline">
+                <Button className="h-11 sm:h-10" type="button" variant="outline">
                   <Columns3 aria-hidden="true" />
                   Columns
                 </Button>
@@ -785,7 +785,10 @@ export function AdminDataTable<TData extends object>({
                 onValueChange={(value) => table.setPageSize(Number(value))}
                 value={String(paginationState.pageSize)}
               >
-                <SelectTrigger aria-labelledby={rowsPerPageLabelId} className="h-10 w-20">
+                <SelectTrigger
+                  aria-labelledby={rowsPerPageLabelId}
+                  className="min-h-11 w-20 sm:min-h-10"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -803,7 +806,7 @@ export function AdminDataTable<TData extends object>({
             <div className="flex items-center gap-1">
               <Button
                 aria-label="Go to first page"
-                className="size-10"
+                className="size-11 sm:size-10"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.firstPage()}
                 size="icon"
@@ -814,7 +817,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to previous page"
-                className="size-10"
+                className="size-11 sm:size-10"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.previousPage()}
                 size="icon"
@@ -825,7 +828,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to next page"
-                className="size-10"
+                className="size-11 sm:size-10"
                 disabled={!table.getCanNextPage()}
                 onClick={() => table.nextPage()}
                 size="icon"
@@ -836,7 +839,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to last page"
-                className="size-10"
+                className="size-11 sm:size-10"
                 disabled={!table.getCanLastPage()}
                 onClick={() => table.lastPage()}
                 size="icon"

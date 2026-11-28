@@ -25,12 +25,12 @@ export function AdminShellHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+      <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <SidebarTrigger aria-label="Toggle navigation" className="size-11" />
 
         <Link
           to="/"
-          className="min-w-0 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
+          className="min-w-0 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-[399px]:hidden lg:hidden"
         >
           <span className="sm:hidden">Admin</span>
           <span className="hidden sm:inline">Platform administration</span>
@@ -39,9 +39,12 @@ export function AdminShellHeader() {
           Operational workspace
         </div>
 
-        <div className="ml-auto flex min-w-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
           {isPreviewUser ? (
-            <Badge variant="outline" className="h-8 px-3 text-xs font-semibold whitespace-nowrap">
+            <Badge
+              variant="outline"
+              className="h-8 px-2 text-xs font-semibold whitespace-nowrap sm:px-3"
+            >
               UI preview
             </Badge>
           ) : null}
