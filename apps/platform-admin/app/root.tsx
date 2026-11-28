@@ -10,6 +10,7 @@ import {
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider, UIConfigProvider } from '@spareparts/ui';
+import { PlatformAuthProvider } from './lib/auth';
 
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -35,7 +36,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <UIConfigProvider style="mira">
-          <ThemeProvider defaultTheme="system">{children}</ThemeProvider>
+          <ThemeProvider defaultTheme="system">
+            <PlatformAuthProvider>{children}</PlatformAuthProvider>
+          </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />
         <Scripts />
