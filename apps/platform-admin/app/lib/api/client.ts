@@ -65,6 +65,14 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
   accessToken?: string | null;
   auth?: ApiAuthMode;
+  /**
+   * Explicit non-2xx statuses whose payload is still a valid domain response.
+   *
+   * @remarks
+   * This narrow escape hatch exists for health/readiness boundaries where HTTP 503 is part of
+   * the machine-readable degraded-dependency contract. The payload remains contract-validated.
+   */
+  acceptedErrorStatuses?: readonly number[];
 }
 
 export type ContractedApiRequestOptions<T> = ApiRequestOptions & {
@@ -160,7 +168,7 @@ async function fetchJson<T>(
 
   const echoedCorrelationId = response.headers.get('x-correlation-id') ?? correlationId;
 
-  if (!response.ok) {
+  if (!response.ok && !options.acceptedErrorStatuses?.includes(response.status)) {
     const payload = await parseErrorPayload(response);
     const error = new ApiError({
       status: response.status,

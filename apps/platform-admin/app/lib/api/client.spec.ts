@@ -137,6 +137,34 @@ describe('admin apiClient', () => {
     cleanupUnauthorizedHandler();
   });
 
+  it('contract-validates explicitly accepted degraded-status domain payloads', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue(null);
+    const readinessSchema = z.object({
+      ok: z.boolean(),
+      dependencies: z.object({
+        postgres: z.enum(['ok', 'unavailable']),
+        redis: z.enum(['ok', 'unavailable']),
+      }),
+    });
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { ok: false, dependencies: { postgres: 'unavailable', redis: 'ok' } },
+        { status: 503, correlationId: 'corr-health-503' },
+      ),
+    );
+
+    await expect(
+      apiClient.get('/health/ready', {
+        schema: readinessSchema,
+        auth: 'none',
+        acceptedErrorStatuses: [503],
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      dependencies: { postgres: 'unavailable', redis: 'ok' },
+    });
+  });
+
   it('normalizes backend errors and preserves the response correlation id', async () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockResolvedValue(
