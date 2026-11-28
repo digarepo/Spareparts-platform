@@ -20,10 +20,19 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { NavLink } from 'react-router';
 import { useId } from 'react';
+import { NavLink, useLocation } from 'react-router';
 
-import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import {
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  useSidebar,
+} from '@spareparts/ui/components/ui/sidebar';
 import { cn } from '@spareparts/ui/lib/utils';
 
 import { getAdminNavigationSections } from '../../lib/navigation';
@@ -50,10 +59,14 @@ export interface AdminSidebarNavProps {
   isLoading?: boolean;
   /** Safe explanatory message displayed when no navigation sections are accessible. */
   emptyMessage?: string;
-  /** Called after a navigation link is selected, primarily to close mobile navigation. */
+  /** Called after a navigation link is selected. */
   onNavigate?: () => void;
   /** Optional additional classes for the navigation container. */
   className?: string;
+}
+
+function isNavigationItemActive(pathname: string, itemPath: string): boolean {
+  return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
 }
 
 /**
@@ -68,8 +81,8 @@ export interface AdminSidebarNavProps {
  * @returns Permission-filtered navigation grouped by the authoritative information architecture.
  *
  * @remarks
- * This component accepts an already resolved permission set but still evaluates visibility
- * itself, keeping link filtering colocated with rendering and fail-closed by default.
+ * This component composes the shared shadcn sidebar primitives and must render inside a
+ * `SidebarProvider`. Mobile sheet navigation closes after a successful link selection.
  */
 export function AdminSidebarNav({
   permissions,
@@ -79,17 +92,24 @@ export function AdminSidebarNav({
   className,
 }: AdminSidebarNavProps) {
   const baseId = useId();
+  const location = useLocation();
+  const { isMobile, setOpenMobile } = useSidebar();
   const sections = getAdminNavigationSections(permissions);
+
+  const handleNavigate = () => {
+    if (isMobile) setOpenMobile(false);
+    onNavigate?.();
+  };
 
   if (isLoading) {
     return (
       <div aria-busy="true" aria-label="Loading navigation" className={cn('space-y-5', className)}>
         {[0, 1].map((section) => (
-          <div key={section} className="space-y-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-11 w-full" />
-          </div>
+          <SidebarGroup key={section} className="space-y-2 p-0">
+            <SidebarMenuSkeleton className="h-3 w-24 px-0" />
+            <SidebarMenuSkeleton showIcon className="h-11" />
+            <SidebarMenuSkeleton showIcon className="h-11" />
+          </SidebarGroup>
         ))}
       </div>
     );
@@ -110,37 +130,38 @@ export function AdminSidebarNav({
       {sections.map((section) => {
         const headingId = `${baseId}-${section.id}`;
         return (
-          <section key={section.id} aria-labelledby={headingId} className="space-y-2">
-            <div
-              id={headingId}
-              className="px-3 text-xs leading-5 font-semibold tracking-wide text-muted-foreground uppercase"
-            >
-              {section.label}
-            </div>
-            <ul className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = navigationIcons[item.id] ?? Circle;
-                return (
-                  <li key={item.id}>
-                    <NavLink
-                      to={item.path}
-                      onClick={onNavigate}
-                      className={({ isActive }) =>
-                        cn(
-                          'group flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                          isActive
-                            ? 'bg-accent text-accent-foreground shadow-xs'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                        )
-                      }
-                    >
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span className="min-w-0 truncate">{item.title}</span>
-                    </NavLink>
-                  </li>
-                );
-              })}
-            </ul>
+          <section key={section.id} aria-labelledby={headingId}>
+            <SidebarGroup className="p-0">
+              <SidebarGroupLabel
+                id={headingId}
+                className="px-3 text-xs font-semibold tracking-wide uppercase"
+              >
+                {section.label}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {section.items.map((item) => {
+                    const Icon = navigationIcons[item.id] ?? Circle;
+                    return (
+                      <SidebarMenuItem key={item.id}>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={isNavigationItemActive(location.pathname, item.path)}
+                          size="lg"
+                          tooltip={item.title}
+                          className="min-h-11 px-3"
+                        >
+                          <NavLink to={item.path} onClick={handleNavigate}>
+                            <Icon aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </NavLink>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
           </section>
         );
       })}

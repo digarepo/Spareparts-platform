@@ -1,4 +1,5 @@
 export { cn } from './lib/utils';
+export * from './hooks/use-mobile';
 export { Button, buttonVariants } from './components/ui/button';
 export * from './components/ui/card';
 export * from './components/ui/badge';
@@ -14,6 +15,8 @@ export * from './components/ui/combobox';
 export * from './components/ui/field';
 export * from './components/ui/input-group';
 export * from './components/ui/sheet';
+export * from './components/ui/tooltip';
+export * from './components/ui/sidebar';
 export * from './components/ui/skeleton';
 export * from './providers/theme-provider';
 export * from './providers/ui-config-provider';

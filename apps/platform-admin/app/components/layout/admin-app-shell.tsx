@@ -12,9 +12,19 @@ import { Link } from 'react-router';
 
 import { ShieldCheck } from 'lucide-react';
 
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarProvider,
+  useSidebar,
+} from '@spareparts/ui/components/ui/sidebar';
+
 import { usePlatformAuth, type AdminAuthState } from '../../lib/auth';
 import { AdminShellHeader } from './admin-shell-header';
 import { AdminSidebarNav } from './admin-sidebar-nav';
+import { PlatformScopeBadge } from './platform-scope-badge';
 
 /**
  * Properties for the platform-admin application shell.
@@ -43,16 +53,39 @@ function emptyNavigationMessageFor(state: AdminAuthState): string {
   return 'No accessible administration areas.';
 }
 
+function AdminSidebarBrand() {
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  return (
+    <Link
+      to="/"
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+      }}
+      className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
+        <ShieldCheck aria-hidden="true" className="size-5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold">Platform administration</span>
+        <span className="block truncate text-xs text-muted-foreground">Control plane</span>
+      </span>
+    </Link>
+  );
+}
+
 /**
- * Renders the shared desktop sidebar, sticky header, and semantic content outlet for admin routes.
+ * Renders the shared shadcn sidebar, sticky header, and semantic content outlet for admin routes.
  *
  * @param props - Component props.
  * @param props.children - Route content rendered inside the shell's main area.
  * @returns The responsive platform-admin application shell.
  *
  * @remarks
- * Small viewports use a modal navigation drawer. From the large breakpoint upward,
- * navigation becomes a persistent sidebar while the header remains sticky.
+ * Below the large breakpoint the shared sidebar primitive renders navigation in an accessible
+ * modal sheet. From the large breakpoint upward it renders the standard collapsible desktop
+ * sidebar while the header remains sticky.
  */
 export function AdminAppShell({ children }: AdminAppShellProps) {
   const { state } = usePlatformAuth();
@@ -61,51 +94,43 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
   const navigationEmptyMessage = emptyNavigationMessageFor(state);
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
       <a
         href="#admin-main-content"
         className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-2 focus:ring-ring focus:outline-none"
       >
         Skip to main content
       </a>
-      <div className="flex min-h-dvh">
-        <aside className="hidden shrink-0 border-r border-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-72 lg:flex-col xl:w-80">
-          <div className="flex h-16 shrink-0 items-center border-b border-border px-5">
-            <Link
-              to="/"
-              className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
-                <ShieldCheck aria-hidden="true" className="size-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold">
-                  Platform administration
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">Control plane</span>
-              </span>
-            </Link>
+      <Sidebar
+        collapsible="offcanvas"
+        mobileTitle="Platform administration navigation"
+        mobileDescription="Navigate platform-scope operational areas."
+        className="border-r border-sidebar-border"
+      >
+        <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-16 lg:py-0 lg:pr-4">
+          <AdminSidebarBrand />
+          <div className="space-y-2 pt-2 lg:hidden">
+            <p className="text-sm text-muted-foreground">
+              Navigate platform-scope operational areas.
+            </p>
+            <PlatformScopeBadge />
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-            <AdminSidebarNav
-              permissions={permissions}
-              isLoading={isNavigationLoading}
-              emptyMessage={navigationEmptyMessage}
-            />
-          </div>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AdminShellHeader
+        </SidebarHeader>
+        <SidebarContent className="px-2 py-4">
+          <AdminSidebarNav
             permissions={permissions}
-            isNavigationLoading={isNavigationLoading}
-            navigationEmptyMessage={navigationEmptyMessage}
+            isLoading={isNavigationLoading}
+            emptyMessage={navigationEmptyMessage}
           />
-          <main id="admin-main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            {children}
-          </main>
-        </div>
+        </SidebarContent>
+      </Sidebar>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AdminShellHeader />
+        <SidebarInset id="admin-main-content" tabIndex={-1} className="min-w-0 outline-none">
+          {children}
+        </SidebarInset>
       </div>
-    </div>
+    </SidebarProvider>
   );
 }

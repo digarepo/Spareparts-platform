@@ -5,6 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SidebarProvider } from '@spareparts/ui/components/ui/sidebar';
+
 import { PlatformAuthContext } from '../../lib/auth/platform-auth-context';
 import type { AdminAuthState } from '../../lib/auth/types';
 import { AdminAppShell } from './admin-app-shell';
@@ -49,6 +51,10 @@ function renderWithRouter(node: React.ReactNode, route = '/') {
   return { container, root };
 }
 
+function renderNavigation(node: React.ReactNode, route = '/') {
+  return renderWithRouter(<SidebarProvider>{node}</SidebarProvider>, route);
+}
+
 function renderShell(state: AdminAuthState, route = '/') {
   return renderWithRouter(
     <PlatformAuthContext.Provider
@@ -68,14 +74,14 @@ function renderShell(state: AdminAuthState, route = '/') {
 
 describe('AdminSidebarNav', () => {
   it('fails closed and hides all links when permissions are absent', () => {
-    const { container } = renderWithRouter(<AdminSidebarNav permissions={undefined} />);
+    const { container } = renderNavigation(<AdminSidebarNav permissions={undefined} />);
 
     expect(container.querySelectorAll('a')).toHaveLength(0);
     expect(container.textContent).toContain('No accessible administration areas.');
   });
 
   it('renders only exact permission-visible items and omits empty sections', () => {
-    const { container } = renderWithRouter(
+    const { container } = renderNavigation(
       <AdminSidebarNav permissions={['view:tenants', 'view:audit']} />,
     );
     const links = Array.from(container.querySelectorAll('a'));
@@ -88,7 +94,7 @@ describe('AdminSidebarNav', () => {
   });
 
   it('marks the parent navigation item active on detail routes and preserves touch targets', () => {
-    const { container } = renderWithRouter(
+    const { container } = renderNavigation(
       <AdminSidebarNav permissions={['view:tenants']} />,
       '/tenants/tenant_123',
     );
@@ -96,11 +102,13 @@ describe('AdminSidebarNav', () => {
 
     expect(link?.getAttribute('aria-current')).toBe('page');
     expect(link?.className).toContain('min-h-11');
-    expect(link?.className).toContain('bg-accent');
+    expect(link?.getAttribute('data-active')).toBe('true');
+    expect(link?.getAttribute('data-slot')).toBe('sidebar-menu-button');
+    expect(link?.getAttribute('data-sidebar')).toBe('menu-button');
   });
 
   it('renders navigation placeholders while access is resolving', () => {
-    const { container } = renderWithRouter(
+    const { container } = renderNavigation(
       <AdminSidebarNav permissions={['view:tenants']} isLoading />,
     );
 
@@ -113,14 +121,17 @@ describe('AdminAppShell', () => {
   it('composes the shell landmark structure and always displays the platform-scope indicator', () => {
     const { container } = renderShell(platformState(['view:tenants']));
 
-    expect(container.querySelector('main#admin-main-content')?.textContent).toContain(
-      'Route content',
-    );
+    const main = container.querySelector('main#admin-main-content');
+    expect(main?.textContent).toContain('Route content');
+    const shellHeader = container.querySelector('header');
+    expect(shellHeader).not.toBeNull();
+    expect(main?.contains(shellHeader)).toBe(false);
+    expect(container.querySelector('[data-slot="sidebar-inset"]')).toBe(main);
     expect(container.querySelector('a[href="#admin-main-content"]')?.textContent).toContain(
       'Skip to main content',
     );
-    expect(container.querySelector('aside')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Open navigation"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="sidebar"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Toggle navigation"]')).not.toBeNull();
     expect(container.textContent).toContain('Platform Scope');
   });
 
