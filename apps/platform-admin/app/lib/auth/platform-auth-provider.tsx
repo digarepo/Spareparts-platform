@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { addApiUnauthorizedHandler } from '../api';
+import { scheduleAdminQueryCacheClear } from '../query/query-client';
 import { PlatformAuthContext } from './platform-auth-context';
 import { resolvePlatformAuth } from './resolve-platform-auth';
 import { clearStoredAuthTokens } from './session-storage';
@@ -12,7 +14,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
 
   const applyAuthState = useCallback(
     (nextState: AdminAuthState) => {
-      if (nextState.status === 'unauthenticated') queryClient.clear();
+      if (nextState.status === 'unauthenticated') scheduleAdminQueryCacheClear(queryClient);
       setState(nextState);
     },
     [queryClient],
@@ -25,9 +27,11 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
 
   const clearLocalSession = useCallback(() => {
     clearStoredAuthTokens();
-    queryClient.clear();
+    scheduleAdminQueryCacheClear(queryClient);
     setState({ status: 'unauthenticated' });
   }, [queryClient]);
+
+  useEffect(() => addApiUnauthorizedHandler(() => clearLocalSession()), [clearLocalSession]);
 
   useEffect(() => {
     const controller = new AbortController();

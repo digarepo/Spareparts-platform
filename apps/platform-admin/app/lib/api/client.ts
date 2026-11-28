@@ -7,6 +7,24 @@ import { createCorrelationId } from './correlation';
 import { ApiError, normalizeApiError } from './errors';
 
 export type ApiAuthMode = 'required' | 'optional' | 'none';
+export type ApiUnauthorizedHandler = (error: ApiError) => void;
+
+const unauthorizedHandlers = new Set<ApiUnauthorizedHandler>();
+
+export function addApiUnauthorizedHandler(handler: ApiUnauthorizedHandler): () => void {
+  unauthorizedHandlers.add(handler);
+  return () => unauthorizedHandlers.delete(handler);
+}
+
+function notifyUnauthorized(error: ApiError): void {
+  for (const handler of unauthorizedHandlers) {
+    try {
+      handler(error);
+    } catch {
+      continue;
+    }
+  }
+}
 
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -62,12 +80,14 @@ async function fetchJson<T>(
         : getStoredAccessToken();
 
   if (auth === 'required' && !token) {
-    throw new ApiError({
+    const error = new ApiError({
       status: 0,
       code: 'AUTH_TOKEN_MISSING',
       message: 'An authenticated API request was attempted without an access token.',
       correlationId,
     });
+    notifyUnauthorized(error);
+    throw error;
   }
 
   const headers: Record<string, string> = {
@@ -95,13 +115,15 @@ async function fetchJson<T>(
 
   if (!response.ok) {
     const payload = await parseErrorPayload(response);
-    throw new ApiError({
+    const error = new ApiError({
       status: response.status,
       code: errorCodeFromPayload(payload, response.status),
       message: errorMessageFromPayload(payload, response.statusText || 'Request failed'),
       correlationId: echoedCorrelationId,
       details: payload,
     });
+    if (response.status === 401 && auth !== 'none') notifyUnauthorized(error);
+    throw error;
   }
 
   let payload: unknown;

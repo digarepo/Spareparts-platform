@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
 
-import { AuthAccessState, AuthLoadingState } from '@/components/states/auth-access-state';
+import { Button } from '@spareparts/ui/components/ui/button';
+
+import {
+  AuthLoadingState,
+  ForbiddenState,
+  OperationalState,
+  UnauthenticatedState,
+} from '@/components/states';
 import { usePlatformAuth } from './platform-auth-context';
 import { evaluateRouteAccess, type AdminAccessRequirement } from './route-access';
 
@@ -17,45 +24,43 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
 
   if (decision.kind === 'unauthenticated') {
     return (
-      <AuthAccessState
-        title="Platform sign-in required"
-        description="This area is restricted to platform staff. Authentication is required before any administrative information can be shown."
-      />
+      <main className="min-h-dvh bg-background text-foreground">
+        <UnauthenticatedState />
+      </main>
     );
   }
 
   if (decision.kind === 'forbidden') {
     return (
-      <AuthAccessState
-        tone="warning"
-        title="Access not permitted"
-        description="Your authenticated identity does not have the platform permission required to view this area."
-        detail={
-          decision.requiredPermission
-            ? `Required permission: ${decision.requiredPermission}`
-            : undefined
-        }
-      />
+      <main className="min-h-dvh bg-background text-foreground">
+        <ForbiddenState requiredPermission={decision.requiredPermission} />
+      </main>
     );
   }
 
   if (decision.kind === 'unavailable') {
     return (
-      <AuthAccessState
-        tone="error"
-        title="Access status unavailable"
-        description="The platform could not verify access safely. No administrative information is shown while authentication state is uncertain."
-        detail={decision.correlationId ? `Reference: ${decision.correlationId}` : decision.reason}
-        action={
-          <button
-            type="button"
-            onClick={() => void refreshAuth()}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
-          >
-            Try again
-          </button>
-        }
-      />
+      <main className="min-h-dvh bg-background text-foreground">
+        <OperationalState
+          tone="error"
+          title="Access status unavailable"
+          description="The platform could not verify access safely. No administrative information is shown while authentication state is uncertain."
+          detail={
+            decision.correlationId
+              ? `Reference: ${decision.correlationId}`
+              : `Diagnostic: ${decision.reason}`
+          }
+          action={
+            <Button
+              type="button"
+              onClick={() => void refreshAuth()}
+              className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+            >
+              Try again
+            </Button>
+          }
+        />
+      </main>
     );
   }
 

@@ -1,7 +1,9 @@
 import type { ClientLoaderFunction, ClientLoaderFunctionArgs } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, ContractValidationError } from '../api';
+import { z } from 'zod';
+
+import { apiClient, ApiError, ContractValidationError } from '../api';
 import { adminQueryKeys } from './keys';
 import {
   AdminRouteLoadError,
@@ -36,6 +38,30 @@ describe('runAdminRoutePrefetch', () => {
 
     expect(result).toBeUndefined();
     expect(client.getQueryData(queryKey)).toEqual({ status: 'ok' });
+  });
+
+  it('clears the shared query cache when a blocking request cannot authenticate', async () => {
+    const client = getAdminQueryClient();
+    const cachedKey = [...adminQueryKeys.tenants(), 'prefetch-auth-loss-cache-test'] as const;
+    client.setQueryData(cachedKey, { privileged: true });
+
+    await expect(
+      runAdminRoutePrefetch(
+        {
+          blocking: [
+            {
+              queryKey: [...adminQueryKeys.tenants(), 'prefetch-auth-loss-request-test'] as const,
+              queryFn: () => apiClient.get('/tenants', { auth: 'required', schema: z.unknown() }),
+              retry: false,
+            },
+          ],
+        },
+        client,
+      ),
+    ).rejects.toMatchObject({ code: 'AUTH_TOKEN_MISSING' });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.getQueryData(cachedKey)).toBeUndefined();
   });
 
   it('does not fail route loading for non-critical warmup query failures', async () => {

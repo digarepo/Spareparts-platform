@@ -1,6 +1,7 @@
 import type { Route } from './+types/home';
 import { Welcome } from '../welcome/welcome';
 import { Button, Card, CardContent, CardHeader, CardTitle, ComponentExample } from '@spareparts/ui';
+import { AdminRouteErrorBoundary } from '../components/states';
 
 export function meta(_: Route.MetaArgs) {
   return [
@@ -15,4 +16,8 @@ export default function Home() {
       <ComponentExample />
     </div>
   );
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return <AdminRouteErrorBoundary error={error} />;
 }

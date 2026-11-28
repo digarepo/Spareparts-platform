@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiClient } from './client';
+import { apiClient, addApiUnauthorizedHandler } from './client';
 import { ApiError, ContractValidationError } from './errors';
 import { getStoredAccessToken } from '../auth/session-storage';
 
@@ -71,6 +71,52 @@ describe('admin apiClient', () => {
       status: 0,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('notifies the registered auth-loss handler for authenticated 401 responses', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('expired-token');
+    const onUnauthorized = vi.fn();
+    const cleanupUnauthorizedHandler = addApiUnauthorizedHandler(onUnauthorized);
+    fetchMock.mockResolvedValue(
+      jsonResponse({ message: 'expired' }, { status: 401, correlationId: 'corr-401' }),
+    );
+
+    await expect(apiClient.get('/privileged', { schema: z.unknown() })).rejects.toMatchObject({
+      status: 401,
+    });
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 401, correlationId: 'corr-401' }),
+    );
+    cleanupUnauthorizedHandler();
+  });
+
+  it('notifies the auth-loss handler when a required token is absent', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue(null);
+    const onUnauthorized = vi.fn();
+    const cleanupUnauthorizedHandler = addApiUnauthorizedHandler(onUnauthorized);
+
+    await expect(
+      apiClient.get('/privileged', { auth: 'required', schema: z.unknown() }),
+    ).rejects.toMatchObject({ code: 'AUTH_TOKEN_MISSING' });
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    cleanupUnauthorizedHandler();
+  });
+
+  it('does not treat anonymous endpoint 401 responses as platform auth loss', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    const onUnauthorized = vi.fn();
+    const cleanupUnauthorizedHandler = addApiUnauthorizedHandler(onUnauthorized);
+    fetchMock.mockResolvedValue(jsonResponse({ message: 'bad credentials' }, { status: 401 }));
+
+    await expect(
+      apiClient.post('/auth/login', {}, { auth: 'none', schema: z.unknown() }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    cleanupUnauthorizedHandler();
   });
 
   it('normalizes backend errors and preserves the response correlation id', async () => {
