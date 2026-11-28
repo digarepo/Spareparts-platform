@@ -1,0 +1,108 @@
+import { z } from 'zod';
+
+/**
+ * Storefront-safe checkout/order view schemas (STOREUI12-003).
+ *
+ * @remarks
+ * - Wire shapes: timestamps arrive as ISO strings, amounts as the
+ *   contracts' `CurrencyAmount` string ("123.45").
+ * - Cart itself is client-side intent; these cover server responses only.
+ */
+
+const IsoDate = z.string();
+
+export const AddressViewSchema = z.object({
+  street: z.string().min(1),
+  city: z.string().min(1),
+  state: z.string().min(1),
+  postalCode: z.string().optional(),
+  subCity: z.string().optional(),
+  woreda: z.string().optional(),
+  country: z.string().min(2).max(2),
+  phoneNumber: z.string().optional(),
+  alternativePhoneNumber: z.string().optional(),
+});
+export type AddressView = z.infer<typeof AddressViewSchema>;
+
+export const OrderItemViewSchema = z.object({
+  id: z.string().min(1),
+  orderId: z.string().min(1),
+  tenantId: z.string().min(1),
+  catalogVariantId: z.string().min(1),
+  inventoryReservationId: z.string().nullish(),
+  quantity: z.number().int().min(1),
+  unitPrice: z.string(),
+  totalPrice: z.string(),
+  productName: z.string(),
+  variantName: z.string(),
+  variantAttributes: z.record(z.string(), z.unknown()).nullish(),
+  pricingMetadata: z.record(z.string(), z.unknown()).optional(),
+  createdAt: IsoDate,
+});
+export type OrderItemView = z.infer<typeof OrderItemViewSchema>;
+
+export const OrderViewSchema = z.object({
+  id: z.string().min(1),
+  customerId: z.string().min(1),
+  statusId: z.string().min(1),
+  statusLabel: z.string(),
+  items: z.array(OrderItemViewSchema),
+  totals: z.object({
+    subtotalAmount: z.string(),
+    taxAmount: z.string(),
+    shippingAmount: z.string(),
+    totalAmount: z.string(),
+  }),
+  addresses: z.object({
+    shipping: AddressViewSchema,
+    billing: AddressViewSchema,
+  }),
+  timestamps: z.object({
+    createdAt: IsoDate,
+    confirmedAt: IsoDate.optional(),
+    shippedAt: IsoDate.optional(),
+    completedAt: IsoDate.optional(),
+    cancelledAt: IsoDate.optional(),
+  }),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+export type OrderView = z.infer<typeof OrderViewSchema>;
+
+export const OrderListViewSchema = z.object({
+  orders: z.array(OrderViewSchema),
+  pagination: z.object({
+    page: z.number().int(),
+    limit: z.number().int(),
+    total: z.number().int(),
+    totalPages: z.number().int(),
+  }),
+});
+export type OrderListView = z.infer<typeof OrderListViewSchema>;
+
+export const CheckoutStatusViewSchema = z.object({
+  cartId: z.string(),
+  status: z.enum(['eligible', 'converted', 'expired', 'not_found', 'access_denied']),
+  eligible: z.boolean(),
+  reasons: z.array(z.string()).optional(),
+});
+export type CheckoutStatusView = z.infer<typeof CheckoutStatusViewSchema>;
+
+/** Request body for POST /checkout/:cartId (server fills ids from auth). */
+export const PlaceOrderViewSchema = z.object({
+  shippingAddress: AddressViewSchema,
+  billingAddress: AddressViewSchema,
+  metadata: z
+    .object({
+      paymentMethod: z.enum(['mobile_money', 'bank_transfer', 'cash_on_delivery', 'card']),
+      deliveryNotes: z.string().max(500).optional(),
+      promoCode: z.string().max(50).optional(),
+    })
+    .optional(),
+});
+export type PlaceOrderView = z.infer<typeof PlaceOrderViewSchema>;
+
+export const AuthTokensViewSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().optional(),
+});
+export type AuthTokensView = z.infer<typeof AuthTokensViewSchema>;

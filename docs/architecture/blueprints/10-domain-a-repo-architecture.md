@@ -50,29 +50,29 @@ Runtime executables that wire the system together.
 
 **Responsibilities**
 
-* Process startup & shutdown
-* Dependency composition
-* Delivery mechanisms (HTTP, UI rendering)
-* Configuration and environment binding
+- Process startup & shutdown
+- Dependency composition
+- Delivery mechanisms (HTTP, UI rendering)
+- Configuration and environment binding
 
 **Non-Responsibilities**
 
-* Business rules
-* Domain validation
-* Infrastructure implementation details
+- Business rules
+- Domain validation
+- Infrastructure implementation details
 
 **Rules**
 
-* May depend on: `contracts`, `domains`, `shared`
-* Must NOT be depended on by any package
-* Must never define contracts
+- May depend on: `contracts`, `domains`, `shared`
+- Must NOT be depended on by any package
+- Must never define contracts
 
 **Examples**
 
-* Backend API
-* Admin UI
-* Seller UI
-* Customer Web App
+- Backend API
+- Admin UI
+- Seller UI
+- Customer Web App
 
 ---
 
@@ -83,27 +83,27 @@ The **business truth layer** of the platform.
 
 **Responsibilities**
 
-* Core business rules
-* Invariants and policies
-* Domain-specific workflows
-* Scope-aware logic (platform / tenant / customer)
+- Core business rules
+- Invariants and policies
+- Domain-specific workflows
+- Scope-aware logic (platform / tenant / customer)
 
 **Non-Responsibilities**
 
-* HTTP, UI, persistence, queues, caches
-* Framework or infrastructure knowledge
+- HTTP, UI, persistence, queues, caches
+- Framework or infrastructure knowledge
 
 **Rules**
 
-* May depend only on:
+- May depend only on:
+  - `shared`
+  - other domain packages (with justification)
 
-  * `shared`
-  * other domain packages (with justification)
-* Must NOT depend on:
+- Must NOT depend on:
+  - `apps`
+  - `infrastructure`
 
-  * `apps`
-  * `infrastructure`
-* **Own and define contracts** related to their domain
+- **Own and define contracts** related to their domain
 
 Domain packages are the **highest semantic authority** in the system.
 
@@ -116,26 +116,26 @@ Replaceable technical implementations.
 
 **Responsibilities**
 
-* Databases (Postgres, Redis)
-* Search (Elasticsearch)
-* Messaging, storage, third-party integrations
-* Framework bindings (ORMs, SDKs)
+- Databases (Postgres, Redis)
+- Search (Elasticsearch)
+- Messaging, storage, third-party integrations
+- Framework bindings (ORMs, SDKs)
 
 **Non-Responsibilities**
 
-* Business meaning
-* Policy decisions
-* Domain orchestration
+- Business meaning
+- Policy decisions
+- Domain orchestration
 
 **Rules**
 
-* Implement contracts defined by domains
-* May depend on:
+- Implement contracts defined by domains
+- May depend on:
+  - `contracts`
+  - `shared`
 
-  * `contracts`
-  * `shared`
-* Must NOT define domain concepts
-* Must NOT be imported directly by domains
+- Must NOT define domain concepts
+- Must NOT be imported directly by domains
 
 Infrastructure exists to **serve**, never to lead.
 
@@ -148,11 +148,11 @@ Stable, explicit interfaces between layers.
 
 **Responsibilities**
 
-* Data shapes
-* Interfaces
-* Boundary definitions
-* Input/output models
-* Capability contracts
+- Data shapes
+- Interfaces
+- Boundary definitions
+- Input/output models
+- Capability contracts
 
 **Ownership Rule (Critical)**
 
@@ -160,17 +160,17 @@ Stable, explicit interfaces between layers.
 
 **Rules**
 
-* No business logic
-* No framework imports
-* No infrastructure types
-* No application concerns
-* Immutable unless versioned intentionally
+- No business logic
+- No framework imports
+- No infrastructure types
+- No application concerns
+- Immutable unless versioned intentionally
 
 **Dependency Rules**
 
-* Defined by domains
-* Consumed by applications
-* Implemented by infrastructure
+- Defined by domains
+- Consumed by applications
+- Implemented by infrastructure
 
 Contracts are the **only legal crossing point** between layers.
 
@@ -183,23 +183,23 @@ Generic, boring, cross-cutting helpers.
 
 **Responsibilities**
 
-* Pure utility functions
-* Validation primitives
-* Formatting helpers
-* Constants
-* Type helpers
+- Pure utility functions
+- Validation primitives
+- Formatting helpers
+- Constants
+- Type helpers
 
 **Non-Responsibilities**
 
-* Business rules
-* Domain semantics
-* Stateful logic
+- Business rules
+- Domain semantics
+- Stateful logic
 
 **Rules**
 
-* Must be stateless
-* Must not depend on higher layers
-* Must remain generic enough to be deleted without impact
+- Must be stateless
+- Must not depend on higher layers
+- Must remain generic enough to be deleted without impact
 
 If a shared utility becomes “interesting,” it belongs in a domain.
 
@@ -221,20 +221,20 @@ shared
 
 ### Allowed
 
-* Application → Domain (via contracts)
-* Application → Contracts
-* Application → Shared
-* Domain → Shared
-* Infrastructure → Contracts
-* Infrastructure → Shared
+- Application → Domain (via contracts)
+- Application → Contracts
+- Application → Shared
+- Domain → Shared
+- Infrastructure → Contracts
+- Infrastructure → Shared
 
 ### Forbidden (Design Errors)
 
-* Domain → Application
-* Domain → Infrastructure
-* Shared → any higher layer
-* Application → Infrastructure directly
-* Any dependency that bypasses contracts
+- Domain → Application
+- Domain → Infrastructure
+- Shared → any higher layer
+- Application → Infrastructure directly
+- Any dependency that bypasses contracts
 
 Violations are **architectural faults**, not refactoring candidates.
 
@@ -244,29 +244,29 @@ Violations are **architectural faults**, not refactoring candidates.
 
 ### 4.1 Where Contracts Live
 
-* Physically: `/contracts/<domain-name>/`
-* Conceptually: **owned by the domain**
+- Physically: `/contracts/<domain-name>/`
+- Conceptually: **owned by the domain**
 
 ### 4.2 Who Can Change Contracts
 
-* Only the owning domain
-* With explicit impact consideration
-* With versioning if breaking
+- Only the owning domain
+- With explicit impact consideration
+- With versioning if breaking
 
 ### 4.3 What Contracts May Contain
 
-* Interfaces
-* Data schemas
-* Domain-level types
-* Capability boundaries
+- Interfaces
+- Data schemas
+- Domain-level types
+- Capability boundaries
 
 ### 4.4 What Contracts Must Never Contain
 
-* ORM entities
-* HTTP request/response objects
-* UI types
-* Framework decorators
-* Infrastructure-specific fields
+- ORM entities
+- HTTP request/response objects
+- UI types
+- Framework decorators
+- Infrastructure-specific fields
 
 Contracts describe **intent**, not implementation.
 
@@ -276,15 +276,15 @@ Contracts describe **intent**, not implementation.
 
 Package placement must respect **actor scopes**:
 
-* **Platform** logic → platform domains
-* **Tenant** logic → tenant domains
-* **Customer** logic → customer-facing domains
+- **Platform** logic → platform domains
+- **Tenant** logic → tenant domains
+- **Customer** logic → customer-facing domains
 
 Cross-scope logic:
 
-* Lives in **platform-level domain packages**
-* Is never duplicated
-* Is never embedded indirectly
+- Lives in **platform-level domain packages**
+- Is never duplicated
+- Is never embedded indirectly
 
 Scope leakage is a **structural violation**.
 
@@ -294,27 +294,27 @@ Scope leakage is a **structural violation**.
 
 This blueprint is:
 
-* **Stable**
-* **Enforceable**
-* **Higher priority than backlog items**
-* **Not overridden by convenience**
+- **Stable**
+- **Enforceable**
+- **Higher priority than backlog items**
+- **Not overridden by convenience**
 
 Structural changes require:
 
-* Explicit justification
-* Impact analysis
-* A dedicated backlog issue
+- Explicit justification
+- Impact analysis
+- A dedicated backlog issue
 
 ---
 
 ## 7. Anti-Patterns (Explicitly Disallowed)
 
-* `common/` or `misc/` packages
-* Mixed-responsibility packages
-* DTOs outside contract packages
-* UI importing domain internals
-* Infrastructure logic inside domains
-* Duplication to avoid dependency clarity
+- `common/` or `misc/` packages
+- Mixed-responsibility packages
+- DTOs outside contract packages
+- UI importing domain internals
+- Infrastructure logic inside domains
+- Duplication to avoid dependency clarity
 
 ---
 
@@ -322,11 +322,11 @@ Structural changes require:
 
 With this structure:
 
-* Ownership is unambiguous
-* Dependency direction is mechanically enforceable
-* Type leakage is structurally prevented
-* Parallel work is safe
-* Future service extraction is realistic
+- Ownership is unambiguous
+- Dependency direction is mechanically enforceable
+- Type leakage is structurally prevented
+- Parallel work is safe
+- Future service extraction is realistic
 
 ---
 
@@ -334,11 +334,3 @@ With this structure:
 
 **Status:** Ready for Approval
 Once approved, this becomes **non-negotiable architecture**.
-
----
-
-When you approve this, the **next Blueprint Domain** logically becomes:
-
-**Blueprint Domain B — Backend Module Architecture (NestJS boundary rules)**
-
-Say the word when ready.

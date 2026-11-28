@@ -1,4 +1,5 @@
 # Blueprint Domain Y — Admin Auditability, Safety & Failure Semantics
+
 **(Authoritative Source of Truth)**
 
 ---

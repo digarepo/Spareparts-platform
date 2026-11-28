@@ -1,4 +1,5 @@
 # Blueprint Domain AG — Migration, Cutover & Change Governance
+
 **(Authoritative Source of Truth)**
 
 ---

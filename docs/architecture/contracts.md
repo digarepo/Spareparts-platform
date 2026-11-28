@@ -7,4 +7,3 @@ manually edited.
 
 Any change to API behavior requires an explicit contract update before
 implementation.
-

@@ -16,6 +16,7 @@ build/
 .env
 .env.*.local
 .env.*
+!.env.example
 
 # IDE / OS
 .vscode/*
@@ -35,3 +36,20 @@ tools/**/*.csv
 .nx/cache
 .nx/workspace-data
 vite.config.*.timestamp*
+
+# --- Build & Tooling ---
+.nx/
+.react-router/
+apps/*/.react-router/types/
+.husky/_/
+.husky/hooks/
+
+# --- IDE & AI ---
+.continue/
+.cursor/
+.vscode/
+.idea/
+
+# --- OS/Temp ---
+.DS_Store
+*.log

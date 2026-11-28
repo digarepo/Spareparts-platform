@@ -1,4 +1,5 @@
 # Blueprint Domain AA — Seller Visibility & Mutation Boundaries
+
 **(Authoritative Source of Truth)**
 
 ---

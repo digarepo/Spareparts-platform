@@ -2,58 +2,47 @@
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "targetDefaults": {
     "build": {
-      "dependsOn": [
-        "^build",
-        "generate"
-      ],
-      "outputs": [
-        "{projectRoot}/dist"
-      ],
+      "dependsOn": ["^build", "generate"],
+      "outputs": ["{projectRoot}/dist"],
       "cache": true
     },
     "dev": {
-      "dependsOn": [
-        "generate"
-      ]
+      "dependsOn": ["^build", "generate"]
     },
     "typecheck": {
-      "dependsOn": [
-        "^typecheck"
-      ],
+      "dependsOn": ["^typecheck", "generate"],
       "cache": true
     },
     "preview": {
-      "dependsOn": [
-        "^preview"
-      ],
+      "dependsOn": ["^preview"],
       "cache": false
     },
     "generate": {
-      "cache": true
+      "cache": false
     },
     "migrate:dev": {
-      "dependsOn": [
-        "^migrate:dev"
-      ]
+      "dependsOn": ["^migrate:dev"]
     },
     "migrate:deploy": {
-      "dependsOn": [
-        "^migrate:deploy"
-      ]
+      "dependsOn": ["^migrate:deploy"]
+    },
+    "test": {
+      "dependsOn": ["^test", "generate"]
     }
   },
   "plugins": [
     {
-      "plugin": "@nx/eslint/plugin",
+      "plugin": "@nx/js/typescript",
       "options": {
-        "targetName": "lint"
+        "typecheck": {
+          "targetName": "typecheck"
+        }
       }
     },
     {
       "plugin": "@nx/vite/plugin",
       "options": {
         "buildTargetName": "build",
-        "testTargetName": "test",
         "serveTargetName": "serve",
         "devTargetName": "dev",
         "previewTargetName": "preview",
@@ -61,6 +50,13 @@
         "typecheckTargetName": "typecheck",
         "buildDepsTargetName": "build-deps",
         "watchDepsTargetName": "watch-deps"
+      }
+    },
+    {
+      "plugin": "@nx/vitest",
+      "include": ["**/vitest.config.{js,ts,mjs,mts,cjs,cts}"],
+      "options": {
+        "testTargetName": "test"
       }
     }
   ],
@@ -71,5 +67,9 @@
         "unitTestRunner": "none"
       }
     }
+  },
+  "analytics": true,
+  "affected": {
+    "legacy": true
   }
 }

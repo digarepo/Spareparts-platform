@@ -2,20 +2,43 @@
   "name": "@spareparts/db",
   "version": "0.1.0",
   "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "echo 'No build step for db package'",
+    "build": "tsc -p tsconfig.build.json && node ../../tooling/verify-build-artifacts.mjs packages/db package",
     "generate": "prisma generate --schema=prisma/schema.prisma",
     "migrate:dev": "prisma migrate dev --schema=prisma/schema.prisma",
     "migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
-    "db:seed": "ts-node --transpile-only src/seed/index.ts"
+    "db:seed": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\",\"allowImportingTsExtensions\":false}' src/seed/index.ts",
+    "db:seed:fixtures": "npm run db:seed -- --fixtures",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/client": "7.3.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "ioredis": "5.9.2"
   },
   "devDependencies": {
-    "prisma": "7.3.0",
+    "@types/node": "^20.6.0",
+    "argon2": "0.44.0",
+    "prisma": "7.10.1",
     "ts-node": "^10.9.1",
-    "@types/node": "^20.6.0"
+    "vitest": "4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "require": "./dist/client.js",
+      "default": "./dist/client.js"
+    },
+    "./package.json": "./package.json"
   }
 }

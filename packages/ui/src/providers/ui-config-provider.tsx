@@ -63,14 +63,12 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     outline: 'shadow-xs bg-background',
     combobox: 'gap-2 rounded-sm py-1.5 pr-8 pl-2',
     popover: 'rounded-md shadow-md ring-1 ring-foreground/10',
-    menuItem:
-      'gap-2 rounded-md px-2 py-1 text-xs/relaxed [&_svg]:size-3.5 data-inset:pl-7.5',
+    menuItem: 'gap-2 rounded-md px-2 py-1 text-xs/relaxed [&_svg]:size-3.5 data-inset:pl-7.5',
     menuContent: 'rounded-lg shadow-md ring-1 ring-foreground/10 p-1',
     fieldGroup: 'gap-7',
     fieldItem: 'gap-3',
     fieldLabel: 'has-[>[data-slot=field]]:rounded-md *:data-[slot=field]:p-3',
-    inputGroup:
-      'h-9 has-[[data-slot=input-group-control]:focus-visible]:ring-3',
+    inputGroup: 'h-9 has-[[data-slot=input-group-control]:focus-visible]:ring-3',
     inputGroupBg: 'bg-transparent',
     inputGroupAddon: 'pl-2 pr-2 has-[>button]:-ml-1 has-[>button]:-mr-1',
     inputGroupKbd: 'rounded-[calc(var(--radius)-5px)]',
@@ -85,8 +83,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
   nova: {
     radius: 'rounded-lg',
     alertContent: 'gap-4 p-4 data-[size=default]:sm:max-w-sm',
-    alertFooter:
-      '-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 sm:justify-end',
+    alertFooter: '-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 sm:justify-end',
     alertMedia: 'size-10 *:[svg]:size-6 sm:row-span-2',
     alertTitle: 'text-base',
     alertDesc: 'text-sm',
@@ -104,8 +101,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     outline: 'bg-background',
     combobox: 'gap-2 rounded-md py-1 pr-8 pl-1.5',
     popover: 'rounded-lg shadow-md ring-1 ring-foreground/10',
-    menuItem:
-      'gap-1.5 rounded-md px-1.5 py-1 text-sm [&_svg]:size-4 data-inset:pl-7',
+    menuItem: 'gap-1.5 rounded-md px-1.5 py-1 text-sm [&_svg]:size-4 data-inset:pl-7',
     menuContent: 'rounded-lg shadow-md ring-1 ring-foreground/10 p-1',
     fieldGroup: 'gap-5',
     fieldItem: 'gap-2',
@@ -113,8 +109,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     inputGroup:
       'h-8 has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-disabled:bg-input/50',
     inputGroupBg: 'bg-transparent',
-    inputGroupAddon:
-      'pl-2 pr-2 has-[>button]:ml-[-0.3rem] has-[>button]:mr-[-0.3rem]',
+    inputGroupAddon: 'pl-2 pr-2 has-[>button]:ml-[-0.3rem] has-[>button]:mr-[-0.3rem]',
     inputGroupKbd: 'rounded-[calc(var(--radius)-5px)]',
     selectTrigger:
       'data-[size=default]:h-8 data-[size=sm]:h-7 text-sm focus-visible:ring-3 aria-invalid:ring-3 bg-transparent',
@@ -145,17 +140,14 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     outline: 'bg-transparent',
     combobox: 'min-h-7 gap-2 rounded-md px-2 py-1 [&_svg]:size-3.5',
     popover: 'rounded-lg shadow-md ring-1 ring-foreground/10',
-    menuItem:
-      'gap-2 rounded-md px-2 py-1 text-[10px] [&_svg]:size-3.5 data-inset:pl-7.5',
+    menuItem: 'gap-2 rounded-md px-2 py-1 text-[10px] [&_svg]:size-3.5 data-inset:pl-7.5',
     menuContent: 'rounded-lg shadow-md ring-1 ring-foreground/10 p-1',
     fieldGroup: 'gap-4',
     fieldItem: 'gap-2',
     fieldLabel: 'has-[>[data-slot=field]]:rounded-md *:data-[slot=field]:p-2',
-    inputGroup:
-      'h-7 has-[[data-slot=input-group-control]:focus-visible]:ring-2',
+    inputGroup: 'h-7 has-[[data-slot=input-group-control]:focus-visible]:ring-2',
     inputGroupBg: 'bg-input/20',
-    inputGroupAddon:
-      'pl-2 pr-2 has-[>button]:ml-[-0.275rem] has-[>button]:mr-[-0.275rem]',
+    inputGroupAddon: 'pl-2 pr-2 has-[>button]:ml-[-0.275rem] has-[>button]:mr-[-0.275rem]',
     inputGroupKbd:
       'rounded-[calc(var(--radius-sm)-2px)] bg-muted-foreground/10 px-1 text-[0.625rem]',
     selectTrigger:
@@ -187,14 +179,12 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     outline: 'bg-input/30 hover:bg-input/50',
     combobox: 'gap-2.5 rounded-xl py-2 pr-8 pl-3',
     popover: 'rounded-2xl shadow-2xl ring-1 ring-foreground/5',
-    menuItem:
-      'gap-2.5 rounded-xl px-3 py-2 text-sm [&_svg]:size-4 data-inset:pl-9.5',
+    menuItem: 'gap-2.5 rounded-xl px-3 py-2 text-sm [&_svg]:size-4 data-inset:pl-9.5',
     menuContent: 'rounded-2xl shadow-2xl ring-1 ring-foreground/5 p-1',
     fieldGroup: 'gap-7',
     fieldItem: 'gap-3',
     fieldLabel: 'has-[>[data-slot=field]]:rounded-xl *:data-[slot=field]:p-4',
-    inputGroup:
-      'h-9 rounded-4xl has-[[data-slot=input-group-control]:focus-visible]:ring-[3px]',
+    inputGroup: 'h-9 rounded-4xl has-[[data-slot=input-group-control]:focus-visible]:ring-[3px]',
     inputGroupBg: 'bg-input/30',
     inputGroupAddon: 'pl-3 pr-3 has-[>button]:-ml-1 has-[>button]:-mr-1',
     inputGroupKbd: 'rounded-4xl bg-muted-foreground/10 px-1.5',
@@ -227,8 +217,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     outline: 'bg-background',
     combobox: 'gap-2 rounded-none py-2 pr-8 pl-2',
     popover: 'rounded-none shadow-md ring-1 ring-foreground/10',
-    menuItem:
-      'gap-2 rounded-none px-2 py-2 text-xs [&_svg]:size-4 data-inset:pl-7',
+    menuItem: 'gap-2 rounded-none px-2 py-2 text-xs [&_svg]:size-4 data-inset:pl-7',
     menuContent: 'rounded-none shadow-md ring-1 ring-foreground/10 p-0',
     fieldGroup: 'gap-5',
     fieldItem: 'gap-2',
@@ -236,8 +225,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     inputGroup:
       'h-8 rounded-none has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-disabled:bg-input/50',
     inputGroupBg: 'bg-transparent',
-    inputGroupAddon:
-      'pl-2 pr-2 has-[>button]:ml-[-0.3rem] has-[>button]:mr-[-0.3rem]',
+    inputGroupAddon: 'pl-2 pr-2 has-[>button]:ml-[-0.3rem] has-[>button]:mr-[-0.3rem]',
     inputGroupKbd: 'rounded-none',
     selectTrigger:
       'data-[size=default]:h-8 data-[size=sm]:h-7 text-xs focus-visible:ring-1 aria-invalid:ring-1 bg-transparent',
@@ -269,11 +257,8 @@ export function UIConfigProvider({
     [style],
   );
 
-  return (
-    <UIConfigContext.Provider value={value}>
-      {children}
-    </UIConfigContext.Provider>
-  );
+  return <UIConfigContext.Provider value={value}>{children}</UIConfigContext.Provider>;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const useUIStyle = () => useContext(UIConfigContext);

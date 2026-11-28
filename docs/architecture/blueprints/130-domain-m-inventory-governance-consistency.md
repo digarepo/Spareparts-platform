@@ -1,4 +1,5 @@
 # Blueprint Domain M — Inventory Governance, Consistency & Failure Guarantees
+
 **(Authoritative Source of Truth)**
 
 ---

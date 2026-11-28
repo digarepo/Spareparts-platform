@@ -10,6 +10,9 @@ import {
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider, UIConfigProvider } from '@spareparts/ui';
+import { StorefrontQueryProvider } from './lib/query';
+import { CustomerProvider } from './lib/auth/customer-context';
+import { CartProvider } from './lib/cart';
 
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -26,16 +29,27 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('ui-theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.classList.add(t)}catch(e){}`,
+          }}
+        />
         <Meta />
         <Links />
       </head>
       <body>
-        <UIConfigProvider style="mira">
-          <ThemeProvider defaultTheme="system">{children}</ThemeProvider>
+        <UIConfigProvider style="nova">
+          <ThemeProvider defaultTheme="system">
+            <StorefrontQueryProvider>
+              <CustomerProvider>
+                <CartProvider>{children}</CartProvider>
+              </CustomerProvider>
+            </StorefrontQueryProvider>
+          </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />
         <Scripts />
@@ -56,9 +70,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   if (isRouteErrorResponse(error)) {
     message = error.status === 404 ? '404' : 'Error';
     details =
-      error.status === 404
-        ? 'The requested page could not be found.'
-        : error.statusText || details;
+      error.status === 404 ? 'The requested page could not be found.' : error.statusText || details;
   } else if (import.meta.env.DEV && error && error instanceof Error) {
     details = error.message;
     stack = error.stack;

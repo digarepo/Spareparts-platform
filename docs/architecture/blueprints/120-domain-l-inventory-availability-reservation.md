@@ -1,4 +1,5 @@
 # Blueprint Domain L — Availability, Sellability & Reservation Semantics
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -44,6 +45,7 @@ On-hand inventory:
 - Is independent of reservations, allocations, or policy holds
 
 On-hand answers:
+
 > “How much stock exists under tenant control?”
 
 ---
@@ -75,6 +77,7 @@ Availability:
 - Is dynamic and context-sensitive
 
 Available answers:
+
 > “What portion of stock may be committed right now?”
 
 ---
@@ -104,6 +107,7 @@ Sellability:
 - Depends on multiple independent conditions
 
 Sellable answers:
+
 > “May a customer attempt to buy this?”
 
 ---
@@ -146,6 +150,7 @@ Reservation:
 - Does not guarantee fulfillment
 
 A reservation answers:
+
 > “This stock is being considered for possible commitment.”
 
 ---
@@ -176,6 +181,7 @@ Allocation:
 - Is not reversible without explicit compensating action
 
 An allocation answers:
+
 > “This stock is committed to fulfillment.”
 
 ---

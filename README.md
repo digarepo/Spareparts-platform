@@ -231,7 +231,7 @@ Domain Architecture
 └─ Customer Lifecycle
    ├─ AL  Returns & Refunds
    └─ AM  Customer Notification Governance
-   ```
+```
 
 Each domain has a **dedicated architecture blueprint** in the repository.
 
@@ -325,6 +325,7 @@ Layer
 contracts
 
 Implementation Location
+
 ```
 packages/contracts/src/catalog/
 ```
@@ -458,13 +459,13 @@ Violations are considered **architectural defects**.
 
 # Documentation Map
 
-| Document | Purpose |
-|--------|--------|
-| docs/architecture/overview.md | Architecture overview |
-| docs/architecture/blueprints/ | Domain architecture definitions |
-| docs/architecture/contracts.md | Contract governance |
-| docs/architecture/security.md | Security architecture |
-| docs/implementation/tasks/ | Implementation specifications |
+| Document                       | Purpose                         |
+| ------------------------------ | ------------------------------- |
+| docs/architecture/overview.md  | Architecture overview           |
+| docs/architecture/blueprints/  | Domain architecture definitions |
+| docs/architecture/contracts.md | Contract governance             |
+| docs/architecture/security.md  | Security architecture           |
+| docs/implementation/tasks/     | Implementation specifications   |
 
 ---
 

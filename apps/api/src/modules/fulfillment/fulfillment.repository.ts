@@ -1,0 +1,521 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { ulid } from 'ulid';
+import {
+  assertValidFulfillmentComposition,
+  assertValidShipmentComposition,
+  createFulfillmentTransitionEvent,
+  createShipmentTransitionEvent,
+} from '@spareparts/domains/fulfillment';
+import type {
+  AppendTrackingEventRequest,
+  CreateFulfillmentRequest,
+  CreateShipmentRequest,
+  RecordDeliveryConfirmationRequest,
+} from '@spareparts/contracts/fulfillment-delivery';
+import { PrismaService } from '../../prisma/prisma.service';
+
+type Tx = Prisma.TransactionClient;
+
+const fulfillmentInclude = {
+  items: { orderBy: { createdAt: 'asc' as const } },
+  statusHistory: { orderBy: { occurredAt: 'asc' as const } },
+};
+
+const shipmentInclude = {
+  items: { orderBy: { createdAt: 'asc' as const } },
+  statusHistory: { orderBy: { occurredAt: 'asc' as const } },
+};
+
+export type StoredFulfillment = Prisma.FulfillmentGetPayload<{
+  include: typeof fulfillmentInclude;
+}>;
+export type StoredShipment = Prisma.ShipmentGetPayload<{ include: typeof shipmentInclude }>;
+
+/**
+ * Persistence boundary for tenant fulfillment operations.
+ *
+ * @remarks Every composition, transition, and inventory conversion occurs in
+ * one transaction. Inventory allocations move reserved quantity to allocated
+ * quantity; fulfillment never decrements on-hand inventory directly.
+ */
+@Injectable()
+export class FulfillmentRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async listFulfillments(tenantId?: string): Promise<StoredFulfillment[]> {
+    return this.prisma.db.fulfillment.findMany({
+      where: tenantId ? { tenantId } : undefined,
+      include: fulfillmentInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async findFulfillment(id: string): Promise<StoredFulfillment | null> {
+    return this.prisma.db.fulfillment.findFirst({
+      where: { id },
+      include: fulfillmentInclude,
+    });
+  }
+
+  async createFulfillment(input: {
+    tenantId: string;
+    actorId: string;
+    request: CreateFulfillmentRequest;
+  }): Promise<StoredFulfillment> {
+    const fulfillmentId = ulid();
+    await this.prisma.db.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: input.request.orderId, tenantId: input.tenantId },
+        include: { items: true },
+      });
+      if (!order) throw new Error('ORDER_NOT_FOUND');
+      if (['cancelled', 'completed', 'failed', 'delivered'].includes(order.status)) {
+        throw new Error('ORDER_NOT_FULFILLABLE');
+      }
+
+      const existing = await tx.fulfillmentItem.findMany({
+        where: { fulfillment: { orderId: order.id, status: { not: 'cancelled' } } },
+        select: { orderItemId: true, quantity: true },
+      });
+      try {
+        assertValidFulfillmentComposition({
+          orderLines: order.items.map((item) => ({ id: item.id, quantity: item.quantity })),
+          requestedItems: input.request.items,
+          existingItems: existing,
+        });
+      } catch (error) {
+        throw new Error(`INVALID_COMPOSITION:${(error as Error).message}`, { cause: error });
+      }
+
+      await tx.fulfillment.create({
+        data: {
+          id: fulfillmentId,
+          tenantId: input.tenantId,
+          orderId: order.id,
+          fulfillmentMethod: input.request.method,
+        },
+      });
+      await tx.fulfillmentStatusHistory.create({
+        data: {
+          id: ulid(),
+          fulfillmentId,
+          tenantId: input.tenantId,
+          toStatus: 'created',
+          actorId: input.actorId,
+          actorType: 'tenant',
+          reason: input.request.reason,
+        },
+      });
+
+      const orderItems = new Map(order.items.map((item) => [item.id, item]));
+      for (const item of input.request.items) {
+        const orderItem = orderItems.get(item.orderItemId);
+        if (!orderItem) throw new Error('INVALID_COMPOSITION:unknown order line');
+        const fulfillmentItemId = ulid();
+        await tx.fulfillmentItem.create({
+          data: {
+            id: fulfillmentItemId,
+            fulfillmentId,
+            tenantId: input.tenantId,
+            orderItemId: item.orderItemId,
+            quantity: item.quantity,
+          },
+        });
+        await this.consumeReservedInventory(tx, {
+          tenantId: input.tenantId,
+          orderItemId: orderItem.id,
+          reservationId: orderItem.inventoryReservationId,
+          quantity: item.quantity,
+          fulfillmentItemId,
+        });
+      }
+    });
+
+    const created = await this.findFulfillment(fulfillmentId);
+    if (!created) throw new Error('FULFILLMENT_NOT_FOUND_AFTER_CREATE');
+    return created;
+  }
+
+  async transitionFulfillment(input: {
+    id: string;
+    status: Parameters<typeof createFulfillmentTransitionEvent>[0]['toStatus'];
+    actorId: string;
+    reason?: string;
+  }): Promise<StoredFulfillment | null> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const fulfillment = await tx.fulfillment.findFirst({
+        where: { id: input.id },
+        select: { id: true, status: true, fulfillmentMethod: true },
+      });
+      if (!fulfillment) return;
+
+      try {
+        createFulfillmentTransitionEvent({
+          fromStatus: fulfillment.status as never,
+          toStatus: input.status,
+          actorId: input.actorId,
+          reason: input.reason,
+          method: fulfillment.fulfillmentMethod as never,
+        });
+      } catch (error) {
+        throw new Error(`INVALID_TRANSITION:${(error as Error).message}`, { cause: error });
+      }
+
+      if (input.status === 'cancelled') {
+        const activeShipments = await tx.shipment.count({
+          where: { fulfillmentId: input.id, status: { not: 'failed' } },
+        });
+        if (activeShipments > 0) throw new Error('FULFILLMENT_HAS_ACTIVE_SHIPMENTS');
+        await this.reverseFulfillmentAllocations(tx, input.id);
+      }
+
+      const updated = await tx.fulfillment.updateMany({
+        where: { id: input.id, status: fulfillment.status },
+        data: { status: input.status },
+      });
+      if (updated.count !== 1) throw new Error('CONCURRENT_FULFILLMENT_MODIFICATION');
+      const tenantId = (
+        await tx.fulfillment.findUniqueOrThrow({
+          where: { id: input.id },
+          select: { tenantId: true },
+        })
+      ).tenantId;
+      await tx.fulfillmentStatusHistory.create({
+        data: {
+          id: ulid(),
+          fulfillmentId: input.id,
+          tenantId,
+          fromStatus: fulfillment.status,
+          toStatus: input.status,
+          actorId: input.actorId,
+          actorType: 'tenant',
+          reason: input.reason,
+        },
+      });
+    });
+    return this.findFulfillment(input.id);
+  }
+
+  async listShipments(tenantId?: string): Promise<StoredShipment[]> {
+    return this.prisma.db.shipment.findMany({
+      where: tenantId ? { tenantId } : undefined,
+      include: shipmentInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async findShipment(id: string): Promise<StoredShipment | null> {
+    return this.prisma.db.shipment.findFirst({ where: { id }, include: shipmentInclude });
+  }
+
+  async createShipment(input: {
+    tenantId: string;
+    actorId: string;
+    request: CreateShipmentRequest;
+  }): Promise<StoredShipment> {
+    const shipmentId = ulid();
+    await this.prisma.db.$transaction(async (tx) => {
+      const fulfillment = await tx.fulfillment.findFirst({
+        where: { id: input.request.fulfillmentId, tenantId: input.tenantId },
+        include: { items: true },
+      });
+      if (!fulfillment) throw new Error('FULFILLMENT_NOT_FOUND');
+      if (fulfillment.fulfillmentMethod !== 'carrier_delivery') {
+        throw new Error('FULFILLMENT_METHOD_NOT_SHIPPABLE');
+      }
+      if (!['packed', 'dispatched'].includes(fulfillment.status)) {
+        throw new Error('FULFILLMENT_NOT_READY_FOR_SHIPMENT');
+      }
+
+      const existing = await tx.shipmentItem.findMany({
+        where: { shipment: { fulfillmentId: fulfillment.id, status: { not: 'failed' } } },
+        select: { fulfillmentItemId: true, quantity: true },
+      });
+      try {
+        assertValidShipmentComposition({
+          fulfillmentItems: fulfillment.items.map((item) => ({
+            id: item.id,
+            quantity: item.quantity,
+          })),
+          requestedItems: input.request.items,
+          existingItems: existing,
+        });
+      } catch (error) {
+        throw new Error(`INVALID_COMPOSITION:${(error as Error).message}`, { cause: error });
+      }
+
+      await tx.shipment.create({
+        data: {
+          id: shipmentId,
+          tenantId: input.tenantId,
+          fulfillmentId: fulfillment.id,
+          carrier: input.request.carrier,
+          trackingNumber: input.request.trackingNumber,
+          shippingService: input.request.shippingService,
+        },
+      });
+      await tx.shipmentStatusHistory.create({
+        data: {
+          id: ulid(),
+          shipmentId,
+          tenantId: input.tenantId,
+          toStatus: 'created',
+          actorId: input.actorId,
+          actorType: 'tenant',
+          reason: input.request.reason,
+        },
+      });
+      for (const item of input.request.items) {
+        await tx.shipmentItem.create({
+          data: {
+            id: ulid(),
+            shipmentId,
+            tenantId: input.tenantId,
+            fulfillmentItemId: item.fulfillmentItemId,
+            quantity: item.quantity,
+          },
+        });
+      }
+    });
+
+    const created = await this.findShipment(shipmentId);
+    if (!created) throw new Error('SHIPMENT_NOT_FOUND_AFTER_CREATE');
+    return created;
+  }
+
+  async transitionShipment(input: {
+    id: string;
+    status: Parameters<typeof createShipmentTransitionEvent>[0]['toStatus'];
+    actorId: string;
+    reason?: string;
+  }): Promise<StoredShipment | null> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const shipment = await tx.shipment.findFirst({
+        where: { id: input.id },
+        select: { id: true, status: true, tenantId: true },
+      });
+      if (!shipment) return;
+      try {
+        createShipmentTransitionEvent({
+          fromStatus: shipment.status as never,
+          toStatus: input.status,
+          actorId: input.actorId,
+          reason: input.reason,
+        });
+      } catch (error) {
+        throw new Error(`INVALID_TRANSITION:${(error as Error).message}`, { cause: error });
+      }
+      const updated = await tx.shipment.updateMany({
+        where: { id: input.id, status: shipment.status },
+        data: { status: input.status },
+      });
+      if (updated.count !== 1) throw new Error('CONCURRENT_SHIPMENT_MODIFICATION');
+      await tx.shipmentStatusHistory.create({
+        data: {
+          id: ulid(),
+          shipmentId: input.id,
+          tenantId: shipment.tenantId,
+          fromStatus: shipment.status,
+          toStatus: input.status,
+          actorId: input.actorId,
+          actorType: 'tenant',
+          reason: input.reason,
+        },
+      });
+    });
+    return this.findShipment(input.id);
+  }
+
+  async appendTrackingEvent(input: {
+    shipmentId: string;
+    actorId: string;
+    request: AppendTrackingEventRequest;
+  }) {
+    const shipment = await this.prisma.db.shipment.findFirst({
+      where: { id: input.shipmentId },
+      select: { id: true },
+    });
+    if (!shipment) return null;
+    return this.prisma.db.trackingEvent.create({
+      data: {
+        id: ulid(),
+        shipmentId: input.shipmentId,
+        eventType: input.request.eventType,
+        eventTime: input.request.eventTime ? new Date(input.request.eventTime) : new Date(),
+        location: input.request.location,
+        description: input.request.description,
+        recordedBy: input.actorId,
+        actorType: 'tenant',
+      },
+    });
+  }
+
+  async getTracking(shipmentId: string) {
+    const [events, deliveryConfirmation] = await Promise.all([
+      this.prisma.db.trackingEvent.findMany({
+        where: { shipmentId },
+        orderBy: [{ eventTime: 'asc' }, { recordedAt: 'asc' }],
+      }),
+      this.prisma.db.deliveryConfirmation.findFirst({ where: { shipmentId } }),
+    ]);
+    return { events, deliveryConfirmation };
+  }
+
+  async recordDeliveryConfirmation(input: {
+    shipmentId: string;
+    actorId: string;
+    request: RecordDeliveryConfirmationRequest;
+  }) {
+    return this.prisma.db.$transaction(async (tx) => {
+      const shipment = await tx.shipment.findFirst({
+        where: { id: input.shipmentId },
+        select: { id: true, status: true },
+      });
+      if (!shipment) return null;
+      const existing = await tx.deliveryConfirmation.findFirst({
+        where: { shipmentId: input.shipmentId },
+        select: { id: true },
+      });
+      if (shipment.status !== 'delivered') throw new Error('SHIPMENT_NOT_DELIVERED');
+      if (existing) throw new Error('DELIVERY_CONFIRMATION_EXISTS');
+      return tx.deliveryConfirmation.create({
+        data: {
+          id: ulid(),
+          shipmentId: input.shipmentId,
+          deliveredAt: input.request.deliveredAt ? new Date(input.request.deliveredAt) : new Date(),
+          recipientName: input.request.recipientName,
+          proofOfDelivery: input.request.proofOfDelivery as Prisma.InputJsonValue | undefined,
+          recordedBy: input.actorId,
+          actorType: 'tenant',
+        },
+      });
+    });
+  }
+
+  /**
+   * Reverses unconsumed fulfillment allocations as a compensating inventory
+   * action. If the order obligation is still active, quantity returns to the
+   * reservation so a replacement fulfillment can be created; if the order was
+   * cancelled independently, quantity simply leaves allocated state.
+   */
+  private async reverseFulfillmentAllocations(tx: Tx, fulfillmentId: string): Promise<void> {
+    const fulfillment = await tx.fulfillment.findUniqueOrThrow({
+      where: { id: fulfillmentId },
+      select: {
+        tenantId: true,
+        order: { select: { status: true } },
+        items: { select: { id: true, orderItemId: true } },
+      },
+    });
+    const keepReserved = fulfillment.order.status !== 'cancelled';
+
+    for (const item of fulfillment.items) {
+      const allocations = await tx.inventoryAllocation.findMany({
+        where: { referenceId: item.id, reversedAt: null },
+      });
+      for (const allocation of allocations) {
+        const inventoryReversal = await tx.inventoryItem.updateMany({
+          where: {
+            id: allocation.inventoryId,
+            tenantId: fulfillment.tenantId,
+            allocatedQuantity: { gte: allocation.quantity },
+          },
+          data: {
+            allocatedQuantity: { decrement: allocation.quantity },
+            reservedQuantity: keepReserved ? { increment: allocation.quantity } : undefined,
+          },
+        });
+        if (inventoryReversal.count !== 1) throw new Error('INVENTORY_ALLOCATION_REVERSAL_FAILED');
+        await tx.inventoryAllocation.update({
+          where: { id: allocation.id },
+          data: { reversedAt: new Date() },
+        });
+
+        if (keepReserved) {
+          const orderItem = await tx.orderItem.findUnique({
+            where: { id: item.orderItemId },
+            select: { inventoryReservationId: true },
+          });
+          if (orderItem?.inventoryReservationId) {
+            await tx.inventoryReservation.updateMany({
+              where: { id: orderItem.inventoryReservationId, tenantId: fulfillment.tenantId },
+              data: { status: 'active' },
+            });
+          }
+        }
+      }
+    }
+  }
+
+  private async consumeReservedInventory(
+    tx: Tx,
+    input: {
+      tenantId: string;
+      orderItemId: string;
+      reservationId: string | null;
+      quantity: number;
+      fulfillmentItemId: string;
+    },
+  ): Promise<void> {
+    if (!input.reservationId) throw new Error('INVENTORY_RESERVATION_REQUIRED');
+    const reservation = await tx.inventoryReservation.findFirst({
+      where: { id: input.reservationId, tenantId: input.tenantId },
+    });
+    if (!reservation || reservation.status !== 'active') {
+      throw new Error('INVENTORY_RESERVATION_UNAVAILABLE');
+    }
+
+    const orderFulfillmentItems = await tx.fulfillmentItem.findMany({
+      where: { orderItemId: input.orderItemId },
+      select: { id: true },
+    });
+    const activeAllocations = await tx.inventoryAllocation.findMany({
+      where: {
+        referenceId: { in: orderFulfillmentItems.map((item) => item.id) },
+        reversedAt: null,
+      },
+      select: { quantity: true },
+    });
+    const allocated = activeAllocations.reduce(
+      (total, allocation) => total + allocation.quantity,
+      0,
+    );
+    if (allocated + input.quantity > reservation.quantity) {
+      throw new Error('INVENTORY_ALLOCATION_EXCEEDS_RESERVATION');
+    }
+
+    const updated = await tx.inventoryItem.updateMany({
+      where: {
+        id: reservation.inventoryId,
+        tenantId: input.tenantId,
+        reservedQuantity: { gte: input.quantity },
+      },
+      data: {
+        reservedQuantity: { decrement: input.quantity },
+        allocatedQuantity: { increment: input.quantity },
+      },
+    });
+    if (updated.count !== 1) throw new Error('INSUFFICIENT_RESERVED_INVENTORY');
+
+    await tx.inventoryAllocation.create({
+      data: {
+        id: ulid(),
+        tenantId: input.tenantId,
+        inventoryId: reservation.inventoryId,
+        quantity: input.quantity,
+        purpose: 'fulfillment',
+        referenceId: input.fulfillmentItemId,
+      },
+    });
+
+    if (allocated + input.quantity === reservation.quantity) {
+      await tx.inventoryReservation.updateMany({
+        where: { id: reservation.id, tenantId: input.tenantId, status: 'active' },
+        data: { status: 'converted' },
+      });
+    }
+  }
+}

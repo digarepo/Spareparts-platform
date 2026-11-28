@@ -1,4 +1,5 @@
 # Blueprint Domain N — Cart & Order Intent Model
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -38,12 +39,13 @@ A **Cart** represents a **temporary expression of customer purchase intent**.
 
 A cart:
 
-- Captures *what a customer is considering*
+- Captures _what a customer is considering_
 - Is mutable and reversible
 - Exists prior to commitment
 - Has no contractual meaning
 
 A cart answers:
+
 > “What does the customer intend to buy right now?”
 
 ---
@@ -121,6 +123,7 @@ An order:
 - Anchors pricing, inventory allocation, and payment flows
 
 An order answers:
+
 > “What has the customer committed to buy?”
 
 ---

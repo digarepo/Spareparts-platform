@@ -1,4 +1,5 @@
 # Blueprint Domain H — Catalog Visibility & Publication State
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -10,7 +11,7 @@ This blueprint defines the **structural rules** governing **catalog visibility**
 Its purpose is to:
 
 - Prevent accidental exposure of tenant data
-- Separate *what exists* from *what is offered* and *who can see it*
+- Separate _what exists_ from _what is offered_ and _who can see it_
 - Ensure visibility and publication transitions are intentional, auditable, and reversible
 
 This document is **authoritative**.
@@ -22,12 +23,13 @@ Any catalog behavior that violates these rules is **non-compliant by design**.
 
 **Visibility** and **Publication** are distinct and must never be conflated.
 
-- **Publication** answers: *Is this product offered for sale?*
-- **Visibility** answers: *Who can see this product?*
+- **Publication** answers: _Is this product offered for sale?_
+- **Visibility** answers: _Who can see this product?_
 
 These dimensions are **independent**.
 
 A product may be:
+
 - Visible internally but not published
 - Published but not visible to customers
 - Neither visible nor published
@@ -195,6 +197,7 @@ All visibility and publication state transitions must be:
 Implicit transitions are forbidden.
 
 State transitions must not:
+
 - Cascade across tenants
 - Be triggered by inventory, pricing, or external signals
 - Change product identity or ownership

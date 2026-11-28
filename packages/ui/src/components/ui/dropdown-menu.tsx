@@ -28,7 +28,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        'flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0',
         dna.menuItem,
         className,
       )}
@@ -98,7 +98,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        'group/dropdown-menu-item relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
         dna.menuItem,
         className,
       )}
@@ -123,9 +123,9 @@ function DropdownMenuCheckboxItem({
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
       className={cn(
-        "relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        'relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
         dna.menuItem,
-        style === "maia" ? "pr-8 pl-3" : "pr-8 pl-2",
+        style === 'maia' ? 'pr-8 pl-3' : 'pr-8 pl-2',
         className,
       )}
       // This spread ensures 'checked' is only passed if it's NOT undefined
@@ -134,7 +134,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className={style === "mira" ? "size-3.5" : "size-4"} />
+          <CheckIcon className={style === 'mira' ? 'size-3.5' : 'size-4'} />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -156,9 +156,9 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        'relative flex cursor-default select-none items-center outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
         dna.menuItem,
-        style === "maia" ? "pr-8 pl-3" : "pr-8 pl-2",
+        style === 'maia' ? 'pr-8 pl-3' : 'pr-8 pl-2',
         className,
       )}
       {...props}
@@ -187,7 +187,7 @@ function DropdownMenuLabel({
       data-inset={inset}
       className={cn(
         'text-xs font-medium text-muted-foreground',
-        style === "maia" ? "px-3 py-2.5 data-inset:pl-9.5" : "px-2 py-1.5 data-inset:pl-7.5",
+        style === 'maia' ? 'px-3 py-2.5 data-inset:pl-9.5' : 'px-2 py-1.5 data-inset:pl-7.5',
         className,
       )}
       {...props}
@@ -208,10 +208,7 @@ function DropdownMenuSeparator({
   );
 }
 
-function DropdownMenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<'span'>) {
+function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
       data-slot="dropdown-menu-shortcut"

@@ -1,0 +1,387 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import type {
+  SearchConfigMutationResponse,
+  SearchIndexStatus,
+  SearchReindexResponse,
+} from '@spareparts/contracts/search';
+import {
+  SearchReindexRequestSchema,
+  SearchSynonymMutationSchema,
+  SearchWeightMutationSchema,
+} from '@spareparts/contracts/search';
+import { generateULID, type RequestContext } from '@spareparts/contracts';
+import { buildProductSearchDocument, type ProductProjectionFact } from '@spareparts/domains/search';
+import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  AuthContextManager,
+  type AuthContext,
+  type InternalSystemContext,
+} from '../../prisma/auth-context.extension';
+import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.module';
+import { Inject } from '@nestjs/common';
+import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
+import { SearchRelevanceConfigService } from '../search/search-relevance-config.service';
+
+type SearchInfraConfig = ReturnType<typeof validateSearchInfrastructureConfig>;
+
+@Injectable()
+export class SearchAdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly adapter: ElasticsearchSearchAdapter,
+    @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
+    private readonly relevanceConfig: SearchRelevanceConfigService,
+  ) {}
+
+  async upsertSynonyms(
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<SearchConfigMutationResponse> {
+    const parsed = SearchSynonymMutationSchema.parse(input);
+    return await this.writeRelevanceConfig({
+      scopeType: parsed.scope,
+      tenantId: parsed.tenantId,
+      configType: 'synonym',
+      key: parsed.key,
+      value: { terms: parsed.terms },
+      reason: parsed.reason,
+      changeType: 'synonym_updated',
+      actorId: auth.accountId,
+      correlationId: requestContext.correlationId,
+    });
+  }
+
+  async upsertWeights(
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<SearchConfigMutationResponse> {
+    const parsed = SearchWeightMutationSchema.parse(input);
+    return await this.writeRelevanceConfig({
+      scopeType: parsed.scope,
+      tenantId: parsed.tenantId,
+      configType: 'weight',
+      key: parsed.key,
+      value: { weights: parsed.weights },
+      reason: parsed.reason,
+      changeType: 'weights_updated',
+      actorId: auth.accountId,
+      correlationId: requestContext.correlationId,
+    });
+  }
+
+  async indexStatus(): Promise<SearchIndexStatus> {
+    const rows = await this.prisma.db.searchIndexMetadata.findMany({
+      orderBy: [{ indexName: 'asc' }, { version: 'desc' }],
+      take: 50,
+    });
+    const warnings: string[] = [];
+    try {
+      await this.adapter.ping();
+    } catch {
+      warnings.push('elasticsearch_unavailable');
+    }
+    return {
+      indexes: rows.map((row) => ({
+        id: row.id,
+        indexName: row.indexName,
+        entityType: row.entityType,
+        version: row.version,
+        mappingHash: row.mappingHash,
+        active: row.active,
+        rebuildState: row.rebuildState as 'building' | 'ready' | 'failed',
+        lastRebuildAt: row.lastRebuildAt?.toISOString() ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      warnings,
+    };
+  }
+
+  async reindex(
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<SearchReindexResponse> {
+    const parsed = SearchReindexRequestSchema.parse(input);
+    if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
+
+    const started = await this.startReindexMetadata(auth, requestContext, parsed.reason);
+    const physicalIndexName = `${this.config.productAlias}-v${started.version}`;
+    try {
+      const products = await this.scanProductProjectionFacts();
+      const documents = products.map((product) => buildProductSearchDocument(product));
+      await this.adapter.createProductIndex(physicalIndexName);
+      await this.adapter.indexProductDocuments(physicalIndexName, documents);
+      const indexedDocuments = await this.adapter.countIndexDocuments(physicalIndexName);
+      if (indexedDocuments !== products.length) {
+        throw new Error(
+          `Search reindex verification failed: indexed ${indexedDocuments} of ${products.length}`,
+        );
+      }
+      await this.adapter.swapProductIndexAlias(this.config.productAlias, physicalIndexName);
+      await this.completeReindexMetadata(started.id, auth, requestContext, parsed.reason);
+      this.relevanceConfig.invalidate();
+      return {
+        indexName: physicalIndexName,
+        version: started.version,
+        indexedDocuments,
+        sourceDocuments: products.length,
+        state: 'ready',
+      };
+    } catch (error) {
+      await this.failReindexMetadata(started.id, auth, requestContext, parsed.reason, error);
+      throw error;
+    }
+  }
+
+  private async writeRelevanceConfig(input: {
+    scopeType: 'global' | 'tenant';
+    tenantId?: string;
+    configType: 'synonym' | 'weight';
+    key: string;
+    value: Record<string, unknown>;
+    reason: string;
+    changeType: 'synonym_updated' | 'weights_updated';
+    actorId: string;
+    correlationId: string;
+  }): Promise<SearchConfigMutationResponse> {
+    const id = generateULID();
+    const result = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as any;
+        const prior = await tx.searchRelevanceConfig.findMany({
+          where: {
+            scopeType: input.scopeType,
+            tenantId: input.tenantId ?? null,
+            configType: input.configType,
+            key: input.key,
+            status: 'active',
+          },
+          orderBy: { version: 'desc' },
+        });
+        const nextVersion = ((prior[0]?.version as number | undefined) ?? 0) + 1;
+        await tx.searchRelevanceConfig.updateMany({
+          where: {
+            scopeType: input.scopeType,
+            tenantId: input.tenantId ?? null,
+            configType: input.configType,
+            key: input.key,
+            status: 'active',
+          },
+          data: { status: 'superseded' },
+        });
+        const created = await tx.searchRelevanceConfig.create({
+          data: {
+            id,
+            scopeType: input.scopeType,
+            tenantId: input.tenantId ?? null,
+            configType: input.configType,
+            key: input.key,
+            value: input.value,
+            version: nextVersion,
+            status: 'active',
+            reason: input.reason,
+            createdBy: input.actorId,
+          },
+        });
+        await tx.searchAuditLog.create({
+          data: {
+            id: generateULID(),
+            actorId: input.actorId,
+            actorScope: 'platform',
+            changeType: input.changeType,
+            entityType: 'search_relevance_config',
+            entityId: created.id,
+            beforeState: { active: prior },
+            afterState: { active: created },
+            reason: input.reason,
+            correlationId: input.correlationId,
+          },
+        });
+        return created;
+      },
+    );
+    this.relevanceConfig.invalidate();
+    return {
+      id: result.id,
+      scope: result.scopeType as 'global' | 'tenant',
+      tenantId: result.tenantId ?? undefined,
+      configType: result.configType as 'synonym' | 'weight',
+      key: result.key,
+      version: result.version,
+      status: 'active',
+    };
+  }
+
+  private async startReindexMetadata(
+    auth: AuthContext,
+    requestContext: RequestContext,
+    reason: string,
+  ) {
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const building = await tx.searchIndexMetadata.count({
+        where: { indexName: this.config.productAlias, rebuildState: 'building' },
+      });
+      if (building > 0) throw new ConflictException('A search reindex is already in progress');
+      const latest = await tx.searchIndexMetadata.findFirst({
+        where: { indexName: this.config.productAlias, entityType: 'product' },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const version = (latest?.version ?? 0) + 1;
+      const metadata = await tx.searchIndexMetadata.create({
+        data: {
+          id: generateULID(),
+          indexName: this.config.productAlias,
+          entityType: 'product',
+          version,
+          mappingHash: this.adapter.productMappingHash(),
+          active: false,
+          rebuildState: 'building',
+        },
+      });
+      await tx.searchAuditLog.create({
+        data: {
+          id: generateULID(),
+          actorId: auth.accountId,
+          actorScope: 'platform',
+          changeType: 'index_rebuild_started',
+          entityType: 'search_index_metadata',
+          entityId: metadata.id,
+          afterState: toJsonValue({
+            indexName: metadata.indexName,
+            version: metadata.version,
+            mappingHash: metadata.mappingHash,
+          }),
+          reason,
+          correlationId: requestContext.correlationId,
+        },
+      });
+      return metadata;
+    });
+  }
+
+  private async completeReindexMetadata(
+    metadataId: string,
+    auth: AuthContext,
+    requestContext: RequestContext,
+    reason: string,
+  ): Promise<void> {
+    await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const before = await tx.searchIndexMetadata.findUnique({ where: { id: metadataId } });
+      await tx.searchIndexMetadata.updateMany({
+        where: { indexName: this.config.productAlias, active: true, id: { not: metadataId } },
+        data: { active: false },
+      });
+      const after = await tx.searchIndexMetadata.update({
+        where: { id: metadataId },
+        data: {
+          active: true,
+          rebuildState: 'ready',
+          lastRebuildAt: new Date(),
+        },
+      });
+      await tx.searchAuditLog.create({
+        data: {
+          id: generateULID(),
+          actorId: auth.accountId,
+          actorScope: 'platform',
+          changeType: 'index_rebuild_completed',
+          entityType: 'search_index_metadata',
+          entityId: metadataId,
+          beforeState: toJsonValue(before),
+          afterState: toJsonValue(after),
+          reason,
+          correlationId: requestContext.correlationId,
+        },
+      });
+    });
+  }
+
+  private async failReindexMetadata(
+    metadataId: string,
+    auth: AuthContext,
+    requestContext: RequestContext,
+    reason: string,
+    error: unknown,
+  ): Promise<void> {
+    try {
+      await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+        const tx = txUnknown as any;
+        const before = await tx.searchIndexMetadata.findUnique({ where: { id: metadataId } });
+        const after = await tx.searchIndexMetadata.update({
+          where: { id: metadataId },
+          data: { active: false, rebuildState: 'failed' },
+        });
+        await tx.searchAuditLog.create({
+          data: {
+            id: generateULID(),
+            actorId: auth.accountId,
+            actorScope: 'platform',
+            changeType: 'index_rebuild_failed',
+            entityType: 'search_index_metadata',
+            entityId: metadataId,
+            beforeState: toJsonValue(before),
+            afterState: toJsonValue({
+              ...after,
+              errorName: error instanceof Error ? error.name : 'unknown',
+            }),
+            reason,
+            correlationId: requestContext.correlationId,
+          },
+        });
+      });
+    } catch {
+      return;
+    }
+  }
+
+  private async scanProductProjectionFacts(): Promise<ProductProjectionFact[]> {
+    const context: InternalSystemContext = {
+      accountId: 'search-product-reindex',
+      identityId: 'search-product-reindex',
+      scope: 'system',
+      isInternalSystem: true,
+      systemType: 'admin',
+      reason: 'project approved catalog discovery fields into search index',
+    };
+    return await AuthContextManager.withContext(context, async () => {
+      const products = await this.prisma.db.product.findMany({
+        include: {
+          variants: true,
+          taxonomy: { include: { taxonomy: true } },
+        },
+        orderBy: { id: 'asc' },
+      });
+      return products.map((product) => ({
+        id: product.id,
+        tenantId: product.tenantId,
+        slug: product.slug,
+        name: product.name,
+        status: product.status as 'draft' | 'published' | 'inactive',
+        description: product.description,
+        publishedAt: product.publishedAt,
+        updatedAt: product.updatedAt,
+        taxonomy: product.taxonomy.map((entry) => ({
+          taxonomyId: entry.taxonomyId,
+          taxonomy: entry.taxonomy ? { id: entry.taxonomy.id, label: entry.taxonomy.label } : null,
+        })),
+        variants: product.variants.map((variant) => ({
+          sku: variant.sku,
+          name: variant.name,
+          description: variant.description,
+          attributes: variant.attributes,
+        })),
+      }));
+    });
+  }
+}
+
+function toJsonValue(value: unknown): unknown {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}

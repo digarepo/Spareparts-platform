@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "CommonJS",
+    "module": "es2022",
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": "../..",
 
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
