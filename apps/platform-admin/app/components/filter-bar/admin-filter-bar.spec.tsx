@@ -1,0 +1,81 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+
+import { AdminFilterBar } from './admin-filter-bar';
+
+const filters = [
+  {
+    type: 'select' as const,
+    key: 'state',
+    label: 'Lifecycle',
+    allLabel: 'All lifecycles',
+    options: [
+      { value: 'active', label: 'Active' },
+      { value: 'suspended', label: 'Suspended' },
+    ],
+  },
+  { type: 'date-range' as const, key: 'updated', label: 'Updated date' },
+];
+
+function renderFilterBar(initialEntry = '/tenants') {
+  return renderToStaticMarkup(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AdminFilterBar
+        filters={filters}
+        search={{ key: 'q', label: 'Search tenants', placeholder: 'Search tenant records' }}
+      />
+    </MemoryRouter>,
+  );
+}
+
+describe('AdminFilterBar', () => {
+  it('renders text, select, date-range, and reset controls from shareable URL state', () => {
+    const html = renderFilterBar(
+      '/tenants?q=acme&state=active&updated_from=2026-02-01&updated_to=2026-02-28&page=3',
+    );
+
+    expect(html).toContain('data-slot="admin-filter-bar"');
+    expect(html).toContain('role="search"');
+    expect(html).toContain('data-slot="admin-filter-bar-search"');
+    expect(html).toContain('data-slot="admin-filter-bar-select"');
+    expect(html).toContain('data-slot="admin-filter-bar-date-range"');
+    expect(html).toContain('Search tenants');
+    expect(html).toContain('value="acme"');
+    expect(html).toContain('Lifecycle');
+    expect(html).toContain('aria-label="Lifecycle"');
+    expect(html).toContain('Updated date');
+    expect(html).toContain('value="2026-02-01"');
+    expect(html).toContain('value="2026-02-28"');
+    expect(html).toContain('max="2026-02-28"');
+    expect(html).toContain('min="2026-02-01"');
+    expect(html).toContain('Reset');
+  });
+
+  it('uses semantic date-range grouping and accessible date labels', () => {
+    const html = renderFilterBar('/tenants?updated_from=2026-02-01');
+
+    expect(html).toContain('<fieldset');
+    expect(html).toContain('<legend');
+    expect(html).toContain('aria-label="Updated date from"');
+    expect(html).toContain('aria-label="Updated date to"');
+  });
+
+  it('does not render reset chrome when managed URL filters are inactive', () => {
+    const html = renderFilterBar('/tenants?unrelated=kept');
+
+    expect(html).not.toContain('Reset');
+    expect(html).toContain('type="search"');
+  });
+
+  it('can hide text search for list pages that only need discrete filters', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdminFilterBar filters={filters} search={false} />
+      </MemoryRouter>,
+    );
+
+    expect(html).not.toContain('type="search"');
+    expect(html).toContain('Lifecycle');
+  });
+});

@@ -1,0 +1,281 @@
+/**
+ * Provides reusable URL-backed filter controls for platform-admin list pages.
+ *
+ * @remarks
+ * - **Scope:** platform-admin query-state composition.
+ * - **Authority:** the browser URL is the shareable source of truth for managed filter values.
+ * - **Invariants:** unrelated query parameters are preserved, empty values are removed, and page-like pagination state is reset when filters change.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { Search, X } from 'lucide-react';
+
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  cn,
+} from '@spareparts/ui';
+
+const allSelectValue = '__all';
+
+/** Configuration for the URL-backed text search control. */
+export interface AdminFilterBarSearchConfig {
+  /** Query parameter key; defaults to `q`. */
+  key?: string;
+  /** Accessible input label. */
+  label?: string;
+  /** Placeholder copy describing searchable records. */
+  placeholder?: string;
+  /** Debounce in milliseconds before text is reflected in the URL. */
+  debounceMs?: number;
+}
+
+/** One selectable filter option. */
+export interface AdminFilterBarSelectOption {
+  /** Shareable query-string value. */
+  value: string;
+  /** Visible option label. */
+  label: string;
+}
+
+/** Configuration for a URL-backed select filter. */
+export interface AdminFilterBarSelectFilterConfig {
+  type: 'select';
+  /** Query parameter key. */
+  key: string;
+  /** Accessible and visible filter label. */
+  label: string;
+  /** Ordered filter options. */
+  options: readonly AdminFilterBarSelectOption[];
+  /** Label for the unfiltered choice. */
+  allLabel?: string;
+}
+
+/** Configuration for a URL-backed inclusive date-range filter. */
+export interface AdminFilterBarDateRangeFilterConfig {
+  type: 'date-range';
+  /** Logical filter key used to derive default `key_from` and `key_to` parameters. */
+  key: string;
+  /** Accessible and visible filter label. */
+  label: string;
+  /** Optional custom start-date query parameter key. */
+  fromKey?: string;
+  /** Optional custom end-date query parameter key. */
+  toKey?: string;
+}
+
+/** Filter configuration accepted by the reusable filter bar. */
+export type AdminFilterBarFilterConfig =
+  | AdminFilterBarSelectFilterConfig
+  | AdminFilterBarDateRangeFilterConfig;
+
+/** Properties for the URL-backed admin filter bar. */
+export interface AdminFilterBarProps {
+  /** Search configuration; pass `false` to hide text search. */
+  search?: AdminFilterBarSearchConfig | false;
+  /** Ordered select and date-range filters. */
+  filters?: readonly AdminFilterBarFilterConfig[];
+  /** Optional classes applied to the filter region. */
+  className?: string;
+}
+
+function setOrDeleteParam(params: URLSearchParams, key: string, value: string | null | undefined) {
+  if (value == null || value === '') params.delete(key);
+  else params.set(key, value);
+}
+
+function dateKeys(filter: AdminFilterBarDateRangeFilterConfig) {
+  return {
+    from: filter.fromKey ?? `${filter.key}_from`,
+    to: filter.toKey ?? `${filter.key}_to`,
+  };
+}
+
+function allSelectValueFor(options: readonly AdminFilterBarSelectOption[]) {
+  let value = allSelectValue;
+  while (options.some((option) => option.value === value)) value = `_${value}`;
+  return value;
+}
+
+/**
+ * Renders reusable text, select, and date-range filters reflected in URL search parameters.
+ *
+ * @param props - Component props.
+ * @param props.search - Search configuration or `false` to hide text search.
+ * @param props.filters - Ordered select and date-range filters.
+ * @param props.className - Optional classes applied to the filter region.
+ * @returns A responsive URL-backed filter bar.
+ *
+ * @remarks
+ * Text input is debounced so typing does not create noisy history entries. Discrete select and
+ * date controls update immediately. All managed changes remove the conventional `page` parameter
+ * so a list does not remain on an invalid page after its result set changes.
+ */
+export function AdminFilterBar({ search, filters = [], className }: AdminFilterBarProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchKey = search === false ? undefined : (search?.key ?? 'q');
+  const searchValue = searchKey ? (searchParams.get(searchKey) ?? '') : '';
+  const [searchDraft, setSearchDraft] = useState(searchValue);
+  const debounceMs = search === false ? 300 : (search?.debounceMs ?? 300);
+
+  useEffect(() => {
+    setSearchDraft(searchValue);
+  }, [searchValue]);
+
+  useEffect(() => {
+    if (!searchKey || searchDraft === searchValue) return undefined;
+    const timeout = window.setTimeout(() => {
+      const next = new URLSearchParams(searchParams);
+      setOrDeleteParam(next, searchKey, searchDraft.trim());
+      next.delete('page');
+      setSearchParams(next, { replace: true });
+    }, debounceMs);
+    return () => window.clearTimeout(timeout);
+  }, [debounceMs, searchDraft, searchKey, searchParams, searchValue, setSearchParams]);
+
+  const managedKeys = useMemo(() => {
+    const keys = filters.flatMap((filter) =>
+      filter.type === 'select' ? [filter.key] : Object.values(dateKeys(filter)),
+    );
+    return searchKey ? [searchKey, ...keys] : keys;
+  }, [filters, searchKey]);
+
+  const hasActiveFilters = managedKeys.some((key) => Boolean(searchParams.get(key)));
+
+  const updateFilter = (key: string, value: string | null | undefined) => {
+    const next = new URLSearchParams(searchParams);
+    setOrDeleteParam(next, key, value);
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  const resetFilters = () => {
+    const next = new URLSearchParams(searchParams);
+    managedKeys.forEach((key) => next.delete(key));
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  return (
+    <section
+      aria-label="List filters"
+      className={cn('rounded-xl border bg-card p-3 shadow-xs', className)}
+      data-slot="admin-filter-bar"
+      role="search"
+    >
+      <div className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+        {search !== false ? (
+          <div
+            className="min-w-0 sm:col-span-2 xl:min-w-72 xl:max-w-md xl:flex-1"
+            data-slot="admin-filter-bar-search"
+          >
+            <label
+              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+              htmlFor={`filter-${searchKey}`}
+            >
+              {search?.label ?? 'Search'}
+            </label>
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                className="h-11 pl-9 sm:h-10"
+                id={`filter-${searchKey}`}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                placeholder={search?.placeholder ?? 'Search records'}
+                type="search"
+                value={searchDraft}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {filters.map((filter) => {
+          if (filter.type === 'select') {
+            const allValue = allSelectValueFor(filter.options);
+            const value = searchParams.get(filter.key) ?? allValue;
+            return (
+              <div className="min-w-0 xl:w-52" data-slot="admin-filter-bar-select" key={filter.key}>
+                <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  {filter.label}
+                </span>
+                <Select
+                  onValueChange={(nextValue) =>
+                    updateFilter(filter.key, nextValue === allValue ? null : nextValue)
+                  }
+                  value={value}
+                >
+                  <SelectTrigger aria-label={filter.label} className="h-11 w-full sm:h-10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={allValue}>{filter.allLabel ?? 'All'}</SelectItem>
+                    {filter.options.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          }
+
+          const keys = dateKeys(filter);
+          const fromValue = searchParams.get(keys.from) ?? '';
+          const toValue = searchParams.get(keys.to) ?? '';
+          return (
+            <fieldset
+              className="min-w-0 sm:col-span-2 xl:w-72 xl:col-span-auto"
+              data-slot="admin-filter-bar-date-range"
+              key={filter.key}
+            >
+              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+                {filter.label}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  aria-label={`${filter.label} from`}
+                  className="h-11 sm:h-10"
+                  max={toValue || undefined}
+                  onChange={(event) => updateFilter(keys.from, event.target.value)}
+                  type="date"
+                  value={fromValue}
+                />
+                <Input
+                  aria-label={`${filter.label} to`}
+                  className="h-11 sm:h-10"
+                  min={fromValue || undefined}
+                  onChange={(event) => updateFilter(keys.to, event.target.value)}
+                  type="date"
+                  value={toValue}
+                />
+              </div>
+            </fieldset>
+          );
+        })}
+
+        {hasActiveFilters ? (
+          <Button
+            className="h-11 sm:col-span-2 sm:h-10 sm:justify-self-end xl:col-span-auto xl:ml-auto"
+            data-slot="admin-filter-bar-reset"
+            onClick={resetFilters}
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" />
+            Reset
+          </Button>
+        ) : null}
+      </div>
+    </section>
+  );
+}

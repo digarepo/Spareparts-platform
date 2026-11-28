@@ -190,7 +190,7 @@ describe('AdminDataTable', () => {
         actions={[
           { id: 'hidden', label: 'Hidden action', hidden: true, onSelect: () => undefined },
         ]}
-        row={rows[0]}
+        row={rows[0]!}
       />,
     );
 

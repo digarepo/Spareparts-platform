@@ -8,10 +8,12 @@
  */
 
 import { useMemo } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { Badge } from '@spareparts/ui';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
+import { AdminFilterBar } from '../filter-bar/admin-filter-bar';
 import { AdminDataTable } from './admin-data-table';
 import {
   createAdminDataTableRowActionsColumn,
@@ -36,6 +38,7 @@ const copyByVariant: Record<
     primary: string;
     state: string;
     searchPlaceholder: string;
+    searchLabel: string;
     emptyState: string;
     rows: PreviewRow[];
   }
@@ -45,6 +48,7 @@ const copyByVariant: Record<
     primary: 'Tenant',
     state: 'Lifecycle',
     searchPlaceholder: 'Filter synthetic tenants',
+    searchLabel: 'Search tenants',
     emptyState: 'No synthetic tenants match the current filter.',
     rows: [
       ['Example Tenant Alpha', 'Active', 'Growth market', '2026-02-02 08:30 UTC', 'Low'],
@@ -78,6 +82,7 @@ const copyByVariant: Record<
     primary: 'Staff member',
     state: 'Access state',
     searchPlaceholder: 'Filter synthetic staff',
+    searchLabel: 'Search staff',
     emptyState: 'No synthetic staff records match the current filter.',
     rows: [
       [
@@ -129,6 +134,7 @@ const copyByVariant: Record<
     primary: 'Event',
     state: 'Outcome',
     searchPlaceholder: 'Filter synthetic audit events',
+    searchLabel: 'Search audit events',
     emptyState: 'No synthetic audit events match the current filter.',
     rows: [
       [
@@ -203,6 +209,37 @@ const previewRowActions: readonly AdminDataTableRowAction<PreviewRow>[] = [
  */
 export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePreviewVariant }) {
   const copy = copyByVariant[variant];
+  const [searchParams] = useSearchParams();
+  const query = (searchParams.get('q') ?? '').trim().toLowerCase();
+  const stateFilter = searchParams.get('state') ?? '';
+  const updatedFrom = searchParams.get('updated_from') ?? '';
+  const updatedTo = searchParams.get('updated_to') ?? '';
+  const stateOptions = useMemo(
+    () =>
+      Array.from(new Set(copy.rows.map((row) => row.state))).map((state) => ({
+        label: state,
+        value: state,
+      })),
+    [copy.rows],
+  );
+  const filteredRows = useMemo(
+    () =>
+      copy.rows.filter((row) => {
+        const rowDate = row.updatedAt.slice(0, 10);
+        const matchesQuery =
+          !query ||
+          [row.name, row.state, row.owner, row.updatedAt, row.risk].some((value) =>
+            value.toLowerCase().includes(query),
+          );
+        return (
+          matchesQuery &&
+          (!stateFilter || row.state === stateFilter) &&
+          (!updatedFrom || rowDate >= updatedFrom) &&
+          (!updatedTo || rowDate <= updatedTo)
+        );
+      }),
+    [copy.rows, query, stateFilter, updatedFrom, updatedTo],
+  );
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -247,17 +284,32 @@ export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePrev
   );
 
   return (
-    <AdminDataTable
-      caption={copy.caption}
-      columns={columns}
-      data={copy.rows}
-      density="compact"
-      emptyState={copy.emptyState}
-      mobileLayout="cards"
-      pagination={{ pageSize: 5, pageSizeOptions: [5, 10, 20] }}
-      search={{ placeholder: copy.searchPlaceholder }}
-      stickyFirstColumn
-      toolbar={<Badge variant="secondary">Synthetic development fixture</Badge>}
-    />
+    <div className="space-y-3">
+      <AdminFilterBar
+        filters={[
+          {
+            type: 'select',
+            key: 'state',
+            label: copy.state,
+            allLabel: `All ${copy.state.toLowerCase()} values`,
+            options: stateOptions,
+          },
+          { type: 'date-range', key: 'updated', label: 'Updated date' },
+        ]}
+        search={{ key: 'q', label: copy.searchLabel, placeholder: copy.searchPlaceholder }}
+      />
+      <AdminDataTable
+        caption={copy.caption}
+        columns={columns}
+        data={filteredRows}
+        density="compact"
+        emptyState={copy.emptyState}
+        mobileLayout="cards"
+        pagination={{ pageSize: 5, pageSizeOptions: [5, 10, 20] }}
+        search={false}
+        stickyFirstColumn
+        toolbar={<Badge variant="secondary">Synthetic development fixture</Badge>}
+      />
+    </div>
   );
 }
