@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+import { TenantIdSchema } from '../ids';
+
+/** Tenant lifecycle states currently governed by the platform. */
+export const AdminTenantStatusSchema = z.enum(['active', 'suspended']);
+export type AdminTenantStatus = z.infer<typeof AdminTenantStatusSchema>;
+
+function isExactUtcCalendarDate(value: string): boolean {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() + 1 === month &&
+    date.getUTCDate() === day
+  );
+}
+
+const tenantDateParameterSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isExactUtcCalendarDate, {
+    message: 'Expected a valid calendar date',
+  });
+
+/** Query-string contract for the bounded platform tenant directory. */
+export const AdminTenantListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(160).optional(),
+    status: AdminTenantStatusSchema.optional(),
+    created_from: tenantDateParameterSchema.optional(),
+    created_to: tenantDateParameterSchema.optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    page_size: z.coerce
+      .number()
+      .int()
+      .refine((value) => [10, 20, 50].includes(value), {
+        message: 'Expected page_size to be one of 10, 20, or 50',
+      })
+      .default(10),
+  })
+  .superRefine((value, context) => {
+    if (
+      value.created_from &&
+      value.created_to &&
+      Date.parse(`${value.created_from}T00:00:00.000Z`) >
+        Date.parse(`${value.created_to}T00:00:00.000Z`)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['created_to'],
+        message: 'created_to must not precede created_from',
+      });
+    }
+  });
+export type AdminTenantListQuery = z.infer<typeof AdminTenantListQuerySchema>;
+
+/** Minimal platform-safe tenant row exposed in the read-only directory. */
+export const AdminTenantListItemSchema = z.object({
+  id: TenantIdSchema,
+  name: z.string().min(1),
+  status: AdminTenantStatusSchema,
+  createdAt: z.iso.datetime(),
+});
+export type AdminTenantListItem = z.infer<typeof AdminTenantListItemSchema>;
+
+/** Bounded paginated response contract for the platform tenant directory. */
+export const AdminTenantListResponseSchema = z.object({
+  tenants: z.array(AdminTenantListItemSchema),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+export type AdminTenantListResponse = z.infer<typeof AdminTenantListResponseSchema>;

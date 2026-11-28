@@ -13,13 +13,22 @@ datasource db {
 ///  * - Most tenant-scoped tables reference `tenantId`.
 ///  * - This model itself is platform-scoped (not filtered by tenant RLS).
 model Tenant {
-  id          String             @id
-  name        String
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  products    Product[]
-  memberships TenantMembership[]
+  id                     String                  @id
+  name                   String
+  /// *
+  ///    * Platform-governed tenant lifecycle status.
+  ///    *
+  ///    * Notes:
+  ///    * - String codes remain explicit and additive.
+  ///    * - Existing tenants are active unless platform governance suspends them.
+  status                 String                  @default("active")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  products               Product[]
+  memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
+
+  @@index([status, createdAt])
 }
 
 /// *

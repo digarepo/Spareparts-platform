@@ -229,7 +229,11 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
         {filters.map((filter) => {
           if (filter.type === 'select') {
             const allValue = allSelectValueFor(filter.options);
-            const value = searchParams.get(filter.key) ?? allValue;
+            const rawValue = searchParams.get(filter.key);
+            const value =
+              rawValue && filter.options.some((option) => option.value === rawValue)
+                ? rawValue
+                : allValue;
             return (
               <div className="min-w-0 xl:w-52" data-slot="admin-filter-bar-select" key={filter.key}>
                 <span className="mb-1.5 block text-xs font-medium text-muted-foreground">

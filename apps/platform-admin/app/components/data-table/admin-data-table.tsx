@@ -168,6 +168,10 @@ export interface AdminDataTableProps<TData extends object> {
   stickyHeader?: boolean;
   /** Row density for operational scanning. */
   density?: 'comfortable' | 'compact';
+  /** Called when a row is activated by pointer, Enter, or Space. */
+  onRowClick?: (row: TData) => void;
+  /** Accessible activation text rendered visually hidden inside the row content. */
+  rowClickLabel?: (row: TData) => string;
   /** Optional classes applied to the outer table region. */
   className?: string;
 }
@@ -200,6 +204,17 @@ function cellMinWidth(meta: AdminDataTableColumnMeta | undefined) {
 
 function stickyClass(enabled: boolean, isFirst: boolean) {
   return enabled && isFirst ? 'sticky left-0 z-10 border-r bg-card' : undefined;
+}
+
+function eventStartedInInteractiveControl(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        'a,button,input,select,textarea,summary,[role="button"],[role="link"],[data-row-interaction-stop]',
+      ),
+    )
+  );
 }
 
 function visibleColumnCount<TData extends object>(
@@ -279,6 +294,8 @@ function cardCells<TData extends object>(row: Row<AdminDataTableFeatures, TData>
  * @param props.stickyFirstColumn - Whether the first column remains visible during horizontal scrolling.
  * @param props.stickyHeader - Whether headers remain visible during vertical page scrolling.
  * @param props.density - Row density for operational scanning.
+ * @param props.onRowClick - Called when a row is activated by pointer, Enter, or Space.
+ * @param props.rowClickLabel - Accessible activation text rendered inside the row content.
  * @param props.className - Optional classes applied to the outer table region.
  * @returns A responsive operational data table with toolbar, semantic table/card content, states, and pagination.
  *
@@ -306,6 +323,8 @@ export function AdminDataTable<TData extends object>({
   stickyFirstColumn = false,
   stickyHeader = false,
   density = 'comfortable',
+  onRowClick,
+  rowClickLabel,
   className,
 }: AdminDataTableProps<TData>) {
   const paginationEnabled = pagination !== false;
@@ -521,7 +540,40 @@ export function AdminDataTable<TData extends object>({
             ? rows.map((row) => {
                 const { primary, secondary } = cardCells(row);
                 return (
-                  <article className="rounded-xl border bg-card p-4 shadow-xs" key={row.id}>
+                  <article
+                    className={cn(
+                      'rounded-xl border bg-card p-4 shadow-xs',
+                      onRowClick &&
+                        'cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    )}
+                    key={row.id}
+                    onClick={
+                      onRowClick
+                        ? (event) => {
+                            if (!eventStartedInInteractiveControl(event.target)) {
+                              onRowClick(row.original);
+                            }
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => {
+                            if (
+                              (event.key === 'Enter' || event.key === ' ') &&
+                              !eventStartedInInteractiveControl(event.target)
+                            ) {
+                              event.preventDefault();
+                              onRowClick(row.original);
+                            }
+                          }
+                        : undefined
+                    }
+                    tabIndex={onRowClick ? 0 : undefined}
+                  >
+                    {onRowClick && rowClickLabel ? (
+                      <span className="sr-only">{rowClickLabel(row.original)}</span>
+                    ) : null}
                     {primary ? (
                       <div className="mb-3 min-w-0 text-sm leading-6 font-semibold break-words">
                         <table.FlexRender cell={primary} />
@@ -641,7 +693,36 @@ export function AdminDataTable<TData extends object>({
 
             {!isLoading && hasRows
               ? rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    className={cn(
+                      onRowClick &&
+                        'cursor-pointer focus-visible:bg-muted/70 focus-visible:outline-none',
+                    )}
+                    key={row.id}
+                    onClick={
+                      onRowClick
+                        ? (event) => {
+                            if (!eventStartedInInteractiveControl(event.target)) {
+                              onRowClick(row.original);
+                            }
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => {
+                            if (
+                              (event.key === 'Enter' || event.key === ' ') &&
+                              !eventStartedInInteractiveControl(event.target)
+                            ) {
+                              event.preventDefault();
+                              onRowClick(row.original);
+                            }
+                          }
+                        : undefined
+                    }
+                    tabIndex={onRowClick ? 0 : undefined}
+                  >
                     {row.getVisibleCells().map((cell, index) => (
                       <TableCell
                         className={cn(
@@ -652,6 +733,9 @@ export function AdminDataTable<TData extends object>({
                         key={cell.id}
                         style={cellMinWidth(cell.column.columnDef.meta)}
                       >
+                        {index === 0 && onRowClick && rowClickLabel ? (
+                          <span className="sr-only">{rowClickLabel(row.original)}</span>
+                        ) : null}
                         <table.FlexRender cell={cell} />
                       </TableCell>
                     ))}

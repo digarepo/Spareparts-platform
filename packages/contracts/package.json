@@ -57,6 +57,11 @@
       "types": "./dist/search/index.d.ts",
       "require": "./dist/search/index.js",
       "default": "./dist/search/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "require": "./dist/admin/index.js",
+      "default": "./dist/admin/index.js"
     }
   }
 }

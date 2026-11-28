@@ -207,7 +207,7 @@ export function TenantStatusWidget() {
           title="Backend capability unavailable"
           description={
             query.data?.reason ??
-            'Tenant lifecycle status is not currently exposed through a platform-safe backend contract.'
+            'Tenant lifecycle status counts are not currently exposed through a platform-safe aggregate backend contract.'
           }
         />
       )}

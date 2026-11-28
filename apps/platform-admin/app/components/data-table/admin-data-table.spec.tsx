@@ -159,6 +159,19 @@ describe('AdminDataTable', () => {
     expect(html).toContain('[&amp;_th]:top-0');
   });
 
+  it('exposes keyboard-focusable row activation without adding operational actions implicitly', () => {
+    const html = renderTable({
+      onRowClick: () => undefined,
+      rowClickLabel: (row) => `Open detail for ${row.name}`,
+    });
+
+    expect(html).toContain('Open detail for Acme Fleet');
+    expect(html).not.toContain('aria-label="Open detail for Acme Fleet"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('cursor-pointer');
+    expect(html).not.toContain('Open actions for this row');
+  });
+
   it('supports a standard accessible row-actions column without sorting or hiding it', () => {
     const html = renderTable({
       columns: [

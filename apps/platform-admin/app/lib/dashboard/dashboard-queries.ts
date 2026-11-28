@@ -59,7 +59,7 @@ function capabilityStatus(reason: string): AdminDashboardCapabilityStatus {
 }
 
 const tenantStatusCapability = capabilityStatus(
-  'Tenant lifecycle status is not currently modeled or exposed through a platform-safe backend contract.',
+  'Tenant lifecycle status counts are not currently exposed through a platform-safe aggregate backend contract.',
 );
 const paymentsReliabilityCapability = capabilityStatus(
   'Privacy-safe aggregated payment reliability metrics are not currently exposed through a platform backend contract.',

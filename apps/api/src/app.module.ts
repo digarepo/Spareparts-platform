@@ -21,6 +21,7 @@ import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { RedisModule } from './redis/redis.module';
 import { SearchModule } from './modules/search/search.module';
 import { SearchAdminModule } from './modules/search-admin/search-admin.module';
+import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 
 /**
  * Root NestJS module for the API application.
@@ -45,6 +46,7 @@ import { SearchAdminModule } from './modules/search-admin/search-admin.module';
     RedisModule,
     SearchModule,
     SearchAdminModule,
+    TenantAdminModule,
   ],
   controllers: [HealthController],
   providers: [
@@ -59,6 +61,11 @@ import { SearchAdminModule } from './modules/search-admin/search-admin.module';
   ],
 })
 export class AppModule implements NestModule {
+  /**
+   * Applies request-context middleware to all API routes.
+   *
+   * @param consumer - Nest middleware composition consumer.
+   */
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(RequestContextMiddleware).forRoutes('*');
   }
