@@ -6,6 +6,12 @@ import type { Route } from './+types/home';
 import { AdminCard, AdminPage, AdminPageHeader, AdminSection } from '../components/page';
 import { AdminRouteErrorBoundary } from '../components/states';
 
+/**
+ * Provides document metadata for the temporary admin workspace placeholder.
+ *
+ * @param _ - React Router metadata arguments, currently unused by this static route.
+ * @returns The title and description metadata for the route.
+ */
 export function meta(_: Route.MetaArgs) {
   return [
     { title: 'Platform Administration' },
@@ -16,6 +22,12 @@ export function meta(_: Route.MetaArgs) {
   ];
 }
 
+/**
+ * Renders the temporary platform-administration workspace placeholder.
+ *
+ * @returns A static admin page that demonstrates the shared visual primitives without
+ * implying live operational status.
+ */
 export default function Home() {
   return (
     <AdminPage>
@@ -65,6 +77,13 @@ export default function Home() {
   );
 }
 
+/**
+ * Renders the safe error boundary for the admin workspace placeholder route.
+ *
+ * @param props - React Router error-boundary props.
+ * @param props.error - The route error intercepted by React Router.
+ * @returns The normalized administrative error state for route failures.
+ */
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return <AdminRouteErrorBoundary error={error} />;
 }

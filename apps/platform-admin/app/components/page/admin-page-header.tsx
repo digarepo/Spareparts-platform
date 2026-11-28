@@ -12,6 +12,23 @@ interface AdminPageHeaderProps {
   className?: string;
 }
 
+/**
+ * Renders the standard hierarchy and responsive action layout for an admin page header.
+ *
+ * @param props - Component props.
+ * @param props.title - Visible page title.
+ * @param props.eyebrow - Optional short contextual label displayed above the title.
+ * @param props.description - Optional explanatory page description.
+ * @param props.metadata - Optional non-interactive metadata or status content.
+ * @param props.actions - Optional page-level actions.
+ * @param props.titleAs - Optional heading level for nested or compact usage.
+ * @param props.className - Optional additional classes for the header element.
+ * @returns The responsive page-header element.
+ *
+ * @remarks
+ * Actions receive a minimum 44px touch height on small screens and may become inline
+ * actions from the small breakpoint upward.
+ */
 export function AdminPageHeader({
   title,
   eyebrow,

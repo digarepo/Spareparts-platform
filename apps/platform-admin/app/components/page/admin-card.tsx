@@ -22,6 +22,25 @@ interface AdminCardProps {
   contentClassName?: string;
 }
 
+/**
+ * Renders a reusable administrative summary or detail card using shared UI card primitives.
+ *
+ * @param props - Component props.
+ * @param props.title - Optional card title rendered with subsection heading semantics.
+ * @param props.description - Optional explanatory card description.
+ * @param props.icon - Optional decorative icon displayed beside the title.
+ * @param props.action - Optional card-level action.
+ * @param props.children - Optional detailed card body content.
+ * @param props.footer - Optional supporting or reference metadata.
+ * @param props.tone - Optional visual tone for the card surface.
+ * @param props.className - Optional additional classes for the card element.
+ * @param props.contentClassName - Optional additional classes for the content area.
+ * @returns A design-system card with consistent spacing, typography, and semantic hierarchy.
+ *
+ * @remarks
+ * The card is presentation-only. Operational trust states such as stale or degraded data
+ * must be supplied explicitly by the calling route.
+ */
 export function AdminCard({
   title,
   description,

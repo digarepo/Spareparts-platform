@@ -12,6 +12,22 @@ interface AdminSectionProps {
   contentClassName?: string;
 }
 
+/**
+ * Renders an accessibly labelled section within an administrative page.
+ *
+ * @param props - Component props.
+ * @param props.children - Content rendered inside the section.
+ * @param props.title - Optional visible section heading.
+ * @param props.description - Optional explanatory section description.
+ * @param props.actions - Optional section-level actions.
+ * @param props.id - Optional stable heading identifier used as the section label.
+ * @param props.className - Optional additional classes for the section element.
+ * @param props.contentClassName - Optional additional classes for the content wrapper.
+ * @returns A semantic section connected to its heading for assistive technology.
+ *
+ * @remarks
+ * The section label is exposed through `aria-labelledby` whenever a title is provided.
+ */
 export function AdminSection({
   children,
   title,

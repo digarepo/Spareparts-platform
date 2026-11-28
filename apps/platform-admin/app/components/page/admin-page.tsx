@@ -14,6 +14,19 @@ const widthClasses = {
   wide: 'max-w-[90rem]',
 } as const;
 
+/**
+ * Provides the bounded, mobile-first outer container for an administrative page.
+ *
+ * @param props - Component props.
+ * @param props.children - Page content rendered inside the bounded container.
+ * @param props.width - Optional maximum-width variant for the page.
+ * @param props.className - Optional additional classes for the inner page container.
+ * @returns The semantic main content container for an admin route.
+ *
+ * @remarks
+ * The container owns page spacing and maximum width only; authentication, navigation,
+ * and data fetching remain outside this presentational primitive.
+ */
 export function AdminPage({ children, width = 'default', className }: AdminPageProps) {
   return (
     <main className="min-h-dvh bg-background text-foreground">
