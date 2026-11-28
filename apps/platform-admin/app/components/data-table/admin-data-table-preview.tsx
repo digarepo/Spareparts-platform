@@ -13,6 +13,10 @@ import { Badge } from '@spareparts/ui';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminDataTable } from './admin-data-table';
+import {
+  createAdminDataTableRowActionsColumn,
+  type AdminDataTableRowAction,
+} from './admin-data-table-row-actions';
 
 /** Data-table preview domains supported by the current placeholder routes. */
 export type AdminDataTablePreviewVariant = 'tenants' | 'staff' | 'audit';
@@ -169,6 +173,27 @@ const copyByVariant: Record<
 
 const columnHelper = createAdminDataTableColumnHelper<PreviewRow>();
 
+const previewRowActions: readonly AdminDataTableRowAction<PreviewRow>[] = [
+  {
+    id: 'review',
+    label: 'Review record',
+    onSelect: () => undefined,
+  },
+  {
+    id: 'copy-reference',
+    label: 'Copy row reference',
+    disabled: (row) => !row.risk,
+    onSelect: () => undefined,
+  },
+  {
+    id: 'flag-review',
+    label: 'Flag for review',
+    destructive: true,
+    disabled: (row) => row.state === 'Suspended',
+    onSelect: () => undefined,
+  },
+];
+
 /**
  * Renders a development-only table populated with explicit synthetic records.
  *
@@ -212,6 +237,10 @@ export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePrev
             mobilePriority: 'hidden',
             minWidth: '11rem',
           },
+        }),
+        createAdminDataTableRowActionsColumn<PreviewRow>({
+          actions: previewRowActions,
+          triggerLabel: 'Open actions for synthetic row',
         }),
       ]),
     [copy, variant],

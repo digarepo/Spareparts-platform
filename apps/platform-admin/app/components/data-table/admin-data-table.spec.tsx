@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminDataTable } from './admin-data-table';
+import {
+  AdminDataTableRowActions,
+  createAdminDataTableRowActionsColumn,
+} from './admin-data-table-row-actions';
 
 interface TenantRow {
   name: string;
@@ -153,5 +157,43 @@ describe('AdminDataTable', () => {
 
     expect(html).toContain('[&amp;_th]:sticky');
     expect(html).toContain('[&amp;_th]:top-0');
+  });
+
+  it('supports a standard accessible row-actions column without sorting or hiding it', () => {
+    const html = renderTable({
+      columns: [
+        ...columns,
+        createAdminDataTableRowActionsColumn<TenantRow>({
+          actions: [
+            { id: 'review', label: 'Review tenant', onSelect: () => undefined },
+            {
+              id: 'suspend',
+              label: 'Suspend tenant',
+              destructive: true,
+              disabled: (row) => row.status === 'Suspended',
+              onSelect: () => undefined,
+            },
+          ],
+        }),
+      ],
+    });
+
+    expect(html).toContain('Actions');
+    expect(html).toContain('aria-label="Open actions for this row"');
+    expect(html).toContain('min-width:4.5rem');
+    expect(html.match(/aria-label="Open actions for this row"/g)).toHaveLength(2);
+  });
+
+  it('renders no row-action trigger when every action is hidden for the row', () => {
+    const html = renderToStaticMarkup(
+      <AdminDataTableRowActions
+        actions={[
+          { id: 'hidden', label: 'Hidden action', hidden: true, onSelect: () => undefined },
+        ]}
+        row={rows[0]}
+      />,
+    );
+
+    expect(html).toBe('');
   });
 });
