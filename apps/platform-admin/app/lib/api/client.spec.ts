@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiClient } from './client';
+import { ApiError, ContractValidationError } from './errors';
+import { getStoredAccessToken } from '../auth/session-storage';
+
+vi.mock('../auth/session-storage', () => ({
+  getStoredAccessToken: vi.fn(),
+}));
+
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
+
+function jsonResponse(
+  body: unknown,
+  init: { status?: number; correlationId?: string } = {},
+): Response {
+  const headers = new Headers({ 'content-type': 'application/json' });
+  if (init.correlationId) headers.set('x-correlation-id', init.correlationId);
+  return new Response(JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers,
+  });
+}
+
+describe('admin apiClient', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('attaches bearer auth and a generated correlation id', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await expect(apiClient.get('/auth/validate')).resolves.toEqual({ ok: true });
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = request.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer token-1');
+    expect(headers['x-correlation-id']).toEqual(expect.any(String));
+  });
+
+  it('omits auth for explicit anonymous requests', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await apiClient.post('/auth/login', { email: 'a@example.com' }, { auth: 'none' });
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = request.headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it('fails before transport when a required token is missing', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue(null);
+
+    await expect(apiClient.get('/auth/validate', { auth: 'required' })).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'AUTH_TOKEN_MISSING',
+      status: 0,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('normalizes backend errors and preserves the response correlation id', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { message: 'Forbidden resource', code: 'FORBIDDEN' },
+        { status: 403, correlationId: 'corr-server-1' },
+      ),
+    );
+
+    const promise = apiClient.get('/platform/secret');
+    await expect(promise).rejects.toBeInstanceOf(ApiError);
+    await expect(promise).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+      message: 'Forbidden resource',
+      correlationId: 'corr-server-1',
+    });
+  });
+
+  it('fails closed on response contract mismatch', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(jsonResponse({ unexpected: true }, { correlationId: 'corr-2' }));
+
+    const schema = z.object({ ok: z.literal(true) });
+    const promise = apiClient.get('/example', {}, schema);
+
+    await expect(promise).rejects.toBeInstanceOf(ContractValidationError);
+    await expect(promise).rejects.toMatchObject({ correlationId: 'corr-2' });
+  });
+
+  it('normalizes network failure without exposing transport details', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockRejectedValue(new TypeError('socket hang up'));
+
+    await expect(apiClient.get('/health')).rejects.toMatchObject({
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'The API is unreachable.',
+      correlationId: expect.any(String),
+    });
+  });
+});

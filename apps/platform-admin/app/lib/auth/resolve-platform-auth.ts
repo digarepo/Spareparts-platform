@@ -1,71 +1,68 @@
-import { API_BASE_URL } from './api-base';
+import { apiClient, ApiError, ContractValidationError } from '../api';
 import { PlatformAuthValidationResponseSchema } from './auth-validation.schema';
 import { clearStoredAuthTokens, getStoredAccessToken } from './session-storage';
 import type { AdminAuthState } from './types';
-
-function createCorrelationId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-}
 
 export async function resolvePlatformAuth(signal?: AbortSignal): Promise<AdminAuthState> {
   const accessToken = getStoredAccessToken();
   if (!accessToken) return { status: 'unauthenticated' };
 
-  const correlationId = createCorrelationId();
-
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/validate`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-        'x-correlation-id': correlationId,
-      },
-      signal,
-    });
+    const payload = await apiClient.get(
+      '/auth/validate',
+      { signal, accessToken, auth: 'required' },
+      PlatformAuthValidationResponseSchema,
+    );
 
-    const echoedCorrelationId = response.headers.get('x-correlation-id') ?? correlationId;
-
-    if (response.status === 401) {
-      clearStoredAuthTokens();
-      return { status: 'unauthenticated' };
-    }
-
-    if (!response.ok) {
-      return {
-        status: 'unavailable',
-        reason: `auth-validation-http-${response.status}`,
-        correlationId: echoedCorrelationId,
-      };
-    }
-
-    const payload: unknown = await response.json();
-    const parsed = PlatformAuthValidationResponseSchema.safeParse(payload);
-    if (!parsed.success || !parsed.data.valid || !parsed.data.user) {
+    if (!payload.valid || !payload.user) {
       return {
         status: 'unavailable',
         reason: 'auth-validation-contract-mismatch',
-        correlationId: echoedCorrelationId,
       };
     }
 
     return {
       status: 'authenticated',
       user: {
-        identityId: parsed.data.user.identityId,
-        accountId: parsed.data.user.accountId,
-        scope: parsed.data.user.scope,
-        tenantId: parsed.data.user.tenantId,
-        roles: parsed.data.user.roles ?? [],
-        permissions: parsed.data.user.permissions ?? [],
+        identityId: payload.user.identityId,
+        accountId: payload.user.accountId,
+        scope: payload.user.scope,
+        tenantId: payload.user.tenantId,
+        roles: payload.user.roles ?? [],
+        permissions: payload.user.permissions ?? [],
       },
     };
   } catch (error) {
-    if (signal?.aborted) return { status: 'unavailable', reason: 'auth-validation-aborted' };
-    return {
-      status: 'unavailable',
-      reason: error instanceof TypeError ? 'auth-api-unreachable' : 'auth-validation-failed',
-      correlationId,
-    };
+    if (error instanceof ContractValidationError) {
+      return {
+        status: 'unavailable',
+        reason: 'auth-validation-contract-mismatch',
+        correlationId: error.correlationId,
+      };
+    }
+
+    if (error instanceof ApiError) {
+      if (error.isUnauthorized) {
+        clearStoredAuthTokens();
+        return { status: 'unauthenticated' };
+      }
+
+      if (error.code === 'REQUEST_ABORTED') {
+        return { status: 'unavailable', reason: 'auth-validation-aborted' };
+      }
+
+      return {
+        status: 'unavailable',
+        reason:
+          error.code === 'NETWORK_ERROR'
+            ? 'auth-api-unreachable'
+            : error.status > 0
+              ? `auth-validation-http-${error.status}`
+              : 'auth-validation-failed',
+        correlationId: error.correlationId,
+      };
+    }
+
+    return { status: 'unavailable', reason: 'auth-validation-failed' };
   }
 }

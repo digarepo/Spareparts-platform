@@ -1,4 +1,3 @@
-export * from './api-base';
 export * from './auth-validation.schema';
 export * from './permissions';
 export * from './platform-auth-context';
