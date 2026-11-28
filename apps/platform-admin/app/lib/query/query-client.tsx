@@ -43,7 +43,14 @@ export function createAdminQueryClient(): QueryClient {
   });
 }
 
+let browserAdminQueryClient: QueryClient | undefined;
+
+export function getAdminQueryClient(): QueryClient {
+  browserAdminQueryClient ??= createAdminQueryClient();
+  return browserAdminQueryClient;
+}
+
 export function AdminQueryProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(() => createAdminQueryClient());
+  const [client] = useState(() => getAdminQueryClient());
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
