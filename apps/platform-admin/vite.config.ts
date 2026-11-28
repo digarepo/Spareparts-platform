@@ -8,7 +8,7 @@ export default defineConfig({
   server: { port: 3003 },
   plugins: [
     tailwindcss() as PluginOption,
-    reactRouter() as PluginOption,
+    ...(process.env.VITEST ? [] : [reactRouter() as PluginOption]),
     tsconfigPaths() as PluginOption,
     nxReadySignal(),
   ],
