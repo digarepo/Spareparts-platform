@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import { AdminRoutePlaceholderPage } from './admin-route-placeholder-page';
@@ -84,6 +85,22 @@ describe('admin page primitives', () => {
     expect(html).toContain('Route guarded');
     expect(html).toContain('Implementation pending');
     expect(html).toContain('Required permission: view:tenants');
+    expect(html).toContain('Last refreshed');
+    expect(html).toContain('Not available');
     expect(html).not.toContain('live platform health');
+  });
+
+  it('renders inventory-backed breadcrumbs on detail placeholders without exposing record identifiers', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdminRoutePlaceholderPage routeId="tenant-detail" />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('aria-label="Breadcrumb"');
+    expect(html).toContain('href="/tenants"');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('Tenant detail');
+    expect(html).not.toContain('tenant_123');
   });
 });

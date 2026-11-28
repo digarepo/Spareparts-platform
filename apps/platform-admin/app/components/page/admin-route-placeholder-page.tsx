@@ -11,10 +11,16 @@ import { ShieldCheck } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 
-import { getAdminPageRouteById, type AdminPageRouteDefinition } from '../../lib/navigation';
+import {
+  getAdminBreadcrumbsForRoute,
+  getAdminPageRouteById,
+  type AdminPageRouteDefinition,
+} from '../../lib/navigation';
+import { AdminBreadcrumbs } from './admin-breadcrumbs';
 import { AdminCard } from './admin-card';
 import { AdminPage } from './admin-page';
 import { AdminPageHeader } from './admin-page-header';
+import { AdminLastRefreshed } from './admin-last-refreshed';
 import { AdminSection } from './admin-section';
 
 /**
@@ -41,9 +47,11 @@ export interface AdminRoutePlaceholderPageProps {
 export function AdminRoutePlaceholderPage({ routeId }: AdminRoutePlaceholderPageProps) {
   const route = getAdminPageRouteById(routeId);
   if (!route) throw new Error(`Unknown admin route identifier: ${routeId}`);
+  const breadcrumbs = getAdminBreadcrumbsForRoute(routeId);
 
   return (
     <AdminPage>
+      {breadcrumbs.length > 1 ? <AdminBreadcrumbs items={breadcrumbs} /> : null}
       <AdminPageHeader
         eyebrow="Platform administration"
         title={route.title}
@@ -52,6 +60,7 @@ export function AdminRoutePlaceholderPage({ routeId }: AdminRoutePlaceholderPage
           <>
             <Badge variant="secondary">Route guarded</Badge>
             <Badge variant="secondary">Implementation pending</Badge>
+            <AdminLastRefreshed refreshedAt={null} />
           </>
         }
       />

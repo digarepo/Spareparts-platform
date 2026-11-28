@@ -9,6 +9,16 @@
 import { getAdminPageRouteById, type AdminPageRouteDefinition } from './route-inventory';
 
 /**
+ * Formats a page title using the consistent platform-admin document-title suffix.
+ *
+ * @param title - Inventory-backed page title without the application suffix.
+ * @returns The complete document title.
+ */
+export function formatAdminDocumentTitle(title: string) {
+  return `${title} | Platform Administration`;
+}
+
+/**
  * Returns title and description metadata for an inventory-backed admin route.
  *
  * @param routeId - Stable page-route identifier from the authoritative inventory.
@@ -28,7 +38,7 @@ export function getAdminRouteMeta(routeId: AdminPageRouteDefinition['id']) {
   if (!route) throw new Error(`Unknown admin route identifier: ${routeId}`);
 
   return [
-    { title: `${route.title} | Platform Administration` },
+    { title: formatAdminDocumentTitle(route.title) },
     { name: 'description', content: route.description },
   ];
 }

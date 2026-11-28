@@ -5,6 +5,7 @@
 import { FileQuestion } from 'lucide-react';
 
 import { OperationalState } from '../components/states';
+import { formatAdminDocumentTitle } from '../lib/navigation';
 
 /**
  * Provides document metadata for the guarded not-found route.
@@ -13,7 +14,7 @@ import { OperationalState } from '../components/states';
  */
 export function meta() {
   return [
-    { title: 'Page not found | Platform Administration' },
+    { title: formatAdminDocumentTitle('Page not found') },
     { name: 'description', content: 'The requested administrative page does not exist.' },
   ];
 }

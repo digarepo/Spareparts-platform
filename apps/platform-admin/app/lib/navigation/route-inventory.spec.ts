@@ -4,6 +4,7 @@ import {
   ADMIN_NAVIGATION_SECTIONS,
   ADMIN_ROUTES,
   findAdminRouteByPathname,
+  getAdminBreadcrumbsForRoute,
   getAdminNavigationSections,
   getVisibleAdminNavigationItems,
   isAdminPageRoute,
@@ -171,5 +172,58 @@ describe('permission-filtered navigation inventory', () => {
       'roles',
     ]);
     expect(items.some((item) => item.id.endsWith('-detail'))).toBe(false);
+  });
+});
+
+describe('admin breadcrumb inventory', () => {
+  it('builds hierarchical breadcrumbs for every detail route without exposing record identifiers', () => {
+    expect(getAdminBreadcrumbsForRoute('tenant-detail')).toEqual([
+      {
+        id: 'tenants',
+        title: 'Tenants',
+        path: '/tenants',
+        href: '/tenants',
+        current: false,
+      },
+      {
+        id: 'tenant-detail',
+        title: 'Tenant detail',
+        path: '/tenants/:tenantId',
+        href: undefined,
+        current: true,
+      },
+    ]);
+    expect(getAdminBreadcrumbsForRoute('staff-detail').map((item) => item.id)).toEqual([
+      'staff',
+      'staff-detail',
+    ]);
+    expect(getAdminBreadcrumbsForRoute('audit-detail').map((item) => item.id)).toEqual([
+      'audit',
+      'audit-detail',
+    ]);
+  });
+
+  it('keeps top-level routes as single current items and fails closed for unknown routes', () => {
+    expect(getAdminBreadcrumbsForRoute('tenants')).toEqual([
+      {
+        id: 'tenants',
+        title: 'Tenants',
+        path: '/tenants',
+        href: undefined,
+        current: true,
+      },
+    ]);
+    expect(getAdminBreadcrumbsForRoute('missing-route')).toEqual([]);
+  });
+
+  it('uses only valid inventory parents for detail breadcrumbs', () => {
+    const pageIds = new Set(ADMIN_ROUTES.filter(isAdminPageRoute).map((route) => route.id));
+
+    for (const route of ADMIN_ROUTES.filter(isAdminPageRoute)) {
+      if (route.breadcrumbParentId) {
+        expect(pageIds.has(route.breadcrumbParentId)).toBe(true);
+        expect(route.navigation).toBe(false);
+      }
+    }
   });
 });

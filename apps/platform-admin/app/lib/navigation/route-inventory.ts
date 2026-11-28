@@ -72,6 +72,8 @@ export interface AdminPageRouteDefinition {
   readonly resource: AdminResource;
   readonly access: AdminAccessRequirement;
   readonly navigation: boolean;
+  /** Stable parent page used to construct hierarchical breadcrumbs for detail routes. */
+  readonly breadcrumbParentId?: string;
   readonly features: readonly AdminRouteFeature[];
 }
 
@@ -98,6 +100,21 @@ export type AdminRouteDefinition = AdminPageRouteDefinition | AdminRedirectRoute
  */
 export interface AdminNavigationSectionWithItems extends AdminNavigationSection {
   readonly items: readonly AdminPageRouteDefinition[];
+}
+
+/**
+ * Describes one presentation-ready item in an administrative breadcrumb hierarchy.
+ *
+ * @remarks
+ * `href` is absent for the current page and for dynamic inventory paths that do not yet
+ * have a concrete, validated record context.
+ */
+export interface AdminBreadcrumbItem {
+  readonly id: string;
+  readonly title: string;
+  readonly path: string;
+  readonly href?: string;
+  readonly current: boolean;
 }
 
 /**
@@ -178,6 +195,7 @@ export const ADMIN_ROUTES: readonly AdminRouteDefinition[] = [
     resource: 'tenants',
     access: { action: 'view', resource: 'tenants' },
     navigation: false,
+    breadcrumbParentId: 'tenants',
     features: [
       { id: 'tenant-profile', label: 'Tenant profile', kind: 'read' },
       {
@@ -275,6 +293,7 @@ export const ADMIN_ROUTES: readonly AdminRouteDefinition[] = [
     resource: 'audit',
     access: { action: 'view', resource: 'audit' },
     navigation: false,
+    breadcrumbParentId: 'audit',
     features: [
       { id: 'audit-event-detail', label: 'Audit event detail', kind: 'read' },
       { id: 'audit-correlation-context', label: 'Audit correlation context', kind: 'read' },
@@ -322,6 +341,7 @@ export const ADMIN_ROUTES: readonly AdminRouteDefinition[] = [
     resource: 'staff',
     access: { action: 'view', resource: 'staff' },
     navigation: false,
+    breadcrumbParentId: 'staff',
     features: [
       { id: 'staff-access-posture', label: 'Staff access posture', kind: 'read' },
       { id: 'role-assignments', label: 'Role assignments', kind: 'governance-action' },
@@ -410,6 +430,54 @@ export function getAdminPageRouteById(
   return ADMIN_ROUTES.find(
     (route): route is AdminPageRouteDefinition => isAdminPageRoute(route) && route.id === routeId,
   );
+}
+
+/**
+ * Builds the ordered breadcrumb hierarchy for an inventory-backed page route.
+ *
+ * @param routeId - Stable page-route identifier from the authoritative inventory.
+ * @returns Ordered breadcrumb items from the highest ancestor to the current page, or an
+ * empty array when the route identifier is unknown.
+ *
+ * @remarks
+ * The current item is never linked. Dynamic ancestor paths are intentionally not linked
+ * because inventory metadata alone does not contain a safe concrete record label or href.
+ * Cyclic parent references fail closed by terminating the chain rather than looping.
+ *
+ * @example
+ * ```ts
+ * const items = getAdminBreadcrumbsForRoute('tenant-detail');
+ * // Tenants → Tenant detail
+ * ```
+ */
+export function getAdminBreadcrumbsForRoute(
+  routeId: AdminPageRouteDefinition['id'],
+): AdminBreadcrumbItem[] {
+  const route = getAdminPageRouteById(routeId);
+  if (!route) return [];
+
+  const chain: AdminPageRouteDefinition[] = [];
+  const seen = new Set<string>();
+  let current: AdminPageRouteDefinition | undefined = route;
+
+  while (current && !seen.has(current.id)) {
+    chain.unshift(current);
+    seen.add(current.id);
+    current = current.breadcrumbParentId
+      ? getAdminPageRouteById(current.breadcrumbParentId)
+      : undefined;
+  }
+
+  return chain.map((entry, index) => {
+    const isCurrent = index === chain.length - 1;
+    return {
+      id: entry.id,
+      title: entry.title,
+      path: entry.path,
+      href: isCurrent || entry.path.includes(':') ? undefined : entry.path,
+      current: isCurrent,
+    };
+  });
 }
 
 /**
