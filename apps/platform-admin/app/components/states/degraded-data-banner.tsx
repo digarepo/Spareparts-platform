@@ -1,3 +1,12 @@
+/**
+ * Provides the shared presentation primitive for partial, stale, and unavailable data states.
+ *
+ * @remarks
+ * - **Scope:** platform-admin presentation.
+ * - **Authority:** caller-supplied safe copy, timestamps, references, and recovery actions.
+ * - **Invariants:** degradation is explicit, meaning is textual as well as visual, and silent fallback is impossible.
+ */
+
 import type { ReactNode } from 'react';
 import { AlertTriangle, Clock3, CloudOff, type LucideIcon } from 'lucide-react';
 
@@ -32,6 +41,21 @@ const copyByKind: Record<DegradedDataKind, { title: string; icon: LucideIcon }> 
   },
 };
 
+/**
+ * Renders an explicit degraded-data banner.
+ *
+ * @param props - Component props.
+ * @param props.kind - Whether data is partial, stale, or unavailable.
+ * @param props.title - Optional safe title overriding the default kind-specific title.
+ * @param props.description - Safe explanation of the degradation.
+ * @param props.correlationId - Optional safe support reference.
+ * @param props.staleAt - Optional machine-readable timestamp for the last successful refresh.
+ * @param props.staleLabel - Optional visible timestamp label.
+ * @param props.action - Optional recovery action.
+ * @param props.live - Accessibility live-region urgency.
+ * @param props.className - Optional additional banner classes.
+ * @returns The degraded-data aside element.
+ */
 export function DegradedDataBanner({
   kind = 'partial',
   title,

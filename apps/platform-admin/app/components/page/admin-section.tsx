@@ -1,3 +1,12 @@
+/**
+ * Provides accessibly labelled sections for administrative page content.
+ *
+ * @remarks
+ * - **Scope:** platform-admin presentation.
+ * - **Authority:** caller-supplied headings, actions, content, and operational banners.
+ * - **Invariants:** sections remain presentation-only and expose headings correctly to assistive technology.
+ */
+
 import { useId, type ReactNode } from 'react';
 
 import { cn } from '@spareparts/ui/lib/utils';
@@ -7,6 +16,7 @@ interface AdminSectionProps {
   title?: string;
   description?: ReactNode;
   actions?: ReactNode;
+  banner?: ReactNode;
   id?: string;
   className?: string;
   contentClassName?: string;
@@ -20,6 +30,7 @@ interface AdminSectionProps {
  * @param props.title - Optional visible section heading.
  * @param props.description - Optional explanatory section description.
  * @param props.actions - Optional section-level actions.
+ * @param props.banner - Optional section-level degraded-data or operational banner.
  * @param props.id - Optional stable heading identifier used as the section label.
  * @param props.className - Optional additional classes for the section element.
  * @param props.contentClassName - Optional additional classes for the content wrapper.
@@ -33,6 +44,7 @@ export function AdminSection({
   title,
   description,
   actions,
+  banner,
   id,
   className,
   contentClassName,
@@ -70,6 +82,7 @@ export function AdminSection({
           ) : null}
         </div>
       ) : null}
+      {banner}
       <div className={cn('min-w-0', contentClassName)}>{children}</div>
     </section>
   );

@@ -1,9 +1,19 @@
+/**
+ * Provides the standard bounded page container for administrative routes.
+ *
+ * @remarks
+ * - **Scope:** platform-admin presentation.
+ * - **Authority:** caller-composed route content only.
+ * - **Invariants:** the component remains presentation-only, never creates another main landmark, and renders operational uncertainty only through caller-supplied banners.
+ */
+
 import type { ReactNode } from 'react';
 
 import { cn } from '@spareparts/ui/lib/utils';
 
 interface AdminPageProps {
   children: ReactNode;
+  banner?: ReactNode;
   width?: 'narrow' | 'default' | 'wide';
   className?: string;
 }
@@ -19,15 +29,16 @@ const widthClasses = {
  *
  * @param props - Component props.
  * @param props.children - Page content rendered inside the bounded container.
+ * @param props.banner - Optional page-level operational or degraded-data banner.
  * @param props.width - Optional maximum-width variant for the page.
  * @param props.className - Optional additional classes for the inner page container.
- * @returns The semantic main content container for an admin route.
+ * @returns The bounded content container for an admin route.
  *
  * @remarks
  * The container owns page spacing and maximum width only; the application shell owns
  * the document's semantic main landmark, navigation, authentication, and data boundaries.
  */
-export function AdminPage({ children, width = 'default', className }: AdminPageProps) {
+export function AdminPage({ children, banner, width = 'default', className }: AdminPageProps) {
   return (
     <div data-slot="admin-page" className="bg-background text-foreground">
       <div
@@ -37,6 +48,7 @@ export function AdminPage({ children, width = 'default', className }: AdminPageP
           className,
         )}
       >
+        {banner}
         {children}
       </div>
     </div>

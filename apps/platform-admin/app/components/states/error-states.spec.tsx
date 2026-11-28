@@ -87,6 +87,8 @@ describe('admin error state components', () => {
     expect(html).toContain('Showing stale data');
     expect(html).toContain('explicit stale-data warning');
     expect(html).toContain('corr-degraded');
+    expect(html).toContain('28 Nov 2026, 12:00:00 UTC');
+    expect(html).toContain('dateTime="2026-11-28T12:00:00.000Z"');
     expect(html).toContain('Retry');
     expect(html).not.toContain('sensitive outage internals');
   });

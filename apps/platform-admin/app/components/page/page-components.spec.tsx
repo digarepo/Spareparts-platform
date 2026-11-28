@@ -42,6 +42,30 @@ describe('admin page primitives', () => {
     expect(html).toContain('sm:flex-row');
   });
 
+  it('renders page-level degraded banners inside the standard page shell spacing', () => {
+    const html = renderToStaticMarkup(
+      <AdminPage banner={<div>Page degraded banner</div>}>
+        <div>Page content</div>
+      </AdminPage>,
+    );
+
+    expect(html).toContain('Page degraded banner');
+    expect(html.indexOf('Page degraded banner')).toBeLessThan(html.indexOf('Page content'));
+    expect(html).not.toContain('<main');
+  });
+
+  it('renders section-level degraded banners after the section header and before content', () => {
+    const html = renderToStaticMarkup(
+      <AdminSection title="Governance" banner={<div>Section degraded banner</div>}>
+        <div>Section content</div>
+      </AdminSection>,
+    );
+
+    expect(html).toContain('Section degraded banner');
+    expect(html.indexOf('Governance')).toBeLessThan(html.indexOf('Section degraded banner'));
+    expect(html.indexOf('Section degraded banner')).toBeLessThan(html.indexOf('Section content'));
+  });
+
   it('connects section headings for assistive technology', () => {
     const html = renderToStaticMarkup(
       <AdminSection title="Governance" description="Explicit controls">
