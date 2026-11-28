@@ -1,3 +1,12 @@
+/**
+ * Enforces fail-closed platform access before administrative route content renders.
+ *
+ * @remarks
+ * - **Scope:** platform
+ * - **Authority:** backend-resolved platform auth state and exact permission identifiers.
+ * - **Invariants:** protected content is never rendered for unauthenticated, unauthorized, or uncertain access states.
+ */
+
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 
@@ -18,6 +27,18 @@ interface RequirePlatformAccessProps {
   requirement?: AdminAccessRequirement;
 }
 
+/**
+ * Enforces platform authentication, scope, and optional exact permission requirements.
+ *
+ * @param props - Component props.
+ * @param props.children - Protected route content rendered only after access is allowed.
+ * @param props.requirement - Optional exact action and resource required for the route.
+ * @returns Protected content or a safe loading, unauthenticated, forbidden, or unavailable state.
+ *
+ * @remarks
+ * The component intentionally does not create a `main` landmark because the admin shell owns
+ * the single route-level main region.
+ */
 export function RequirePlatformAccess({ children, requirement }: RequirePlatformAccessProps) {
   const { state, refreshAuth } = usePlatformAuth();
   const location = useLocation();
@@ -66,44 +87,34 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
   if (decision.kind === 'loading') return <AuthLoadingState />;
 
   if (decision.kind === 'unauthenticated') {
-    return (
-      <main className="min-h-dvh bg-background text-foreground">
-        <UnauthenticatedState />
-      </main>
-    );
+    return <UnauthenticatedState />;
   }
 
   if (decision.kind === 'forbidden') {
-    return (
-      <main className="min-h-dvh bg-background text-foreground">
-        <ForbiddenState requiredPermission={decision.requiredPermission} />
-      </main>
-    );
+    return <ForbiddenState requiredPermission={decision.requiredPermission} />;
   }
 
   if (decision.kind === 'unavailable') {
     return (
-      <main className="min-h-dvh bg-background text-foreground">
-        <OperationalState
-          tone="error"
-          title="Access status unavailable"
-          description="The platform could not verify access safely. No administrative information is shown while authentication state is uncertain."
-          detail={
-            decision.correlationId
-              ? `Reference: ${decision.correlationId}`
-              : `Diagnostic: ${decision.reason}`
-          }
-          action={
-            <Button
-              type="button"
-              onClick={() => void refreshAuth()}
-              className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
-            >
-              Try again
-            </Button>
-          }
-        />
-      </main>
+      <OperationalState
+        tone="error"
+        title="Access status unavailable"
+        description="The platform could not verify access safely. No administrative information is shown while authentication state is uncertain."
+        detail={
+          decision.correlationId
+            ? `Reference: ${decision.correlationId}`
+            : `Diagnostic: ${decision.reason}`
+        }
+        action={
+          <Button
+            type="button"
+            onClick={() => void refreshAuth()}
+            className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+          >
+            Try again
+          </Button>
+        }
+      />
     );
   }
 

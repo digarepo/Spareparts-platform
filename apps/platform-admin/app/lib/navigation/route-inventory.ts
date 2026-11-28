@@ -394,6 +394,25 @@ export function findAdminRouteByPathname(pathname: string): AdminRouteDefinition
 }
 
 /**
+ * Finds a page route definition by its stable inventory identifier.
+ *
+ * @param routeId - Stable page-route identifier from the authoritative inventory.
+ * @returns The matching page route definition, or `undefined` when the identifier is unknown.
+ *
+ * @example
+ * ```ts
+ * const route = getAdminPageRouteById('tenant-detail');
+ * ```
+ */
+export function getAdminPageRouteById(
+  routeId: AdminPageRouteDefinition['id'],
+): AdminPageRouteDefinition | undefined {
+  return ADMIN_ROUTES.find(
+    (route): route is AdminPageRouteDefinition => isAdminPageRoute(route) && route.id === routeId,
+  );
+}
+
+/**
  * Returns navigation sections containing only routes visible to the supplied permissions.
  *
  * @param permissions - Exact backend-provided permission identifiers for the current user.

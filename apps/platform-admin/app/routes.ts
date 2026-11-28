@@ -1,3 +1,27 @@
-import { type RouteConfig, index } from '@react-router/dev/routes';
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 
-export default [index('routes/home.tsx')] satisfies RouteConfig;
+/**
+ * Platform-admin route configuration backed by the authoritative route inventory.
+ *
+ * @remarks
+ * Every inventory and unknown application path renders inside the guarded layout. Leaf route
+ * modules remain thin placeholders until their dedicated feature implementation tasks.
+ */
+export default [
+  layout('routes/admin-guarded-layout.tsx', [
+    index('routes/home.tsx'),
+    route('dashboard', 'routes/dashboard.tsx'),
+    route('tenants', 'routes/tenants.tsx'),
+    route('tenants/:tenantId', 'routes/tenant-detail.tsx'),
+    route('staff', 'routes/staff.tsx'),
+    route('staff/:staffId', 'routes/staff-detail.tsx'),
+    route('roles', 'routes/roles.tsx'),
+    route('policies', 'routes/policies.tsx'),
+    route('search-governance', 'routes/search-governance.tsx'),
+    route('payments', 'routes/payments.tsx'),
+    route('audit', 'routes/audit.tsx'),
+    route('audit/:eventId', 'routes/audit-detail.tsx'),
+    route('system/health', 'routes/system-health.tsx'),
+    route('*', 'routes/not-found.tsx'),
+  ]),
+] satisfies RouteConfig;

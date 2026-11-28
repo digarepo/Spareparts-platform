@@ -6,3 +6,4 @@
  * single source of truth for shell navigation, guards, and breadcrumbs.
  */
 export * from './route-inventory';
+export * from './route-meta';

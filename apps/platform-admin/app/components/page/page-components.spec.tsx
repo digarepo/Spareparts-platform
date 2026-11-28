@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import Home from '../../routes/home';
+import { AdminRoutePlaceholderPage } from './admin-route-placeholder-page';
 import { AdminCard } from './admin-card';
 import { AdminPage } from './admin-page';
 import { AdminPageHeader } from './admin-page-header';
@@ -75,15 +75,15 @@ describe('admin page primitives', () => {
     expect(html).toContain('[&amp;_button]:min-h-11');
   });
 
-  it('uses the primitives in the visible admin placeholder without implying live operational status', () => {
-    const html = renderToStaticMarkup(<Home />);
+  it('uses the primitives in guarded route placeholders without implying live operational status', () => {
+    const html = renderToStaticMarkup(<AdminRoutePlaceholderPage routeId="tenants" />);
 
-    expect(html).toContain('Operational control plane');
-    expect(html).toContain('Workspace principles');
-    expect(html).toContain('Safety before convenience');
-    expect(html).toContain('Application shell in progress');
-    expect(html).toContain('does not represent live platform health');
-    expect(html).toContain('sm:grid-cols-2');
-    expect(html).toContain('xl:grid-cols-3');
+    expect(html).toContain('Tenants');
+    expect(html).toContain('Route boundary established');
+    expect(html).toContain('Protected administrative area');
+    expect(html).toContain('Route guarded');
+    expect(html).toContain('Implementation pending');
+    expect(html).toContain('Required permission: view:tenants');
+    expect(html).not.toContain('live platform health');
   });
 });
