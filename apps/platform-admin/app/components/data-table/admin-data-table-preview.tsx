@@ -7,13 +7,17 @@
  * - **Invariants:** examples are explicitly synthetic, never fetched, and never presented as live operational records.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Badge } from '@spareparts/ui';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminFilterBar } from '../filter-bar/admin-filter-bar';
+import {
+  GovernanceActionDialog,
+  type GovernanceActionOutcome,
+} from '../governance/governance-action-dialog';
 import { AdminDataTable } from './admin-data-table';
 import {
   createAdminDataTableRowActionsColumn,
@@ -179,27 +183,6 @@ const copyByVariant: Record<
 
 const columnHelper = createAdminDataTableColumnHelper<PreviewRow>();
 
-const previewRowActions: readonly AdminDataTableRowAction<PreviewRow>[] = [
-  {
-    id: 'review',
-    label: 'Review record',
-    onSelect: () => undefined,
-  },
-  {
-    id: 'copy-reference',
-    label: 'Copy row reference',
-    disabled: (row) => !row.risk,
-    onSelect: () => undefined,
-  },
-  {
-    id: 'flag-review',
-    label: 'Flag for review',
-    destructive: true,
-    disabled: (row) => row.state === 'Suspended',
-    onSelect: () => undefined,
-  },
-];
-
 /**
  * Renders a development-only table populated with explicit synthetic records.
  *
@@ -209,6 +192,43 @@ const previewRowActions: readonly AdminDataTableRowAction<PreviewRow>[] = [
  */
 export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePreviewVariant }) {
   const copy = copyByVariant[variant];
+  const [governanceRow, setGovernanceRow] = useState<PreviewRow | null>(null);
+  const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [governanceSubmitting, setGovernanceSubmitting] = useState(false);
+  const governanceTimeoutRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (governanceTimeoutRef.current !== null) window.clearTimeout(governanceTimeoutRef.current);
+    },
+    [],
+  );
+  const previewRowActions = useMemo<readonly AdminDataTableRowAction<PreviewRow>[]>(
+    () => [
+      {
+        id: 'review',
+        label: 'Review record',
+        onSelect: () => undefined,
+      },
+      {
+        id: 'copy-reference',
+        label: 'Copy row reference',
+        disabled: (row) => !row.risk,
+        onSelect: () => undefined,
+      },
+      {
+        id: 'flag-review',
+        label: 'Flag for review',
+        destructive: true,
+        disabled: (row) => row.state === 'Suspended',
+        onSelect: (row) => {
+          setGovernanceRow(row);
+          setGovernanceOutcome(null);
+        },
+      },
+    ],
+    [],
+  );
   const [searchParams] = useSearchParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
   const stateFilter = searchParams.get('state') ?? '';
@@ -280,7 +300,7 @@ export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePrev
           triggerLabel: 'Open actions for synthetic row',
         }),
       ]),
-    [copy, variant],
+    [copy, previewRowActions, variant],
   );
 
   return (
@@ -309,6 +329,63 @@ export function AdminDataTablePreview({ variant }: { variant: AdminDataTablePrev
         search={false}
         stickyFirstColumn
         toolbar={<Badge variant="secondary">Synthetic development fixture</Badge>}
+      />
+      <GovernanceActionDialog
+        actionLabel="Flag for review"
+        description="This development-only example demonstrates the required confirmation pattern for a high-risk platform action. It never affects live tenants, staff, or audit records."
+        destructive
+        isSubmitting={governanceSubmitting}
+        onConfirm={() => {
+          if (governanceTimeoutRef.current !== null) {
+            window.clearTimeout(governanceTimeoutRef.current);
+          }
+          setGovernanceSubmitting(true);
+          governanceTimeoutRef.current = window.setTimeout(() => {
+            governanceTimeoutRef.current = null;
+            setGovernanceSubmitting(false);
+            setGovernanceOutcome({
+              status: 'success',
+              title: 'Synthetic flag recorded',
+              description:
+                'The confirmation and outcome presentation completed for this development fixture only.',
+              auditReference: 'audit_dev_preview_001',
+              correlationId: 'corr_dev_governance_preview',
+              requestId: 'req_dev_governance_preview',
+            });
+          }, 700);
+        }}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (governanceTimeoutRef.current !== null) {
+              window.clearTimeout(governanceTimeoutRef.current);
+              governanceTimeoutRef.current = null;
+            }
+            setGovernanceRow(null);
+            setGovernanceOutcome(null);
+            setGovernanceSubmitting(false);
+          }
+        }}
+        open={governanceRow !== null}
+        outcome={governanceOutcome}
+        pendingLabel="Flagging…"
+        requiredPermission="preview:flag-record"
+        scopeItems={
+          governanceRow
+            ? [
+                { label: copy.primary, value: governanceRow.name, mono: true },
+                { label: 'Current state', value: governanceRow.state },
+                { label: 'Operational scope', value: governanceRow.owner },
+                { label: 'Resulting state', value: 'Flagged for platform review' },
+                { label: 'Preview boundary', value: 'Synthetic only; no live effect' },
+              ]
+            : []
+        }
+        title="Flag record for review"
+        typedConfirmation={{
+          expectedText: 'FLAG FOR REVIEW',
+          description:
+            'Typed confirmation is required because this pattern is intended for high-risk governance actions.',
+        }}
       />
     </div>
   );
