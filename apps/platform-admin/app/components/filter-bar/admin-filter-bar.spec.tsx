@@ -45,10 +45,16 @@ describe('AdminFilterBar', () => {
     expect(html).toContain('Lifecycle');
     expect(html).toContain('aria-label="Lifecycle"');
     expect(html).toContain('Updated date');
-    expect(html).toContain('value="2026-02-01"');
-    expect(html).toContain('value="2026-02-28"');
-    expect(html).toContain('max="2026-02-28"');
-    expect(html).toContain('min="2026-02-01"');
+    expect(html).toContain('aria-label="Updated date range"');
+    expect(html).toContain('Feb 1, 2026');
+    expect(html).toContain('Feb 28, 2026');
+    expect(html).toContain('Reset');
+  });
+
+  it('represents an open-ended end date instead of hiding active URL state', () => {
+    const html = renderFilterBar('/tenants?updated_to=2026-02-28');
+
+    expect(html).toContain('Feb 28, 2026');
     expect(html).toContain('Reset');
   });
 
@@ -57,8 +63,7 @@ describe('AdminFilterBar', () => {
 
     expect(html).toContain('<fieldset');
     expect(html).toContain('<legend');
-    expect(html).toContain('aria-label="Updated date from"');
-    expect(html).toContain('aria-label="Updated date to"');
+    expect(html).toContain('aria-label="Updated date range"');
   });
 
   it('does not render reset chrome when managed URL filters are inactive', () => {

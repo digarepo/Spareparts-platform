@@ -13,6 +13,7 @@ import { Search, X } from 'lucide-react';
 
 import {
   Button,
+  DateRangePicker,
   Input,
   Select,
   SelectContent,
@@ -20,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
   cn,
+  type DateRange,
 } from '@spareparts/ui';
 
 const allSelectValue = '__all';
@@ -103,6 +105,23 @@ function allSelectValueFor(options: readonly AdminFilterBarSelectOption[]) {
   return value;
 }
 
+function parseDateParam(value: string | null): Date | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const [year = 0, month = 0, day = 0] = value.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date
+    : undefined;
+}
+
+function formatDateParam(date: Date | undefined): string | null {
+  if (!date) return null;
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 /**
  * Renders reusable text, select, and date-range filters reflected in URL search parameters.
  *
@@ -151,6 +170,15 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
   const updateFilter = (key: string, value: string | null | undefined) => {
     const next = new URLSearchParams(searchParams);
     setOrDeleteParam(next, key, value);
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  const updateDateRange = (filter: AdminFilterBarDateRangeFilterConfig, range?: DateRange) => {
+    const keys = dateKeys(filter);
+    const next = new URLSearchParams(searchParams);
+    setOrDeleteParam(next, keys.from, formatDateParam(range?.from));
+    setOrDeleteParam(next, keys.to, formatDateParam(range?.to));
     next.delete('page');
     setSearchParams(next);
   };
@@ -241,24 +269,13 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
               <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
                 {filter.label}
               </legend>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  aria-label={`${filter.label} from`}
-                  className="h-11 sm:h-10"
-                  max={toValue || undefined}
-                  onChange={(event) => updateFilter(keys.from, event.target.value)}
-                  type="date"
-                  value={fromValue}
-                />
-                <Input
-                  aria-label={`${filter.label} to`}
-                  className="h-11 sm:h-10"
-                  min={fromValue || undefined}
-                  onChange={(event) => updateFilter(keys.to, event.target.value)}
-                  type="date"
-                  value={toValue}
-                />
-              </div>
+              <DateRangePicker
+                aria-label={`${filter.label} range`}
+                className="h-11 sm:h-10"
+                onChange={(range) => updateDateRange(filter, range)}
+                placeholder={`Select ${filter.label.toLowerCase()}`}
+                value={{ from: parseDateParam(fromValue), to: parseDateParam(toValue) }}
+              />
             </fieldset>
           );
         })}
