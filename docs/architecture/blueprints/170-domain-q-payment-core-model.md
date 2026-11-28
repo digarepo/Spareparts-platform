@@ -1,4 +1,5 @@
 # Blueprint Domain Q — Payment Core Model & Meaning
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -52,8 +53,8 @@ If payment state determines business meaning, the model is broken.
 
 The following separation is **non-negotiable**:
 
-- **Orders** define *commercial commitment*
-- **Payments** define *financial handling*
+- **Orders** define _commercial commitment_
+- **Payments** define _financial handling_
 
 Rules:
 

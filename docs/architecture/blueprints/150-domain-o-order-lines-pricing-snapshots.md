@@ -1,4 +1,5 @@
 # Blueprint Domain O — Order Lines, Pricing Snapshots & References
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -45,6 +46,7 @@ A line item:
 - Is immutable in meaning once created
 
 A line item answers:
+
 > “What exactly was committed in this order?”
 
 Line items are the **atomic units of commitment**.
@@ -102,8 +104,8 @@ Quantity is part of the contract.
 
 Each line item must reference catalog entities explicitly:
 
-- **Product reference** identifies *what* was purchased
-- **Variant reference** identifies *which configuration*
+- **Product reference** identifies _what_ was purchased
+- **Variant reference** identifies _which configuration_
 
 Rules:
 
@@ -140,6 +142,7 @@ A pricing snapshot:
 - Is immutable once created
 
 A pricing snapshot answers:
+
 > “What price did the customer agree to pay for this line item?”
 
 ---

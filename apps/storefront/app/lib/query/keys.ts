@@ -1,0 +1,19 @@
+/**
+ * Stable query key conventions for the storefront.
+ *
+ * @remarks
+ * Keys are tenant-namespaced so a tenant switch can never read a stale
+ * cache entry from another shop.
+ */
+export const queryKeys = {
+  all: ['sf'] as const,
+  catalog: (tenantId: string) => [...queryKeys.all, 'catalog', tenantId] as const,
+  products: (tenantId: string, filters?: object) =>
+    [...queryKeys.catalog(tenantId), 'products', filters ?? {}] as const,
+  product: (tenantId: string, productId: string) =>
+    [...queryKeys.catalog(tenantId), 'product', productId] as const,
+  taxonomies: (tenantId: string) => [...queryKeys.catalog(tenantId), 'taxonomies'] as const,
+  orders: (customerId: string) => [...queryKeys.all, 'orders', customerId] as const,
+  order: (customerId: string, orderId: string) =>
+    [...queryKeys.all, 'order', customerId, orderId] as const,
+};

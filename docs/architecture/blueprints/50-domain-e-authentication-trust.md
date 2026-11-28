@@ -8,10 +8,10 @@
 
 This blueprint defines the **non-negotiable structural rules** governing:
 
-* Authentication responsibility boundaries
-* Trust assumptions and trust establishment
-* What authentication proves — and explicitly does *not* prove
-* Forbidden inferences and shortcuts
+- Authentication responsibility boundaries
+- Trust assumptions and trust establishment
+- What authentication proves — and explicitly does _not_ prove
+- Forbidden inferences and shortcuts
 
 Its purpose is to ensure that **authentication remains strictly identity verification**, and never becomes a proxy for authorization, scope resolution, tenant selection, or business meaning.
 
@@ -29,19 +29,19 @@ Authentication answers exactly one question:
 
 Authentication establishes:
 
-* A verified identity, or
-* No identity at all
+- A verified identity, or
+- No identity at all
 
 Authentication does **not**:
 
-* Grant permissions
-* Assign roles
-* Determine scope (platform / tenant / customer)
-* Select, infer, or validate tenant context
-* Authorize actions
-* Encode business meaning
+- Grant permissions
+- Assign roles
+- Determine scope (platform / tenant / customer)
+- Select, infer, or validate tenant context
+- Authorize actions
+- Encode business meaning
 
-Any system behavior that relies on authentication to answer *anything other than identity* violates this blueprint.
+Any system behavior that relies on authentication to answer _anything other than identity_ violates this blueprint.
 
 ---
 
@@ -49,17 +49,17 @@ Any system behavior that relies on authentication to answer *anything other than
 
 Authentication is responsible for:
 
-* Credential verification
-* Identity establishment
-* Binary outcome: verified or not verified
+- Credential verification
+- Identity establishment
+- Binary outcome: verified or not verified
 
 Authentication is **not responsible for**:
 
-* Authorization decisions
-* Scope compatibility checks
-* Tenant association or resolution
-* Context switching
-* Business rule enforcement
+- Authorization decisions
+- Scope compatibility checks
+- Tenant association or resolution
+- Context switching
+- Business rule enforcement
 
 Responsibility separation is structural, not conceptual.
 If authentication logic must “know” about tenants, roles, or scopes, the boundary is already broken.
@@ -74,9 +74,8 @@ The following assumptions are binding for the MVP:
 2. **The platform is the sole authority for identity verification**
 3. External identity providers may assist verification but do not define identity
 4. Authentication outcomes are strictly binary:
-
-   * Verified identity exists
-   * No identity exists
+   - Verified identity exists
+   - No identity exists
 
 There are no partial, provisional, or assumed identities.
 
@@ -88,19 +87,19 @@ Trust is established **only** through successful authentication.
 
 Authentication establishes a hard trust boundary between:
 
-* Unauthenticated actors
-* Authenticated identities recognized by the platform
+- Unauthenticated actors
+- Authenticated identities recognized by the platform
 
 Crossing this boundary requires:
 
-* Explicit credential verification
-* Explicit success confirmation
+- Explicit credential verification
+- Explicit success confirmation
 
 If authentication fails:
 
-* No identity is established
-* No downstream logic may assume identity
-* No fallback or degraded identity exists
+- No identity is established
+- No downstream logic may assume identity
+- No fallback or degraded identity exists
 
 Trust never propagates implicitly.
 
@@ -110,17 +109,17 @@ Trust never propagates implicitly.
 
 Authentication may be initiated from multiple entry points:
 
-* Public (customer-facing)
-* Tenant staff access
-* Platform staff access
+- Public (customer-facing)
+- Tenant staff access
+- Platform staff access
 
 However:
 
-* All entry points converge on the **same identity verification model**
-* Entry points differ **only in post-authentication handling**
-* Authentication itself is entry-point agnostic
+- All entry points converge on the **same identity verification model**
+- Entry points differ **only in post-authentication handling**
+- Authentication itself is entry-point agnostic
 
-Authentication does not branch based on *where* the request came from.
+Authentication does not branch based on _where_ the request came from.
 
 ---
 
@@ -130,20 +129,20 @@ Authentication does not branch based on *where* the request came from.
 
 Successful authentication proves:
 
-* The identity exists
-* The identity has been verified by the platform
-* The identity is stable for the execution context
+- The identity exists
+- The identity has been verified by the platform
+- The identity is stable for the execution context
 
 ### 7.2 What Authentication Does NOT Prove
 
 Authentication does **not** prove:
 
-* Authorization to act
-* Tenant membership
-* Scope eligibility
-* Role assignment
-* Business intent
-* Legitimacy of a requested action
+- Authorization to act
+- Tenant membership
+- Scope eligibility
+- Role assignment
+- Business intent
+- Legitimacy of a requested action
 
 All of the above require **separate, explicit mechanisms**.
 
@@ -153,19 +152,19 @@ All of the above require **separate, explicit mechanisms**.
 
 Authentication **must not**:
 
-* Select a tenant
-* Infer tenant membership
-* Validate tenant access
-* Bind credentials to a tenant
-* Branch behavior based on tenant identity
+- Select a tenant
+- Infer tenant membership
+- Validate tenant access
+- Bind credentials to a tenant
+- Branch behavior based on tenant identity
 
 Tenant-aware authentication designs are explicitly forbidden.
 
 Tenant context:
 
-* Is resolved **after authentication**
-* Is enforced by scope and authorization logic
-* Requires explicit declaration and validation outside authentication
+- Is resolved **after authentication**
+- Is enforced by scope and authorization logic
+- Requires explicit declaration and validation outside authentication
 
 ---
 
@@ -173,14 +172,14 @@ Tenant context:
 
 Guest access:
 
-* Does not establish identity
-* Does not involve authentication
-* Operates strictly in public scope
+- Does not establish identity
+- Does not involve authentication
+- Operates strictly in public scope
 
 Any operation requiring identity:
 
-* Must trigger authentication
-* Must not rely on guest context extensions
+- Must trigger authentication
+- Must not rely on guest context extensions
 
 There is no “lightweight” or “anonymous” authentication.
 
@@ -190,15 +189,15 @@ There is no “lightweight” or “anonymous” authentication.
 
 Authentication failures must:
 
-* Establish no identity
-* Reveal no sensitive information
-* Avoid indicating which verification step failed
-* Be observable for security monitoring
+- Establish no identity
+- Reveal no sensitive information
+- Avoid indicating which verification step failed
+- Be observable for security monitoring
 
 Protective measures (rate limiting, lockouts) may exist, but:
 
-* They do not change authentication semantics
-* They do not imply partial trust
+- They do not change authentication semantics
+- They do not imply partial trust
 
 Failure is explicit and final for the execution.
 
@@ -208,16 +207,16 @@ Failure is explicit and final for the execution.
 
 The following are structural violations:
 
-* Inferring identity from request origin
-* “Remembered” identity without verification
-* Authentication based on possession of tenant context
-* Tenant-bound credentials
-* Tenant-specific authentication flows
-* Authentication logic branching by tenant or role
-* Internal-user authentication shortcuts
-* Treating authentication as authorization
+- Inferring identity from request origin
+- “Remembered” identity without verification
+- Authentication based on possession of tenant context
+- Tenant-bound credentials
+- Tenant-specific authentication flows
+- Authentication logic branching by tenant or role
+- Internal-user authentication shortcuts
+- Treating authentication as authorization
 
-If authentication outcome influences *what someone is allowed to do*, the model is broken.
+If authentication outcome influences _what someone is allowed to do_, the model is broken.
 
 ---
 
@@ -225,10 +224,10 @@ If authentication outcome influences *what someone is allowed to do*, the model 
 
 The platform guarantees:
 
-* Authentication establishes exactly one identity or none
-* Authentication state implies no authorization
-* Authentication is independent of session duration
-* Authentication does not weaken trust boundaries under failure
+- Authentication establishes exactly one identity or none
+- Authentication state implies no authorization
+- Authentication is independent of session duration
+- Authentication does not weaken trust boundaries under failure
 
 Authentication state must never be reused across identities.
 
@@ -236,13 +235,13 @@ Authentication state must never be reused across identities.
 
 ## 13. Relationship to Other Blueprints
 
-* **Domain C (Identity, Scope, Authorization)**
-  Builds *on top of* authenticated identity, but is strictly separate
+- **Domain C (Identity, Scope, Authorization)**
+  Builds _on top of_ authenticated identity, but is strictly separate
 
-* **Domain B (Data & Environment Enforcement)**
+- **Domain B (Data & Environment Enforcement)**
   Must never rely on authentication to enforce isolation
 
-* **Domain A (Core Architecture)**
+- **Domain A (Core Architecture)**
   Enforces separation of concerns structurally
 
 Authentication is a foundation, not a shortcut.
@@ -253,11 +252,11 @@ Authentication is a foundation, not a shortcut.
 
 Upon approval:
 
-* Authentication remains identity-only
-* Trust boundaries are explicit and enforceable
-* Tenant-aware authentication designs are structurally impossible
-* Future IAM work cannot blur responsibilities
-* Review discussions resolve by rule, not opinion
+- Authentication remains identity-only
+- Trust boundaries are explicit and enforceable
+- Tenant-aware authentication designs are structurally impossible
+- Future IAM work cannot blur responsibilities
+- Review discussions resolve by rule, not opinion
 
 ---
 

@@ -1,4 +1,5 @@
 # Blueprint Domain X — Admin Visibility, Actions & Governance
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -38,12 +39,14 @@ Observation is the default posture; mutation is exceptional and governed.
 Platform staff may **observe** the following domains, strictly in **read-only** form:
 
 ### 3.1 Platform-Level Domains
+
 - Platform configuration and policies
 - System health and operational status
 - Governance metadata and flags
 - Platform-wide audit records
 
 ### 3.2 Tenant-Derived Observational Views
+
 - Aggregated catalog metadata
 - Aggregated inventory status (non-quantitative)
 - Order and payment summaries

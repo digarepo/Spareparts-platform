@@ -1,4 +1,5 @@
 # Blueprint Domain J — Pricing, Assets & Change Governance
+
 **(Authoritative Source of Truth)**
 
 ---
@@ -33,7 +34,7 @@ A **Price** is a **tenant-declared commercial term** under which a product or va
 
 A Price:
 
-- Expresses *what the customer pays*
+- Expresses _what the customer pays_
 - Is owned and controlled by a tenant
 - Exists independently of inventory, orders, and fulfillment
 - Is not a calculation, formula, or derived artifact
@@ -61,9 +62,9 @@ Embedding any of the above into pricing is a **structural violation**.
 
 The following boundaries are **non-negotiable**:
 
-- A **Product** defines *what exists*
-- A **Variant** refines *which specific option exists*
-- A **Price** defines *under what commercial terms it is offered*
+- A **Product** defines _what exists_
+- A **Variant** refines _which specific option exists_
+- A **Price** defines _under what commercial terms it is offered_
 
 Rules:
 

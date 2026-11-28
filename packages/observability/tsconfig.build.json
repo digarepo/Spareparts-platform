@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "noEmit": false,
+    "allowImportingTsExtensions": false
+  },
+  "exclude": ["node_modules", "dist", "src/**/*.spec.ts"]
+}

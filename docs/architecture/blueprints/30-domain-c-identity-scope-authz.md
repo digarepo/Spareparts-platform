@@ -8,16 +8,16 @@
 
 This blueprint defines the **non-negotiable rules** governing:
 
-* Identity recognition
-* Scope establishment
-* Authorization enforcement
-* Trust boundary crossings
+- Identity recognition
+- Scope establishment
+- Authorization enforcement
+- Trust boundary crossings
 
 These rules exist to ensure that **who someone is**, **what context they operate in**, and **what they are allowed to do** are:
 
-* Explicit
-* Verifiable
-* Enforceable by structure, not convention
+- Explicit
+- Verifiable
+- Enforceable by structure, not convention
 
 Violations are **design failures**, not bugs.
 
@@ -45,9 +45,9 @@ If any of these cannot be proven at runtime, the operation must fail.
 
 Identity is:
 
-* Authenticated
-* Stable for the duration of an execution
-* Immutable once established
+- Authenticated
+- Stable for the duration of an execution
+- Immutable once established
 
 Identity is **not** a role, permission, or scope.
 
@@ -57,9 +57,9 @@ Identity is **not** a role, permission, or scope.
 
 Identity is introduced **only at system entry points**:
 
-* External request boundaries
-* Background job execution boundaries
-* Scheduled or asynchronous task entry
+- External request boundaries
+- Background job execution boundaries
+- Scheduled or asynchronous task entry
 
 Identity must be established **before** any domain logic executes.
 
@@ -73,15 +73,15 @@ Identity must be validated immediately upon introduction.
 
 Validation includes:
 
-* Authenticity
-* Status (active, disabled, terminated)
-* Eligibility to act in the declared scope
+- Authenticity
+- Status (active, disabled, terminated)
+- Eligibility to act in the declared scope
 
 If identity validation fails:
 
-* Execution stops
-* No authorization checks occur
-* No data access is permitted
+- Execution stops
+- No authorization checks occur
+- No data access is permitted
 
 Identity validation is **fail-closed**.
 
@@ -105,9 +105,9 @@ Scope is **orthogonal to identity** and must always be explicit.
 
 The system recognizes **three scope classes**:
 
-* Platform scope
-* Tenant scope
-* Customer scope
+- Platform scope
+- Tenant scope
+- Customer scope
 
 Every operation executes in **exactly one scope**.
 
@@ -121,14 +121,14 @@ Scope is introduced at the **same boundary** as identity.
 
 Scope must be:
 
-* Explicitly declared
-* Validated against identity
-* Immutable for the execution lifetime
+- Explicitly declared
+- Validated against identity
+- Immutable for the execution lifetime
 
 If scope is missing, ambiguous, or incompatible with identity:
 
-* Execution must fail
-* No fallback or inference is allowed
+- Execution must fail
+- No fallback or inference is allowed
 
 ---
 
@@ -136,9 +136,9 @@ If scope is missing, ambiguous, or incompatible with identity:
 
 Once established:
 
-* Scope cannot be widened
-* Scope cannot be narrowed
-* Scope cannot be switched
+- Scope cannot be widened
+- Scope cannot be narrowed
+- Scope cannot be switched
 
 Escalation or delegation requires **a new execution context**.
 
@@ -154,9 +154,9 @@ Authorization answers:
 
 Authorization is:
 
-* Contextual
-* Declarative
-* Enforced at boundaries
+- Contextual
+- Declarative
+- Enforced at boundaries
 
 Authorization is **not** embedded in business logic semantics.
 
@@ -166,10 +166,10 @@ Authorization is **not** embedded in business logic semantics.
 
 Authorization must be enforced at **all trust boundary crossings**, including:
 
-* Entry into domain operations
-* Access to tenant-scoped data
-* Invocation of privileged capabilities
-* Cross-scope data visibility
+- Entry into domain operations
+- Access to tenant-scoped data
+- Invocation of privileged capabilities
+- Cross-scope data visibility
 
 If authorization is skipped at any boundary, the system is non-compliant.
 
@@ -179,10 +179,10 @@ If authorization is skipped at any boundary, the system is non-compliant.
 
 If authorization rules are:
 
-* Missing
-* Incomplete
-* Ambiguous
-* Misconfigured
+- Missing
+- Incomplete
+- Ambiguous
+- Misconfigured
 
 Access must be denied.
 
@@ -202,9 +202,9 @@ The following trust boundaries are **structurally enforced**:
 
 Crossing a trust boundary requires:
 
-* Explicit identity
-* Explicit scope
-* Explicit authorization
+- Explicit identity
+- Explicit scope
+- Explicit authorization
 
 Trust never propagates automatically.
 
@@ -214,9 +214,9 @@ Trust never propagates automatically.
 
 ### 7.1 Observability Interaction
 
-* Identity and scope **must be observable**
-* Authorization decisions **must be auditable**
-* Observability **must not influence authorization outcomes**
+- Identity and scope **must be observable**
+- Authorization decisions **must be auditable**
+- Observability **must not influence authorization outcomes**
 
 Authorization does not depend on logging, tracing, or metrics.
 
@@ -226,15 +226,15 @@ Authorization does not depend on logging, tracing, or metrics.
 
 Authorization failures are:
 
-* Explicit
-* Scoped
-* Non-destructive
+- Explicit
+- Scoped
+- Non-destructive
 
 Authorization failure must **never**:
 
-* Leak information about other scopes
-* Reveal existence of protected resources
-* Degrade tenant isolation
+- Leak information about other scopes
+- Reveal existence of protected resources
+- Degrade tenant isolation
 
 ---
 
@@ -242,9 +242,9 @@ Authorization failure must **never**:
 
 This blueprint enforces the MVP security baseline by ensuring:
 
-* No action occurs without authority
-* No scope is assumed implicitly
-* No boundary is crossed silently
+- No action occurs without authority
+- No scope is assumed implicitly
+- No boundary is crossed silently
 
 Security is enforced **by structure**, not by UI or convention.
 
@@ -254,12 +254,12 @@ Security is enforced **by structure**, not by UI or convention.
 
 The following are **architectural violations**:
 
-* Inferring scope from routing or data shape
-* Deriving tenant access from user identity alone
-* Authorization checks only in UI or application layer
-* Shared execution contexts across scopes
-* Implicit privilege escalation
-* “Internal-only” bypasses of authorization
+- Inferring scope from routing or data shape
+- Deriving tenant access from user identity alone
+- Authorization checks only in UI or application layer
+- Shared execution contexts across scopes
+- Implicit privilege escalation
+- “Internal-only” bypasses of authorization
 
 These are not shortcuts; they are system breaks.
 
@@ -283,15 +283,15 @@ No single layer is trusted alone.
 
 This blueprint is designed to:
 
-* Support future role expansion without structural change
-* Allow additional scopes only via Foundation issues
-* Prevent silent weakening of authorization guarantees
+- Support future role expansion without structural change
+- Allow additional scopes only via Foundation issues
+- Prevent silent weakening of authorization guarantees
 
 Any change that alters:
 
-* Identity meaning
-* Scope boundaries
-* Authorization guarantees
+- Identity meaning
+- Scope boundaries
+- Authorization guarantees
 
 Requires a **new Foundation-level decision**.
 
@@ -301,11 +301,11 @@ Requires a **new Foundation-level decision**.
 
 Upon approval:
 
-* Identity is explicit and immutable
-* Scope is mandatory and enforced
-* Authorization is contextual and auditable
-* Trust boundaries are structurally protected
-* No action occurs without authority
+- Identity is explicit and immutable
+- Scope is mandatory and enforced
+- Authorization is contextual and auditable
+- Trust boundaries are structurally protected
+- No action occurs without authority
 
 ---
 

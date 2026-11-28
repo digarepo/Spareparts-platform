@@ -22,15 +22,15 @@ They must be enforced **by architecture**, not developer discipline.
 
 **Tenant context is introduced at the application boundary.**
 
-* Exactly once per request / execution context
-* Before any domain or data access occurs
-* As an explicit, named value (never inferred)
+- Exactly once per request / execution context
+- Before any domain or data access occurs
+- As an explicit, named value (never inferred)
 
 **Authoritative introduction points:**
 
-* API request boundary (server-side)
-* Background job execution boundary
-* Async or scheduled task entry
+- API request boundary (server-side)
+- Background job execution boundary
+- Async or scheduled task entry
 
 Tenant context **does not exist implicitly** anywhere else in the system.
 
@@ -42,15 +42,15 @@ Tenant context must be **validated immediately upon introduction**.
 
 Validation includes:
 
-* Existence of the tenant
-* Tenant status (active, suspended, terminated)
-* Scope compatibility (platform vs tenant vs customer)
+- Existence of the tenant
+- Tenant status (active, suspended, terminated)
+- Scope compatibility (platform vs tenant vs customer)
 
 If validation fails:
 
-* Execution must stop
-* No domain logic may run
-* No data access may occur
+- Execution must stop
+- No domain logic may run
+- No data access may occur
 
 **Fail-closed behavior is mandatory.**
 
@@ -60,9 +60,9 @@ If validation fails:
 
 Once validated, tenant context becomes:
 
-* Immutable for the lifetime of the execution
-* Explicitly carried across all downstream layers
-* Required by any tenant-scoped operation
+- Immutable for the lifetime of the execution
+- Explicitly carried across all downstream layers
+- Required by any tenant-scoped operation
 
 Tenant context **cannot be replaced, inferred, or recomputed mid-flow**.
 
@@ -84,9 +84,9 @@ The database is treated as an **active enforcer**, not a passive store.
 
 The MVP uses **logical tenant segmentation** with the following invariants:
 
-* Every tenant-owned record has **exactly one tenant identity**
-* Tenant identity is **required**, never optional
-* Tenant identity is **explicitly provided** on every access
+- Every tenant-owned record has **exactly one tenant identity**
+- Tenant identity is **required**, never optional
+- Tenant identity is **explicitly provided** on every access
 
 There is no concept of “default tenant” or “implicit scope”.
 
@@ -96,17 +96,17 @@ There is no concept of “default tenant” or “implicit scope”.
 
 Every data access path must declare:
 
-* Which **scope** it operates in:
+- Which **scope** it operates in:
+  - platform
+  - tenant
+  - customer
 
-  * platform
-  * tenant
-  * customer
-* Which **tenant identity** applies (if tenant-scoped)
+- Which **tenant identity** applies (if tenant-scoped)
 
 If scope or tenant identity is missing:
 
-* Data access must be denied
-* This is treated as a design violation
+- Data access must be denied
+- This is treated as a design violation
 
 Silent access paths are forbidden.
 
@@ -116,10 +116,10 @@ Silent access paths are forbidden.
 
 Tenant identity must **never** be:
 
-* Derived from user identity
-* Inferred from routing or URL structure
-* Looked up indirectly through joins
-* Assumed from prior queries
+- Derived from user identity
+- Inferred from routing or URL structure
+- Looked up indirectly through joins
+- Assumed from prior queries
 
 If tenant identity is not explicitly supplied and validated,
 **the system must behave as if access is unauthorized**.
@@ -130,15 +130,15 @@ If tenant identity is not explicitly supplied and validated,
 
 Platform access is:
 
-* Supervisory
-* Explicitly scoped
-* Never implicit
+- Supervisory
+- Explicitly scoped
+- Never implicit
 
 Platform-level queries:
 
-* Must declare platform scope
-* Must justify cross-tenant visibility
-* Must never be reused for tenant execution paths
+- Must declare platform scope
+- Must justify cross-tenant visibility
+- Must never be reused for tenant execution paths
 
 Platform authority is **not contagious**.
 
@@ -152,9 +152,9 @@ Environment configuration is **external to domain logic**.
 
 Configuration lives in:
 
-* Environment-specific configuration sources
-* Injected at application startup
-* Passed downward as immutable values
+- Environment-specific configuration sources
+- Injected at application startup
+- Passed downward as immutable values
 
 No domain package may read environment variables directly.
 
@@ -164,9 +164,9 @@ No domain package may read environment variables directly.
 
 Ownership is defined by **authority**, not convenience:
 
-* **Platform operations** own environment configuration
-* **Platform domain** defines what is configurable
-* **Tenants** own tenant-level configuration within platform constraints
+- **Platform operations** own environment configuration
+- **Platform domain** defines what is configurable
+- **Tenants** own tenant-level configuration within platform constraints
 
 Changing configuration without ownership is invalid, even if technically possible.
 
@@ -178,11 +178,11 @@ Changing configuration without ownership is invalid, even if technically possibl
 
 Configuration **may vary** only in operational dimensions:
 
-* Connection details (DB, cache, search)
-* External service endpoints
-* Resource limits
-* Timeouts, retries, thresholds
-* Feature availability (via gates)
+- Connection details (DB, cache, search)
+- External service endpoints
+- Resource limits
+- Timeouts, retries, thresholds
+- Feature availability (via gates)
 
 These values affect **how** the system runs, not **what it means**.
 
@@ -192,11 +192,11 @@ These values affect **how** the system runs, not **what it means**.
 
 The following are **strictly invariant**:
 
-* Authorization rules
-* Tenant isolation guarantees
-* Data ownership semantics
-* Order, payment, and inventory meaning
-* Domain validation rules
+- Authorization rules
+- Tenant isolation guarantees
+- Data ownership semantics
+- Order, payment, and inventory meaning
+- Domain validation rules
 
 If changing a value alters domain meaning,
 it is **not configuration** and must not vary.
@@ -207,10 +207,10 @@ it is **not configuration** and must not vary.
 
 Feature gates:
 
-* Control **availability only**
-* Apply only to fully designed capabilities
-* Must not alter business semantics
-* Must not serve as permanent forks
+- Control **availability only**
+- Apply only to fully designed capabilities
+- Must not alter business semantics
+- Must not serve as permanent forks
 
 A gated feature behaves identically in all environments when enabled.
 
@@ -235,11 +235,11 @@ Enforcement is **defense-in-depth by design**.
 
 The system must always be able to answer:
 
-* Which tenant context was active?
-* Which environment configuration was applied?
-* Who changed configuration?
-* When did it change?
-* In which environment?
+- Which tenant context was active?
+- Which environment configuration was applied?
+- Who changed configuration?
+- When did it change?
+- In which environment?
 
 If these questions cannot be answered, the architecture is non-compliant.
 
@@ -249,13 +249,13 @@ If these questions cannot be answered, the architecture is non-compliant.
 
 The following are structural violations:
 
-* Environment-specific logic branches
-* Optional tenant identifiers
-* Global tables without enforced tenant boundaries
-* Using application logic as sole isolation
-* Configuration that bypasses authorization
-* Tenant configuration leaking across tenants
-* Hidden defaults that differ by environment
+- Environment-specific logic branches
+- Optional tenant identifiers
+- Global tables without enforced tenant boundaries
+- Using application logic as sole isolation
+- Configuration that bypasses authorization
+- Tenant configuration leaking across tenants
+- Hidden defaults that differ by environment
 
 These are not refactoring issues — they are **design failures**.
 
@@ -265,15 +265,15 @@ These are not refactoring issues — they are **design failures**.
 
 This blueprint is designed to:
 
-* Scale to more tenants without weakening isolation
-* Add environments without semantic drift
-* Support audits, incidents, and forensics
+- Scale to more tenants without weakening isolation
+- Add environments without semantic drift
+- Support audits, incidents, and forensics
 
 Any change that weakens explicitness, traceability, or isolation:
 
-* Requires a new Foundation issue
-* Requires impact analysis
-* Is not allowed implicitly
+- Requires a new Foundation issue
+- Requires impact analysis
+- Is not allowed implicitly
 
 ---
 
@@ -281,11 +281,11 @@ Any change that weakens explicitness, traceability, or isolation:
 
 Upon approval:
 
-* Tenant context is explicit, validated, and immutable
-* Data-layer isolation is structurally enforced
-* Environment differences are operational only
-* Domain meaning is invariant across environments
-* Misconfiguration cannot silently weaken security
+- Tenant context is explicit, validated, and immutable
+- Data-layer isolation is structurally enforced
+- Environment differences are operational only
+- Domain meaning is invariant across environments
+- Misconfiguration cannot silently weaken security
 
 ---
 
@@ -293,5 +293,3 @@ Upon approval:
 
 **Status:** Ready for Approval
 Once approved, this becomes **non-negotiable enforcement architecture**.
-
----

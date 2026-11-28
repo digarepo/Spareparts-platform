@@ -1,0 +1,97 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+  pull_request:
+    branches:
+      - main
+      - dev
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: typecheck
+        run: npx nx run-many -t typecheck --all --skip-nx-cache
+        env:
+          NX_NO_CLOUD: 'true'
+          NX_DAEMON: 'false'
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: lint errors
+        run: npm run lint -- --quiet
+
+      - name: lint tooling regression tests
+        run: npm run test:lint
+
+  quality-gates:
+    name: quality gates
+    needs:
+      - typecheck
+      - lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: environment parity
+        run: npm run check:env-parity
+
+      - name: build
+        run: npx nx run-many -t build --all --skip-nx-cache
+        env:
+          NX_NO_CLOUD: 'true'
+          NX_DAEMON: 'false'
+
+      - name: formatting
+        run: npm run format:check

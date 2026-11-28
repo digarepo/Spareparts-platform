@@ -1,0 +1,16 @@
+{
+  "name": "@spareparts/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run typecheck && tsc -p tsconfig.build.json && test -s dist/apps/worker/src/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/apps/worker/src/main.js"
+  },
+  "dependencies": {
+    "@spareparts/observability": "^0.1.0",
+    "@spareparts/search-infrastructure": "^0.1.0",
+    "@spareparts/contracts": "^0.1.0"
+  }
+}

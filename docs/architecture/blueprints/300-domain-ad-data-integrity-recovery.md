@@ -1,4 +1,5 @@
 # Blueprint Domain AD — Data Integrity, Consistency & Recovery Semantics
+
 **(Authoritative Source of Truth)**
 
 ---

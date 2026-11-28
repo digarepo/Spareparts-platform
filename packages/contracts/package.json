@@ -8,10 +8,55 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.build.json && node ../../tooling/verify-build-artifacts.mjs packages/contracts package",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "ulid": "^3.0.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog/index.d.ts",
+      "require": "./dist/catalog/index.js",
+      "default": "./dist/catalog/index.js"
+    },
+    "./checkout": {
+      "types": "./dist/checkout/index.d.ts",
+      "require": "./dist/checkout/index.js",
+      "default": "./dist/checkout/index.js"
+    },
+    "./iam": {
+      "types": "./dist/iam/index.d.ts",
+      "require": "./dist/iam/index.js",
+      "default": "./dist/iam/index.js"
+    },
+    "./inventory": {
+      "types": "./dist/inventory/index.d.ts",
+      "require": "./dist/inventory/index.js",
+      "default": "./dist/inventory/index.js"
+    },
+    "./package.json": "./package.json",
+    "./payments": {
+      "types": "./dist/payments/index.d.ts",
+      "require": "./dist/payments/index.js",
+      "default": "./dist/payments/index.js"
+    },
+    "./fulfillment-delivery": {
+      "types": "./dist/fulfillment-delivery/index.d.ts",
+      "require": "./dist/fulfillment-delivery/index.js",
+      "default": "./dist/fulfillment-delivery/index.js"
+    },
+    "./search": {
+      "types": "./dist/search/index.d.ts",
+      "require": "./dist/search/index.js",
+      "default": "./dist/search/index.js"
+    }
   }
 }

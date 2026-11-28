@@ -1,6 +1,6 @@
-"use client"
+'use client';
 
-import * as React from "react"
+import * as React from 'react';
 import {
   PlusIcon,
   BluetoothIcon,
@@ -29,11 +29,11 @@ import {
   ShieldIcon,
   HelpCircleIcon,
   FileTextIcon,
-  LogOutIcon
-} from "lucide-react"
+  LogOutIcon,
+} from 'lucide-react';
 
 // Your local Example components (assuming these are in your app/site components)
-import { Example, ExampleWrapper } from "./example"
+import { Example, ExampleWrapper } from './example';
 
 // Unified Workspace UI Imports
 import {
@@ -47,9 +47,9 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@spareparts/ui/components/ui/alert-dialog"
-import { Badge } from "@spareparts/ui/components/ui/badge"
-import { Button } from "@spareparts/ui/components/ui/button"
+} from '@spareparts/ui/components/ui/alert-dialog';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
 import {
   Card,
   CardAction,
@@ -58,7 +58,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@spareparts/ui/components/ui/card"
+} from '@spareparts/ui/components/ui/card';
 import {
   Combobox,
   ComboboxContent,
@@ -66,7 +66,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@spareparts/ui/components/ui/combobox"
+} from '@spareparts/ui/components/ui/combobox';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -83,9 +83,9 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@spareparts/ui/components/ui/dropdown-menu"
-import { Field, FieldGroup, FieldLabel } from "@spareparts/ui/components/ui/field"
-import { Input } from "@spareparts/ui/components/ui/input"
+} from '@spareparts/ui/components/ui/dropdown-menu';
+import { Field, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -93,8 +93,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@spareparts/ui/components/ui/select"
-import { Textarea } from "@spareparts/ui/components/ui/textarea"
+} from '@spareparts/ui/components/ui/select';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 export function ComponentExample() {
   return (
@@ -102,7 +102,7 @@ export function ComponentExample() {
       <CardExample />
       <FormExample />
     </ExampleWrapper>
-  )
+  );
 }
 
 function CardExample() {
@@ -119,16 +119,15 @@ function CardExample() {
         <CardHeader>
           <CardTitle>Observability Plus is replacing Monitoring</CardTitle>
           <CardDescription>
-            Switch to the improved way to explore your data, with natural
-            language. Monitoring will no longer be available on the Pro plan in
-            November, 2025
+            Switch to the improved way to explore your data, with natural language. Monitoring will
+            no longer be available on the Pro plan in November, 2025
           </CardDescription>
         </CardHeader>
         <CardFooter>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button>
-                <PlusIcon data-icon="inline-start"/>
+                <PlusIcon data-icon="inline-start" />
                 Show Dialog
               </Button>
             </AlertDialogTrigger>
@@ -139,8 +138,7 @@ function CardExample() {
                 </AlertDialogMedia>
                 <AlertDialogTitle>Allow accessory to connect?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Do you want to allow the USB accessory to connect to this
-                  device?
+                  Do you want to allow the USB accessory to connect to this device?
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -155,24 +153,18 @@ function CardExample() {
         </CardFooter>
       </Card>
     </Example>
-  )
+  );
 }
 
-const frameworks = [
-  "Next.js",
-  "SvelteKit",
-  "Nuxt.js",
-  "Remix",
-  "Astro",
-] as const
+const frameworks = ['Next.js', 'SvelteKit', 'Nuxt.js', 'Remix', 'Astro'] as const;
 
 function FormExample() {
   const [notifications, setNotifications] = React.useState({
     email: true,
     sms: false,
     push: true,
-  })
-  const [theme, setTheme] = React.useState("light")
+  });
+  const [theme, setTheme] = React.useState('light');
 
   return (
     <Example title="Form">
@@ -295,10 +287,7 @@ function FormExample() {
                       <DropdownMenuSubContent>
                         <DropdownMenuGroup>
                           <DropdownMenuLabel>Appearance</DropdownMenuLabel>
-                          <DropdownMenuRadioGroup
-                            value={theme}
-                            onValueChange={setTheme}
-                          >
+                          <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
                             <DropdownMenuRadioItem value="light">
                               <SunIcon className="size-4" />
                               Light
@@ -354,9 +343,7 @@ function FormExample() {
                             <DropdownMenuPortal>
                               <DropdownMenuSubContent>
                                 <DropdownMenuGroup>
-                                  <DropdownMenuLabel>
-                                    Notification Types
-                                  </DropdownMenuLabel>
+                                  <DropdownMenuLabel>Notification Types</DropdownMenuLabel>
                                   <DropdownMenuCheckboxItem
                                     checked={notifications.push}
                                     onCheckedChange={(checked) =>
@@ -426,11 +413,7 @@ function FormExample() {
               <div className="grid grid-cols-2 gap-4">
                 <Field>
                   <FieldLabel htmlFor="small-form-name">Name</FieldLabel>
-                  <Input
-                    id="small-form-name"
-                    placeholder="Enter your name"
-                    required
-                  />
+                  <Input id="small-form-name" placeholder="Enter your name" required />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="small-form-role">Role</FieldLabel>
@@ -450,19 +433,14 @@ function FormExample() {
                 </Field>
               </div>
               <Field>
-                <FieldLabel htmlFor="small-form-framework">
-                  Framework
-                </FieldLabel>
-                <Combobox
-                    items={frameworks}
-                    placeholder="Select a framework"
-                />
-                  {/* <ComboboxInput
+                <FieldLabel htmlFor="small-form-framework">Framework</FieldLabel>
+                <Combobox items={frameworks} placeholder="Select a framework" />
+                {/* <ComboboxInput
                     id="small-form-framework"
                     placeholder="Select a framework"
                     required
                   /> */}
-                  {/* <ComboboxContent>
+                {/* <ComboboxContent>
                     <ComboboxEmpty>No frameworks found.</ComboboxEmpty>
                     <ComboboxList>
                       {(item) => (
@@ -476,10 +454,7 @@ function FormExample() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="small-form-comments">Comments</FieldLabel>
-                <Textarea
-                  id="small-form-comments"
-                  placeholder="Add any additional comments"
-                />
+                <Textarea id="small-form-comments" placeholder="Add any additional comments" />
               </Field>
               <Field orientation="horizontal" className="justify-end">
                 <Button variant="outline" type="button">
@@ -492,5 +467,5 @@ function FormExample() {
         </CardContent>
       </Card>
     </Example>
-  )
+  );
 }

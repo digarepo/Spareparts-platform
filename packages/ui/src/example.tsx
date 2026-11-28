@@ -35,9 +35,7 @@ function Example({
       {...props}
     >
       {title && (
-        <div className="px-1.5 py-2 text-xs font-medium text-muted-foreground">
-          {title}
-        </div>
+        <div className="px-1.5 py-2 text-xs font-medium text-muted-foreground">{title}</div>
       )}
       <div
         data-slot="example-content"

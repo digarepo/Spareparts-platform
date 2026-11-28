@@ -1,0 +1,269 @@
+import { beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '@spareparts/db/client';
+import Redis from 'ioredis';
+
+// Test infrastructure configuration
+const TEST_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ||
+  'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts';
+const REDIS_TEST_DB = parseInt(process.env.REDIS_TEST_DB || '15', 10);
+const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
+
+// Integration suites intentionally exercise many requests through shared
+// loopback actors. Keep abuse controls enabled, but use high operational
+// ceilings unless a test explicitly overrides them.
+for (const name of [
+  'RATE_LIMIT_AUTHENTICATION_PER_MINUTE',
+  'RATE_LIMIT_WEBHOOK_PER_MINUTE',
+  'RATE_LIMIT_PUBLIC_READ_PER_MINUTE',
+  'RATE_LIMIT_CUSTOMER_PER_MINUTE',
+  'RATE_LIMIT_TENANT_PER_MINUTE',
+  'RATE_LIMIT_PLATFORM_PER_MINUTE',
+]) {
+  process.env[name] ??= '10000';
+}
+
+// Cleanup/fixture management runs as the privileged migration role — RLS
+// would silently filter DELETEs issued by the restricted application role
+// (no actor context → zero visible rows → false isolation). Derived from
+// the dev superuser URL repointed at the test database.
+const DEV_DATABASE_URL = process.env.DATABASE_URL;
+const CLEANUP_DATABASE_URL =
+  process.env.SEED_DATABASE_URL ||
+  (DEV_DATABASE_URL
+    ? DEV_DATABASE_URL.replace(
+        /\/[^/?]+(\?.*)?$/,
+        `/${new URL(TEST_DATABASE_URL).pathname.slice(1)}`,
+      )
+    : TEST_DATABASE_URL);
+
+// Global test infrastructure
+let prisma: PrismaClient;
+let adminPrisma: PrismaClient;
+let redis: Redis;
+
+/**
+ * Initialize Redis client for tests (DB 15 with prefix)
+ */
+async function initializeRedis(): Promise<Redis> {
+  const redisClient = new Redis({
+    host: process.env.REDIS_HOST || 'localhost',
+    port: parseInt(process.env.REDIS_PORT || '6379', 10),
+    password: process.env.REDIS_PASSWORD,
+    db: REDIS_TEST_DB,
+    retryDelayOnFailover: 100,
+    maxRetriesPerRequest: 3,
+  });
+
+  // Test Redis connection
+  try {
+    const pong = await redisClient.ping();
+    console.log(`✅ Redis test connection established (DB ${REDIS_TEST_DB}): ${pong}`);
+    return redisClient;
+  } catch (error) {
+    console.error('❌ Redis test connection failed:', error);
+    throw new Error('REDIS_NOT_READY: Unable to connect to Redis test database', {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * Initialize Prisma client for tests
+ */
+async function initializePrisma(): Promise<PrismaClient> {
+  const testPrisma = createPrismaClient(TEST_DATABASE_URL);
+
+  try {
+    await testPrisma.$connect();
+
+    // Test database connection
+    await testPrisma.$queryRaw`SELECT 1`;
+    console.log('✅ Prisma test connection established');
+    return testPrisma;
+  } catch (error) {
+    console.error('❌ Prisma test connection failed:', error);
+    throw new Error('DATABASE_NOT_READY: Unable to connect to test database', { cause: error });
+  }
+}
+
+/**
+ * Clean up Redis test keys
+ */
+async function cleanupRedis(): Promise<void> {
+  if (!redis) return;
+
+  try {
+    const keys = await redis.keys(`${REDIS_KEY_PREFIX}*`);
+    if (keys.length > 0) {
+      await redis.del(...keys);
+      console.log(`🧹 Cleaned up ${keys.length} Redis test keys`);
+    }
+  } catch (error) {
+    console.warn('⚠️ Redis cleanup warning:', error);
+  }
+}
+
+/**
+ * Clean up test database tables
+ */
+/**
+ * Tables the test suite may populate, in FK-safe truncation order.
+ * Names must match the actual schema (quoted PascalCase for IAM models).
+ */
+const CLEANUP_TABLES = [
+  'search_audit_log',
+  'search_relevance_config',
+  'search_index_metadata',
+  'delivery_confirmations',
+  'tracking_events',
+  'shipment_status_history',
+  'shipment_items',
+  'shipments',
+  'fulfillment_status_history',
+  'fulfillment_items',
+  'fulfillments',
+  'buyer_receipt_confirmations',
+  'payment_coverage_projections',
+  'payment_provider_events',
+  'payment_escrow_controls',
+  'payment_attempts',
+  'payments',
+  'payment_session_splits',
+  'payment_session_orders',
+  'payment_sessions',
+  'order_status_history',
+  'order_items',
+  'orders',
+  'cart_status_history',
+  'cart_items',
+  'carts',
+  'auth_events',
+  'inventory_audit_events',
+  'stock_movements',
+  'inventory_allocations',
+  'inventory_reservations',
+  'inventory_items',
+  'AccountRole',
+  'Session',
+  'PasswordCredential',
+  'Account',
+  'Identity',
+  'RolePermission',
+  'Permission',
+  'Role',
+  'ProductStatusHistory',
+  'ProductTaxonomyHistory',
+  'ProductStatus',
+  'ProductTaxonomy',
+  'Variant',
+  'Product',
+  'Taxonomy',
+  'TenantMembership',
+  'User',
+  'Tenant',
+] as const;
+
+/**
+ * Clean up test database tables.
+ *
+ * Truncates only tables that actually exist (checked against
+ * information_schema). A truncation failure on an existing table is a
+ * hard error — silent skips would mean false test isolation.
+ */
+async function cleanupDatabase(): Promise<void> {
+  if (!adminPrisma) return;
+
+  const existing = new Set(
+    (
+      await adminPrisma.$queryRaw<{ tablename: string }[]>`
+        SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
+    ).map((r) => r.tablename),
+  );
+
+  const present = CLEANUP_TABLES.filter((t) => existing.has(t));
+  const missing = CLEANUP_TABLES.filter((t) => !existing.has(t));
+  if (missing.length > 0) {
+    console.warn(`⚠️ Cleanup skipped absent tables: ${missing.join(', ')}`);
+  }
+
+  // Runs as the privileged migration role: TRUNCATE is not subject to RLS,
+  // and CASCADE clears dependent rows regardless of table order.
+  for (const table of present) {
+    await adminPrisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" RESTART IDENTITY CASCADE;`);
+  }
+
+  console.log('🧹 Cleaned up test database tables');
+}
+
+beforeAll(async () => {
+  console.log('🚀 Setting up test infrastructure...');
+
+  try {
+    // Initialize Redis (DB 15)
+    redis = await initializeRedis();
+
+    // Initialize Prisma (test database)
+    prisma = await initializePrisma();
+    adminPrisma = createPrismaClient(CLEANUP_DATABASE_URL);
+    await adminPrisma.$connect();
+    (globalThis as any).prisma = prisma;
+    (globalThis as any).redis = redis;
+    (globalThis as any).REDIS_KEY_PREFIX = REDIS_KEY_PREFIX;
+
+    // Initial cleanup
+    await cleanupRedis();
+    await cleanupDatabase();
+
+    console.log('✅ Test infrastructure ready');
+  } catch (error) {
+    console.error('❌ Test infrastructure setup failed:', error);
+    process.exit(1);
+  }
+});
+
+beforeEach(async () => {
+  // Clean up before each test to ensure isolation
+  await cleanupRedis();
+});
+
+afterEach(async () => {
+  // Clean up after each test
+  await cleanupRedis();
+});
+
+afterAll(async () => {
+  console.log('🧹 Tearing down test infrastructure...');
+
+  try {
+    // Final cleanup
+    await cleanupRedis();
+    await cleanupDatabase();
+
+    // Disconnect
+    if (redis) {
+      await redis.quit();
+    }
+    if (prisma) {
+      await prisma.$disconnect();
+    }
+    if (adminPrisma) {
+      await adminPrisma.$disconnect();
+    }
+
+    console.log('✅ Test infrastructure torn down');
+  } catch (error) {
+    console.error('❌ Test infrastructure teardown failed:', error);
+  }
+});
+
+// Global test utilities
+declare global {
+  var prisma: PrismaClient;
+  var redis: Redis;
+  var REDIS_KEY_PREFIX: string;
+}
+
+// Globals are assigned inside beforeAll after real initialization —
+// assigning at module scope would export `undefined`.
