@@ -42,7 +42,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <UIConfigProvider style="mira">
+        <UIConfigProvider style="nova">
           <ThemeProvider defaultTheme="system">
             <AdminQueryProvider>
               <PlatformAuthProvider>{children}</PlatformAuthProvider>

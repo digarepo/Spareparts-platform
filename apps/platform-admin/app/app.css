@@ -28,7 +28,7 @@ body {
   --popover-foreground: oklch(0.145 0.02 242);
 
   /* Primary Brand Blue */
-  --primary: oklch(0.59 0.14 242);
+  --primary: oklch(0.52 0.14 242);
   --primary-foreground: oklch(0.98 0.01 237);
 
   --secondary: oklch(0.96 0.015 242);
@@ -36,7 +36,7 @@ body {
 
   /* Hover highlights and subtle backgrounds - Now Blue-tinted */
   --muted: oklch(0.97 0.015 242);
-  --muted-foreground: oklch(0.55 0.06 242);
+  --muted-foreground: oklch(0.53 0.06 242);
   --accent: oklch(0.94 0.03 242); /* Brand blue tint for hover */
   --accent-foreground: oklch(0.25 0.08 242);
 
@@ -49,9 +49,9 @@ body {
   /* Borders & Inputs - Now Blue-tinted stone */
   --border: oklch(0.92 0.02 242);
   --input: oklch(0.92 0.02 242);
-  --ring: oklch(0.59 0.14 242);
+  --ring: oklch(0.52 0.14 242);
 
-  --chart-1: oklch(0.59 0.14 242);
+  --chart-1: oklch(0.52 0.14 242);
   --chart-2: oklch(0.68 0.15 237);
   --chart-3: oklch(0.75 0.14 233);
   --chart-4: oklch(0.83 0.1 230);
@@ -62,12 +62,12 @@ body {
   /* Sidebar - Clean cool blue tint */
   --sidebar: oklch(0.985 0.01 242);
   --sidebar-foreground: oklch(0.145 0.02 242);
-  --sidebar-primary: oklch(0.59 0.14 242);
+  --sidebar-primary: oklch(0.52 0.14 242);
   --sidebar-primary-foreground: oklch(0.98 0.01 237);
   --sidebar-accent: oklch(0.94 0.03 242);
   --sidebar-accent-foreground: oklch(0.25 0.08 242);
   --sidebar-border: oklch(0.92 0.02 242);
-  --sidebar-ring: oklch(0.59 0.14 242);
+  --sidebar-ring: oklch(0.52 0.14 242);
 }
 
 .dark {
