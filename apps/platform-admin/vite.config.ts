@@ -5,7 +5,7 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 export default defineConfig({
-  server: { port: 3000 },
+  server: { port: 3003 },
   plugins: [
     tailwindcss() as PluginOption,
     reactRouter() as PluginOption,
