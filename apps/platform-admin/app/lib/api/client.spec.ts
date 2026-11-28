@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient, addApiUnauthorizedHandler } from './client';
 import { ApiError, ContractValidationError } from './errors';
+import { ADMIN_DEV_PREVIEW_ACCESS_TOKEN } from '../auth/dev-preview-auth';
 import { getStoredAccessToken } from '../auth/session-storage';
 import { setAdminTelemetryReporter, type AdminTelemetryEvent } from '../telemetry';
 
@@ -90,6 +91,22 @@ describe('admin apiClient', () => {
     expect(onUnauthorized).toHaveBeenCalledWith(
       expect.objectContaining({ status: 401, correlationId: 'corr-401' }),
     );
+    cleanupUnauthorizedHandler();
+  });
+
+  it('does not clear the development preview session for expected unauthenticated API data responses', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue(ADMIN_DEV_PREVIEW_ACCESS_TOKEN);
+    const onUnauthorized = vi.fn();
+    const cleanupUnauthorizedHandler = addApiUnauthorizedHandler(onUnauthorized);
+    fetchMock.mockResolvedValue(
+      jsonResponse({ message: 'preview token rejected' }, { status: 401 }),
+    );
+
+    await expect(apiClient.get('/privileged', { schema: z.unknown() })).rejects.toMatchObject({
+      status: 401,
+    });
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
     cleanupUnauthorizedHandler();
   });
 

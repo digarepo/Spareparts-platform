@@ -1,5 +1,15 @@
+/**
+ * Centralizes authenticated administrative API transport, correlation, and contract validation.
+ *
+ * @remarks
+ * - **Scope:** platform-admin client transport.
+ * - **Authority:** backend API responses and validated client request configuration.
+ * - **Invariants:** authenticated failures are normalized safely, correlation identifiers are preserved, and response contracts cannot be bypassed.
+ */
+
 import { z } from 'zod';
 
+import { isAdminDevPreviewAccessToken } from '../auth/dev-preview-auth';
 import { getStoredAccessToken } from '../auth/session-storage';
 import { validateResponseContract } from '../contracts';
 import { logAdminTelemetry } from '../telemetry';
@@ -12,6 +22,12 @@ export type ApiUnauthorizedHandler = (error: ApiError) => void;
 
 const unauthorizedHandlers = new Set<ApiUnauthorizedHandler>();
 
+/**
+ * Registers a callback invoked when an authenticated API request becomes unauthorized.
+ *
+ * @param handler - Callback receiving the normalized unauthorized API error.
+ * @returns A cleanup function that unregisters the callback.
+ */
 export function addApiUnauthorizedHandler(handler: ApiUnauthorizedHandler): () => void {
   unauthorizedHandlers.add(handler);
   return () => unauthorizedHandlers.delete(handler);
@@ -159,7 +175,9 @@ async function fetchJson<T>(
       status: response.status,
       correlationId: echoedCorrelationId,
     });
-    if (response.status === 401 && auth !== 'none') notifyUnauthorized(error);
+    if (response.status === 401 && auth !== 'none' && !isAdminDevPreviewAccessToken(token)) {
+      notifyUnauthorized(error);
+    }
     throw error;
   }
 
@@ -193,14 +211,52 @@ async function fetchJson<T>(
 }
 
 export const apiClient = {
+  /**
+   * Performs a contract-validated GET request.
+   *
+   * @param path - API path relative to the configured admin API base URL.
+   * @param options - Request options including the required response schema.
+   * @returns The validated response payload.
+   */
   get: <T>(path: string, options: ContractedApiRequestOptions<T>) =>
     fetchJson<T>(path, { ...options, method: 'GET' }, options.schema),
+  /**
+   * Performs a contract-validated POST request.
+   *
+   * @param path - API path relative to the configured admin API base URL.
+   * @param body - JSON-serializable request body.
+   * @param options - Request options including the required response schema.
+   * @returns The validated response payload.
+   */
   post: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
     fetchJson<T>(path, { ...options, method: 'POST', body }, options.schema),
+  /**
+   * Performs a contract-validated PATCH request.
+   *
+   * @param path - API path relative to the configured admin API base URL.
+   * @param body - JSON-serializable request body.
+   * @param options - Request options including the required response schema.
+   * @returns The validated response payload.
+   */
   patch: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
     fetchJson<T>(path, { ...options, method: 'PATCH', body }, options.schema),
+  /**
+   * Performs a contract-validated PUT request.
+   *
+   * @param path - API path relative to the configured admin API base URL.
+   * @param body - JSON-serializable request body.
+   * @param options - Request options including the required response schema.
+   * @returns The validated response payload.
+   */
   put: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
     fetchJson<T>(path, { ...options, method: 'PUT', body }, options.schema),
+  /**
+   * Performs a contract-validated DELETE request.
+   *
+   * @param path - API path relative to the configured admin API base URL.
+   * @param options - Request options.
+   * @returns No content after contract validation succeeds.
+   */
   delete: (path: string, options: ApiRequestOptions = {}) =>
     fetchJson<undefined>(path, { ...options, method: 'DELETE' }, z.undefined()),
 };

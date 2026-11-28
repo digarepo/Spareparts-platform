@@ -116,3 +116,48 @@ describe('RequirePlatformAccess telemetry', () => {
     }
   });
 });
+
+describe('development auth preview entry point', () => {
+  it('shows an explicit mock-access action in development and stores only the preview sentinel when chosen', async () => {
+    window.sessionStorage.clear();
+    const refreshAuth = vi.fn(async () => undefined);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <MemoryRouter initialEntries={['/tenants']}>
+          <PlatformAuthContext.Provider
+            value={{
+              state: { status: 'unauthenticated' },
+              refreshAuth,
+              clearLocalSession: vi.fn(),
+            }}
+          >
+            <RequirePlatformAccess requirement={{ action: 'view', resource: 'tenants' }}>
+              <span>privileged content</span>
+            </RequirePlatformAccess>
+          </PlatformAuthContext.Provider>
+        </MemoryRouter>,
+      );
+    });
+
+    const button = Array.from(container.querySelectorAll('button')).find((candidate) =>
+      candidate.textContent?.includes('Preview UI with mock access'),
+    );
+    expect(button).toBeDefined();
+    expect(container.textContent).not.toContain('privileged content');
+
+    await act(async () => {
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(window.sessionStorage.getItem('pa.accessToken')).toBe('dev-preview-platform-access');
+    expect(refreshAuth).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});

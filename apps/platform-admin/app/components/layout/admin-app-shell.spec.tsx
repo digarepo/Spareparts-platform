@@ -159,4 +159,20 @@ describe('AdminAppShell', () => {
       'Platform administration is not available for this account scope.',
     );
   });
+
+  it('labels the explicit development preview user so mock access cannot be mistaken for real access', () => {
+    const { container } = renderShell({
+      status: 'authenticated',
+      user: {
+        identityId: 'dev-preview-platform-identity',
+        accountId: 'dev-preview-platform-account',
+        scope: 'platform',
+        roles: ['dev-preview-platform-admin'],
+        permissions: ['view:tenants'],
+      },
+    });
+
+    expect(container.textContent).toContain('UI preview');
+    expect(container.textContent).toContain('Platform Scope');
+  });
 });

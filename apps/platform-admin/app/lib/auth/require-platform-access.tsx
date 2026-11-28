@@ -19,7 +19,9 @@ import {
   UnauthenticatedState,
 } from '@/components/states';
 import { logAdminTelemetry } from '../telemetry';
+import { ADMIN_DEV_PREVIEW_ACCESS_TOKEN, isAdminAuthPreviewEnabled } from './dev-preview-auth';
 import { usePlatformAuth } from './platform-auth-context';
+import { storeAuthTokens } from './session-storage';
 import { evaluateRouteAccess, type AdminAccessRequirement } from './route-access';
 
 interface RequirePlatformAccessProps {
@@ -87,7 +89,20 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
   if (decision.kind === 'loading') return <AuthLoadingState />;
 
   if (decision.kind === 'unauthenticated') {
-    return <UnauthenticatedState />;
+    const previewAction = isAdminAuthPreviewEnabled() ? (
+      <Button
+        type="button"
+        onClick={() => {
+          storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
+          void refreshAuth();
+        }}
+        className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+      >
+        Preview UI with mock access
+      </Button>
+    ) : undefined;
+
+    return <UnauthenticatedState action={previewAction} />;
   }
 
   if (decision.kind === 'forbidden') {

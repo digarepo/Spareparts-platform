@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ADMIN_DEV_PREVIEW_ACCESS_TOKEN, isAdminAuthPreviewEnabled } from './dev-preview-auth';
 import { resolvePlatformAuth } from './resolve-platform-auth';
 import { clearStoredAuthTokens, getStoredAccessToken } from './session-storage';
 
@@ -14,6 +15,7 @@ vi.stubGlobal('fetch', fetchMock);
 describe('resolvePlatformAuth', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('does not call the API when no access token exists', async () => {
@@ -21,6 +23,33 @@ describe('resolvePlatformAuth', () => {
 
     await expect(resolvePlatformAuth()).resolves.toEqual({ status: 'unauthenticated' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the explicit mock platform identity for the development preview sentinel without transport', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue(ADMIN_DEV_PREVIEW_ACCESS_TOKEN);
+
+    const result = await resolvePlatformAuth();
+
+    expect(result).toMatchObject({
+      status: 'authenticated',
+      user: {
+        identityId: 'dev-preview-platform-identity',
+        accountId: 'dev-preview-platform-account',
+        scope: 'platform',
+        roles: ['dev-preview-platform-admin'],
+      },
+    });
+    if (result.status !== 'authenticated') throw new Error('expected preview authentication');
+    expect(result.user.permissions).toContain('view:dashboard');
+    expect(result.user.permissions).toContain('view:system-health');
+    expect(result.user.permissions).toContain('act:tenants');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('makes the preview capability unavailable outside development mode', () => {
+    vi.stubEnv('DEV', false);
+
+    expect(isAdminAuthPreviewEnabled()).toBe(false);
   });
 
   it('clears invalid tokens on unauthorized validation', async () => {

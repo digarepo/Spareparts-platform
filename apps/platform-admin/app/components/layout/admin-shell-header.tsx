@@ -8,8 +8,10 @@
 
 import { Link } from 'react-router';
 
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import { SidebarTrigger } from '@spareparts/ui/components/ui/sidebar';
 
+import { isAdminDevPreviewUser, usePlatformAuth } from '../../lib/auth';
 import { PlatformScopeBadge } from './platform-scope-badge';
 
 /**
@@ -18,6 +20,9 @@ import { PlatformScopeBadge } from './platform-scope-badge';
  * @returns The responsive admin shell header.
  */
 export function AdminShellHeader() {
+  const { state } = usePlatformAuth();
+  const isPreviewUser = state.status === 'authenticated' && isAdminDevPreviewUser(state.user);
+
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
@@ -35,6 +40,11 @@ export function AdminShellHeader() {
         </div>
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
+          {isPreviewUser ? (
+            <Badge variant="outline" className="h-8 px-3 text-xs font-semibold whitespace-nowrap">
+              UI preview
+            </Badge>
+          ) : null}
           <PlatformScopeBadge />
         </div>
       </div>
