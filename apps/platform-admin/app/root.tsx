@@ -6,8 +6,14 @@ import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { PlatformAuthProvider } from './lib/auth';
 import { AdminQueryProvider } from './lib/query';
+import { AdminAppShell } from './components/layout';
 import { AdminRouteErrorBoundary } from './components/states';
 
+/**
+ * Defines font stylesheet and preconnect links for the admin application document.
+ *
+ * @returns React Router link descriptors for the root document.
+ */
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
   {
@@ -21,6 +27,17 @@ export const links: Route.LinksFunction = () => [
   },
 ];
 
+/**
+ * Provides the HTML document and global client-side providers for the admin SPA.
+ *
+ * @param props - Layout props.
+ * @param props.children - React Router route content rendered inside global providers.
+ * @returns The root HTML document structure.
+ *
+ * @remarks
+ * Stream and theme bootstrap scripts run before hydration so legacy browser support and
+ * color-theme selection do not depend on React first mounting.
+ */
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -56,10 +73,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Renders every admin route inside the shared responsive application shell.
+ *
+ * @returns The admin shell containing the current React Router outlet.
+ */
 export default function App() {
-  return <Outlet />;
+  return (
+    <AdminAppShell>
+      <Outlet />
+    </AdminAppShell>
+  );
 }
 
+/**
+ * Renders the safe root error state for unhandled admin application failures.
+ *
+ * @param props - React Router error-boundary props.
+ * @param props.error - The unhandled root route or rendering error.
+ * @returns The normalized administrative error state.
+ */
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return <AdminRouteErrorBoundary error={error} />;
 }

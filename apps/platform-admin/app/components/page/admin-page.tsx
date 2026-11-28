@@ -24,12 +24,12 @@ const widthClasses = {
  * @returns The semantic main content container for an admin route.
  *
  * @remarks
- * The container owns page spacing and maximum width only; authentication, navigation,
- * and data fetching remain outside this presentational primitive.
+ * The container owns page spacing and maximum width only; the application shell owns
+ * the document's semantic main landmark, navigation, authentication, and data boundaries.
  */
 export function AdminPage({ children, width = 'default', className }: AdminPageProps) {
   return (
-    <main className="min-h-dvh bg-background text-foreground">
+    <div data-slot="admin-page" className="bg-background text-foreground">
       <div
         className={cn(
           'mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:gap-7 sm:px-6 sm:py-8 lg:px-8 lg:py-10',
@@ -39,6 +39,6 @@ export function AdminPage({ children, width = 'default', className }: AdminPageP
       >
         {children}
       </div>
-    </main>
+    </div>
   );
 }

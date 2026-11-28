@@ -15,7 +15,8 @@ describe('admin page primitives', () => {
       </AdminPage>,
     );
 
-    expect(html).toContain('<main');
+    expect(html).toContain('data-slot="admin-page"');
+    expect(html).not.toContain('<main');
     expect(html).toContain('px-4');
     expect(html).toContain('sm:px-6');
     expect(html).toContain('lg:px-8');
