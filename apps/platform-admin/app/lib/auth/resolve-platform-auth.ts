@@ -1,5 +1,5 @@
 import { apiClient, ApiError, ContractValidationError } from '../api';
-import { PlatformAuthValidationResponseSchema } from './auth-validation.schema';
+import { PlatformAuthValidationResponseSchema } from '../contracts';
 import { clearStoredAuthTokens, getStoredAccessToken } from './session-storage';
 import type { AdminAuthState } from './types';
 
@@ -8,13 +8,19 @@ export async function resolvePlatformAuth(signal?: AbortSignal): Promise<AdminAu
   if (!accessToken) return { status: 'unauthenticated' };
 
   try {
-    const payload = await apiClient.get(
-      '/auth/validate',
-      { signal, accessToken, auth: 'required' },
-      PlatformAuthValidationResponseSchema,
-    );
+    const payload = await apiClient.get('/auth/validate', {
+      signal,
+      accessToken,
+      auth: 'required',
+      schema: PlatformAuthValidationResponseSchema,
+    });
 
-    if (!payload.valid || !payload.user) {
+    if (!payload.valid) {
+      clearStoredAuthTokens();
+      return { status: 'unauthenticated' };
+    }
+
+    if (!payload.user) {
       return {
         status: 'unavailable',
         reason: 'auth-validation-contract-mismatch',

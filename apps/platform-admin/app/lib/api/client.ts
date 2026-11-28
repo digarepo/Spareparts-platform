@@ -1,9 +1,10 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { getStoredAccessToken } from '../auth/session-storage';
+import { validateResponseContract } from '../contracts';
 import { API_BASE_URL } from './config';
 import { createCorrelationId } from './correlation';
-import { ApiError, ContractValidationError, normalizeApiError } from './errors';
+import { ApiError, normalizeApiError } from './errors';
 
 export type ApiAuthMode = 'required' | 'optional' | 'none';
 
@@ -15,6 +16,10 @@ export interface ApiRequestOptions {
   accessToken?: string | null;
   auth?: ApiAuthMode;
 }
+
+export type ContractedApiRequestOptions<T> = ApiRequestOptions & {
+  schema: z.ZodType<T>;
+};
 
 function errorMessageFromPayload(payload: unknown, fallback: string): string {
   if (!payload || typeof payload !== 'object') return fallback;
@@ -41,10 +46,10 @@ async function parseErrorPayload(response: Response): Promise<unknown> {
   }
 }
 
-export async function fetchJson<T>(
+async function fetchJson<T>(
   path: string,
-  options: ApiRequestOptions = {},
-  schema?: z.ZodType<T>,
+  options: ApiRequestOptions,
+  schema: z.ZodType<T>,
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const auth = options.auth ?? 'optional';
@@ -99,46 +104,38 @@ export async function fetchJson<T>(
     });
   }
 
-  if (response.status === 204) return undefined as T;
-
   let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ApiError({
-      status: response.status,
-      code: 'INVALID_JSON_RESPONSE',
-      message: 'The API returned a non-JSON response.',
-      correlationId: echoedCorrelationId,
-    });
+  if (response.status === 204) {
+    payload = undefined;
+  } else {
+    try {
+      payload = await response.json();
+    } catch {
+      throw new ApiError({
+        status: response.status,
+        code: 'INVALID_JSON_RESPONSE',
+        message: 'The API returned a non-JSON response.',
+        correlationId: echoedCorrelationId,
+      });
+    }
   }
 
-  if (!schema) return payload as T;
-
-  const parsed = schema.safeParse(payload);
-  if (!parsed.success) {
-    throw new ContractValidationError(
-      `Unexpected response shape from ${method} ${path}`,
-      echoedCorrelationId,
-    );
-  }
-
-  return parsed.data;
+  return validateResponseContract(schema, payload, {
+    method,
+    path,
+    correlationId: echoedCorrelationId,
+  });
 }
 
 export const apiClient = {
-  get: <T>(path: string, options: ApiRequestOptions = {}, schema?: z.ZodType<T>) =>
-    fetchJson<T>(path, { ...options, method: 'GET' }, schema),
-  post: <T>(path: string, body?: unknown, options: ApiRequestOptions = {}, schema?: z.ZodType<T>) =>
-    fetchJson<T>(path, { ...options, method: 'POST', body }, schema),
-  patch: <T>(
-    path: string,
-    body?: unknown,
-    options: ApiRequestOptions = {},
-    schema?: z.ZodType<T>,
-  ) => fetchJson<T>(path, { ...options, method: 'PATCH', body }, schema),
-  put: <T>(path: string, body?: unknown, options: ApiRequestOptions = {}, schema?: z.ZodType<T>) =>
-    fetchJson<T>(path, { ...options, method: 'PUT', body }, schema),
-  delete: <T>(path: string, options: ApiRequestOptions = {}) =>
-    fetchJson<undefined>(path, { ...options, method: 'DELETE' }),
+  get: <T>(path: string, options: ContractedApiRequestOptions<T>) =>
+    fetchJson<T>(path, { ...options, method: 'GET' }, options.schema),
+  post: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
+    fetchJson<T>(path, { ...options, method: 'POST', body }, options.schema),
+  patch: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
+    fetchJson<T>(path, { ...options, method: 'PATCH', body }, options.schema),
+  put: <T>(path: string, body: unknown, options: ContractedApiRequestOptions<T>) =>
+    fetchJson<T>(path, { ...options, method: 'PUT', body }, options.schema),
+  delete: (path: string, options: ApiRequestOptions = {}) =>
+    fetchJson<undefined>(path, { ...options, method: 'DELETE' }, z.undefined()),
 };

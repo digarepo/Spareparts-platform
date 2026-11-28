@@ -61,6 +61,19 @@ describe('resolvePlatformAuth', () => {
     });
   });
 
+  it('treats an explicitly invalid validation response as unauthenticated', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ valid: false }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    await expect(resolvePlatformAuth()).resolves.toEqual({ status: 'unauthenticated' });
+    expect(clearStoredAuthTokens).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed when the validation response shape is unknown', async () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockResolvedValue(

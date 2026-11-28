@@ -7,6 +7,7 @@
     "build": "react-router build",
     "serve": "react-router dev",
     "start": "vite preview --outDir build/client",
+    "test": "vitest run",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {

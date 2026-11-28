@@ -42,11 +42,19 @@ export class ApiError extends Error {
 
 export class ContractValidationError extends Error {
   readonly correlationId?: string;
+  readonly operation?: string;
+  readonly issuePaths: readonly string[];
 
-  constructor(message: string, correlationId?: string) {
+  constructor(
+    message: string,
+    correlationId?: string,
+    options: { operation?: string; issuePaths?: readonly string[] } = {},
+  ) {
     super(message);
     this.name = 'ContractValidationError';
     this.correlationId = correlationId;
+    this.operation = options.operation;
+    this.issuePaths = options.issuePaths ?? [];
   }
 }
 

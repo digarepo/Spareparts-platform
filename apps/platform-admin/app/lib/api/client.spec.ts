@@ -12,6 +12,8 @@ vi.mock('../auth/session-storage', () => ({
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
+const OkResponseSchema = z.object({ ok: z.literal(true) });
+
 function jsonResponse(
   body: unknown,
   init: { status?: number; correlationId?: string } = {},
@@ -33,7 +35,9 @@ describe('admin apiClient', () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
 
-    await expect(apiClient.get('/auth/validate')).resolves.toEqual({ ok: true });
+    await expect(apiClient.get('/auth/validate', { schema: OkResponseSchema })).resolves.toEqual({
+      ok: true,
+    });
 
     const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
     const headers = request.headers as Record<string, string>;
@@ -45,7 +49,11 @@ describe('admin apiClient', () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
 
-    await apiClient.post('/auth/login', { email: 'a@example.com' }, { auth: 'none' });
+    await apiClient.post(
+      '/auth/login',
+      { email: 'a@example.com' },
+      { auth: 'none', schema: OkResponseSchema },
+    );
 
     const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
     const headers = request.headers as Record<string, string>;
@@ -55,7 +63,9 @@ describe('admin apiClient', () => {
   it('fails before transport when a required token is missing', async () => {
     vi.mocked(getStoredAccessToken).mockReturnValue(null);
 
-    await expect(apiClient.get('/auth/validate', { auth: 'required' })).rejects.toMatchObject({
+    await expect(
+      apiClient.get('/auth/validate', { auth: 'required', schema: z.unknown() }),
+    ).rejects.toMatchObject({
       name: 'ApiError',
       code: 'AUTH_TOKEN_MISSING',
       status: 0,
@@ -72,7 +82,7 @@ describe('admin apiClient', () => {
       ),
     );
 
-    const promise = apiClient.get('/platform/secret');
+    const promise = apiClient.get('/platform/secret', { schema: z.unknown() });
     await expect(promise).rejects.toBeInstanceOf(ApiError);
     await expect(promise).rejects.toMatchObject({
       status: 403,
@@ -87,17 +97,29 @@ describe('admin apiClient', () => {
     fetchMock.mockResolvedValue(jsonResponse({ unexpected: true }, { correlationId: 'corr-2' }));
 
     const schema = z.object({ ok: z.literal(true) });
-    const promise = apiClient.get('/example', {}, schema);
+    const promise = apiClient.get('/example', { schema });
 
     await expect(promise).rejects.toBeInstanceOf(ContractValidationError);
     await expect(promise).rejects.toMatchObject({ correlationId: 'corr-2' });
+  });
+
+  it('validates no-content responses instead of bypassing contracts', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(apiClient.delete('/example/resource')).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(apiClient.get('/example', { schema: OkResponseSchema })).rejects.toBeInstanceOf(
+      ContractValidationError,
+    );
   });
 
   it('normalizes network failure without exposing transport details', async () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockRejectedValue(new TypeError('socket hang up'));
 
-    await expect(apiClient.get('/health')).rejects.toMatchObject({
+    await expect(apiClient.get('/health', { schema: z.unknown() })).rejects.toMatchObject({
       status: 0,
       code: 'NETWORK_ERROR',
       message: 'The API is unreachable.',

@@ -1,4 +1,3 @@
-export * from './auth-validation.schema';
 export * from './permissions';
 export * from './platform-auth-context';
 export * from './platform-auth-provider';
