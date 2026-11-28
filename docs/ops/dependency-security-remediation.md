@@ -9,16 +9,18 @@ post-completion remediation.
 closure. The direct cause was nested `minimatch@10.2.5` copies required exactly by `nx`,
 `@nx/devkit`, and `@nx/react`.
 
-The repository now uses the existing safe top-level `minimatch@11.0.5` through a targeted npm
-override:
+The repository now uses the existing safe top-level `minimatch@11.0.5` through targeted npm
+overrides on the three consumers that exact-pin vulnerable copies:
 
-```json
-"minimatch@10.2.5": "11.0.5"
-```
+- `nx`;
+- `@nx/devkit`;
+- `@nx/react`.
 
-This is deliberately narrower than a global minimatch override. It affects only the vulnerable
-`10.2.5` specification and does not rewrite unrelated consumers. The lockfile now resolves all Nx
-minimatch consumers to the hoisted patched `11.0.5` copy.
+This is deliberately narrower than a global minimatch override. It affects only those vulnerable
+consumers and does not rewrite unrelated consumers. The lockfile now resolves all Nx minimatch
+consumers to the hoisted patched `11.0.5` copy. Version-specific lockfile pruning without these
+nested consumer overrides is not sufficient because `npm ci` must be able to reproduce the override
+cleanly.
 
 ## Verification requirements
 

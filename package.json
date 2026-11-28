@@ -35,7 +35,8 @@
       "brace-expansion": "5.0.13",
       "follow-redirects": "1.16.3",
       "smol-toml": "1.9.1",
-      "undici": "7.30.2"
+      "undici": "7.30.2",
+      "minimatch": "11.0.5"
     },
     "qs": "6.17.1",
     "@prisma/config@7.10.1": {
@@ -55,7 +56,12 @@
     "ajv@^6.0.0": "6.15.0",
     "ajv@^8.0.0": "$ajv",
     "@tootallnate/once": "2.0.0",
-    "minimatch@10.2.5": "11.0.5"
+    "@nx/devkit": {
+      "minimatch": "11.0.5"
+    },
+    "@nx/react": {
+      "minimatch": "11.0.5"
+    }
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
