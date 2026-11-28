@@ -7,6 +7,7 @@
  * - **Invariants:** placeholders never imply live operational data and never bypass route guards.
  */
 
+import { lazy, Suspense } from 'react';
 import { ShieldCheck } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -22,6 +23,14 @@ import { AdminPage } from './admin-page';
 import { AdminPageHeader } from './admin-page-header';
 import { AdminLastRefreshed } from './admin-last-refreshed';
 import { AdminSection } from './admin-section';
+
+const AdminDataTablePreview = import.meta.env.DEV
+  ? lazy(() =>
+      import('../data-table/admin-data-table-preview').then((module) => ({
+        default: module.AdminDataTablePreview,
+      })),
+    )
+  : null;
 
 /**
  * Properties for the temporary guarded route placeholder.
@@ -48,6 +57,8 @@ export function AdminRoutePlaceholderPage({ routeId }: AdminRoutePlaceholderPage
   const route = getAdminPageRouteById(routeId);
   if (!route) throw new Error(`Unknown admin route identifier: ${routeId}`);
   const breadcrumbs = getAdminBreadcrumbsForRoute(routeId);
+  const previewVariant =
+    routeId === 'tenants' || routeId === 'staff' || routeId === 'audit' ? routeId : undefined;
 
   return (
     <AdminPage>
@@ -74,6 +85,17 @@ export function AdminRoutePlaceholderPage({ routeId }: AdminRoutePlaceholderPage
           footer={`Path: ${route.path} · Required permission: ${route.access.action}:${route.access.resource}`}
         />
       </AdminSection>
+
+      {import.meta.env.DEV && previewVariant ? (
+        <AdminSection
+          title="Data table interaction preview"
+          description="Development-only synthetic records exercise responsive cards, horizontal overflow, filtering, sorting, column visibility, and pagination. These rows are not live operational data."
+        >
+          <Suspense fallback={null}>
+            {AdminDataTablePreview ? <AdminDataTablePreview variant={previewVariant} /> : null}
+          </Suspense>
+        </AdminSection>
+      ) : null}
     </AdminPage>
   );
 }

@@ -18,6 +18,7 @@ export * from './components/ui/sheet';
 export * from './components/ui/tooltip';
 export * from './components/ui/sidebar';
 export * from './components/ui/breadcrumb';
+export * from './components/ui/table';
 export * from './components/ui/skeleton';
 export * from './providers/theme-provider';
 export * from './providers/ui-config-provider';
