@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 
 import { ContractValidationError } from '../api/errors';
-import { setContractValidationReporter, type ContractValidationDiagnostic } from './diagnostics';
+import { setAdminTelemetryReporter, type AdminTelemetryEvent } from '../telemetry';
 import { validateResponseContract } from './validate-response';
 
 describe('validateResponseContract', () => {
@@ -15,8 +15,8 @@ describe('validateResponseContract', () => {
   });
 
   it('throws a contract error with operation, correlation, and sanitized issue metadata', () => {
-    const diagnostics: ContractValidationDiagnostic[] = [];
-    const restoreReporter = setContractValidationReporter((diagnostic) => {
+    const diagnostics: AdminTelemetryEvent[] = [];
+    const restoreReporter = setAdminTelemetryReporter((diagnostic) => {
       diagnostics.push(diagnostic);
     });
     const schema = z.object({ nested: z.object({ required: z.string() }) });
@@ -34,18 +34,19 @@ describe('validateResponseContract', () => {
     }
 
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      operation: 'POST /example',
+    expect(diagnostics[0]).toEqual({
+      feature: 'api-contract',
+      action: 'response-validation-failed',
+      route: '/example',
       correlationId: 'corr-contract-1',
-      issueCount: 1,
     });
-    expect(diagnostics[0]?.issuePaths[0]).toContain('nested.required');
+    expect(JSON.stringify(diagnostics[0])).not.toContain('nested.required');
     expect(JSON.stringify(diagnostics[0])).not.toContain('do-not-log-me');
   });
 
   it('does not include query-string data in diagnostics or thrown errors', () => {
-    const diagnostics: ContractValidationDiagnostic[] = [];
-    const restoreReporter = setContractValidationReporter((diagnostic) => {
+    const diagnostics: AdminTelemetryEvent[] = [];
+    const restoreReporter = setAdminTelemetryReporter((diagnostic) => {
       diagnostics.push(diagnostic);
     });
     const schema = z.object({ ok: z.literal(true) });
@@ -62,7 +63,7 @@ describe('validateResponseContract', () => {
       restoreReporter();
     }
 
-    expect(diagnostics[0]?.operation).toBe('GET /audit');
+    expect(diagnostics[0]?.route).toBe('/audit');
     expect(JSON.stringify(diagnostics[0])).not.toContain('sensitive-query');
   });
 

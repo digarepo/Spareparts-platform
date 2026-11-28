@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { getStoredAccessToken } from '../auth/session-storage';
 import { validateResponseContract } from '../contracts';
+import { logAdminTelemetry } from '../telemetry';
 import { API_BASE_URL } from './config';
 import { createCorrelationId } from './correlation';
 import { ApiError, normalizeApiError } from './errors';
@@ -24,6 +25,21 @@ function notifyUnauthorized(error: ApiError): void {
       continue;
     }
   }
+}
+
+function reportApiRequestFailure(input: {
+  action: string;
+  path: string;
+  status: number;
+  correlationId?: string;
+}): void {
+  logAdminTelemetry({
+    feature: 'api-client',
+    action: input.action,
+    route: input.path,
+    status: input.status,
+    correlationId: input.correlationId,
+  });
 }
 
 export interface ApiRequestOptions {
@@ -86,6 +102,12 @@ async function fetchJson<T>(
       message: 'An authenticated API request was attempted without an access token.',
       correlationId,
     });
+    reportApiRequestFailure({
+      action: 'request-unauthenticated',
+      path,
+      status: error.status,
+      correlationId,
+    });
     notifyUnauthorized(error);
     throw error;
   }
@@ -108,7 +130,16 @@ async function fetchJson<T>(
       signal: options.signal,
     });
   } catch (error) {
-    throw normalizeApiError(error, 'Request failed', correlationId);
+    const normalizedError = normalizeApiError(error, 'Request failed', correlationId);
+    if (normalizedError.code !== 'REQUEST_ABORTED') {
+      reportApiRequestFailure({
+        action: 'request-failed',
+        path,
+        status: normalizedError.status,
+        correlationId,
+      });
+    }
+    throw normalizedError;
   }
 
   const echoedCorrelationId = response.headers.get('x-correlation-id') ?? correlationId;
@@ -122,6 +153,12 @@ async function fetchJson<T>(
       correlationId: echoedCorrelationId,
       details: payload,
     });
+    reportApiRequestFailure({
+      action: 'request-failed',
+      path,
+      status: response.status,
+      correlationId: echoedCorrelationId,
+    });
     if (response.status === 401 && auth !== 'none') notifyUnauthorized(error);
     throw error;
   }
@@ -133,6 +170,12 @@ async function fetchJson<T>(
     try {
       payload = await response.json();
     } catch {
+      reportApiRequestFailure({
+        action: 'response-invalid',
+        path,
+        status: response.status,
+        correlationId: echoedCorrelationId,
+      });
       throw new ApiError({
         status: response.status,
         code: 'INVALID_JSON_RESPONSE',

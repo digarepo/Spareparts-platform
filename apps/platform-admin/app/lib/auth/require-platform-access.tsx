@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 
 import { Button } from '@spareparts/ui/components/ui/button';
 
@@ -8,6 +9,7 @@ import {
   OperationalState,
   UnauthenticatedState,
 } from '@/components/states';
+import { logAdminTelemetry } from '../telemetry';
 import { usePlatformAuth } from './platform-auth-context';
 import { evaluateRouteAccess, type AdminAccessRequirement } from './route-access';
 
@@ -18,7 +20,48 @@ interface RequirePlatformAccessProps {
 
 export function RequirePlatformAccess({ children, requirement }: RequirePlatformAccessProps) {
   const { state, refreshAuth } = usePlatformAuth();
+  const location = useLocation();
   const decision = evaluateRouteAccess(state, requirement);
+
+  const accessTelemetryAction =
+    decision.kind === 'unauthenticated'
+      ? 'route-access-unauthenticated'
+      : decision.kind === 'forbidden'
+        ? `route-access-forbidden-${decision.reason}`
+        : decision.kind === 'unavailable'
+          ? 'route-access-unavailable'
+          : undefined;
+  const accessTelemetryCorrelationId =
+    decision.kind === 'unavailable' ? decision.correlationId : undefined;
+  const accessTelemetryPermissionId =
+    decision.kind === 'forbidden' ? decision.requiredPermission : undefined;
+  const lastAccessTelemetryKeyRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!accessTelemetryAction) return;
+
+    const telemetryKey = [
+      accessTelemetryAction,
+      location.pathname,
+      accessTelemetryCorrelationId,
+      accessTelemetryPermissionId,
+    ].join('|');
+    if (lastAccessTelemetryKeyRef.current === telemetryKey) return;
+    lastAccessTelemetryKeyRef.current = telemetryKey;
+
+    logAdminTelemetry({
+      feature: 'platform-access',
+      action: accessTelemetryAction,
+      route: location.pathname,
+      correlationId: accessTelemetryCorrelationId,
+      permissionId: accessTelemetryPermissionId,
+    });
+  }, [
+    accessTelemetryAction,
+    accessTelemetryCorrelationId,
+    accessTelemetryPermissionId,
+    location.pathname,
+  ]);
 
   if (decision.kind === 'loading') return <AuthLoadingState />;
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, addApiUnauthorizedHandler } from './client';
 import { ApiError, ContractValidationError } from './errors';
 import { getStoredAccessToken } from '../auth/session-storage';
+import { setAdminTelemetryReporter, type AdminTelemetryEvent } from '../telemetry';
 
 vi.mock('../auth/session-storage', () => ({
   getStoredAccessToken: vi.fn(),
@@ -171,5 +172,41 @@ describe('admin apiClient', () => {
       message: 'The API is unreachable.',
       correlationId: expect.any(String),
     });
+  });
+
+  it('logs backend failures as support references without response payload details', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    const events: AdminTelemetryEvent[] = [];
+    const restoreReporter = setAdminTelemetryReporter((event) => events.push(event));
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          message: 'sensitive backend failure detail',
+          customerEmail: 'customer@example.com',
+          secret: 'must-not-log',
+        },
+        { status: 500, correlationId: 'corr-support-500' },
+      ),
+    );
+
+    try {
+      await expect(
+        apiClient.get('/payments/events', { schema: z.unknown() }),
+      ).rejects.toMatchObject({ status: 500 });
+    } finally {
+      restoreReporter();
+    }
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual({
+      feature: 'api-client',
+      action: 'request-failed',
+      route: '/payments/events',
+      status: 500,
+      correlationId: 'corr-support-500',
+    });
+    expect(JSON.stringify(events[0])).not.toContain('sensitive backend failure detail');
+    expect(JSON.stringify(events[0])).not.toContain('customer@example.com');
+    expect(JSON.stringify(events[0])).not.toContain('must-not-log');
   });
 });
