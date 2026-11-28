@@ -27,6 +27,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script src="/web-streams-polyfill.js" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(typeof TextEncoderStream==='undefined'&&typeof TransformStream==='function'){window.TextEncoderStream=function(){var encoder=new TextEncoder();var transformer=new TransformStream({transform:function(chunk,controller){var encoded=encoder.encode(String(chunk));if(encoded.byteLength>0){controller.enqueue(encoded)}}});this.readable=transformer.readable;this.writable=transformer.writable};}}catch(error){}`,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `try{var t=localStorage.getItem('ui-theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.classList.add(t)}catch(e){}`,

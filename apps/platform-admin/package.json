@@ -8,7 +8,9 @@
     "serve": "react-router dev",
     "start": "vite preview --outDir build/client",
     "test": "vitest run",
-    "typecheck": "react-router typegen && tsc"
+    "typecheck": "react-router typegen && tsc",
+    "predev": "node scripts/copy-web-streams-polyfill.mjs",
+    "prebuild": "node scripts/copy-web-streams-polyfill.mjs"
   },
   "dependencies": {
     "@react-router/node": "7.18.5",
@@ -19,6 +21,7 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router": "7.18.5",
+    "web-streams-polyfill": "^4.5.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {

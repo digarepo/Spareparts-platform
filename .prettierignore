@@ -6,3 +6,4 @@
 .env
 .env.*
 .devin/config.local.json
+apps/platform-admin/public/web-streams-polyfill.js
