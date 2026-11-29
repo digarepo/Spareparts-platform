@@ -1,0 +1,2 @@
+ALTER INDEX "search_relevance_config_scope_type_tenant_id_config_type_key_st"
+RENAME TO "search_relevance_config_scope_type_tenant_id_config_type_ke_idx";
