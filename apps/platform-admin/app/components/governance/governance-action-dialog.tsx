@@ -278,6 +278,8 @@ export interface GovernanceActionDialogProps {
   isSubmitting?: boolean;
   /** Caller-owned action callback. The dialog does not execute or mutate data itself. */
   onConfirm: () => void;
+  /** Caller-owned additional disabled state, such as a required governance reason. */
+  confirmDisabled?: boolean;
   /** Optional safe supplementary content such as warnings or consequence details. */
   children?: ReactNode;
   /** Cancel label before completion. */
@@ -303,6 +305,7 @@ export interface GovernanceActionDialogProps {
  * @param props.outcome - Caller-normalized request outcome.
  * @param props.isSubmitting - Whether the caller-owned request is pending.
  * @param props.onConfirm - Caller-owned action callback.
+ * @param props.confirmDisabled - Caller-owned additional disabled state.
  * @param props.children - Optional safe supplementary content.
  * @param props.cancelLabel - Cancel label before completion.
  * @param props.closeLabel - Close label after successful completion.
@@ -327,6 +330,7 @@ export function GovernanceActionDialog({
   outcome,
   isSubmitting = false,
   onConfirm,
+  confirmDisabled = false,
   children,
   cancelLabel = 'Cancel',
   closeLabel = 'Close',
@@ -334,7 +338,7 @@ export function GovernanceActionDialog({
   const [typedValue, setTypedValue] = useState('');
   const completed = outcome?.status === 'success';
   const typedMatches = !typedConfirmation || typedValue.trim() === typedConfirmation.expectedText;
-  const confirmDisabled = isSubmitting || !typedMatches;
+  const actionUnavailable = isSubmitting || !typedMatches || confirmDisabled;
 
   useEffect(() => {
     if (open) setTypedValue('');
@@ -374,7 +378,7 @@ export function GovernanceActionDialog({
           {!completed ? (
             <Button
               className="min-h-11 sm:min-h-9"
-              disabled={confirmDisabled}
+              disabled={actionUnavailable}
               onClick={onConfirm}
               type="button"
               variant={destructive ? 'destructive' : 'default'}

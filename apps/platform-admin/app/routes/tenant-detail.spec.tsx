@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PlatformAuthContext } from '../lib/auth/platform-auth-context';
 import { createAdminQueryClient } from '../lib/query/query-client';
 import TenantDetailRoute from './tenant-detail';
 
@@ -37,7 +38,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function renderRoute(responsePayload: unknown = payload, status = 200) {
+async function renderRoute(
+  responsePayload: unknown = payload,
+  status = 200,
+  permissions: readonly string[] = ['view:tenants', 'act:tenants'],
+) {
   window.sessionStorage.setItem('pa.accessToken', 'test-platform-token');
   const fetchMock = vi.fn().mockImplementation(
     async () =>
@@ -54,13 +59,30 @@ async function renderRoute(responsePayload: unknown = payload, status = 200) {
   roots.push(root);
   await act(async () =>
     root.render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/tenants/tenant_1']}>
-          <Routes>
-            <Route element={<TenantDetailRoute />} path="/tenants/:tenantId" />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+      <PlatformAuthContext.Provider
+        value={{
+          state: {
+            status: 'authenticated',
+            user: {
+              identityId: 'identity_1',
+              accountId: 'account_1',
+              scope: 'platform',
+              roles: ['platform_admin'],
+              permissions,
+            },
+          },
+          refreshAuth: vi.fn(async () => undefined),
+          clearLocalSession: vi.fn(),
+        }}
+      >
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={['/tenants/tenant_1']}>
+            <Routes>
+              <Route element={<TenantDetailRoute />} path="/tenants/:tenantId" />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </PlatformAuthContext.Provider>,
     ),
   );
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -82,8 +104,73 @@ describe('TenantDetailRoute', () => {
     expect(container.textContent).toContain('Tenant detail');
     expect(container.textContent).not.toContain('customer@example.com');
     expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();
+    expect(container.textContent).toContain('Reinstate tenant');
     const [input] = fetchMock.mock.calls[0] as [string];
     expect(new URL(input).pathname).toBe('/admin/tenants/tenant_1');
+  });
+
+  it('hides tenant governance actions without act:tenants', async () => {
+    const { container } = await renderRoute(payload, 200, ['view:tenants']);
+
+    expect(container.textContent).toContain('Governance posture');
+    expect(container.textContent).not.toContain('Reinstate tenant');
+    expect(container.textContent).not.toContain('Suspend tenant');
+  });
+
+  it('requires a reason and returns the audit reference after reinstatement', async () => {
+    const { container, fetchMock } = await renderRoute();
+    const openButton = [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Reinstate tenant'),
+    );
+    expect(openButton).not.toBeUndefined();
+
+    await act(async () => openButton?.click());
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#tenant-governance-reason');
+    expect(reason).not.toBeNull();
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      nativeSetter?.call(reason, 'Reinstatement verified');
+      reason?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    fetchMock.mockImplementationOnce(async (input, init) => {
+      expect(String(input)).toContain('/admin/tenants/tenant_1/status');
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe(
+        JSON.stringify({ status: 'active', reason: 'Reinstatement verified' }),
+      );
+      return new Response(
+        JSON.stringify({
+          tenant: {
+            ...payload.tenant,
+            status: 'active',
+            updatedAt: '2026-11-22T10:20:30.000Z',
+          },
+          audit: {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'reinstate_tenant',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-22T10:20:31.000Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    const confirmButton = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Reinstate tenant',
+    );
+    expect(confirmButton).not.toBeUndefined();
+    await act(async () => confirmButton?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(document.body.textContent).toContain('Tenant reinstated');
+    expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
+    expect(document.body.textContent).toContain('corr-123456');
   });
 
   it('shows an explicit partial-data banner without converting unavailable counts to zero', async () => {

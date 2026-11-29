@@ -27,8 +27,33 @@ model Tenant {
   products               Product[]
   memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
+  governanceEvents       TenantGovernanceEvent[]
 
   @@index([status, createdAt])
+}
+
+/// *
+///  * Append-only tenant governance transition log.
+///  *
+///  * Notes:
+///  * - Platform-scoped audit record for lifecycle changes.
+///  * - Stores the acting platform account and request correlation reference.
+///  * - Rows must never be updated or deleted.
+model TenantGovernanceEvent {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  previousStatus String   @map("previous_status")
+  nextStatus     String   @map("next_status")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("tenant_governance_events")
 }
 
 /// *

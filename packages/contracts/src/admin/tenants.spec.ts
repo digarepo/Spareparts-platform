@@ -5,6 +5,8 @@ import {
   AdminTenantDetailResponseSchema,
   AdminTenantListQuerySchema,
   AdminTenantListResponseSchema,
+  AdminTenantStatusUpdateRequestSchema,
+  AdminTenantStatusUpdateResponseSchema,
 } from './tenants';
 
 describe('admin tenant contracts', () => {
@@ -68,6 +70,39 @@ describe('admin tenant contracts', () => {
     expect(AdminTenantDetailParamsSchema.safeParse({ tenantId: 'x'.repeat(161) }).success).toBe(
       false,
     );
+  });
+
+  it('requires a governance reason and validates the mutation outcome reference', () => {
+    expect(
+      AdminTenantStatusUpdateRequestSchema.safeParse({
+        status: 'suspended',
+        reason: 'Policy violation confirmed',
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminTenantStatusUpdateRequestSchema.safeParse({ status: 'suspended', reason: 'no' }).success,
+    ).toBe(false);
+    expect(
+      AdminTenantStatusUpdateRequestSchema.safeParse({ status: 'deleted', reason: 'Valid reason' })
+        .success,
+    ).toBe(false);
+    expect(
+      AdminTenantStatusUpdateResponseSchema.safeParse({
+        tenant: {
+          id: 'tenant_1',
+          name: 'Acme Parts',
+          status: 'suspended',
+          createdAt: '2026-11-20T10:20:30.000Z',
+          updatedAt: '2026-11-21T10:20:30.000Z',
+        },
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'suspend_tenant',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-21T10:20:30.000Z',
+        },
+      }).success,
+    ).toBe(true);
   });
 
   it('validates redacted tenant detail and explicit unavailable aggregate counts', () => {

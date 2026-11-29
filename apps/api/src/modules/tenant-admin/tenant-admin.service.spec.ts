@@ -8,13 +8,18 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const findMany = vi.fn().mockResolvedValue(rows);
   const count = vi.fn().mockResolvedValue(total);
   const findUnique = vi.fn().mockResolvedValue(null);
+  const updateTenant = vi.fn();
+  const createGovernanceEvent = vi.fn();
+  const findAccountRole = vi.fn().mockResolvedValue({ id: 'account-role' });
   const productCount = vi.fn().mockResolvedValue(0);
   const orderCount = vi.fn().mockResolvedValue(0);
   const paymentCount = vi.fn().mockResolvedValue(0);
   const membershipCount = vi.fn().mockResolvedValue(0);
   const searchConfigurationCount = vi.fn().mockResolvedValue(0);
   const modelDelegates = {
-    tenant: { findMany, count, findUnique },
+    tenant: { findMany, count, findUnique, update: updateTenant },
+    tenantGovernanceEvent: { create: createGovernanceEvent },
+    accountRole: { findFirst: findAccountRole },
     product: { count: productCount },
     order: { count: orderCount },
     payment: { count: paymentCount },
@@ -40,6 +45,9 @@ function serviceWith(rows: unknown[], total = rows.length) {
     paymentCount,
     membershipCount,
     searchConfigurationCount,
+    updateTenant,
+    createGovernanceEvent,
+    findAccountRole,
     transaction,
     executeRaw,
   };
@@ -53,6 +61,24 @@ function detailInPlatformContext(service: TenantAdminService, tenantId: string) 
       scope: 'platform',
     },
     async () => await service.getTenantDetail(tenantId),
+  );
+}
+
+function updateStatusInPlatformContext(
+  service: TenantAdminService,
+  tenantId: string,
+  input: unknown,
+) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.updateTenantStatus(tenantId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
   );
 }
 
@@ -212,6 +238,112 @@ describe('TenantAdminService', () => {
 
     await expect(detailInPlatformContext(service, 'x'.repeat(161))).rejects.toThrow();
     expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it('suspends a tenant atomically and returns the durable audit reference', async () => {
+    const {
+      service,
+      findUnique,
+      updateTenant,
+      createGovernanceEvent,
+      findAccountRole,
+      transaction,
+    } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'active',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-20T10:20:30.000Z'),
+    });
+    updateTenant.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'suspended',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'suspend_tenant',
+      createdAt: new Date('2026-11-21T10:20:31.000Z'),
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, 'tenant_1', {
+        status: 'suspended',
+        reason: 'Policy violation confirmed',
+      }),
+    ).resolves.toEqual({
+      tenant: {
+        id: 'tenant_1',
+        name: 'Acme Parts',
+        status: 'suspended',
+        createdAt: '2026-11-20T10:20:30.000Z',
+        updatedAt: '2026-11-21T10:20:30.000Z',
+      },
+      audit: {
+        id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+        action: 'suspend_tenant',
+        correlationId: 'corr-123456',
+        occurredAt: '2026-11-21T10:20:31.000Z',
+      },
+    });
+    expect(findAccountRole).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ accountId: 'platform-account' }),
+      }),
+    );
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(updateTenant).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'tenant_1' }, data: { status: 'suspended' } }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tenantId: 'tenant_1',
+          actorAccountId: 'platform-account',
+          action: 'suspend_tenant',
+          previousStatus: 'active',
+          nextStatus: 'suspended',
+          reason: 'Policy violation confirmed',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+  });
+
+  it('fails tenant lifecycle changes closed without act:tenants', async () => {
+    const { service, findAccountRole, transaction } = serviceWith([]);
+    findAccountRole.mockResolvedValue(null);
+
+    await expect(
+      updateStatusInPlatformContext(service, 'tenant_1', {
+        status: 'suspended',
+        reason: 'Policy violation confirmed',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a redundant lifecycle transition without writing audit state', async () => {
+    const { service, findUnique, updateTenant, createGovernanceEvent } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'suspended',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, 'tenant_1', {
+        status: 'suspended',
+        reason: 'Already suspended confirmation',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(updateTenant).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
   });
 
   it('rejects invalid lifecycle states, pagination sizes, and reversed date ranges', async () => {

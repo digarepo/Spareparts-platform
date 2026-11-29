@@ -1,16 +1,25 @@
 /**
- * Defines the read-only platform tenant detail route.
+ * Defines the platform tenant detail and governance route.
  *
  * @remarks
- * - **Scope:** platform-admin tenant observability.
- * - **Authority:** validated read-only tenant-detail API responses.
- * - **Invariants:** no tenant business operations, no customer PII, and unavailable data is never fabricated.
+ * - **Scope:** platform-admin tenant observability and lifecycle governance.
+ * - **Authority:** validated tenant-detail and tenant-status mutation API responses.
+ * - **Invariants:** tenant business records are never mutated, no customer PII is exposed, and unavailable data is never fabricated.
  */
 
-import { Activity, Building2, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Activity,
+  Building2,
+  CircleCheck,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
-import { Badge, Button, Skeleton } from '@spareparts/ui';
+import { Badge, Button, Skeleton, Textarea } from '@spareparts/ui';
 
 import type { Route } from './+types/tenant-detail';
 
@@ -22,14 +31,24 @@ import {
   AdminPageHeader,
   AdminSection,
 } from '../components/page';
+import {
+  GovernanceActionDialog,
+  type GovernanceActionOutcome,
+} from '../components/governance/governance-action-dialog';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
+import { ApiError } from '../lib/api';
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '../lib/audit';
+import { can, usePlatformAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { getAdminBreadcrumbsForRoute, getAdminRouteMeta } from '../lib/navigation';
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
-import { adminTenantDetailQueryOptions, useAdminTenantDetailQuery } from '../lib/tenants';
+import {
+  adminTenantDetailQueryOptions,
+  useAdminTenantDetailQuery,
+  useAdminTenantStatusMutation,
+} from '../lib/tenants';
 
 /**
  * Provides conservative document metadata for the `tenant-detail` route.
@@ -97,6 +116,32 @@ function TimestampValue({ value }: { value: string }) {
  * @param props.value - Count value; `null` means unavailable rather than zero.
  * @returns A responsive aggregate stat card.
  */
+type TenantGovernanceAction = 'suspend' | 'reinstate';
+
+function governanceFailureOutcome(error: unknown): GovernanceActionOutcome {
+  if (error instanceof ApiError) {
+    const description =
+      error.status === 403
+        ? 'Your platform account does not have the required tenant action permission.'
+        : error.status === 404
+          ? 'The tenant could not be found. Refresh the detail before retrying.'
+          : error.status === 409
+            ? 'The tenant status changed before this action completed. Refresh the detail and review the current state.'
+            : 'The tenant lifecycle could not be updated. No tenant business state was changed.';
+    return {
+      status: 'error',
+      title: 'Tenant update failed',
+      description,
+      correlationId: error.correlationId,
+    };
+  }
+  return {
+    status: 'error',
+    title: 'Tenant update failed',
+    description: 'The request could not be completed. No tenant business state was changed.',
+  };
+}
+
 function StatCard({ label, value }: { label: string; value: number | null }) {
   const unavailable = value === null;
 
@@ -120,14 +165,23 @@ function StatCard({ label, value }: { label: string; value: number | null }) {
 }
 
 /**
- * Renders the read-only platform tenant detail page.
+ * Renders the platform tenant detail and lifecycle-governance page.
  *
  * @returns Aggregate-only tenant metadata, governance posture, stats, and audit navigation.
  */
 export default function TenantDetailRoute() {
   const { tenantId = '' } = useParams();
+  const { state: authState } = usePlatformAuth();
   const query = useAdminTenantDetailQuery(tenantId);
+  const mutation = useAdminTenantStatusMutation(tenantId);
+  const [governanceAction, setGovernanceAction] = useState<TenantGovernanceAction | null>(null);
+  const [governanceReason, setGovernanceReason] = useState('');
+  const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);
   const detail = query.data;
+  const canGovernTenants =
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'tenants');
+  const nextStatus = governanceAction === 'suspend' ? 'suspended' : 'active';
+  const governanceReasonValid = governanceReason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
     Boolean(detail),
@@ -138,16 +192,52 @@ export default function TenantDetailRoute() {
   const hasAvailableStats = statValues.some((value) => value !== null);
   const showHeaderRefresh = !errorView && degradation.mode !== 'stale' && !hasUnavailableStats;
 
+  function openGovernanceAction(action: TenantGovernanceAction) {
+    setGovernanceAction(action);
+    setGovernanceReason('');
+    setGovernanceOutcome(null);
+    mutation.reset();
+  }
+
+  function closeGovernanceAction(open: boolean) {
+    if (open) return;
+    setGovernanceAction(null);
+    setGovernanceReason('');
+    setGovernanceOutcome(null);
+    mutation.reset();
+  }
+
+  function confirmGovernanceAction() {
+    if (!detail || !governanceAction || !governanceReasonValid) return;
+    setGovernanceOutcome(null);
+    mutation.mutate(
+      { status: nextStatus, reason: governanceReason.trim() },
+      {
+        onSuccess: (result) =>
+          setGovernanceOutcome({
+            status: 'success',
+            title: result.tenant.status === 'suspended' ? 'Tenant suspended' : 'Tenant reinstated',
+            description:
+              'The tenant lifecycle status was updated. Tenant catalog, order, payment, and customer records were not modified.',
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+            requestId: result.audit.id,
+          }),
+        onError: (error) => setGovernanceOutcome(governanceFailureOutcome(error)),
+      },
+    );
+  }
+
   return (
     <AdminPage>
       <AdminBreadcrumbs items={getAdminBreadcrumbsForRoute('tenant-detail')} />
       <AdminPageHeader
         eyebrow="Platform administration"
         title={detail?.tenant.name ?? 'Tenant detail'}
-        description="Read-only governance posture and aggregate operational context. Customer records, credentials, and tenant operations are intentionally excluded."
+        description="Governance posture and aggregate operational context. Customer records, credentials, and tenant business operations remain excluded."
         metadata={
           <>
-            <Badge variant="secondary">Read-only</Badge>
+            <Badge variant="secondary">Platform governance</Badge>
             {detail ? (
               <Badge variant={detail.tenant.status === 'suspended' ? 'destructive' : 'secondary'}>
                 {formatTenantStatusLabel(detail.tenant.status)}
@@ -260,26 +350,48 @@ export default function TenantDetailRoute() {
 
             <AdminSection
               title="Status and governance"
-              description="Current platform-governed posture without tenant operational controls."
+              description="Current platform-governed posture and explicit lifecycle controls."
             >
               <AdminCard
                 icon={<ShieldCheck aria-hidden="true" />}
                 title="Governance posture"
-                description="Lifecycle status is platform metadata; no tenant business state is mutated here."
+                description="Lifecycle status is platform metadata; catalog, order, payment, and customer records are not modified."
               >
-                {detail.governance.flags.length ? (
-                  <div className="flex flex-wrap gap-2">
-                    {detail.governance.flags.map((flag) => (
-                      <Badge key={flag} variant="destructive">
-                        {formatTenantStatusLabel(flag)}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No additional governance flags are currently recorded for this tenant.
-                  </p>
-                )}
+                <div className="space-y-4">
+                  {detail.governance.flags.length ? (
+                    <div className="flex flex-wrap gap-2">
+                      {detail.governance.flags.map((flag) => (
+                        <Badge key={flag} variant="destructive">
+                          {formatTenantStatusLabel(flag)}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No additional governance flags are currently recorded for this tenant.
+                    </p>
+                  )}
+                  {canGovernTenants ? (
+                    detail.tenant.status === 'active' ? (
+                      <Button
+                        className="min-h-11 w-full sm:w-auto"
+                        onClick={() => openGovernanceAction('suspend')}
+                        type="button"
+                        variant="destructive"
+                      >
+                        <ShieldAlert aria-hidden="true" /> Suspend tenant
+                      </Button>
+                    ) : (
+                      <Button
+                        className="min-h-11 w-full sm:w-auto"
+                        onClick={() => openGovernanceAction('reinstate')}
+                        type="button"
+                      >
+                        <CircleCheck aria-hidden="true" /> Reinstate tenant
+                      </Button>
+                    )
+                  ) : null}
+                </div>
               </AdminCard>
             </AdminSection>
           </div>
@@ -345,6 +457,73 @@ export default function TenantDetailRoute() {
             </AdminCard>
           </AdminSection>
         </>
+      ) : null}
+
+      {detail ? (
+        <GovernanceActionDialog
+          actionLabel={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          confirmDisabled={!governanceReasonValid}
+          description={
+            governanceAction === 'suspend'
+              ? 'Set this tenant lifecycle status to suspended after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+              : 'Set this tenant lifecycle status to active after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+          }
+          destructive={governanceAction === 'suspend'}
+          isSubmitting={mutation.isPending}
+          onConfirm={confirmGovernanceAction}
+          onOpenChange={closeGovernanceAction}
+          open={governanceAction !== null}
+          outcome={governanceOutcome}
+          pendingLabel={governanceAction === 'suspend' ? 'Suspending…' : 'Reinstating…'}
+          requiredPermission="act:tenants"
+          scopeItems={[
+            { label: 'Tenant ID', value: detail.tenant.id, mono: true },
+            {
+              label: 'Current status',
+              value: formatTenantStatusLabel(detail.tenant.status),
+            },
+            {
+              label: 'Resulting status',
+              value: formatTenantStatusLabel(nextStatus),
+            },
+            {
+              label: 'Data effect',
+              value: 'Tenant business records are unchanged',
+            },
+          ]}
+          title={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          typedConfirmation={
+            governanceAction === 'suspend'
+              ? {
+                  expectedText: detail.tenant.id,
+                  label: 'Confirm tenant identifier',
+                  description:
+                    'Type the exact tenant identifier to confirm this tenant is the intended target.',
+                }
+              : undefined
+          }
+        >
+          {governanceOutcome?.status !== 'success' ? (
+            <div className="grid gap-2">
+              <label className="text-sm font-medium" htmlFor="tenant-governance-reason">
+                Governance reason
+              </label>
+              <Textarea
+                aria-describedby="tenant-governance-reason-help"
+                className="min-h-24"
+                disabled={mutation.isPending}
+                id="tenant-governance-reason"
+                onChange={(event) => setGovernanceReason(event.target.value)}
+                placeholder="Record the operational or policy reason for this lifecycle change"
+                value={governanceReason}
+              />
+              <p className="text-xs text-muted-foreground" id="tenant-governance-reason-help">
+                At least 8 characters. This reason is stored with the append-only governance audit
+                event.
+              </p>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
       ) : null}
     </AdminPage>
   );

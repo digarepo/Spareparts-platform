@@ -1,16 +1,26 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   AdminTenantListQuerySchema,
   AdminTenantDetailParamsSchema,
   AdminTenantDetailResponseSchema,
   AdminTenantListResponseSchema,
+  AdminTenantStatusUpdateRequestSchema,
+  AdminTenantStatusUpdateResponseSchema,
   type AdminTenantDetailResponse,
   type AdminTenantListResponse,
+  type AdminTenantStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
+import { generateULID, type RequestContext } from '@spareparts/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthContextManager } from '../../prisma/auth-context.extension';
+import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 
 function firstQueryValue(value: unknown): unknown {
   return Array.isArray(value) ? value[0] : value;
@@ -126,6 +136,73 @@ export class TenantAdminService {
   }
 
   /**
+   * Applies one platform-governed tenant lifecycle transition.
+   *
+   * @param tenantId - Tenant identifier supplied by the authenticated platform route.
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The updated tenant and durable audit reference.
+   */
+  async updateTenantStatus(
+    tenantId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminTenantStatusUpdateResponse> {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    const request = AdminTenantStatusUpdateRequestSchema.parse(input);
+    await this.requireTenantActionPermission(auth.accountId);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const tenant = await tx.tenant.findUnique({
+        where: { id: safeTenantId },
+        select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+      if (tenant.status === request.status) {
+        throw new ConflictException(`Tenant is already ${request.status}`);
+      }
+
+      const updated = await tx.tenant.update({
+        where: { id: safeTenantId },
+        data: { status: request.status },
+        select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+      });
+      const event = await tx.tenantGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          tenantId: safeTenantId,
+          actorAccountId: auth.accountId,
+          action: request.status === 'suspended' ? 'suspend_tenant' : 'reinstate_tenant',
+          previousStatus: tenant.status,
+          nextStatus: updated.status,
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminTenantStatusUpdateResponseSchema.parse({
+        tenant: {
+          id: updated.id,
+          name: updated.name,
+          status: updated.status,
+          createdAt: updated.createdAt.toISOString(),
+          updatedAt: updated.updatedAt.toISOString(),
+        },
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
    * Returns one platform-safe tenant detail with aggregate-only operational counts.
    *
    * @param tenantId - Tenant identifier supplied by the authenticated platform route.
@@ -178,5 +255,30 @@ export class TenantAdminService {
         searchConfigurations: accessAndSearchStats?.searchConfigurations ?? null,
       },
     });
+  }
+
+  /**
+   * Enforces the durable platform permission required for tenant lifecycle changes.
+   *
+   * @param accountId - Verified platform account identifier from the JWT auth context.
+   */
+  private async requireTenantActionPermission(accountId: string): Promise<void> {
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId,
+        role: {
+          scopeCode: 'platform',
+          rolePermissions: {
+            some: {
+              permission: { code: 'act:tenants', scopeCode: 'platform' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!grant) {
+      throw new ForbiddenException('The act:tenants permission is required');
+    }
   }
 }

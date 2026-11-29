@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { TenantIdSchema } from '../ids';
+import { CorrelationIdSchema, TenantIdSchema, ULIDSchema } from '../ids';
 
 /** Tenant lifecycle states currently governed by the platform. */
 export const AdminTenantStatusSchema = z.enum(['active', 'suspended']);
@@ -106,3 +106,22 @@ export const AdminTenantDetailResponseSchema = z.object({
   stats: AdminTenantDetailStatsSchema,
 });
 export type AdminTenantDetailResponse = z.infer<typeof AdminTenantDetailResponseSchema>;
+
+/** Platform governance request for changing one tenant lifecycle status. */
+export const AdminTenantStatusUpdateRequestSchema = z.object({
+  status: AdminTenantStatusSchema,
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminTenantStatusUpdateRequest = z.infer<typeof AdminTenantStatusUpdateRequestSchema>;
+
+/** Result of one governance transition plus its durable audit reference. */
+export const AdminTenantStatusUpdateResponseSchema = z.object({
+  tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.enum(['suspend_tenant', 'reinstate_tenant']),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminTenantStatusUpdateResponse = z.infer<typeof AdminTenantStatusUpdateResponseSchema>;
