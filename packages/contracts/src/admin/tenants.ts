@@ -76,3 +76,33 @@ export const AdminTenantListResponseSchema = z.object({
   }),
 });
 export type AdminTenantListResponse = z.infer<typeof AdminTenantListResponseSchema>;
+
+/** Aggregate count value, or `null` when that specific platform-safe count is unavailable. */
+export const AdminTenantAggregateCountSchema = z.number().int().nonnegative().nullable();
+
+/** Path parameters for one platform tenant detail lookup. */
+export const AdminTenantDetailParamsSchema = z.object({
+  tenantId: TenantIdSchema.max(160),
+});
+export type AdminTenantDetailParams = z.infer<typeof AdminTenantDetailParamsSchema>;
+
+/** Platform-safe aggregate counts for tenant observability; no customer or business records are exposed. */
+export const AdminTenantDetailStatsSchema = z.object({
+  products: AdminTenantAggregateCountSchema,
+  publishedProducts: AdminTenantAggregateCountSchema,
+  orders: AdminTenantAggregateCountSchema,
+  payments: AdminTenantAggregateCountSchema,
+  memberships: AdminTenantAggregateCountSchema,
+  searchConfigurations: AdminTenantAggregateCountSchema,
+});
+export type AdminTenantDetailStats = z.infer<typeof AdminTenantDetailStatsSchema>;
+
+/** Read-only platform-safe tenant detail response. */
+export const AdminTenantDetailResponseSchema = z.object({
+  tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
+  governance: z.object({
+    flags: z.array(z.string().min(1)),
+  }),
+  stats: AdminTenantDetailStatsSchema,
+});
+export type AdminTenantDetailResponse = z.infer<typeof AdminTenantDetailResponseSchema>;

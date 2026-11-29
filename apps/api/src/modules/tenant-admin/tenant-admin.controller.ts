@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { AuthGuard } from '../../auth/guards/auth.guard';
@@ -26,5 +26,17 @@ export class TenantAdminController {
   @Scopes('platform')
   async listTenants(@Query() query: Record<string, unknown>) {
     return await this.service.listTenants(query);
+  }
+
+  /**
+   * Returns one redacted tenant detail envelope with aggregate-only operational counts.
+   *
+   * @param tenantId - Tenant identifier path parameter.
+   * @returns A contract-validated tenant detail response.
+   */
+  @Get(':tenantId')
+  @Scopes('platform')
+  async getTenantDetail(@Param('tenantId') tenantId: string) {
+    return await this.service.getTenantDetail(tenantId);
   }
 }

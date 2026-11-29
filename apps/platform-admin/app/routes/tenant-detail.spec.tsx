@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createAdminQueryClient } from '../lib/query/query-client';
+import TenantDetailRoute from './tenant-detail';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const roots: Root[] = [];
+const payload = {
+  tenant: {
+    id: 'tenant_1',
+    name: 'Acme Parts',
+    status: 'suspended',
+    createdAt: '2026-11-20T10:20:30.000Z',
+    updatedAt: '2026-11-21T10:20:30.000Z',
+  },
+  governance: { flags: ['suspended'] },
+  stats: {
+    products: 8,
+    publishedProducts: 5,
+    orders: 20,
+    payments: 18,
+    memberships: 3,
+    searchConfigurations: 2,
+  },
+};
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount());
+  document.body.innerHTML = '';
+  window.sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+async function renderRoute(responsePayload: unknown = payload, status = 200) {
+  window.sessionStorage.setItem('pa.accessToken', 'test-platform-token');
+  const fetchMock = vi.fn().mockImplementation(
+    async () =>
+      new Response(JSON.stringify(responsePayload), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  const client = createAdminQueryClient();
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/tenants/tenant_1']}>
+          <Routes>
+            <Route element={<TenantDetailRoute />} path="/tenants/:tenantId" />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  return { container, fetchMock };
+}
+
+describe('TenantDetailRoute', () => {
+  it('renders redacted metadata, governance posture, aggregate stats, and audit navigation', async () => {
+    const { container, fetchMock } = await renderRoute();
+    expect(container.textContent).toContain('Acme Parts');
+    expect(container.textContent).toContain('tenant_1');
+    expect(container.textContent).toContain('Suspended');
+    expect(container.textContent).toContain('Products');
+    expect(container.textContent).toContain('Aggregate operational stats');
+    expect(container.textContent).toContain('Open filtered audit explorer');
+    expect(container.querySelector('a[href="/audit?tenant_id=tenant_1"]')).not.toBeNull();
+    expect(container.textContent).toContain('Tenants');
+    expect(container.textContent).toContain('Tenant detail');
+    expect(container.textContent).not.toContain('customer@example.com');
+    expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();
+    const [input] = fetchMock.mock.calls[0] as [string];
+    expect(new URL(input).pathname).toBe('/admin/tenants/tenant_1');
+  });
+
+  it('shows an explicit partial-data banner without converting unavailable counts to zero', async () => {
+    const partialPayload = {
+      ...payload,
+      stats: { ...payload.stats, orders: null, payments: null },
+    };
+    const { container } = await renderRoute(partialPayload);
+
+    expect(container.textContent).toContain('Some aggregate stats are unavailable');
+    expect(container.textContent).toContain('never replaced with zero or guessed values');
+    const cards = [...container.querySelectorAll('.rounded-xl.border.bg-card')];
+    const ordersCard = cards.find((card) => card.textContent?.includes('Orders'));
+    const paymentsCard = cards.find((card) => card.textContent?.includes('Payments'));
+    expect(ordersCard?.textContent).toContain('Unavailable');
+    expect(paymentsCard?.textContent).toContain('Unavailable');
+    expect(ordersCard?.textContent).not.toContain('0');
+    expect(paymentsCard?.textContent).not.toContain('0');
+  });
+
+  it('uses all-unavailable copy when no aggregate counts are reported', async () => {
+    const unavailablePayload = {
+      ...payload,
+      stats: {
+        products: null,
+        publishedProducts: null,
+        orders: null,
+        payments: null,
+        memberships: null,
+        searchConfigurations: null,
+      },
+    };
+    const { container } = await renderRoute(unavailablePayload);
+
+    expect(container.textContent).toContain('Aggregate stats are unavailable');
+    expect(container.textContent).toContain('Counts are not currently reported for this tenant');
+    expect(container.textContent).not.toContain('Available counts are shown as reported');
+  });
+
+  it('renders a safe not-found state without fabricating tenant detail', async () => {
+    const { container } = await renderRoute({ message: 'Tenant not found' }, 404);
+
+    expect(container.textContent).toContain('Tenant detail unavailable');
+    expect(container.textContent).toContain('Page not found');
+    expect(container.textContent).not.toContain('Aggregate operational stats');
+  });
+});

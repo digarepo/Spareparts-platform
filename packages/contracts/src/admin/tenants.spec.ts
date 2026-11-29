@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdminTenantListQuerySchema, AdminTenantListResponseSchema } from './tenants';
+import {
+  AdminTenantDetailParamsSchema,
+  AdminTenantDetailResponseSchema,
+  AdminTenantListQuerySchema,
+  AdminTenantListResponseSchema,
+} from './tenants';
 
 describe('admin tenant contracts', () => {
   it('applies bounded list pagination defaults', () => {
@@ -55,5 +60,42 @@ describe('admin tenant contracts', () => {
         pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
       }).success,
     ).toBe(true);
+  });
+
+  it('bounds tenant detail path identifiers', () => {
+    expect(AdminTenantDetailParamsSchema.safeParse({ tenantId: 'tenant_1' }).success).toBe(true);
+    expect(AdminTenantDetailParamsSchema.safeParse({ tenantId: '' }).success).toBe(false);
+    expect(AdminTenantDetailParamsSchema.safeParse({ tenantId: 'x'.repeat(161) }).success).toBe(
+      false,
+    );
+  });
+
+  it('validates redacted tenant detail and explicit unavailable aggregate counts', () => {
+    const detail = {
+      tenant: {
+        id: 'tenant_1',
+        name: 'Acme Parts',
+        status: 'suspended',
+        createdAt: '2026-11-20T10:20:30.000Z',
+        updatedAt: '2026-11-21T10:20:30.000Z',
+      },
+      governance: { flags: ['suspended'] },
+      stats: {
+        products: 8,
+        publishedProducts: 5,
+        orders: null,
+        payments: null,
+        memberships: 3,
+        searchConfigurations: 2,
+      },
+    };
+
+    expect(AdminTenantDetailResponseSchema.safeParse(detail).success).toBe(true);
+    expect(
+      AdminTenantDetailResponseSchema.safeParse({
+        ...detail,
+        stats: { ...detail.stats, orders: -1 },
+      }).success,
+    ).toBe(false);
   });
 });

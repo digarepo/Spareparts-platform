@@ -2,14 +2,58 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { TenantAdminService } from './tenant-admin.service';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { AuthContextManager } from '../../prisma/auth-context.extension';
 
 function serviceWith(rows: unknown[], total = rows.length) {
   const findMany = vi.fn().mockResolvedValue(rows);
   const count = vi.fn().mockResolvedValue(total);
+  const findUnique = vi.fn().mockResolvedValue(null);
+  const productCount = vi.fn().mockResolvedValue(0);
+  const orderCount = vi.fn().mockResolvedValue(0);
+  const paymentCount = vi.fn().mockResolvedValue(0);
+  const membershipCount = vi.fn().mockResolvedValue(0);
+  const searchConfigurationCount = vi.fn().mockResolvedValue(0);
+  const modelDelegates = {
+    tenant: { findMany, count, findUnique },
+    product: { count: productCount },
+    order: { count: orderCount },
+    payment: { count: paymentCount },
+    tenantMembership: { count: membershipCount },
+    searchRelevanceConfig: { count: searchConfigurationCount },
+  };
+  const executeRaw = vi.fn().mockResolvedValue(0);
+  const transaction = vi
+    .fn()
+    .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
+      operation({ ...modelDelegates, $executeRaw: executeRaw }),
+    );
   const service = new TenantAdminService({
-    db: { tenant: { findMany, count } },
+    db: { ...modelDelegates, $transaction: transaction },
   } as unknown as PrismaService);
-  return { service, findMany, count };
+  return {
+    service,
+    findMany,
+    count,
+    findUnique,
+    productCount,
+    orderCount,
+    paymentCount,
+    membershipCount,
+    searchConfigurationCount,
+    transaction,
+    executeRaw,
+  };
+}
+
+function detailInPlatformContext(service: TenantAdminService, tenantId: string) {
+  return AuthContextManager.withContext(
+    {
+      accountId: 'platform-account',
+      identityId: 'platform-identity',
+      scope: 'platform',
+    },
+    async () => await service.getTenantDetail(tenantId),
+  );
 }
 
 describe('TenantAdminService', () => {
@@ -65,6 +109,109 @@ describe('TenantAdminService', () => {
         },
       }),
     );
+  });
+
+  it('returns redacted tenant detail with aggregate-only counts', async () => {
+    const {
+      service,
+      findUnique,
+      productCount,
+      orderCount,
+      paymentCount,
+      membershipCount,
+      searchConfigurationCount,
+    } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'suspended',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+    productCount.mockResolvedValueOnce(8).mockResolvedValueOnce(5);
+    orderCount.mockResolvedValue(20);
+    paymentCount.mockResolvedValue(18);
+    membershipCount.mockResolvedValue(3);
+    searchConfigurationCount.mockResolvedValue(2);
+
+    await expect(detailInPlatformContext(service, 'tenant_1')).resolves.toEqual({
+      tenant: {
+        id: 'tenant_1',
+        name: 'Acme Parts',
+        status: 'suspended',
+        createdAt: '2026-11-20T10:20:30.000Z',
+        updatedAt: '2026-11-21T10:20:30.000Z',
+      },
+      governance: { flags: ['suspended'] },
+      stats: {
+        products: 8,
+        publishedProducts: 5,
+        orders: 20,
+        payments: 18,
+        memberships: 3,
+        searchConfigurations: 2,
+      },
+    });
+    expect(searchConfigurationCount).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant_1', status: 'active' },
+    });
+  });
+
+  it('executes aggregate count groups inside RLS-scoped transactions', async () => {
+    const { service, findUnique, transaction, executeRaw } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'active',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+
+    await detailInPlatformContext(service, 'tenant_1');
+
+    expect(transaction).toHaveBeenCalledTimes(4);
+    expect(executeRaw).toHaveBeenCalled();
+  });
+
+  it('marks individual aggregate counts unavailable without replacing them with zero', async () => {
+    const { service, findUnique, productCount, orderCount } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'active',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+    productCount.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+    orderCount.mockRejectedValue(new Error('orders projection unavailable'));
+
+    await expect(detailInPlatformContext(service, 'tenant_1')).resolves.toMatchObject({
+      stats: {
+        products: 0,
+        publishedProducts: 0,
+        orders: null,
+        payments: 0,
+        memberships: 0,
+        searchConfigurations: 0,
+      },
+    });
+    expect(orderCount).toHaveBeenCalledWith({ where: { tenantId: 'tenant_1' } });
+  });
+
+  it('fails closed with not-found when the tenant does not exist', async () => {
+    const { service, productCount } = serviceWith([]);
+
+    await expect(detailInPlatformContext(service, 'missing-tenant')).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(productCount).not.toHaveBeenCalled();
+  });
+
+  it('rejects overlong tenant detail path identifiers before querying persistence', async () => {
+    const { service, findUnique } = serviceWith([]);
+
+    await expect(detailInPlatformContext(service, 'x'.repeat(161))).rejects.toThrow();
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it('rejects invalid lifecycle states, pagination sizes, and reversed date ranges', async () => {
