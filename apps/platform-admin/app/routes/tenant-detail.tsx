@@ -533,6 +533,56 @@ export default function TenantDetailRoute() {
           </div>
 
           <AdminSection
+            title="Governance history"
+            description="Recent lifecycle and flag changes recorded for this tenant. Entries deep-link to immutable audit detail."
+          >
+            <AdminCard
+              icon={<Activity aria-hidden="true" />}
+              title="Recent governance events"
+              description="History is append-only; current flag state remains separate from completed events."
+            >
+              {detail.governance.recentEvents.length ? (
+                <ol className="space-y-3">
+                  {detail.governance.recentEvents.map((event) => (
+                    <li className="rounded-xl border bg-muted/30 p-3" key={event.id}>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-medium">
+                              {formatTenantStatusLabel(event.action)}
+                            </p>
+                            {event.flag ? (
+                              <Badge variant="secondary">
+                                {formatTenantStatusLabel(event.flag)}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          <p className="text-sm leading-6 break-words text-muted-foreground">
+                            {event.reason}
+                          </p>
+                          <p className="text-xs break-all text-muted-foreground">
+                            <TimestampValue value={event.occurredAt} /> · Correlation{' '}
+                            <code className="font-mono">{event.correlationId}</code>
+                          </p>
+                        </div>
+                        <Button asChild className="min-h-11 shrink-0" variant="outline">
+                          <Link to={`/audit/${encodeURIComponent(event.id)}`}>
+                            View audit event
+                          </Link>
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No governance events are currently recorded for this tenant.
+                </p>
+              )}
+            </AdminCard>
+          </AdminSection>
+
+          <AdminSection
             title="Aggregate operational stats"
             description="Counts only. Customer identities, order details, payment details, and tenant business records are not exposed."
             banner={

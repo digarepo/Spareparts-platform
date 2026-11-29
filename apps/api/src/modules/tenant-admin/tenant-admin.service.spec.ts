@@ -14,6 +14,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const deleteGovernanceFlag = vi.fn();
   const updateTenant = vi.fn();
   const createGovernanceEvent = vi.fn();
+  const findManyGovernanceEvents = vi.fn().mockResolvedValue([]);
   const findAccountRole = vi.fn().mockResolvedValue({ id: 'account-role' });
   const productCount = vi.fn().mockResolvedValue(0);
   const orderCount = vi.fn().mockResolvedValue(0);
@@ -22,7 +23,10 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const searchConfigurationCount = vi.fn().mockResolvedValue(0);
   const modelDelegates = {
     tenant: { findMany, count, findUnique, update: updateTenant },
-    tenantGovernanceEvent: { create: createGovernanceEvent },
+    tenantGovernanceEvent: {
+      create: createGovernanceEvent,
+      findMany: findManyGovernanceEvents,
+    },
     tenantGovernanceFlag: {
       findUnique: findGovernanceFlag,
       findMany: findManyGovernanceFlags,
@@ -57,6 +61,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
     searchConfigurationCount,
     updateTenant,
     createGovernanceEvent,
+    findManyGovernanceEvents,
     findGovernanceFlag,
     findManyGovernanceFlags,
     createGovernanceFlag,
@@ -179,6 +184,7 @@ describe('TenantAdminService', () => {
       membershipCount,
       searchConfigurationCount,
       findManyGovernanceFlags,
+      findManyGovernanceEvents,
     } = serviceWith([]);
     findUnique.mockResolvedValue({
       id: 'tenant_1',
@@ -199,6 +205,16 @@ describe('TenantAdminService', () => {
         createdAt: new Date('2026-11-21T10:20:30.000Z'),
       },
     ]);
+    findManyGovernanceEvents.mockResolvedValue([
+      {
+        id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+        action: 'add_tenant_flag',
+        flag: 'risk_watch',
+        reason: 'Manual review required before escalation',
+        correlationId: 'corr-123456',
+        createdAt: new Date('2026-11-21T10:20:31.000Z'),
+      },
+    ]);
 
     await expect(detailInPlatformContext(service, 'tenant_1')).resolves.toEqual({
       tenant: {
@@ -214,6 +230,16 @@ describe('TenantAdminService', () => {
             code: 'risk_watch',
             note: 'Manual review required before escalation',
             createdAt: '2026-11-21T10:20:30.000Z',
+          },
+        ],
+        recentEvents: [
+          {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'add_tenant_flag',
+            flag: 'risk_watch',
+            reason: 'Manual review required before escalation',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-21T10:20:31.000Z',
           },
         ],
       },

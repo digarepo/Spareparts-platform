@@ -28,6 +28,16 @@ const payload = {
         createdAt: '2026-11-21T10:20:30.000Z',
       },
     ],
+    recentEvents: [
+      {
+        id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+        action: 'add_tenant_flag',
+        flag: 'compliance_review',
+        reason: 'Compliance verification is underway',
+        correlationId: 'corr-123456',
+        occurredAt: '2026-11-21T10:20:31.000Z',
+      },
+    ],
   },
   stats: {
     products: 8,
@@ -107,6 +117,9 @@ describe('TenantDetailRoute', () => {
     expect(container.textContent).toContain('Compliance Review');
     expect(container.textContent).toContain('Compliance verification is underway');
     expect(container.textContent).toContain('Add governance flag');
+    expect(container.textContent).toContain('Governance history');
+    expect(container.textContent).toContain('Add Tenant Flag');
+    expect(container.querySelector('a[href="/audit/01K7E7M9Y2V0S8D6F4G3H2J1K0"]')).not.toBeNull();
     expect(
       container.querySelector('button[aria-label="Remove Compliance Review flag"]'),
     ).not.toBeNull();

@@ -114,11 +114,25 @@ export const AdminTenantGovernanceFlagSchema = z.object({
 });
 export type AdminTenantGovernanceFlag = z.infer<typeof AdminTenantGovernanceFlagSchema>;
 
+/** One recent tenant governance event linked back to the immutable audit surface. */
+export const AdminTenantGovernanceHistoryEventSchema = z.object({
+  id: ULIDSchema,
+  action: z.string().min(1).max(80),
+  flag: AdminTenantGovernanceFlagCodeSchema.optional(),
+  reason: z.string().min(1).max(500),
+  correlationId: CorrelationIdSchema,
+  occurredAt: z.iso.datetime(),
+});
+export type AdminTenantGovernanceHistoryEvent = z.infer<
+  typeof AdminTenantGovernanceHistoryEventSchema
+>;
+
 /** Read-only platform-safe tenant detail response. */
 export const AdminTenantDetailResponseSchema = z.object({
   tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
   governance: z.object({
     flags: z.array(AdminTenantGovernanceFlagSchema),
+    recentEvents: z.array(AdminTenantGovernanceHistoryEventSchema).max(10),
   }),
   stats: AdminTenantDetailStatsSchema,
 });

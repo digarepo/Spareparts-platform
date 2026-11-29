@@ -161,6 +161,16 @@ describe('admin tenant contracts', () => {
             createdAt: '2026-11-21T10:20:30.000Z',
           },
         ],
+        recentEvents: [
+          {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'add_tenant_flag',
+            flag: 'risk_watch',
+            reason: 'Manual review required before escalation',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-21T10:20:31.000Z',
+          },
+        ],
       },
       stats: {
         products: 8,

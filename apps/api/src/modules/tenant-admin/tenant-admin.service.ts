@@ -315,7 +315,7 @@ export class TenantAdminService {
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
-    const [catalogStats, orderCount, paymentCount, accessAndSearchStats, governanceFlags] =
+    const [catalogStats, orderCount, paymentCount, accessAndSearchStats, governanceSnapshot] =
       await Promise.all([
         this.collectAggregateGroup(safeTenantId, 'catalog', async (tx) => ({
           products: await tx.product.count({ where: { tenantId: safeTenantId } }),
@@ -335,13 +335,30 @@ export class TenantAdminService {
             where: { tenantId: safeTenantId, status: 'active' },
           }),
         })),
-        AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) =>
-          (txUnknown as Prisma.TransactionClient).tenantGovernanceFlag.findMany({
-            where: { tenantId: safeTenantId },
-            orderBy: [{ createdAt: 'asc' }, { flag: 'asc' }],
-            select: { flag: true, note: true, createdAt: true },
-          }),
-        ),
+        AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+          const tx = txUnknown as Prisma.TransactionClient;
+          const [flags, recentEvents] = await Promise.all([
+            tx.tenantGovernanceFlag.findMany({
+              where: { tenantId: safeTenantId },
+              orderBy: [{ createdAt: 'asc' }, { flag: 'asc' }],
+              select: { flag: true, note: true, createdAt: true },
+            }),
+            tx.tenantGovernanceEvent.findMany({
+              where: { tenantId: safeTenantId },
+              orderBy: { createdAt: 'desc' },
+              take: 5,
+              select: {
+                id: true,
+                action: true,
+                flag: true,
+                reason: true,
+                correlationId: true,
+                createdAt: true,
+              },
+            }),
+          ]);
+          return { flags, recentEvents };
+        }),
       ]);
 
     return AdminTenantDetailResponseSchema.parse({
@@ -353,10 +370,18 @@ export class TenantAdminService {
         updatedAt: tenant.updatedAt.toISOString(),
       },
       governance: {
-        flags: governanceFlags.map((flag) => ({
+        flags: governanceSnapshot.flags.map((flag) => ({
           code: flag.flag,
           note: flag.note ?? undefined,
           createdAt: flag.createdAt.toISOString(),
+        })),
+        recentEvents: governanceSnapshot.recentEvents.map((event) => ({
+          id: event.id,
+          action: event.action,
+          flag: event.flag ?? undefined,
+          reason: event.reason,
+          correlationId: event.correlationId,
+          occurredAt: event.createdAt.toISOString(),
         })),
       },
       stats: {
