@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdminStaffListQuerySchema, AdminStaffListResponseSchema } from './staff';
+import {
+  AdminStaffDetailResponseSchema,
+  AdminStaffListQuerySchema,
+  AdminStaffListResponseSchema,
+  AdminStaffRoleUpdateRequestSchema,
+  AdminStaffRoleUpdateResponseSchema,
+} from './staff';
 
 describe('admin staff contracts', () => {
   it('normalizes bounded staff-list query parameters', () => {
@@ -69,5 +75,76 @@ describe('admin staff contracts', () => {
     if (result.success) {
       expect(result.data.staff[0]).not.toHaveProperty('passwordHash');
     }
+  });
+
+  it('validates the platform-safe staff detail response', () => {
+    expect(
+      AdminStaffDetailResponseSchema.safeParse({
+        staff: {
+          id: '01M8JBT2VY64A0HG40AY1SN3NF',
+          email: 'platform.admin@spareparts.local',
+          roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
+          status: 'active',
+          createdAt: '2026-11-20T10:20:30.000Z',
+          lastLoginAt: '2026-11-29T10:20:30.000Z',
+        },
+        roles: [
+          {
+            role: { code: 'platform_admin', name: 'Platform administrator' },
+            assignedAt: '2026-11-21T10:20:30.000Z',
+            assignedBy: '01M8JBT2VY64A0HG40AY1SN3NF',
+            reason: 'Local development integration seed',
+          },
+        ],
+        availableRoles: [{ code: 'platform_auditor', name: 'Platform Auditor' }],
+        accessEvents: [
+          {
+            eventType: 'login_success',
+            success: true,
+            occurredAt: '2026-11-29T10:20:30.000Z',
+            failureReason: null,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('enforces the bounded staff role governance request', () => {
+    expect(
+      AdminStaffRoleUpdateRequestSchema.safeParse({
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'Temporary audit access granted',
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminStaffRoleUpdateRequestSchema.safeParse({
+        action: 'update',
+        roleCode: 'platform_auditor',
+        reason: 'Temporary audit access granted',
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminStaffRoleUpdateRequestSchema.safeParse({
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'short',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates the staff role update response audit envelope', () => {
+    expect(
+      AdminStaffRoleUpdateResponseSchema.safeParse({
+        roles: [],
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'revoke_staff_role',
+          roleCode: 'platform_admin',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-29T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(true);
   });
 });
