@@ -8,6 +8,10 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const findMany = vi.fn().mockResolvedValue(rows);
   const count = vi.fn().mockResolvedValue(total);
   const findUnique = vi.fn().mockResolvedValue(null);
+  const findGovernanceFlag = vi.fn().mockResolvedValue(null);
+  const findManyGovernanceFlags = vi.fn().mockResolvedValue([]);
+  const createGovernanceFlag = vi.fn();
+  const deleteGovernanceFlag = vi.fn();
   const updateTenant = vi.fn();
   const createGovernanceEvent = vi.fn();
   const findAccountRole = vi.fn().mockResolvedValue({ id: 'account-role' });
@@ -19,6 +23,12 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const modelDelegates = {
     tenant: { findMany, count, findUnique, update: updateTenant },
     tenantGovernanceEvent: { create: createGovernanceEvent },
+    tenantGovernanceFlag: {
+      findUnique: findGovernanceFlag,
+      findMany: findManyGovernanceFlags,
+      create: createGovernanceFlag,
+      delete: deleteGovernanceFlag,
+    },
     accountRole: { findFirst: findAccountRole },
     product: { count: productCount },
     order: { count: orderCount },
@@ -47,6 +57,10 @@ function serviceWith(rows: unknown[], total = rows.length) {
     searchConfigurationCount,
     updateTenant,
     createGovernanceEvent,
+    findGovernanceFlag,
+    findManyGovernanceFlags,
+    createGovernanceFlag,
+    deleteGovernanceFlag,
     findAccountRole,
     transaction,
     executeRaw,
@@ -76,6 +90,24 @@ function updateStatusInPlatformContext(
   };
   return AuthContextManager.withContext(auth, async () =>
     service.updateTenantStatus(tenantId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
+  );
+}
+
+function updateFlagInPlatformContext(
+  service: TenantAdminService,
+  tenantId: string,
+  input: unknown,
+) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.updateTenantGovernanceFlag(tenantId, input, auth, {
       correlationId: 'corr-123456',
       actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
     }),
@@ -146,6 +178,7 @@ describe('TenantAdminService', () => {
       paymentCount,
       membershipCount,
       searchConfigurationCount,
+      findManyGovernanceFlags,
     } = serviceWith([]);
     findUnique.mockResolvedValue({
       id: 'tenant_1',
@@ -159,6 +192,13 @@ describe('TenantAdminService', () => {
     paymentCount.mockResolvedValue(18);
     membershipCount.mockResolvedValue(3);
     searchConfigurationCount.mockResolvedValue(2);
+    findManyGovernanceFlags.mockResolvedValue([
+      {
+        flag: 'risk_watch',
+        note: 'Manual review required before escalation',
+        createdAt: new Date('2026-11-21T10:20:30.000Z'),
+      },
+    ]);
 
     await expect(detailInPlatformContext(service, 'tenant_1')).resolves.toEqual({
       tenant: {
@@ -168,7 +208,15 @@ describe('TenantAdminService', () => {
         createdAt: '2026-11-20T10:20:30.000Z',
         updatedAt: '2026-11-21T10:20:30.000Z',
       },
-      governance: { flags: ['suspended'] },
+      governance: {
+        flags: [
+          {
+            code: 'risk_watch',
+            note: 'Manual review required before escalation',
+            createdAt: '2026-11-21T10:20:30.000Z',
+          },
+        ],
+      },
       stats: {
         products: 8,
         publishedProducts: 5,
@@ -195,7 +243,7 @@ describe('TenantAdminService', () => {
 
     await detailInPlatformContext(service, 'tenant_1');
 
-    expect(transaction).toHaveBeenCalledTimes(4);
+    expect(transaction).toHaveBeenCalledTimes(5);
     expect(executeRaw).toHaveBeenCalled();
   });
 
@@ -311,6 +359,149 @@ describe('TenantAdminService', () => {
         }),
       }),
     );
+  });
+
+  it('adds a bounded governance flag atomically and returns the durable audit reference', async () => {
+    const {
+      service,
+      findUnique,
+      findGovernanceFlag,
+      createGovernanceFlag,
+      findManyGovernanceFlags,
+      createGovernanceEvent,
+      transaction,
+    } = serviceWith([]);
+    findUnique.mockResolvedValue({ id: 'tenant_1' });
+    findGovernanceFlag.mockResolvedValue(null);
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'add_tenant_flag',
+      flag: 'compliance_review',
+      createdAt: new Date('2026-11-21T10:20:31.000Z'),
+    });
+    findManyGovernanceFlags.mockResolvedValue([
+      {
+        flag: 'compliance_review',
+        note: 'Periodic compliance review requested',
+        createdAt: new Date('2026-11-21T10:20:31.000Z'),
+      },
+    ]);
+
+    await expect(
+      updateFlagInPlatformContext(service, 'tenant_1', {
+        action: 'add',
+        flag: 'compliance_review',
+        reason: 'Periodic compliance review requested',
+      }),
+    ).resolves.toEqual({
+      governance: {
+        flags: [
+          {
+            code: 'compliance_review',
+            note: 'Periodic compliance review requested',
+            createdAt: '2026-11-21T10:20:31.000Z',
+          },
+        ],
+      },
+      audit: {
+        id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+        action: 'add_tenant_flag',
+        flag: 'compliance_review',
+        correlationId: 'corr-123456',
+        occurredAt: '2026-11-21T10:20:31.000Z',
+      },
+    });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(createGovernanceFlag).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tenantId: 'tenant_1',
+          flag: 'compliance_review',
+          note: 'Periodic compliance review requested',
+          createdByAccountId: 'platform-account',
+        }),
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'add_tenant_flag',
+          flag: 'compliance_review',
+          previousStatus: 'absent',
+          nextStatus: 'present',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+  });
+
+  it('removes an active governance flag atomically and returns the durable audit reference', async () => {
+    const {
+      service,
+      findUnique,
+      findGovernanceFlag,
+      deleteGovernanceFlag,
+      findManyGovernanceFlags,
+      createGovernanceEvent,
+    } = serviceWith([]);
+    findUnique.mockResolvedValue({ id: 'tenant_1' });
+    findGovernanceFlag.mockResolvedValue({ tenantId: 'tenant_1' });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'remove_tenant_flag',
+      flag: 'compliance_review',
+      createdAt: new Date('2026-11-21T10:20:31.000Z'),
+    });
+    findManyGovernanceFlags.mockResolvedValue([]);
+
+    await expect(
+      updateFlagInPlatformContext(service, 'tenant_1', {
+        action: 'remove',
+        flag: 'compliance_review',
+        reason: 'Compliance review completed',
+      }),
+    ).resolves.toMatchObject({
+      governance: { flags: [] },
+      audit: {
+        action: 'remove_tenant_flag',
+        flag: 'compliance_review',
+        correlationId: 'corr-123456',
+      },
+    });
+    expect(deleteGovernanceFlag).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId_flag: { tenantId: 'tenant_1', flag: 'compliance_review' },
+        },
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'remove_tenant_flag',
+          flag: 'compliance_review',
+          previousStatus: 'present',
+          nextStatus: 'absent',
+        }),
+      }),
+    );
+  });
+
+  it('rejects a redundant flag transition without writing audit state', async () => {
+    const { service, findUnique, findGovernanceFlag, createGovernanceFlag, createGovernanceEvent } =
+      serviceWith([]);
+    findUnique.mockResolvedValue({ id: 'tenant_1' });
+    findGovernanceFlag.mockResolvedValue({ tenantId: 'tenant_1' });
+
+    await expect(
+      updateFlagInPlatformContext(service, 'tenant_1', {
+        action: 'add',
+        flag: 'compliance_review',
+        reason: 'Periodic compliance review requested',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(createGovernanceFlag).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
   });
 
   it('fails tenant lifecycle changes closed without act:tenants', async () => {

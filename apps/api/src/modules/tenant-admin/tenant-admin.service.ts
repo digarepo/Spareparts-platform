@@ -10,10 +10,13 @@ import {
   AdminTenantListQuerySchema,
   AdminTenantDetailParamsSchema,
   AdminTenantDetailResponseSchema,
+  AdminTenantGovernanceFlagUpdateRequestSchema,
+  AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
   AdminTenantStatusUpdateResponseSchema,
   type AdminTenantDetailResponse,
+  type AdminTenantGovernanceFlagUpdateResponse,
   type AdminTenantListResponse,
   type AdminTenantStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
@@ -46,7 +49,7 @@ function utcExclusiveEndOfDate(value: string): Date {
   return date;
 }
 
-/** Read-only platform tenant directory application service. */
+/** Platform tenant administration application service. */
 @Injectable()
 export class TenantAdminService {
   private readonly logger = new Logger(TenantAdminService.name);
@@ -203,6 +206,102 @@ export class TenantAdminService {
   }
 
   /**
+   * Applies one bounded platform governance/compliance flag transition.
+   *
+   * @param tenantId - Tenant identifier supplied by the authenticated platform route.
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The active tenant flags and durable audit reference.
+   */
+  async updateTenantGovernanceFlag(
+    tenantId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminTenantGovernanceFlagUpdateResponse> {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    const request = AdminTenantGovernanceFlagUpdateRequestSchema.parse(input);
+    await this.requireTenantActionPermission(auth.accountId);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const tenant = await tx.tenant.findUnique({
+        where: { id: safeTenantId },
+        select: { id: true },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+
+      const existingFlag = await tx.tenantGovernanceFlag.findUnique({
+        where: {
+          tenantId_flag: { tenantId: safeTenantId, flag: request.flag },
+        },
+        select: { tenantId: true },
+      });
+      if (request.action === 'add' && existingFlag) {
+        throw new ConflictException(`Tenant already has the ${request.flag} flag`);
+      }
+      if (request.action === 'remove' && !existingFlag) {
+        throw new ConflictException(`Tenant does not have the ${request.flag} flag`);
+      }
+
+      if (request.action === 'add') {
+        await tx.tenantGovernanceFlag.create({
+          data: {
+            tenantId: safeTenantId,
+            flag: request.flag,
+            note: request.reason,
+            createdByAccountId: auth.accountId,
+          },
+        });
+      } else {
+        await tx.tenantGovernanceFlag.delete({
+          where: {
+            tenantId_flag: { tenantId: safeTenantId, flag: request.flag },
+          },
+        });
+      }
+
+      const event = await tx.tenantGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          tenantId: safeTenantId,
+          actorAccountId: auth.accountId,
+          action: request.action === 'add' ? 'add_tenant_flag' : 'remove_tenant_flag',
+          flag: request.flag,
+          previousStatus: request.action === 'add' ? 'absent' : 'present',
+          nextStatus: request.action === 'add' ? 'present' : 'absent',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, flag: true, createdAt: true },
+      });
+      const flags = await tx.tenantGovernanceFlag.findMany({
+        where: { tenantId: safeTenantId },
+        orderBy: [{ createdAt: 'asc' }, { flag: 'asc' }],
+        select: { flag: true, note: true, createdAt: true },
+      });
+
+      return AdminTenantGovernanceFlagUpdateResponseSchema.parse({
+        governance: {
+          flags: flags.map((flag) => ({
+            code: flag.flag,
+            note: flag.note ?? undefined,
+            createdAt: flag.createdAt.toISOString(),
+          })),
+        },
+        audit: {
+          id: event.id,
+          action: event.action,
+          flag: event.flag,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
    * Returns one platform-safe tenant detail with aggregate-only operational counts.
    *
    * @param tenantId - Tenant identifier supplied by the authenticated platform route.
@@ -216,26 +315,34 @@ export class TenantAdminService {
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
-    const [catalogStats, orderCount, paymentCount, accessAndSearchStats] = await Promise.all([
-      this.collectAggregateGroup(safeTenantId, 'catalog', async (tx) => ({
-        products: await tx.product.count({ where: { tenantId: safeTenantId } }),
-        publishedProducts: await tx.product.count({
-          where: { tenantId: safeTenantId, status: 'published' },
-        }),
-      })),
-      this.collectAggregateGroup(safeTenantId, 'orders', async (tx) =>
-        tx.order.count({ where: { tenantId: safeTenantId } }),
-      ),
-      this.collectAggregateGroup(safeTenantId, 'payments', async (tx) =>
-        tx.payment.count({ where: { tenantId: safeTenantId } }),
-      ),
-      this.collectAggregateGroup(safeTenantId, 'accessAndSearch', async (tx) => ({
-        memberships: await tx.tenantMembership.count({ where: { tenantId: safeTenantId } }),
-        searchConfigurations: await tx.searchRelevanceConfig.count({
-          where: { tenantId: safeTenantId, status: 'active' },
-        }),
-      })),
-    ]);
+    const [catalogStats, orderCount, paymentCount, accessAndSearchStats, governanceFlags] =
+      await Promise.all([
+        this.collectAggregateGroup(safeTenantId, 'catalog', async (tx) => ({
+          products: await tx.product.count({ where: { tenantId: safeTenantId } }),
+          publishedProducts: await tx.product.count({
+            where: { tenantId: safeTenantId, status: 'published' },
+          }),
+        })),
+        this.collectAggregateGroup(safeTenantId, 'orders', async (tx) =>
+          tx.order.count({ where: { tenantId: safeTenantId } }),
+        ),
+        this.collectAggregateGroup(safeTenantId, 'payments', async (tx) =>
+          tx.payment.count({ where: { tenantId: safeTenantId } }),
+        ),
+        this.collectAggregateGroup(safeTenantId, 'accessAndSearch', async (tx) => ({
+          memberships: await tx.tenantMembership.count({ where: { tenantId: safeTenantId } }),
+          searchConfigurations: await tx.searchRelevanceConfig.count({
+            where: { tenantId: safeTenantId, status: 'active' },
+          }),
+        })),
+        AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) =>
+          (txUnknown as Prisma.TransactionClient).tenantGovernanceFlag.findMany({
+            where: { tenantId: safeTenantId },
+            orderBy: [{ createdAt: 'asc' }, { flag: 'asc' }],
+            select: { flag: true, note: true, createdAt: true },
+          }),
+        ),
+      ]);
 
     return AdminTenantDetailResponseSchema.parse({
       tenant: {
@@ -245,7 +352,13 @@ export class TenantAdminService {
         createdAt: tenant.createdAt.toISOString(),
         updatedAt: tenant.updatedAt.toISOString(),
       },
-      governance: { flags: tenant.status === 'suspended' ? ['suspended'] : [] },
+      governance: {
+        flags: governanceFlags.map((flag) => ({
+          code: flag.flag,
+          note: flag.note ?? undefined,
+          createdAt: flag.createdAt.toISOString(),
+        })),
+      },
       stats: {
         products: catalogStats?.products ?? null,
         publishedProducts: catalogStats?.publishedProducts ?? null,

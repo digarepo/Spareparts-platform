@@ -19,7 +19,7 @@ import { CurrentRequest } from '../../http/decorators/tenant-context.decorator';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 import { TenantAdminService } from './tenant-admin.service';
 
-/** Platform-governed read-only tenant administration endpoints. */
+/** Platform-governed tenant administration endpoints. */
 @Controller('admin/tenants')
 @UseGuards(AuthGuard, ScopesGuard)
 export class TenantAdminController {
@@ -52,6 +52,31 @@ export class TenantAdminController {
   @Scopes('platform')
   async getTenantDetail(@Param('tenantId') tenantId: string) {
     return await this.service.getTenantDetail(tenantId);
+  }
+
+  /**
+   * Applies one bounded platform governance/compliance flag transition.
+   *
+   * @param tenantId - Tenant identifier path parameter.
+   * @param body - Raw JSON mutation body.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns Active tenant flags plus a durable audit reference.
+   */
+  @Post(':tenantId/flags')
+  @Scopes('platform')
+  async updateTenantGovernanceFlag(
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.updateTenantGovernanceFlag(
+      tenantId,
+      body,
+      requirePlatformAuth(request),
+      context,
+    );
   }
 
   /**

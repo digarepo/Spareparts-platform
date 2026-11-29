@@ -97,11 +97,28 @@ export const AdminTenantDetailStatsSchema = z.object({
 });
 export type AdminTenantDetailStats = z.infer<typeof AdminTenantDetailStatsSchema>;
 
+/** Bounded tenant governance/compliance flag allowlist. */
+export const AdminTenantGovernanceFlagCodeSchema = z.enum([
+  'manual_review',
+  'compliance_review',
+  'verification_required',
+  'risk_watch',
+]);
+export type AdminTenantGovernanceFlagCode = z.infer<typeof AdminTenantGovernanceFlagCodeSchema>;
+
+/** Active governance flag with the optional justification recorded at application time. */
+export const AdminTenantGovernanceFlagSchema = z.object({
+  code: AdminTenantGovernanceFlagCodeSchema,
+  note: z.string().min(1).max(500).optional(),
+  createdAt: z.iso.datetime(),
+});
+export type AdminTenantGovernanceFlag = z.infer<typeof AdminTenantGovernanceFlagSchema>;
+
 /** Read-only platform-safe tenant detail response. */
 export const AdminTenantDetailResponseSchema = z.object({
   tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
   governance: z.object({
-    flags: z.array(z.string().min(1)),
+    flags: z.array(AdminTenantGovernanceFlagSchema),
   }),
   stats: AdminTenantDetailStatsSchema,
 });
@@ -125,3 +142,30 @@ export const AdminTenantStatusUpdateResponseSchema = z.object({
   }),
 });
 export type AdminTenantStatusUpdateResponse = z.infer<typeof AdminTenantStatusUpdateResponseSchema>;
+
+/** Platform governance request for adding or removing one bounded tenant flag. */
+export const AdminTenantGovernanceFlagUpdateRequestSchema = z.object({
+  action: z.enum(['add', 'remove']),
+  flag: AdminTenantGovernanceFlagCodeSchema,
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminTenantGovernanceFlagUpdateRequest = z.infer<
+  typeof AdminTenantGovernanceFlagUpdateRequestSchema
+>;
+
+/** Result of one tenant flag governance action plus its durable audit reference. */
+export const AdminTenantGovernanceFlagUpdateResponseSchema = z.object({
+  governance: z.object({
+    flags: z.array(AdminTenantGovernanceFlagSchema),
+  }),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.enum(['add_tenant_flag', 'remove_tenant_flag']),
+    flag: AdminTenantGovernanceFlagCodeSchema,
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminTenantGovernanceFlagUpdateResponse = z.infer<
+  typeof AdminTenantGovernanceFlagUpdateResponseSchema
+>;

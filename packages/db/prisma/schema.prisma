@@ -28,6 +28,7 @@ model Tenant {
   memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
   governanceEvents       TenantGovernanceEvent[]
+  governanceFlags        TenantGovernanceFlag[]
 
   @@index([status, createdAt])
 }
@@ -36,7 +37,7 @@ model Tenant {
 ///  * Append-only tenant governance transition log.
 ///  *
 ///  * Notes:
-///  * - Platform-scoped audit record for lifecycle changes.
+///  * - Platform-scoped audit record for lifecycle and flag changes.
 ///  * - Stores the acting platform account and request correlation reference.
 ///  * - Rows must never be updated or deleted.
 model TenantGovernanceEvent {
@@ -44,6 +45,7 @@ model TenantGovernanceEvent {
   tenantId       String   @map("tenant_id")
   actorAccountId String   @map("actor_account_id")
   action         String
+  flag           String?  @map("flag_code")
   previousStatus String   @map("previous_status")
   nextStatus     String   @map("next_status")
   reason         String
@@ -54,6 +56,26 @@ model TenantGovernanceEvent {
   @@index([tenantId, createdAt])
   @@index([actorAccountId, createdAt])
   @@map("tenant_governance_events")
+}
+
+/// *
+///  * Current platform-owned governance/compliance flags for a tenant.
+///  *
+///  * Notes:
+///  * - One active row per tenant/flag combination.
+///  * - Removal deletes the active flag; history remains in TenantGovernanceEvent.
+///  * - Flags are governance metadata only; they do not modify tenant business data.
+model TenantGovernanceFlag {
+  tenantId           String   @map("tenant_id")
+  flag               String
+  note               String?
+  createdByAccountId String   @map("created_by_account_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, flag])
+  @@index([createdByAccountId, createdAt])
+  @@map("tenant_governance_flags")
 }
 
 /// *
@@ -1450,7 +1472,6 @@ model PaymentEscrowControl {
   @@map("payment_escrow_controls")
 }
 
-
 /// *
 ///  * Authoritative metadata for logical search index versions and rebuild state.
 model SearchIndexMetadata {
@@ -1497,17 +1518,17 @@ model SearchRelevanceConfig {
 /// *
 ///  * Immutable audit log for search relevance, ranking, and index lifecycle changes.
 model SearchAuditLog {
-  id             String   @id
-  actorId        String   @map("actor_id")
-  actorScope     String   @map("actor_scope")
-  changeType     String   @map("change_type")
-  entityType     String   @map("entity_type")
-  entityId       String?  @map("entity_id")
-  beforeState    Json?    @map("before_state")
-  afterState     Json?    @map("after_state")
-  reason         String
-  correlationId  String?  @map("correlation_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id            String   @id
+  actorId       String   @map("actor_id")
+  actorScope    String   @map("actor_scope")
+  changeType    String   @map("change_type")
+  entityType    String   @map("entity_type")
+  entityId      String?  @map("entity_id")
+  beforeState   Json?    @map("before_state")
+  afterState    Json?    @map("after_state")
+  reason        String
+  correlationId String?  @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([actorScope, createdAt])
   @@index([changeType, createdAt])

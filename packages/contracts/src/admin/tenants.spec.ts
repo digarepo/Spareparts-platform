@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AdminTenantDetailParamsSchema,
   AdminTenantDetailResponseSchema,
+  AdminTenantGovernanceFlagUpdateRequestSchema,
+  AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListQuerySchema,
   AdminTenantListResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
@@ -105,6 +107,43 @@ describe('admin tenant contracts', () => {
     ).toBe(true);
   });
 
+  it('bounds tenant governance flag actions and validates the audit outcome', () => {
+    expect(
+      AdminTenantGovernanceFlagUpdateRequestSchema.safeParse({
+        action: 'add',
+        flag: 'compliance_review',
+        reason: 'Periodic compliance review requested',
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminTenantGovernanceFlagUpdateRequestSchema.safeParse({
+        action: 'add',
+        flag: 'admin_override',
+        reason: 'Periodic compliance review requested',
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminTenantGovernanceFlagUpdateResponseSchema.safeParse({
+        governance: {
+          flags: [
+            {
+              code: 'compliance_review',
+              note: 'Periodic compliance review requested',
+              createdAt: '2026-11-21T10:20:30.000Z',
+            },
+          ],
+        },
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'add_tenant_flag',
+          flag: 'compliance_review',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-21T10:20:30.000Z',
+        },
+      }).success,
+    ).toBe(true);
+  });
+
   it('validates redacted tenant detail and explicit unavailable aggregate counts', () => {
     const detail = {
       tenant: {
@@ -114,7 +153,15 @@ describe('admin tenant contracts', () => {
         createdAt: '2026-11-20T10:20:30.000Z',
         updatedAt: '2026-11-21T10:20:30.000Z',
       },
-      governance: { flags: ['suspended'] },
+      governance: {
+        flags: [
+          {
+            code: 'risk_watch',
+            note: 'Manual review required before escalation',
+            createdAt: '2026-11-21T10:20:30.000Z',
+          },
+        ],
+      },
       stats: {
         products: 8,
         publishedProducts: 5,

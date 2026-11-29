@@ -2,8 +2,8 @@
  * Defines the platform tenant detail and governance route.
  *
  * @remarks
- * - **Scope:** platform-admin tenant observability and lifecycle governance.
- * - **Authority:** validated tenant-detail and tenant-status mutation API responses.
+ * - **Scope:** platform-admin tenant observability and governance controls.
+ * - **Authority:** validated tenant-detail and governance mutation API responses.
  * - **Invariants:** tenant business records are never mutated, no customer PII is exposed, and unavailable data is never fabricated.
  */
 
@@ -12,14 +12,26 @@ import {
   Activity,
   Building2,
   CircleCheck,
+  Flag,
   RefreshCw,
   Search,
   ShieldAlert,
+  X,
   ShieldCheck,
 } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
-import { Badge, Button, Skeleton, Textarea } from '@spareparts/ui';
+import {
+  Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Textarea,
+} from '@spareparts/ui';
 
 import type { Route } from './+types/tenant-detail';
 
@@ -46,8 +58,11 @@ import { getAdminBreadcrumbsForRoute, getAdminRouteMeta } from '../lib/navigatio
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 import {
   adminTenantDetailQueryOptions,
+  adminTenantGovernanceFlagOptions,
   useAdminTenantDetailQuery,
+  useAdminTenantGovernanceFlagMutation,
   useAdminTenantStatusMutation,
+  type AdminTenantGovernanceFlagCode,
 } from '../lib/tenants';
 
 /**
@@ -117,6 +132,9 @@ function TimestampValue({ value }: { value: string }) {
  * @returns A responsive aggregate stat card.
  */
 type TenantGovernanceAction = 'suspend' | 'reinstate';
+type TenantGovernanceFlagAction =
+  | { mode: 'add' }
+  | { mode: 'remove'; flag: AdminTenantGovernanceFlagCode };
 
 function governanceFailureOutcome(error: unknown): GovernanceActionOutcome {
   if (error instanceof ApiError) {
@@ -138,6 +156,30 @@ function governanceFailureOutcome(error: unknown): GovernanceActionOutcome {
   return {
     status: 'error',
     title: 'Tenant update failed',
+    description: 'The request could not be completed. No tenant business state was changed.',
+  };
+}
+
+function governanceFlagFailureOutcome(error: unknown): GovernanceActionOutcome {
+  if (error instanceof ApiError) {
+    const description =
+      error.status === 403
+        ? 'Your platform account does not have the required tenant action permission.'
+        : error.status === 404
+          ? 'The tenant could not be found. Refresh the detail before retrying.'
+          : error.status === 409
+            ? 'The tenant flags changed before this action completed. Refresh the detail and review the current state.'
+            : 'The governance flag could not be updated. No tenant business state was changed.';
+    return {
+      status: 'error',
+      title: 'Flag update failed',
+      description,
+      correlationId: error.correlationId,
+    };
+  }
+  return {
+    status: 'error',
+    title: 'Flag update failed',
     description: 'The request could not be completed. No tenant business state was changed.',
   };
 }
@@ -174,14 +216,25 @@ export default function TenantDetailRoute() {
   const { state: authState } = usePlatformAuth();
   const query = useAdminTenantDetailQuery(tenantId);
   const mutation = useAdminTenantStatusMutation(tenantId);
+  const flagMutation = useAdminTenantGovernanceFlagMutation(tenantId);
   const [governanceAction, setGovernanceAction] = useState<TenantGovernanceAction | null>(null);
   const [governanceReason, setGovernanceReason] = useState('');
   const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [flagAction, setFlagAction] = useState<TenantGovernanceFlagAction | null>(null);
+  const [flagCode, setFlagCode] = useState<AdminTenantGovernanceFlagCode>('manual_review');
+  const [flagReason, setFlagReason] = useState('');
+  const [flagOutcome, setFlagOutcome] = useState<GovernanceActionOutcome | null>(null);
   const detail = query.data;
   const canGovernTenants =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'tenants');
+  const activeFlagCodes = new Set(detail?.governance.flags.map((flag) => flag.code) ?? []);
+  const availableFlagOptions = adminTenantGovernanceFlagOptions.filter(
+    (code) => !activeFlagCodes.has(code),
+  );
+  const selectedFlagCode = flagAction?.mode === 'add' ? flagCode : flagAction?.flag;
   const nextStatus = governanceAction === 'suspend' ? 'suspended' : 'active';
   const governanceReasonValid = governanceReason.trim().length >= 8;
+  const flagReasonValid = flagReason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
     Boolean(detail),
@@ -224,6 +277,52 @@ export default function TenantDetailRoute() {
             requestId: result.audit.id,
           }),
         onError: (error) => setGovernanceOutcome(governanceFailureOutcome(error)),
+      },
+    );
+  }
+
+  function openFlagAction(action: TenantGovernanceFlagAction) {
+    setFlagAction(action);
+    setFlagCode(
+      action.mode === 'remove' ? action.flag : (availableFlagOptions[0] ?? 'manual_review'),
+    );
+    setFlagReason('');
+    setFlagOutcome(null);
+    flagMutation.reset();
+  }
+
+  function closeFlagAction(open: boolean) {
+    if (open) return;
+    setFlagAction(null);
+    setFlagReason('');
+    setFlagOutcome(null);
+    flagMutation.reset();
+  }
+
+  function confirmFlagAction() {
+    if (!flagAction || !selectedFlagCode || !flagReasonValid) return;
+    setFlagOutcome(null);
+    flagMutation.mutate(
+      {
+        action: flagAction.mode,
+        flag: selectedFlagCode,
+        reason: flagReason.trim(),
+      },
+      {
+        onSuccess: (result) =>
+          setFlagOutcome({
+            status: 'success',
+            title:
+              result.audit.action === 'add_tenant_flag'
+                ? 'Governance flag added'
+                : 'Governance flag removed',
+            description:
+              'The tenant governance flag state was updated. Tenant catalog, order, payment, and customer records were not modified.',
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+            requestId: result.audit.id,
+          }),
+        onError: (error) => setFlagOutcome(governanceFlagFailureOutcome(error)),
       },
     );
   }
@@ -359,11 +458,36 @@ export default function TenantDetailRoute() {
               >
                 <div className="space-y-4">
                   {detail.governance.flags.length ? (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="space-y-3">
                       {detail.governance.flags.map((flag) => (
-                        <Badge key={flag} variant="destructive">
-                          {formatTenantStatusLabel(flag)}
-                        </Badge>
+                        <div
+                          className="flex items-start justify-between gap-3 rounded-xl border bg-muted/30 p-3"
+                          key={flag.code}
+                        >
+                          <div className="min-w-0 space-y-2">
+                            <Badge variant="secondary">{formatTenantStatusLabel(flag.code)}</Badge>
+                            {flag.note ? (
+                              <p className="text-xs leading-5 break-words text-muted-foreground">
+                                {flag.note}
+                              </p>
+                            ) : null}
+                            <p className="text-xs text-muted-foreground">
+                              Added <TimestampValue value={flag.createdAt} />
+                            </p>
+                          </div>
+                          {canGovernTenants ? (
+                            <Button
+                              aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`}
+                              className="min-h-11 min-w-11 shrink-0"
+                              onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
+                              size="icon"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <X aria-hidden="true" />
+                            </Button>
+                          ) : null}
+                        </div>
                       ))}
                     </div>
                   ) : (
@@ -372,24 +496,36 @@ export default function TenantDetailRoute() {
                     </p>
                   )}
                   {canGovernTenants ? (
-                    detail.tenant.status === 'active' ? (
-                      <Button
-                        className="min-h-11 w-full sm:w-auto"
-                        onClick={() => openGovernanceAction('suspend')}
-                        type="button"
-                        variant="destructive"
-                      >
-                        <ShieldAlert aria-hidden="true" /> Suspend tenant
-                      </Button>
-                    ) : (
-                      <Button
-                        className="min-h-11 w-full sm:w-auto"
-                        onClick={() => openGovernanceAction('reinstate')}
-                        type="button"
-                      >
-                        <CircleCheck aria-hidden="true" /> Reinstate tenant
-                      </Button>
-                    )
+                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                      {availableFlagOptions.length ? (
+                        <Button
+                          className="min-h-11 w-full sm:w-auto"
+                          onClick={() => openFlagAction({ mode: 'add' })}
+                          type="button"
+                          variant="outline"
+                        >
+                          <Flag aria-hidden="true" /> Add governance flag
+                        </Button>
+                      ) : null}
+                      {detail.tenant.status === 'active' ? (
+                        <Button
+                          className="min-h-11 w-full sm:w-auto"
+                          onClick={() => openGovernanceAction('suspend')}
+                          type="button"
+                          variant="destructive"
+                        >
+                          <ShieldAlert aria-hidden="true" /> Suspend tenant
+                        </Button>
+                      ) : (
+                        <Button
+                          className="min-h-11 w-full sm:w-auto"
+                          onClick={() => openGovernanceAction('reinstate')}
+                          type="button"
+                        >
+                          <CircleCheck aria-hidden="true" /> Reinstate tenant
+                        </Button>
+                      )}
+                    </div>
                   ) : null}
                 </div>
               </AdminCard>
@@ -521,6 +657,94 @@ export default function TenantDetailRoute() {
                 At least 8 characters. This reason is stored with the append-only governance audit
                 event.
               </p>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
+      ) : null}
+
+      {detail && flagAction ? (
+        <GovernanceActionDialog
+          actionLabel={flagAction.mode === 'add' ? 'Add flag' : 'Remove flag'}
+          confirmDisabled={!flagReasonValid || (flagAction.mode === 'add' && !selectedFlagCode)}
+          description={
+            flagAction.mode === 'add'
+              ? 'Apply one bounded governance flag after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+              : 'Remove this active governance flag after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+          }
+          destructive={flagAction.mode === 'remove'}
+          isSubmitting={flagMutation.isPending}
+          onConfirm={confirmFlagAction}
+          onOpenChange={closeFlagAction}
+          open
+          outcome={flagOutcome}
+          pendingLabel={flagAction.mode === 'add' ? 'Adding flag…' : 'Removing flag…'}
+          requiredPermission="act:tenants"
+          scopeItems={[
+            { label: 'Tenant ID', value: detail.tenant.id, mono: true },
+            {
+              label: 'Governance flag',
+              value: selectedFlagCode ? formatTenantStatusLabel(selectedFlagCode) : 'Not selected',
+            },
+            {
+              label: 'Result',
+              value:
+                flagAction.mode === 'add'
+                  ? 'Flag becomes active and auditable'
+                  : 'Flag becomes inactive and remains in audit history',
+            },
+            {
+              label: 'Data effect',
+              value: 'Tenant business records are unchanged',
+            },
+          ]}
+          title={flagAction.mode === 'add' ? 'Add governance flag' : 'Remove governance flag'}
+        >
+          {flagOutcome?.status !== 'success' ? (
+            <div className="space-y-4">
+              {flagAction.mode === 'add' ? (
+                <div className="grid gap-2">
+                  <label className="text-sm font-medium" htmlFor="tenant-governance-flag">
+                    Governance flag
+                  </label>
+                  <Select
+                    disabled={flagMutation.isPending}
+                    onValueChange={(value) => setFlagCode(value as AdminTenantGovernanceFlagCode)}
+                    value={selectedFlagCode}
+                  >
+                    <SelectTrigger className="min-h-11 w-full" id="tenant-governance-flag">
+                      <SelectValue placeholder="Select governance flag" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableFlagOptions.map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {formatTenantStatusLabel(code)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              <div className="grid gap-2">
+                <label className="text-sm font-medium" htmlFor="tenant-governance-flag-reason">
+                  Governance reason
+                </label>
+                <Textarea
+                  aria-describedby="tenant-governance-flag-reason-help"
+                  className="min-h-24"
+                  disabled={flagMutation.isPending}
+                  id="tenant-governance-flag-reason"
+                  onChange={(event) => setFlagReason(event.target.value)}
+                  placeholder="Record the operational or policy reason for this flag change"
+                  value={flagReason}
+                />
+                <p
+                  className="text-xs text-muted-foreground"
+                  id="tenant-governance-flag-reason-help"
+                >
+                  At least 8 characters. This reason is stored with the append-only governance audit
+                  event.
+                </p>
+              </div>
             </div>
           ) : null}
         </GovernanceActionDialog>

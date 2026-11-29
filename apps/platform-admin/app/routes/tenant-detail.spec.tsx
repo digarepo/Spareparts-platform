@@ -20,7 +20,15 @@ const payload = {
     createdAt: '2026-11-20T10:20:30.000Z',
     updatedAt: '2026-11-21T10:20:30.000Z',
   },
-  governance: { flags: ['suspended'] },
+  governance: {
+    flags: [
+      {
+        code: 'compliance_review',
+        note: 'Compliance verification is underway',
+        createdAt: '2026-11-21T10:20:30.000Z',
+      },
+    ],
+  },
   stats: {
     products: 8,
     publishedProducts: 5,
@@ -96,6 +104,12 @@ describe('TenantDetailRoute', () => {
     expect(container.textContent).toContain('Acme Parts');
     expect(container.textContent).toContain('tenant_1');
     expect(container.textContent).toContain('Suspended');
+    expect(container.textContent).toContain('Compliance Review');
+    expect(container.textContent).toContain('Compliance verification is underway');
+    expect(container.textContent).toContain('Add governance flag');
+    expect(
+      container.querySelector('button[aria-label="Remove Compliance Review flag"]'),
+    ).not.toBeNull();
     expect(container.textContent).toContain('Products');
     expect(container.textContent).toContain('Aggregate operational stats');
     expect(container.textContent).toContain('Open filtered audit explorer');
@@ -106,9 +120,7 @@ describe('TenantDetailRoute', () => {
     expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();
     expect(container.textContent).toContain('Reinstate tenant');
     const [input] = fetchMock.mock.calls[0] as [string];
-    expect(new URL(input, 'http://localhost:3003').pathname).toBe(
-      '/api/admin/tenants/tenant_1',
-    );
+    expect(new URL(input, 'http://localhost:3003').pathname).toBe('/api/admin/tenants/tenant_1');
   });
 
   it('hides tenant governance actions without act:tenants', async () => {
@@ -117,6 +129,10 @@ describe('TenantDetailRoute', () => {
     expect(container.textContent).toContain('Governance posture');
     expect(container.textContent).not.toContain('Reinstate tenant');
     expect(container.textContent).not.toContain('Suspend tenant');
+    expect(container.textContent).not.toContain('Add governance flag');
+    expect(
+      container.querySelector('button[aria-label="Remove Compliance Review flag"]'),
+    ).toBeNull();
   });
 
   it('requires a reason and returns the audit reference after reinstatement', async () => {
@@ -171,6 +187,65 @@ describe('TenantDetailRoute', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
     expect(document.body.textContent).toContain('Tenant reinstated');
+    expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
+    expect(document.body.textContent).toContain('corr-123456');
+  });
+
+  it('requires a reason and returns the audit reference after removing a governance flag', async () => {
+    const { container, fetchMock } = await renderRoute();
+    const openButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Compliance Review flag"]',
+    );
+    expect(openButton).not.toBeNull();
+
+    await act(async () => openButton?.click());
+    const reason = document.body.querySelector<HTMLTextAreaElement>(
+      '#tenant-governance-flag-reason',
+    );
+    expect(reason).not.toBeNull();
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      nativeSetter?.call(reason, 'Compliance review completed');
+      reason?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    fetchMock.mockImplementationOnce(async (input, init) => {
+      expect(String(input)).toContain('/admin/tenants/tenant_1/flags');
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe(
+        JSON.stringify({
+          action: 'remove',
+          flag: 'compliance_review',
+          reason: 'Compliance review completed',
+        }),
+      );
+      return new Response(
+        JSON.stringify({
+          governance: { flags: [] },
+          audit: {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'remove_tenant_flag',
+            flag: 'compliance_review',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-22T10:20:31.000Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    const confirmButton = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Remove flag',
+    );
+    expect(confirmButton).not.toBeUndefined();
+    await act(async () => confirmButton?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(document.body.textContent).toContain('Governance flag removed');
     expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
     expect(document.body.textContent).toContain('corr-123456');
   });
