@@ -21,6 +21,7 @@ import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { RedisModule } from './redis/redis.module';
 import { SearchModule } from './modules/search/search.module';
 import { SearchAdminModule } from './modules/search-admin/search-admin.module';
+import { StaffAdminModule } from './modules/staff-admin/staff-admin.module';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 
 /**
@@ -46,6 +47,7 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
     RedisModule,
     SearchModule,
     SearchAdminModule,
+    StaffAdminModule,
     TenantAdminModule,
   ],
   controllers: [HealthController],
