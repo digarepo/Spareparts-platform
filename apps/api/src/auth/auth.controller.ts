@@ -226,11 +226,14 @@ export class AuthController {
   })
   async validate(@Request() req: AuthRequest): Promise<{
     valid: boolean;
-    user?: AuthContext;
+    user?: AuthContext & { roles: string[]; permissions: string[] };
   }> {
+    if (!req.auth) return { valid: false };
+
+    const authorization = await this.authService.getAuthorizationContext(req.auth.accountId);
     return {
-      valid: !!req.auth,
-      user: req.auth || undefined,
+      valid: true,
+      user: { ...req.auth, ...authorization },
     };
   }
 }

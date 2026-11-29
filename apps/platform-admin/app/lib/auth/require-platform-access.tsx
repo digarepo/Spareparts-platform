@@ -16,6 +16,7 @@ import {
   AuthLoadingState,
   ForbiddenState,
   OperationalState,
+  PlatformSignInForm,
   UnauthenticatedState,
 } from '@/components/states';
 import { logAdminTelemetry } from '../telemetry';
@@ -92,17 +93,20 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
     const previewAction = isAdminAuthPreviewEnabled() ? (
       <Button
         type="button"
+        variant="outline"
         onClick={() => {
           storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
           void refreshAuth();
         }}
-        className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+        className="min-h-11 w-full px-4 whitespace-normal"
       >
         Preview UI with mock access
       </Button>
     ) : undefined;
 
-    return <UnauthenticatedState action={previewAction} />;
+    return (
+      <UnauthenticatedState action={<PlatformSignInForm developmentAction={previewAction} />} />
+    );
   }
 
   if (decision.kind === 'forbidden') {

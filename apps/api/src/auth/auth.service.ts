@@ -391,6 +391,44 @@ export class AuthService {
   }
 
   /**
+   * Returns the account's durable role and permission grants for token validation.
+   *
+   * @param accountId - Verified account identifier from a validated access token.
+   * @returns Stable role and permission codes attached to the authenticated account.
+   */
+  async getAuthorizationContext(accountId: string): Promise<{
+    roles: string[];
+    permissions: string[];
+  }> {
+    const assignments = await this.prisma.db.accountRole.findMany({
+      where: { accountId },
+      select: {
+        role: {
+          select: {
+            code: true,
+            rolePermissions: {
+              select: {
+                permission: { select: { code: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const roles = assignments.map((assignment) => assignment.role.code);
+    const permissions = [
+      ...new Set(
+        assignments.flatMap((assignment) =>
+          assignment.role.rolePermissions.map((grant) => grant.permission.code),
+        ),
+      ),
+    ];
+
+    return { roles, permissions };
+  }
+
+  /**
    * Refreshes access and refresh tokens.
    *
    * @param params - Refresh token parameters

@@ -4,3 +4,4 @@ export * from './app-error-state';
 export * from './auth-access-state';
 export * from './degraded-data-banner';
 export * from './operational-state';
+export * from './platform-sign-in-form';
