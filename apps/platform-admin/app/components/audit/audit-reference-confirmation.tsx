@@ -31,7 +31,7 @@ export function AuditReferenceConfirmation({
       role="status"
       aria-live="polite"
       className={cn(
-        'rounded-xl border px-4 py-3 shadow-xs sm:px-5',
+        'rounded-xl border px-3 py-2.5 shadow-xs sm:px-4',
         recorded
           ? 'border-primary/25 bg-primary/10 text-primary'
           : 'border-warning-border bg-warning text-warning-foreground',
@@ -40,12 +40,12 @@ export function AuditReferenceConfirmation({
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="min-w-0 space-y-1">
-            <p className="text-sm leading-6 font-semibold">
+            <p className="text-xs leading-5 font-semibold">
               {recorded ? 'Recorded in audit log' : 'Audit reference unavailable'}
             </p>
-            <p className="text-sm leading-6 opacity-90">
+            <p className="text-xs leading-5 opacity-90">
               {recorded
                 ? 'The action outcome is linked to the audit trail reference below.'
                 : 'Do not treat this action as traceable until an audit reference, correlation ID, or request ID is available.'}
@@ -53,7 +53,7 @@ export function AuditReferenceConfirmation({
             {references.length > 0 ? (
               <dl className="space-y-1 pt-1">
                 {references.map(([label, value]) => (
-                  <div key={label} className="min-w-0 text-sm leading-6">
+                  <div key={label} className="min-w-0 text-xs leading-5">
                     <dt className="inline font-medium">{label}: </dt>
                     <dd className="inline font-mono break-all opacity-90">{value}</dd>
                   </div>

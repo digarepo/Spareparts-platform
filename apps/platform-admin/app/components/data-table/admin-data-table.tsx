@@ -420,7 +420,7 @@ export function AdminDataTable<TData extends object>({
   const hasRows = rows.length > 0;
   const showToolbar = search !== false || toolbar || columnVisibility !== false;
   const useCards = mobileLayout === 'cards';
-  const compactCellClass = density === 'compact' ? 'px-2.5 py-2 text-[0.8125rem]' : undefined;
+  const compactCellClass = density === 'compact' ? 'px-2 py-1.5 text-xs' : undefined;
   const pageSizeOptions = Array.from(
     new Set([
       ...(paginationConfig?.pageSizeOptions ?? defaultPageSizeOptions),
@@ -477,11 +477,11 @@ export function AdminDataTable<TData extends object>({
               <div className="relative min-w-0 sm:max-w-sm sm:flex-1">
                 <Search
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
                   aria-label={searchConfig?.label ?? 'Filter table records'}
-                  className="h-11 pl-9 sm:h-10"
+                  className="h-11 pl-9 sm:h-7"
                   onChange={(event) => table.setGlobalFilter(event.target.value)}
                   placeholder={searchConfig?.placeholder ?? 'Filter records'}
                   type="search"
@@ -497,7 +497,7 @@ export function AdminDataTable<TData extends object>({
           {columnVisibility !== false ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="h-11 sm:h-10" type="button" variant="outline">
+                <Button className="h-11 sm:h-7" type="button" variant="outline">
                   <Columns3 aria-hidden="true" />
                   Columns
                 </Button>
@@ -575,7 +575,7 @@ export function AdminDataTable<TData extends object>({
                       <span className="sr-only">{rowClickLabel(row.original)}</span>
                     ) : null}
                     {primary ? (
-                      <div className="mb-3 min-w-0 text-sm leading-6 font-semibold break-words">
+                      <div className="mb-3 min-w-0 text-xs leading-6 font-semibold break-words">
                         <table.FlexRender cell={primary} />
                       </div>
                     ) : null}
@@ -585,7 +585,7 @@ export function AdminDataTable<TData extends object>({
                           <dt className="min-w-0 text-xs leading-5 font-medium break-words text-muted-foreground">
                             {columnLabel(cell.column)}
                           </dt>
-                          <dd className="min-w-0 text-sm leading-5 break-words">
+                          <dd className="min-w-0 text-xs leading-5 break-words">
                             <table.FlexRender cell={cell} />
                           </dd>
                         </div>
@@ -597,7 +597,7 @@ export function AdminDataTable<TData extends object>({
             : null}
 
           {!isLoading && !hasRows ? (
-            <div className="rounded-xl border border-dashed bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed bg-card px-4 py-8 text-center text-xs text-muted-foreground">
               {emptyState ?? fallbackEmptyState}
             </div>
           ) : null}
@@ -612,7 +612,10 @@ export function AdminDataTable<TData extends object>({
         data-can-scroll={horizontalScroll.canScroll || undefined}
         ref={tableRegionRef}
       >
-        <Table aria-label={caption ? undefined : (ariaLabel ?? 'Administrative data table')}>
+        <Table
+          className="text-xs"
+          aria-label={caption ? undefined : (ariaLabel ?? 'Administrative data table')}
+        >
           {caption ? <TableCaption className="sr-only">{caption}</TableCaption> : null}
           <TableHeader
             className={cn(
@@ -646,7 +649,7 @@ export function AdminDataTable<TData extends object>({
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           aria-label={`Sort by ${columnLabel(header.column)}`}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex min-h-7 items-center gap-1.5 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           onClick={header.column.getToggleSortingHandler()}
                           type="button"
                         >
@@ -746,7 +749,7 @@ export function AdminDataTable<TData extends object>({
             {!isLoading && !hasRows ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell className="h-28 text-center whitespace-normal" colSpan={columnCount}>
-                  <div className="text-sm text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {emptyState ?? fallbackEmptyState}
                   </div>
                 </TableCell>
@@ -770,13 +773,13 @@ export function AdminDataTable<TData extends object>({
 
       {paginationEnabled ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
             {totalCopy}
           </p>
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             <div className="flex items-center gap-2">
               <span
-                className="text-sm whitespace-nowrap text-muted-foreground"
+                className="text-xs whitespace-nowrap text-muted-foreground"
                 id={rowsPerPageLabelId}
               >
                 Rows
@@ -787,7 +790,7 @@ export function AdminDataTable<TData extends object>({
               >
                 <SelectTrigger
                   aria-labelledby={rowsPerPageLabelId}
-                  className="min-h-11 w-20 sm:min-h-10"
+                  className="min-h-11 w-20 sm:min-h-7"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -800,13 +803,13 @@ export function AdminDataTable<TData extends object>({
                 </SelectContent>
               </Select>
             </div>
-            <p className="min-w-20 text-center text-sm text-muted-foreground">
+            <p className="min-w-20 text-center text-xs text-muted-foreground">
               {pageCount > 0 ? `Page ${currentPage} of ${pageCount}` : `Page ${currentPage}`}
             </p>
             <div className="flex items-center gap-1">
               <Button
                 aria-label="Go to first page"
-                className="size-11 sm:size-10"
+                className="size-11 sm:size-8"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.firstPage()}
                 size="icon"
@@ -817,7 +820,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to previous page"
-                className="size-11 sm:size-10"
+                className="size-11 sm:size-8"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.previousPage()}
                 size="icon"
@@ -828,7 +831,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to next page"
-                className="size-11 sm:size-10"
+                className="size-11 sm:size-8"
                 disabled={!table.getCanNextPage()}
                 onClick={() => table.nextPage()}
                 size="icon"
@@ -839,7 +842,7 @@ export function AdminDataTable<TData extends object>({
               </Button>
               <Button
                 aria-label="Go to last page"
-                className="size-11 sm:size-10"
+                className="size-11 sm:size-8"
                 disabled={!table.getCanLastPage()}
                 onClick={() => table.lastPage()}
                 size="icon"

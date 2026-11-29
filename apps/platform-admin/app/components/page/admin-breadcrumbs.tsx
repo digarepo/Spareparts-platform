@@ -61,7 +61,7 @@ export function AdminBreadcrumbs({ items, className }: AdminBreadcrumbsProps) {
 
   return (
     <Breadcrumb className={cn('min-w-0', className)}>
-      <BreadcrumbList>
+      <BreadcrumbList className="text-xs">
         {items.map((item, index) => (
           <Fragment key={item.id}>
             <BreadcrumbItem>

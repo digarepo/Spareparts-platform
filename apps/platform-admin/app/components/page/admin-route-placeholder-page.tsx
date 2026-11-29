@@ -78,7 +78,7 @@ export function AdminRoutePlaceholderPage({ routeId }: AdminRoutePlaceholderPage
 
       <AdminSection title="Route boundary established">
         <AdminCard
-          icon={<ShieldCheck className="size-5" aria-hidden="true" />}
+          icon={<ShieldCheck className="size-4" aria-hidden="true" />}
           tone="muted"
           title="Protected administrative area"
           description="This route is registered in the authoritative inventory and renders only after platform authentication and exact permission checks succeed. Operational content will be added by the leaf-route implementation task."

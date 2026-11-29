@@ -78,7 +78,7 @@ export function AdminDataTableRowActions<TData extends object>({
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={triggerLabel}
-          className="size-10"
+          className="size-11 sm:size-8"
           size="icon"
           type="button"
           variant="ghost"
@@ -89,7 +89,7 @@ export function AdminDataTableRowActions<TData extends object>({
       <DropdownMenuContent align="end" className="w-52">
         {visibleActions.map((action) => (
           <DropdownMenuItem
-            className="min-h-10"
+            className="min-h-11 sm:min-h-7"
             disabled={evaluateRowFlag(action.disabled, row)}
             key={action.id}
             onSelect={() => action.onSelect(row)}

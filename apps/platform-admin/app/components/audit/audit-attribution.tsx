@@ -39,23 +39,21 @@ export function AuditAttribution({
     <section
       aria-label="Audit attribution"
       className={cn(
-        'rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5',
+        'rounded-xl border border-border bg-card p-3.5 text-card-foreground sm:p-4',
         className,
       )}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <div
               aria-hidden="true"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground"
+              className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground"
             >
-              <UserRound className="size-5" />
+              <UserRound className="size-3.5" />
             </div>
             <div className="min-w-0">
-              <p className="break-words text-sm leading-6 font-semibold sm:text-base">
-                {actorDisplay}
-              </p>
+              <p className="break-words text-xs leading-5 font-medium">{actorDisplay}</p>
               {actorName?.trim() && actorId?.trim() ? (
                 <p className="font-mono text-xs leading-5 break-all text-muted-foreground">
                   {actorId}
@@ -68,11 +66,11 @@ export function AuditAttribution({
               Occurred
             </p>
             {formattedTimestamp && isoTimestamp ? (
-              <time dateTime={isoTimestamp} className="text-sm leading-6 font-medium break-all">
+              <time dateTime={isoTimestamp} className="text-xs leading-5 font-medium break-all">
                 {formattedTimestamp}
               </time>
             ) : (
-              <p className="text-sm leading-6 font-medium text-muted-foreground">
+              <p className="text-xs leading-5 font-medium text-muted-foreground">
                 Timestamp not recorded
               </p>
             )}
@@ -136,7 +134,7 @@ function AuditAttributionField({
       </dt>
       <dd
         className={cn(
-          'mt-1 text-sm leading-6 break-all',
+          'mt-1 text-xs leading-5 break-all',
           mono && 'font-mono',
           !displayValue && 'text-muted-foreground',
         )}

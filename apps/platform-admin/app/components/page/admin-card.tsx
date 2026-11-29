@@ -59,20 +59,22 @@ export function AdminCard({
       {hasHeader ? (
         <CardHeader>
           {action ? (
-            <CardAction className="[&_a]:min-h-11 [&_button]:min-h-11">{action}</CardAction>
+            <CardAction className="[&_a]:min-h-11 sm:[&_a]:min-h-7 [&_button]:min-h-11 sm:[&_button]:min-h-7">
+              {action}
+            </CardAction>
           ) : null}
           <div className="flex min-w-0 items-start gap-3">
             {icon ? (
               <div
                 aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
+                className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground [&_svg:not([class*=size-])]:size-3.5"
               >
                 {icon}
               </div>
             ) : null}
             <div className="min-w-0 space-y-1">
               {title ? (
-                <h3 className="text-base leading-snug font-semibold tracking-tight text-balance">
+                <h3 className="text-sm leading-snug font-medium tracking-tight text-balance">
                   {title}
                 </h3>
               ) : null}
@@ -84,10 +86,10 @@ export function AdminCard({
         </CardHeader>
       ) : null}
       {children ? (
-        <CardContent className={cn('leading-6', contentClassName)}>{children}</CardContent>
+        <CardContent className={cn('leading-5', contentClassName)}>{children}</CardContent>
       ) : null}
       {footer ? (
-        <CardFooter className="text-sm leading-6 text-muted-foreground">{footer}</CardFooter>
+        <CardFooter className="text-xs leading-5 text-muted-foreground">{footer}</CardFooter>
       ) : null}
     </Card>
   );

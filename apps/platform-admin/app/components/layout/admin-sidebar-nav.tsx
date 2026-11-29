@@ -107,8 +107,8 @@ export function AdminSidebarNav({
         {[0, 1].map((section) => (
           <SidebarGroup key={section} className="space-y-2 p-0">
             <SidebarMenuSkeleton className="h-3 w-24 px-0" />
-            <SidebarMenuSkeleton showIcon className="h-11" />
-            <SidebarMenuSkeleton showIcon className="h-11" />
+            <SidebarMenuSkeleton showIcon className="h-11 lg:h-7" />
+            <SidebarMenuSkeleton showIcon className="h-11 lg:h-7" />
           </SidebarGroup>
         ))}
       </div>
@@ -118,7 +118,7 @@ export function AdminSidebarNav({
   if (sections.length === 0) {
     return (
       <nav aria-label="Platform administration" className={className}>
-        <div className="rounded-lg border border-dashed border-border px-3 py-4 text-sm leading-6 text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-border px-3 py-3 text-xs leading-5 text-muted-foreground">
           {emptyMessage}
         </div>
       </nav>
@@ -134,7 +134,7 @@ export function AdminSidebarNav({
             <SidebarGroup className="p-0">
               <SidebarGroupLabel
                 id={headingId}
-                className="px-3 text-xs font-semibold tracking-wide uppercase"
+                className="px-3 text-[0.625rem] font-semibold tracking-wide uppercase"
               >
                 {section.label}
               </SidebarGroupLabel>
@@ -147,9 +147,8 @@ export function AdminSidebarNav({
                         <SidebarMenuButton
                           asChild
                           isActive={isNavigationItemActive(location.pathname, item.path)}
-                          size="lg"
                           tooltip={item.title}
-                          className="min-h-11 px-3"
+                          className="min-h-11 px-3 lg:min-h-7 text-xs"
                         >
                           <NavLink to={item.path} onClick={handleNavigate}>
                             <Icon aria-hidden="true" />

@@ -104,7 +104,7 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm font-medium break-words">{value}</dd>
+      <dd className="mt-1 text-xs font-medium break-words">{value}</dd>
     </div>
   );
 }
@@ -188,13 +188,13 @@ function StatCard({ label, value }: { label: string; value: number | null }) {
   const unavailable = value === null;
 
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="rounded-xl border bg-card p-3">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p
         className={
           unavailable
-            ? 'mt-2 text-sm font-medium text-muted-foreground'
-            : 'mt-2 text-2xl font-semibold tracking-tight'
+            ? 'mt-2 text-xs font-medium text-muted-foreground'
+            : 'mt-2 text-lg font-semibold tracking-tight'
         }
       >
         {unavailable ? 'Unavailable' : value.toLocaleString()}
@@ -402,7 +402,7 @@ export default function TenantDetailRoute() {
             ) : null}
             {errorView.retryable ? (
               <Button
-                className="mt-4 min-h-11"
+                className="mt-4 min-h-11 sm:min-h-7"
                 onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
@@ -461,7 +461,7 @@ export default function TenantDetailRoute() {
                     <div className="space-y-3">
                       {detail.governance.flags.map((flag) => (
                         <div
-                          className="flex items-start justify-between gap-3 rounded-xl border bg-muted/30 p-3"
+                          className="flex items-start justify-between gap-3 rounded-lg border bg-muted/30 p-2.5"
                           key={flag.code}
                         >
                           <div className="min-w-0 space-y-2">
@@ -478,7 +478,7 @@ export default function TenantDetailRoute() {
                           {canGovernTenants ? (
                             <Button
                               aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`}
-                              className="min-h-11 min-w-11 shrink-0"
+                              className="min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 shrink-0"
                               onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
                               size="icon"
                               type="button"
@@ -491,7 +491,7 @@ export default function TenantDetailRoute() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       No additional governance flags are currently recorded for this tenant.
                     </p>
                   )}
@@ -499,7 +499,7 @@ export default function TenantDetailRoute() {
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       {availableFlagOptions.length ? (
                         <Button
-                          className="min-h-11 w-full sm:w-auto"
+                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
                           onClick={() => openFlagAction({ mode: 'add' })}
                           type="button"
                           variant="outline"
@@ -509,7 +509,7 @@ export default function TenantDetailRoute() {
                       ) : null}
                       {detail.tenant.status === 'active' ? (
                         <Button
-                          className="min-h-11 w-full sm:w-auto"
+                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
                           onClick={() => openGovernanceAction('suspend')}
                           type="button"
                           variant="destructive"
@@ -518,7 +518,7 @@ export default function TenantDetailRoute() {
                         </Button>
                       ) : (
                         <Button
-                          className="min-h-11 w-full sm:w-auto"
+                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
                           onClick={() => openGovernanceAction('reinstate')}
                           type="button"
                         >
@@ -544,11 +544,11 @@ export default function TenantDetailRoute() {
               {detail.governance.recentEvents.length ? (
                 <ol className="space-y-3">
                   {detail.governance.recentEvents.map((event) => (
-                    <li className="rounded-xl border bg-muted/30 p-3" key={event.id}>
+                    <li className="rounded-lg border bg-muted/30 p-2.5" key={event.id}>
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-medium">
+                            <p className="text-xs font-medium">
                               {formatTenantStatusLabel(event.action)}
                             </p>
                             {event.flag ? (
@@ -557,7 +557,7 @@ export default function TenantDetailRoute() {
                               </Badge>
                             ) : null}
                           </div>
-                          <p className="text-sm leading-6 break-words text-muted-foreground">
+                          <p className="text-xs leading-6 break-words text-muted-foreground">
                             {event.reason}
                           </p>
                           <p className="text-xs break-all text-muted-foreground">
@@ -565,7 +565,7 @@ export default function TenantDetailRoute() {
                             <code className="font-mono">{event.correlationId}</code>
                           </p>
                         </div>
-                        <Button asChild className="min-h-11 shrink-0" variant="outline">
+                        <Button asChild className="min-h-11 sm:min-h-7 shrink-0" variant="outline">
                           <Link to={`/audit/${encodeURIComponent(event.id)}`}>
                             View audit event
                           </Link>
@@ -575,7 +575,7 @@ export default function TenantDetailRoute() {
                   ))}
                 </ol>
               ) : (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   No governance events are currently recorded for this tenant.
                 </p>
               )}
@@ -602,7 +602,7 @@ export default function TenantDetailRoute() {
                   action={
                     degradation.mode === 'stale' ? undefined : (
                       <Button
-                        className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+                        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
                         disabled={query.isFetching}
                         onClick={() => void query.refetch()}
                         type="button"
@@ -635,7 +635,7 @@ export default function TenantDetailRoute() {
               title="Tenant audit trail"
               description="Audit visibility remains read-only and permission-gated."
             >
-              <Button asChild className="min-h-11 w-full sm:w-auto" variant="outline">
+              <Button asChild className="min-h-11 sm:min-h-7 w-full sm:w-auto" variant="outline">
                 <Link to={`/audit?tenant_id=${encodeURIComponent(detail.tenant.id)}`}>
                   <Search aria-hidden="true" /> Open filtered audit explorer
                 </Link>
@@ -691,7 +691,7 @@ export default function TenantDetailRoute() {
         >
           {governanceOutcome?.status !== 'success' ? (
             <div className="grid gap-2">
-              <label className="text-sm font-medium" htmlFor="tenant-governance-reason">
+              <label className="text-xs font-medium" htmlFor="tenant-governance-reason">
                 Governance reason
               </label>
               <Textarea
@@ -753,7 +753,7 @@ export default function TenantDetailRoute() {
             <div className="space-y-4">
               {flagAction.mode === 'add' ? (
                 <div className="grid gap-2">
-                  <label className="text-sm font-medium" htmlFor="tenant-governance-flag">
+                  <label className="text-xs font-medium" htmlFor="tenant-governance-flag">
                     Governance flag
                   </label>
                   <Select
@@ -761,7 +761,10 @@ export default function TenantDetailRoute() {
                     onValueChange={(value) => setFlagCode(value as AdminTenantGovernanceFlagCode)}
                     value={selectedFlagCode}
                   >
-                    <SelectTrigger className="min-h-11 w-full" id="tenant-governance-flag">
+                    <SelectTrigger
+                      className="min-h-11 sm:min-h-7 w-full"
+                      id="tenant-governance-flag"
+                    >
                       <SelectValue placeholder="Select governance flag" />
                     </SelectTrigger>
                     <SelectContent>
@@ -775,7 +778,7 @@ export default function TenantDetailRoute() {
                 </div>
               ) : null}
               <div className="grid gap-2">
-                <label className="text-sm font-medium" htmlFor="tenant-governance-flag-reason">
+                <label className="text-xs font-medium" htmlFor="tenant-governance-flag-reason">
                   Governance reason
                 </label>
                 <Textarea

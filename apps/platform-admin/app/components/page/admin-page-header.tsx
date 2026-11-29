@@ -41,7 +41,7 @@ export function AdminPageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-5 border-b border-border pb-5 sm:pb-6 lg:flex-row lg:items-end lg:justify-between',
+        'flex flex-col gap-4 border-b border-border pb-4 sm:pb-5 lg:flex-row lg:items-end lg:justify-between',
         className,
       )}
     >
@@ -52,23 +52,21 @@ export function AdminPageHeader({
           </div>
         ) : null}
         <div className="space-y-2">
-          <TitleComponent className="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl">
+          <TitleComponent className="text-lg leading-7 font-semibold tracking-tight text-balance sm:text-xl">
             {title}
           </TitleComponent>
           {description ? (
-            <div className="text-base leading-7 text-pretty text-muted-foreground">
-              {description}
-            </div>
+            <div className="text-xs leading-5 text-pretty text-muted-foreground">{description}</div>
           ) : null}
         </div>
         {metadata ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm leading-6 text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-muted-foreground">
             {metadata}
           </div>
         ) : null}
       </div>
       {actions ? (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:justify-end [&_a]:min-h-11 [&_a]:w-full [&_button]:min-h-11 [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:justify-end [&_a]:min-h-11 sm:[&_a]:min-h-7 [&_a]:w-full [&_button]:min-h-11 sm:[&_button]:min-h-7 [&_button]:w-full sm:[&_a]:w-auto sm:[&_button]:w-auto">
           {actions}
         </div>
       ) : null}

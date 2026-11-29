@@ -25,17 +25,17 @@ export function AdminShellHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
-      <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
-        <SidebarTrigger aria-label="Toggle navigation" className="size-11" />
+      <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+        <SidebarTrigger aria-label="Toggle navigation" className="size-11 sm:size-8" />
 
         <Link
           to="/"
-          className="min-w-0 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-[399px]:hidden lg:hidden"
+          className="min-w-0 rounded-md text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-[399px]:hidden lg:hidden"
         >
           <span className="sm:hidden">Admin</span>
           <span className="hidden sm:inline">Platform administration</span>
         </Link>
-        <div className="hidden min-w-0 text-sm text-muted-foreground lg:block">
+        <div className="hidden min-w-0 text-xs text-muted-foreground lg:block">
           Operational workspace
         </div>
 
@@ -43,7 +43,7 @@ export function AdminShellHeader() {
           {isPreviewUser ? (
             <Badge
               variant="outline"
-              className="h-8 px-2 text-xs font-semibold whitespace-nowrap sm:px-3"
+              className="h-6 px-2 text-[0.625rem] font-medium whitespace-nowrap"
             >
               UI preview
             </Badge>

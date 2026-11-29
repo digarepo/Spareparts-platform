@@ -75,24 +75,24 @@ export function DegradedDataBanner({
       role={live === 'assertive' ? 'alert' : 'status'}
       aria-live={live}
       className={cn(
-        'rounded-xl border border-warning-border bg-warning px-4 py-3 text-warning-foreground shadow-xs sm:px-5',
+        'rounded-xl border border-warning-border bg-warning px-3 py-2.5 text-warning-foreground shadow-xs sm:px-4',
         className,
       )}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div className="min-w-0 space-y-1">
-            <p className="text-sm leading-6 font-semibold">{title ?? copy.title}</p>
-            <p className="text-sm leading-6 text-warning-foreground/90">{description}</p>
+            <p className="text-xs leading-5 font-semibold">{title ?? copy.title}</p>
+            <p className="text-xs leading-5 text-warning-foreground/90">{description}</p>
             {staleAt || staleLabel ? (
-              <p className="text-sm leading-6 text-warning-foreground/80">
+              <p className="text-xs leading-5 text-warning-foreground/80">
                 Last updated:{' '}
                 {staleAt ? <time dateTime={staleAt}>{staleLabel ?? staleAt}</time> : staleLabel}
               </p>
             ) : null}
             {correlationId ? (
-              <p className="font-mono text-sm leading-6 break-all text-warning-foreground/80">
+              <p className="font-mono text-xs leading-5 break-all text-warning-foreground/80">
                 Reference: {correlationId}
               </p>
             ) : null}

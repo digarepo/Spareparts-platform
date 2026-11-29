@@ -56,7 +56,7 @@ export function AdminSection({
   return (
     <section
       aria-labelledby={title ? headingId : undefined}
-      className={cn('flex flex-col gap-4 sm:gap-5', className)}
+      className={cn('flex flex-col gap-3 sm:gap-4', className)}
     >
       {hasHeader ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -64,19 +64,19 @@ export function AdminSection({
             {title ? (
               <h2
                 id={headingId}
-                className="text-lg leading-7 font-semibold tracking-tight sm:text-xl"
+                className="text-sm leading-6 font-semibold tracking-tight sm:text-base"
               >
                 {title}
               </h2>
             ) : null}
             {description ? (
-              <div className="text-sm leading-6 text-pretty text-muted-foreground">
+              <div className="text-xs leading-5 text-pretty text-muted-foreground">
                 {description}
               </div>
             ) : null}
           </div>
           {actions ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 [&_a]:min-h-11 [&_button]:min-h-11">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-7 [&_button]:min-h-11 sm:[&_button]:min-h-7">
               {actions}
             </div>
           ) : null}

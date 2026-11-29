@@ -69,7 +69,7 @@ function WidgetMessage({
   return (
     <div
       className={cn(
-        'rounded-lg border border-dashed px-3 py-4 text-sm',
+        'rounded-lg border border-dashed px-3 py-3 text-xs',
         tone === 'neutral' && 'bg-muted/35 text-muted-foreground',
         tone === 'warning' && 'border-warning-border bg-warning text-warning-foreground',
         tone === 'error' && 'border-destructive/25 bg-destructive/10 text-destructive',
@@ -77,7 +77,7 @@ function WidgetMessage({
       data-slot="dashboard-widget-message"
     >
       <p className="font-medium text-foreground">{title}</p>
-      <p className="mt-1 leading-6">{description}</p>
+      <p className="mt-1 leading-5">{description}</p>
     </div>
   );
 }
@@ -142,8 +142,8 @@ function DashboardWidgetCard({
 function DependencyRow({ label, value }: { label: string; value: string }) {
   const healthy = value === 'ok';
   return (
-    <div className="flex min-h-8 items-center justify-between gap-3 border-b border-border/70 py-1.5 last:border-0">
-      <span className="text-sm text-muted-foreground">{label}</span>
+    <div className="flex min-h-7 items-center justify-between gap-3 border-b border-border/70 py-1.5 last:border-0">
+      <span className="text-xs text-muted-foreground">{label}</span>
       <Badge variant={healthy ? 'secondary' : 'destructive'}>
         {healthy ? 'OK' : 'Unavailable'}
       </Badge>
@@ -164,7 +164,7 @@ export function PlatformHealthWidget() {
     <DashboardWidgetCard
       title="Platform health"
       description="API readiness and core dependency posture."
-      icon={<HeartPulse className="size-5" aria-hidden="true" />}
+      icon={<HeartPulse className="size-3.5" aria-hidden="true" />}
       refreshedAt={query.dataUpdatedAt}
     >
       {state ??
@@ -172,7 +172,7 @@ export function PlatformHealthWidget() {
           <div className="space-y-3">
             {staleQueryMessage(query)}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm text-muted-foreground">Overall readiness</span>
+              <span className="text-xs text-muted-foreground">Overall readiness</span>
               <Badge variant={query.data.ok ? 'secondary' : 'destructive'}>
                 {query.data.ok ? 'Operational' : 'Degraded'}
               </Badge>
@@ -200,7 +200,7 @@ export function TenantStatusWidget() {
     <DashboardWidgetCard
       title="Tenant status"
       description="Platform tenant lifecycle distribution."
-      icon={<Building2 className="size-5" aria-hidden="true" />}
+      icon={<Building2 className="size-3.5" aria-hidden="true" />}
     >
       {state ?? (
         <WidgetMessage
@@ -228,7 +228,7 @@ export function PaymentsReliabilityWidget() {
     <DashboardWidgetCard
       title="Payments reliability"
       description="Aggregated privacy-safe payment posture."
-      icon={<CreditCard className="size-5" aria-hidden="true" />}
+      icon={<CreditCard className="size-3.5" aria-hidden="true" />}
     >
       {state ?? (
         <WidgetMessage
@@ -260,7 +260,7 @@ export function SearchHealthWidget() {
     <DashboardWidgetCard
       title="Search health"
       description="Platform search index and dependency posture."
-      icon={<Search className="size-5" aria-hidden="true" />}
+      icon={<Search className="size-3.5" aria-hidden="true" />}
       refreshedAt={query.dataUpdatedAt}
     >
       {state ?? (
@@ -275,15 +275,15 @@ export function SearchHealthWidget() {
             <dl className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-muted/45 p-2">
                 <dt className="text-xs text-muted-foreground">Active</dt>
-                <dd className="text-xl font-semibold">{activeCount}</dd>
+                <dd className="text-base font-semibold">{activeCount}</dd>
               </div>
               <div className="rounded-lg bg-muted/45 p-2">
                 <dt className="text-xs text-muted-foreground">Building</dt>
-                <dd className="text-xl font-semibold">{buildingCount}</dd>
+                <dd className="text-base font-semibold">{buildingCount}</dd>
               </div>
               <div className="rounded-lg bg-muted/45 p-2">
                 <dt className="text-xs text-muted-foreground">Failed</dt>
-                <dd className="text-xl font-semibold">{failedCount}</dd>
+                <dd className="text-base font-semibold">{failedCount}</dd>
               </div>
             </dl>
           )}
@@ -373,7 +373,7 @@ export function IncidentsWidget() {
     <DashboardWidgetCard
       title="Incidents"
       description="Current degraded dependencies visible to this client."
-      icon={<TriangleAlert className="size-5" aria-hidden="true" />}
+      icon={<TriangleAlert className="size-3.5" aria-hidden="true" />}
     >
       {isPending ? (
         <WidgetLoading />
@@ -388,8 +388,8 @@ export function IncidentsWidget() {
             <li className="rounded-lg border bg-muted/35 px-3 py-2" key={incident.id}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">{incident.title}</p>
-                  <p className="mt-0.5 text-sm leading-5 text-muted-foreground">
+                  <p className="text-xs font-medium">{incident.title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
                     {incident.description}
                   </p>
                 </div>
@@ -415,10 +415,10 @@ export function DashboardAssuranceWidget() {
     <DashboardWidgetCard
       title="Governance boundary"
       description="This dashboard is read-only and platform-scoped."
-      icon={<ShieldCheck className="size-5" aria-hidden="true" />}
+      icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}
     >
-      <div className="flex items-start gap-3 text-sm leading-6 text-muted-foreground">
-        <Activity className="mt-1 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-start gap-3 text-xs leading-5 text-muted-foreground">
+        <Activity className="mt-1 size-3.5 shrink-0" aria-hidden="true" />
         <p>
           No tenant business operations or mutation actions are available from this surface.
           Governed actions remain in their dedicated route boundaries.

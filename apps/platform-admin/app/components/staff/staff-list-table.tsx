@@ -130,7 +130,7 @@ function StaffTableEmptyState({
     const view = describeAdminError(error);
     return (
       <div className="mx-auto max-w-md space-y-1 px-4" role="status">
-        <ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-6 text-muted-foreground" />
+        <ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-4 text-muted-foreground" />
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
@@ -142,7 +142,7 @@ function StaffTableEmptyState({
 
   return (
     <div className="mx-auto max-w-md space-y-1 px-4">
-      <SearchX aria-hidden="true" className="mx-auto mb-2 size-6 text-muted-foreground" />
+      <SearchX aria-hidden="true" className="mx-auto mb-2 size-4 text-muted-foreground" />
       <p className="font-medium text-foreground">No staff found</p>
       <p>
         {hasActiveFilters

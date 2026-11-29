@@ -27,7 +27,7 @@ export function meta() {
 export default function AdminNotFoundRoute() {
   return (
     <OperationalState
-      icon={<FileQuestion className="size-5" aria-hidden="true" />}
+      icon={<FileQuestion className="size-4" aria-hidden="true" />}
       tone="neutral"
       title="Page not found"
       description="The requested administrative page or record does not exist."

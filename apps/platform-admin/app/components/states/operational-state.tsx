@@ -43,19 +43,19 @@ export function OperationalState({
     <section
       aria-labelledby={titleId}
       className={cn(
-        'flex w-full items-center justify-center px-4 py-6 sm:px-6 lg:px-8',
+        'flex w-full items-center justify-center px-4 py-5 sm:px-6 lg:px-8',
         compact ? 'min-h-0' : 'min-h-[calc(100dvh-3rem)]',
         className,
       )}
     >
-      <div className="w-full max-w-xl rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-7">
-        <div className="flex flex-col gap-5">
+      <div className="w-full max-w-xl rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4">
           <div className="flex items-start gap-4">
             {icon ? (
               <div
                 aria-hidden="true"
                 className={cn(
-                  'flex size-11 shrink-0 items-center justify-center rounded-full border',
+                  'flex size-8 shrink-0 items-center justify-center rounded-md border [&_svg:not([class*=size-])]:size-4',
                   toneClasses[tone],
                 )}
               >
@@ -63,21 +63,21 @@ export function OperationalState({
               </div>
             ) : null}
             <div className="min-w-0 flex-1 space-y-3">
-              <p className="text-sm font-medium tracking-wide text-muted-foreground">{eyebrow}</p>
+              <p className="text-xs font-medium tracking-wide text-muted-foreground">{eyebrow}</p>
               <div className="space-y-2">
                 <TitleComponent
                   id={titleId}
-                  className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                  className="text-lg font-semibold tracking-tight sm:text-xl"
                 >
                   {title}
                 </TitleComponent>
-                <p className="text-base leading-7 text-muted-foreground">{description}</p>
+                <p className="text-xs leading-5 text-muted-foreground">{description}</p>
               </div>
             </div>
           </div>
 
           {detail ? (
-            <p className="rounded-xl border border-border bg-muted px-3 py-2 font-mono text-sm leading-6 break-all text-muted-foreground">
+            <p className="rounded-xl border border-border bg-muted px-3 py-2 font-mono text-xs leading-5 break-all text-muted-foreground">
               {detail}
             </p>
           ) : null}

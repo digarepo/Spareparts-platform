@@ -93,7 +93,7 @@ export function GovernanceActionScope({
       data-slot="governance-action-scope"
     >
       <div className="mb-3 flex flex-col gap-1">
-        <h3 className="text-sm font-semibold">Scope of effect</h3>
+        <h3 className="text-xs font-semibold">Scope of effect</h3>
         <p className="text-xs text-muted-foreground">
           Required permission:{' '}
           <code className="font-mono text-foreground">{requiredPermission}</code>
@@ -105,7 +105,7 @@ export function GovernanceActionScope({
             <dt className="min-w-0 pt-0.5 text-xs font-medium tracking-wide break-words text-muted-foreground uppercase">
               {item.label}
             </dt>
-            <dd className={cn('min-w-0 text-sm break-words', item.mono && 'font-mono')}>
+            <dd className={cn('min-w-0 text-xs break-words', item.mono && 'font-mono')}>
               {item.value}
             </dd>
           </Fragment>
@@ -157,12 +157,12 @@ export function GovernanceActionOutcomeNotice({
       role={successful ? 'status' : 'alert'}
     >
       <div className="flex items-start gap-3">
-        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-semibold">
+          <p className="text-xs font-semibold">
             {outcome.title ?? (successful ? 'Action completed' : 'Action failed')}
           </p>
-          <p className="text-sm opacity-90">
+          <p className="text-xs opacity-90">
             {outcome.description ??
               (successful
                 ? 'The governance action completed. Use the references below for audit traceability.'
@@ -171,7 +171,7 @@ export function GovernanceActionOutcomeNotice({
           {references.length > 0 ? (
             <dl className="space-y-1 pt-1">
               {references.map(([label, value]) => (
-                <div className="grid gap-0.5 text-sm" key={label}>
+                <div className="grid gap-0.5 text-xs" key={label}>
                   <dt className="text-xs font-medium tracking-wide uppercase opacity-80">
                     {label}
                   </dt>
@@ -180,7 +180,7 @@ export function GovernanceActionOutcomeNotice({
               ))}
             </dl>
           ) : (
-            <p className="text-sm font-medium opacity-90">
+            <p className="text-xs font-medium opacity-90">
               No audit, correlation, or request reference was returned.
             </p>
           )}
@@ -224,22 +224,22 @@ export function GovernanceTypedConfirmationInput({
 
   return (
     <div className="grid gap-2" data-slot="governance-typed-confirmation">
-      <label className="text-sm font-medium" htmlFor={inputId}>
+      <label className="text-xs font-medium" htmlFor={inputId}>
         {config.label ?? 'Typed confirmation'}
       </label>
-      <p className="text-sm text-muted-foreground" id={instructionId}>
+      <p className="text-xs text-muted-foreground" id={instructionId}>
         Type <code className="font-mono text-foreground">{config.expectedText}</code> exactly to
         enable this action.
       </p>
       {config.description ? (
-        <p className="text-sm text-muted-foreground" id={descriptionId}>
+        <p className="text-xs text-muted-foreground" id={descriptionId}>
           {config.description}
         </p>
       ) : null}
       <Input
         aria-describedby={config.description ? `${instructionId} ${descriptionId}` : instructionId}
         autoComplete="off"
-        className="h-11 font-mono sm:h-10"
+        className="h-11 font-mono sm:h-7"
         disabled={disabled}
         id={inputId}
         onChange={(event) => onChange(event.target.value)}
@@ -372,12 +372,12 @@ export function GovernanceActionDialog({
         </div>
 
         <AlertDialogFooter className="shrink-0">
-          <AlertDialogCancel className="min-h-11 sm:min-h-9" type="button">
+          <AlertDialogCancel className="min-h-11 sm:min-h-7" type="button">
             {completed ? closeLabel : cancelLabel}
           </AlertDialogCancel>
           {!completed ? (
             <Button
-              className="min-h-11 sm:min-h-9"
+              className="min-h-11 sm:min-h-7"
               disabled={actionUnavailable}
               onClick={onConfirm}
               type="button"

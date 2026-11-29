@@ -59,7 +59,7 @@ export function AdminDataDegradedBanner({
             type="button"
             variant="outline"
             onClick={onRetry}
-            className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+            className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
           >
             Retry
           </Button>

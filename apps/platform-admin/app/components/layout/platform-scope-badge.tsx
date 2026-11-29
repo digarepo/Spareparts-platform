@@ -23,11 +23,11 @@ export function PlatformScopeBadge({ className }: PlatformScopeBadgeProps) {
     <Badge
       variant="secondary"
       className={cn(
-        'h-8 shrink-0 gap-1.5 px-2.5 text-xs font-semibold whitespace-nowrap sm:px-3 sm:text-sm',
+        'h-6 shrink-0 gap-1 px-2 text-[0.625rem] font-medium whitespace-nowrap sm:px-2',
         className,
       )}
     >
-      <ShieldCheck aria-hidden="true" className="size-4" />
+      <ShieldCheck aria-hidden="true" className="size-3" />
       <span>Platform Scope</span>
     </Badge>
   );

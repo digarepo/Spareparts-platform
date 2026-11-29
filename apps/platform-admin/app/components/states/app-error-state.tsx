@@ -77,7 +77,7 @@ export function AppErrorState({
       <Button
         type="button"
         onClick={onRetry}
-        className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
       >
         {retryLabel}
       </Button>
@@ -85,7 +85,7 @@ export function AppErrorState({
 
   return (
     <OperationalState
-      icon={<Icon className="size-5" strokeWidth={2} aria-hidden="true" />}
+      icon={<Icon className="size-4" strokeWidth={2} aria-hidden="true" />}
       tone={toneByKind[view.kind]}
       title={title ?? view.title}
       description={description ?? view.description}
@@ -106,7 +106,7 @@ export function UnauthenticatedState({
 }) {
   return (
     <OperationalState
-      icon={<LockKeyhole className="size-5" aria-hidden="true" />}
+      icon={<LockKeyhole className="size-4" aria-hidden="true" />}
       tone="info"
       title="Sign-in required"
       description="Authenticate with a platform staff account before administrative information can be shown."
@@ -127,7 +127,7 @@ export function ForbiddenState({
 }) {
   return (
     <OperationalState
-      icon={<ShieldX className="size-5" aria-hidden="true" />}
+      icon={<ShieldX className="size-4" aria-hidden="true" />}
       tone="warning"
       title="Access not permitted"
       description="This identity does not have permission to view this administrative area. No protected information is shown."

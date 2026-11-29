@@ -65,8 +65,8 @@ describe('AdminDataTable', () => {
     expect(html).toContain('type="search"');
     expect(html).toContain('Filter tenants');
     expect(html).toContain('Columns');
-    expect(html).toContain('min-h-11 w-20 sm:min-h-10');
-    expect(html).toContain('size-11 sm:size-10');
+    expect(html).toContain('min-h-11 w-20 sm:min-h-7');
+    expect(html).toContain('size-11 sm:size-8');
     expect(html).toContain('Showing 1-2 of 2');
     expect(html).toContain('Page 1 of 1');
     expect(html).toContain('aria-label="Go to next page"');

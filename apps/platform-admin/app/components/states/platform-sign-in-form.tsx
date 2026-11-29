@@ -68,7 +68,7 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="min-h-11"
+            className="min-h-11 sm:min-h-7"
           />
         </div>
         <div className="space-y-2">
@@ -82,19 +82,19 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
             minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="min-h-11"
+            className="min-h-11 sm:min-h-7"
           />
         </div>
       </div>
 
       {errorMessage ? (
-        <p role="alert" className="text-sm leading-6 text-destructive">
+        <p role="alert" className="text-xs leading-5 text-destructive">
           {errorMessage}
         </p>
       ) : null}
 
       <div className="flex flex-col gap-3">
-        <Button type="submit" disabled={pending} className="min-h-11 w-full">
+        <Button type="submit" disabled={pending} className="min-h-11 sm:min-h-7 w-full">
           {pending ? 'Signing in…' : 'Sign in'}
         </Button>
         {developmentAction}

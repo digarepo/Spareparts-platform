@@ -43,7 +43,7 @@ export function AdminPage({ children, banner, width = 'default', className }: Ad
     <div data-slot="admin-page" className="bg-background text-foreground">
       <div
         className={cn(
-          'mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:gap-7 sm:px-6 sm:py-8 lg:px-8 lg:py-10',
+          'mx-auto flex w-full flex-col gap-5 px-4 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8',
           widthClasses[width],
           className,
         )}

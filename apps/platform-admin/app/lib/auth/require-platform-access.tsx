@@ -98,7 +98,7 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
           storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
           void refreshAuth();
         }}
-        className="min-h-11 w-full px-4 whitespace-normal"
+        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal"
       >
         Preview UI with mock access
       </Button>
@@ -128,7 +128,7 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
           <Button
             type="button"
             onClick={() => void refreshAuth()}
-            className="min-h-11 w-full px-4 whitespace-normal sm:w-auto"
+            className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
           >
             Try again
           </Button>

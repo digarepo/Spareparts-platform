@@ -120,7 +120,12 @@ describe('platform dashboard widgets', () => {
   it('renders explicit backend-capability empty states for tenant and payment aggregates', async () => {
     const tenantContainer = await renderWithClient(<TenantStatusWidget />);
     const paymentsContainer = await renderWithClient(<PaymentsReliabilityWidget />);
-    await act(async () => undefined);
+    await act(async () => {
+      await vi.waitFor(() => {
+        expect(tenantContainer.textContent).toContain('Backend capability unavailable');
+        expect(paymentsContainer.textContent).toContain('Backend capability unavailable');
+      });
+    });
 
     expect(tenantContainer.textContent).toContain('Backend capability unavailable');
     expect(tenantContainer.textContent).toContain('Tenant lifecycle status');

@@ -215,7 +215,7 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               />
               <Input
-                className="h-11 pl-9 sm:h-10"
+                className="h-11 pl-9 sm:h-7"
                 id={`filter-${searchKey}`}
                 onChange={(event) => setSearchDraft(event.target.value)}
                 placeholder={search?.placeholder ?? 'Search records'}
@@ -245,7 +245,7 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
                   }
                   value={value}
                 >
-                  <SelectTrigger aria-label={filter.label} className="min-h-11 w-full sm:min-h-10">
+                  <SelectTrigger aria-label={filter.label} className="min-h-11 w-full sm:min-h-7">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -275,7 +275,7 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
               </legend>
               <DateRangePicker
                 aria-label={`${filter.label} range`}
-                className="h-11 sm:h-10"
+                className="h-11 sm:h-7"
                 onChange={(range) => updateDateRange(filter, range)}
                 placeholder={`Select ${filter.label.toLowerCase()}`}
                 value={{ from: parseDateParam(fromValue), to: parseDateParam(toValue) }}
@@ -286,7 +286,7 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
 
         {hasActiveFilters ? (
           <Button
-            className="h-11 sm:col-span-2 sm:h-10 sm:justify-self-end xl:col-span-auto xl:ml-auto"
+            className="h-11 sm:col-span-2 sm:h-7 sm:justify-self-end xl:col-span-auto xl:ml-auto"
             data-slot="admin-filter-bar-reset"
             onClick={resetFilters}
             type="button"

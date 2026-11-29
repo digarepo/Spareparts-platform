@@ -62,14 +62,14 @@ function AdminSidebarBrand() {
       onClick={() => {
         if (isMobile) setOpenMobile(false);
       }}
-      className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
-        <ShieldCheck aria-hidden="true" className="size-5" />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+        <ShieldCheck aria-hidden="true" className="size-4" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">Platform administration</span>
-        <span className="block truncate text-xs text-muted-foreground">Control plane</span>
+        <span className="block truncate text-xs font-semibold">Platform administration</span>
+        <span className="block truncate text-[0.625rem] text-muted-foreground">Control plane</span>
       </span>
     </Link>
   );
@@ -107,10 +107,10 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
         mobileDescription="Navigate platform-scope operational areas."
         className="border-r border-sidebar-border"
       >
-        <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-16 lg:py-0 lg:pr-4">
+        <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
           <AdminSidebarBrand />
           <div className="space-y-2 pt-2 lg:hidden">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Navigate platform-scope operational areas.
             </p>
             <PlatformScopeBadge />
