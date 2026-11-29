@@ -90,8 +90,8 @@ describe('TenantsRoute', () => {
 
     expect(fetchMock).toHaveBeenCalled();
     const [input, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const url = new URL(input);
-    expect(url.pathname).toBe('/admin/tenants');
+    const url = new URL(input, 'http://localhost:3003');
+    expect(url.pathname).toBe('/api/admin/tenants');
     expect(url.searchParams.get('q')).toBe('brake');
     expect(url.searchParams.get('status')).toBe('active');
     expect(url.searchParams.get('created_from')).toBe('2026-11-01');
@@ -123,8 +123,8 @@ describe('TenantsRoute', () => {
     expect(result).toBeNull();
     expect(fetchMock).toHaveBeenCalled();
     const [input] = fetchMock.mock.calls[0] as [string];
-    const url = new URL(input);
-    expect(url.pathname).toBe('/admin/tenants');
+    const url = new URL(input, 'http://localhost:3003');
+    expect(url.pathname).toBe('/api/admin/tenants');
     expect(url.searchParams.get('q')).toBe('prefetch-probe');
     expect(url.searchParams.get('status')).toBe('active');
     expect(url.searchParams.get('page')).toBe('2');

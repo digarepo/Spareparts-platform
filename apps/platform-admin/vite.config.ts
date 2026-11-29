@@ -5,7 +5,16 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 export default defineConfig({
-  server: { port: 3003 },
+  server: {
+    port: 3003,
+    proxy: {
+      '/api': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:3000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+    },
+  },
   plugins: [
     tailwindcss() as PluginOption,
     ...(process.env.VITEST ? [] : [reactRouter() as PluginOption]),

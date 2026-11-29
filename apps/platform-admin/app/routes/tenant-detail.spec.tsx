@@ -106,7 +106,9 @@ describe('TenantDetailRoute', () => {
     expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();
     expect(container.textContent).toContain('Reinstate tenant');
     const [input] = fetchMock.mock.calls[0] as [string];
-    expect(new URL(input).pathname).toBe('/admin/tenants/tenant_1');
+    expect(new URL(input, 'http://localhost:3003').pathname).toBe(
+      '/api/admin/tenants/tenant_1',
+    );
   });
 
   it('hides tenant governance actions without act:tenants', async () => {
