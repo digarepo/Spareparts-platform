@@ -3,15 +3,148 @@
  *
  * @remarks
  * - **Scope:** platform-admin client authentication.
- * - **Authority:** backend `/auth/validate` responses, except for the explicit development-only UI preview sentinel.
+ * - **Authority:** backend `/auth/validate` and `/auth/refresh` responses, except for the explicit development-only UI preview sentinel.
  * - **Invariants:** invalid, uncertain, or malformed authentication state fails closed and never fabricates access.
  */
+
+import { AuthResponseSchema } from '@spareparts/contracts/iam';
 
 import { apiClient, ApiError, ContractValidationError } from '../api';
 import { PlatformAuthValidationResponseSchema } from '../contracts';
 import { createAdminDevPreviewAuthState, isAdminDevPreviewAccessToken } from './dev-preview-auth';
-import { clearStoredAuthTokens, getStoredAccessToken } from './session-storage';
+import {
+  clearStoredAuthTokens,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  storeAuthTokens,
+} from './session-storage';
 import type { AdminAuthState } from './types';
+
+async function validateAccessToken(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<AdminAuthState> {
+  const payload = await apiClient.get('/auth/validate', {
+    signal,
+    accessToken,
+    auth: 'none',
+    schema: PlatformAuthValidationResponseSchema,
+  });
+
+  if (!payload.valid) {
+    clearStoredAuthTokens();
+    return { status: 'unauthenticated' };
+  }
+
+  if (!payload.user) {
+    return {
+      status: 'unavailable',
+      reason: 'auth-validation-contract-mismatch',
+    };
+  }
+
+  return {
+    status: 'authenticated',
+    user: {
+      identityId: payload.user.identityId,
+      accountId: payload.user.accountId,
+      scope: payload.user.scope,
+      tenantId: payload.user.tenantId,
+      roles: payload.user.roles ?? [],
+      permissions: payload.user.permissions ?? [],
+    },
+  };
+}
+
+type RefreshResolution =
+  | { status: 'refreshed'; accessToken: string }
+  | { status: 'unauthenticated' }
+  | { status: 'unavailable'; reason: string; correlationId?: string };
+
+async function refreshStoredSession(signal?: AbortSignal): Promise<RefreshResolution> {
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    clearStoredAuthTokens();
+    return { status: 'unauthenticated' };
+  }
+
+  try {
+    const response = await apiClient.post(
+      '/auth/refresh',
+      { refreshToken },
+      { signal, auth: 'none', schema: AuthResponseSchema },
+    );
+    storeAuthTokens({
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
+    });
+    return { status: 'refreshed', accessToken: response.accessToken };
+  } catch (error) {
+    if (error instanceof ContractValidationError) {
+      return {
+        status: 'unavailable',
+        reason: 'auth-refresh-contract-mismatch',
+        correlationId: error.correlationId,
+      };
+    }
+
+    if (error instanceof ApiError) {
+      if (error.isUnauthorized || error.isForbidden) {
+        clearStoredAuthTokens();
+        return { status: 'unauthenticated' };
+      }
+      if (error.code === 'REQUEST_ABORTED') {
+        return { status: 'unavailable', reason: 'auth-refresh-aborted' };
+      }
+      return {
+        status: 'unavailable',
+        reason:
+          error.code === 'NETWORK_ERROR'
+            ? 'auth-refresh-unreachable'
+            : error.status > 0
+              ? `auth-refresh-http-${error.status}`
+              : 'auth-refresh-failed',
+        correlationId: error.correlationId,
+      };
+    }
+
+    return { status: 'unavailable', reason: 'auth-refresh-failed' };
+  }
+}
+
+function unavailableFromValidationError(error: unknown): AdminAuthState {
+  if (error instanceof ContractValidationError) {
+    return {
+      status: 'unavailable',
+      reason: 'auth-validation-contract-mismatch',
+      correlationId: error.correlationId,
+    };
+  }
+
+  if (error instanceof ApiError) {
+    if (error.isUnauthorized) {
+      clearStoredAuthTokens();
+      return { status: 'unauthenticated' };
+    }
+
+    if (error.code === 'REQUEST_ABORTED') {
+      return { status: 'unavailable', reason: 'auth-validation-aborted' };
+    }
+
+    return {
+      status: 'unavailable',
+      reason:
+        error.code === 'NETWORK_ERROR'
+          ? 'auth-api-unreachable'
+          : error.status > 0
+            ? `auth-validation-http-${error.status}`
+            : 'auth-validation-failed',
+      correlationId: error.correlationId,
+    };
+  }
+
+  return { status: 'unavailable', reason: 'auth-validation-failed' };
+}
 
 /**
  * Resolves the current administrative authentication state.
@@ -29,67 +162,21 @@ export async function resolvePlatformAuth(signal?: AbortSignal): Promise<AdminAu
   if (isAdminDevPreviewAccessToken(accessToken)) return createAdminDevPreviewAuthState();
 
   try {
-    const payload = await apiClient.get('/auth/validate', {
-      signal,
-      accessToken,
-      auth: 'required',
-      schema: PlatformAuthValidationResponseSchema,
-    });
-
-    if (!payload.valid) {
-      clearStoredAuthTokens();
-      return { status: 'unauthenticated' };
-    }
-
-    if (!payload.user) {
-      return {
-        status: 'unavailable',
-        reason: 'auth-validation-contract-mismatch',
-      };
-    }
-
-    return {
-      status: 'authenticated',
-      user: {
-        identityId: payload.user.identityId,
-        accountId: payload.user.accountId,
-        scope: payload.user.scope,
-        tenantId: payload.user.tenantId,
-        roles: payload.user.roles ?? [],
-        permissions: payload.user.permissions ?? [],
-      },
-    };
+    return await validateAccessToken(accessToken, signal);
   } catch (error) {
-    if (error instanceof ContractValidationError) {
-      return {
-        status: 'unavailable',
-        reason: 'auth-validation-contract-mismatch',
-        correlationId: error.correlationId,
-      };
+    if (!(error instanceof ApiError) || !error.isUnauthorized) {
+      return unavailableFromValidationError(error);
     }
 
-    if (error instanceof ApiError) {
-      if (error.isUnauthorized) {
-        clearStoredAuthTokens();
-        return { status: 'unauthenticated' };
-      }
-
-      if (error.code === 'REQUEST_ABORTED') {
-        return { status: 'unavailable', reason: 'auth-validation-aborted' };
-      }
-
-      return {
-        status: 'unavailable',
-        reason:
-          error.code === 'NETWORK_ERROR'
-            ? 'auth-api-unreachable'
-            : error.status > 0
-              ? `auth-validation-http-${error.status}`
-              : 'auth-validation-failed',
-        correlationId: error.correlationId,
-      };
+    const refreshed = await refreshStoredSession(signal);
+    if (refreshed.status !== 'refreshed') {
+      return refreshed.status === 'unauthenticated' ? { status: 'unauthenticated' } : refreshed;
     }
 
-    return { status: 'unavailable', reason: 'auth-validation-failed' };
+    try {
+      return await validateAccessToken(refreshed.accessToken, signal);
+    } catch (validationError) {
+      return unavailableFromValidationError(validationError);
+    }
   }
 }
