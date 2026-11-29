@@ -9,7 +9,7 @@
 
 import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { Badge, Button } from '@spareparts/ui';
 
@@ -60,11 +60,22 @@ const staffStatusLabels: Record<string, string> = {
 };
 
 /**
+ * Builds the staff detail route path for one account identifier.
+ *
+ * @param staffId - Staff account identifier from the validated list row.
+ * @returns Encoded staff detail path.
+ */
+function staffDetailPath(staffId: string) {
+  return `/staff/${encodeURIComponent(staffId)}`;
+}
+
+/**
  * Renders the read-only platform staff directory.
  *
  * @returns The URL-filtered, server-paginated staff list inside the shared admin shell.
  */
 export default function StaffRoute() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseAdminStaffListSearchParams(searchParams);
   const staffQuery = useAdminStaffQuery(listState);
@@ -157,6 +168,7 @@ export default function StaffRoute() {
             hasActiveFilters={hasActiveFilters}
             isError={staffQuery.isError}
             isPending={staffQuery.isPending}
+            onOpenStaff={(member) => navigate(staffDetailPath(member.id))}
             onPaginationChange={updatePagination}
             onRetry={() => void staffQuery.refetch()}
             pageIndex={listState.pageIndex}

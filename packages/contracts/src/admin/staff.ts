@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CorrelationIdSchema, ULIDSchema } from '../ids';
 import { AccountIdSchema, RoleCodeSchema } from '../iam/shared/iam.identifiers';
 
 /** Account lifecycle states currently surfaced for platform staff. */
@@ -55,3 +56,57 @@ export const AdminStaffListResponseSchema = z.object({
   }),
 });
 export type AdminStaffListResponse = z.infer<typeof AdminStaffListResponseSchema>;
+
+/** Path parameters for one platform staff detail lookup. */
+export const AdminStaffDetailParamsSchema = z.object({
+  staffId: AccountIdSchema,
+});
+export type AdminStaffDetailParams = z.infer<typeof AdminStaffDetailParamsSchema>;
+
+/** One platform role assignment with its recorded governance metadata. */
+export const AdminStaffRoleAssignmentSchema = z.object({
+  role: AdminStaffRoleSchema,
+  assignedAt: z.iso.datetime(),
+  assignedBy: z.string().min(1).max(160),
+  reason: z.string().max(500).nullable(),
+});
+export type AdminStaffRoleAssignment = z.infer<typeof AdminStaffRoleAssignmentSchema>;
+
+/** One recent access event for the staff account; no credentials or session material are exposed. */
+export const AdminStaffAccessEventSchema = z.object({
+  eventType: z.string().min(1).max(80),
+  success: z.boolean(),
+  occurredAt: z.iso.datetime(),
+  failureReason: z.string().max(255).nullable(),
+});
+export type AdminStaffAccessEvent = z.infer<typeof AdminStaffAccessEventSchema>;
+
+/** Platform-safe staff detail response with assignment metadata and bounded access history. */
+export const AdminStaffDetailResponseSchema = z.object({
+  staff: AdminStaffListItemSchema,
+  roles: z.array(AdminStaffRoleAssignmentSchema),
+  availableRoles: z.array(AdminStaffRoleSchema),
+  accessEvents: z.array(AdminStaffAccessEventSchema).max(10),
+});
+export type AdminStaffDetailResponse = z.infer<typeof AdminStaffDetailResponseSchema>;
+
+/** Platform governance request for adding or removing one platform role on a staff account. */
+export const AdminStaffRoleUpdateRequestSchema = z.object({
+  action: z.enum(['add', 'remove']),
+  roleCode: RoleCodeSchema,
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffRoleUpdateRequest = z.infer<typeof AdminStaffRoleUpdateRequestSchema>;
+
+/** Result of one staff role governance action plus its durable audit reference. */
+export const AdminStaffRoleUpdateResponseSchema = z.object({
+  roles: z.array(AdminStaffRoleAssignmentSchema),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.enum(['assign_staff_role', 'revoke_staff_role']),
+    roleCode: RoleCodeSchema,
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffRoleUpdateResponse = z.infer<typeof AdminStaffRoleUpdateResponseSchema>;

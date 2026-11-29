@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AuthService } from '../../auth/auth.service';
+import { AuthContextManager } from '../../prisma/auth-context.extension';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { StaffAdminService } from './staff-admin.service';
 
@@ -125,5 +126,266 @@ describe('StaffAdminService', () => {
       message: 'The view:staff permission is required',
     });
     expect(findMany).not.toHaveBeenCalled();
+  });
+});
+
+function detailService() {
+  const findFirstAccount = vi.fn().mockResolvedValue({
+    id: '01M8JBT2VY64A0HG40AY1SN3NF',
+    accountStatusCode: 'active',
+    createdAt: new Date('2026-11-20T10:20:30.000Z'),
+    identity: { email: 'platform.admin@spareparts.local' },
+    accountRoles: [
+      {
+        assignedAt: new Date('2026-11-21T10:20:30.000Z'),
+        assignedBy: '01M8JBT2VY64A0HG40AY1SN3NF',
+        reason: 'Local development integration seed',
+        role: { code: 'platform_admin', name: 'Platform administrator' },
+      },
+    ],
+  });
+  const findManyRoles = vi.fn().mockResolvedValue([
+    { code: 'platform_admin', name: 'Platform administrator' },
+    { code: 'platform_auditor', name: 'Platform Auditor' },
+  ]);
+  const findFirstRole = vi.fn().mockResolvedValue({ code: 'platform_auditor' });
+  const findFirstAccountRole = vi.fn().mockResolvedValue({ id: 'grant_1' });
+  const findUniqueAccountRole = vi.fn().mockResolvedValue(null);
+  const createAccountRole = vi.fn().mockResolvedValue({ id: 'assignment_1' });
+  const deleteAccountRole = vi.fn().mockResolvedValue({ id: 'assignment_1' });
+  const findManyAccountRoles = vi.fn().mockResolvedValue([
+    {
+      assignedAt: new Date('2026-11-21T10:20:30.000Z'),
+      assignedBy: '01M8JBT2VY64A0HG40AY1SN3NF',
+      reason: 'Local development integration seed',
+      role: { code: 'platform_admin', name: 'Platform administrator' },
+    },
+  ]);
+  const createGovernanceEvent = vi.fn().mockResolvedValue({
+    id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+    action: 'assign_staff_role',
+    createdAt: new Date('2026-11-29T10:20:31.000Z'),
+  });
+  const groupByAuthEvents = vi.fn().mockResolvedValue([
+    {
+      accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+      _max: { timestamp: new Date('2026-11-29T10:20:30.000Z') },
+    },
+  ]);
+  const findManyAuthEvents = vi.fn().mockResolvedValue([
+    {
+      eventType: 'login_success',
+      success: true,
+      timestamp: new Date('2026-11-29T10:20:30.000Z'),
+      failureReason: null,
+    },
+  ]);
+  const getAuthorizationContext = vi.fn().mockResolvedValue({
+    roles: ['platform_admin'],
+    permissions: ['view:staff'],
+  });
+  const modelDelegates = {
+    account: { findFirst: findFirstAccount },
+    accountRole: {
+      findFirst: findFirstAccountRole,
+      findUnique: findUniqueAccountRole,
+      findMany: findManyAccountRoles,
+      create: createAccountRole,
+      delete: deleteAccountRole,
+    },
+    role: { findFirst: findFirstRole, findMany: findManyRoles },
+    staffGovernanceEvent: { create: createGovernanceEvent },
+    authEvent: { groupBy: groupByAuthEvents, findMany: findManyAuthEvents },
+  };
+  const executeRaw = vi.fn().mockResolvedValue(0);
+  const transaction = vi
+    .fn()
+    .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
+      operation({ ...modelDelegates, $executeRaw: executeRaw }),
+    );
+  const service = new StaffAdminService(
+    { db: { ...modelDelegates, $transaction: transaction } } as unknown as PrismaService,
+    { getAuthorizationContext } as unknown as AuthService,
+  );
+  return {
+    service,
+    findFirstAccount,
+    findFirstRole,
+    findFirstAccountRole,
+    findUniqueAccountRole,
+    createAccountRole,
+    deleteAccountRole,
+    findManyAccountRoles,
+    createGovernanceEvent,
+    getAuthorizationContext,
+    transaction,
+    executeRaw,
+  };
+}
+
+function detailInPlatformContext(service: StaffAdminService, staffId: string) {
+  return service.getStaffDetail(staffId, platformAuth);
+}
+
+function updateRoleInPlatformContext(service: StaffAdminService, staffId: string, input: unknown) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.updateStaffRole(staffId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
+  );
+}
+
+describe('StaffAdminService detail and role governance', () => {
+  it('returns staff detail with assignment metadata and bounded access history', async () => {
+    const { service } = detailService();
+
+    await expect(detailInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF')).resolves.toEqual({
+      staff: {
+        id: '01M8JBT2VY64A0HG40AY1SN3NF',
+        email: 'platform.admin@spareparts.local',
+        roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
+        status: 'active',
+        createdAt: '2026-11-20T10:20:30.000Z',
+        lastLoginAt: '2026-11-29T10:20:30.000Z',
+      },
+      roles: [
+        {
+          role: { code: 'platform_admin', name: 'Platform administrator' },
+          assignedAt: '2026-11-21T10:20:30.000Z',
+          assignedBy: '01M8JBT2VY64A0HG40AY1SN3NF',
+          reason: 'Local development integration seed',
+        },
+      ],
+      availableRoles: [{ code: 'platform_auditor', name: 'Platform Auditor' }],
+      accessEvents: [
+        {
+          eventType: 'login_success',
+          success: true,
+          occurredAt: '2026-11-29T10:20:30.000Z',
+          failureReason: null,
+        },
+      ],
+    });
+  });
+
+  it('rejects a missing staff account before reading posture data', async () => {
+    const { service, findFirstAccount } = detailService();
+    findFirstAccount.mockResolvedValue(null);
+
+    await expect(
+      detailInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('assigns a platform role atomically with an audit event', async () => {
+    const { service, createAccountRole, createGovernanceEvent } = detailService();
+
+    await expect(
+      updateRoleInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'Temporary audit access granted',
+      }),
+    ).resolves.toMatchObject({
+      audit: {
+        id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+        action: 'assign_staff_role',
+        roleCode: 'platform_auditor',
+        correlationId: 'corr-123456',
+      },
+    });
+    expect(createAccountRole).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          roleCode: 'platform_auditor',
+          assignedBy: 'platform-account',
+        }),
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          actorAccountId: 'platform-account',
+          action: 'assign_staff_role',
+          roleCode: 'platform_auditor',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+  });
+
+  it('removes a platform role atomically with an audit event', async () => {
+    const { service, findUniqueAccountRole, deleteAccountRole, createGovernanceEvent } =
+      detailService();
+    findUniqueAccountRole.mockResolvedValue({ id: 'assignment_1' });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'revoke_staff_role',
+      createdAt: new Date('2026-11-29T10:20:31.000Z'),
+    });
+
+    await expect(
+      updateRoleInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        action: 'remove',
+        roleCode: 'platform_auditor',
+        reason: 'Temporary audit access ended',
+      }),
+    ).resolves.toMatchObject({
+      audit: { action: 'revoke_staff_role', correlationId: 'corr-123456' },
+    });
+    expect(deleteAccountRole).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          accountId_roleCode: {
+            accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+            roleCode: 'platform_auditor',
+          },
+        },
+      }),
+    );
+  });
+
+  it('rejects redundant role transitions without writing audit state', async () => {
+    const {
+      service,
+      findUniqueAccountRole,
+      createAccountRole,
+      deleteAccountRole,
+      createGovernanceEvent,
+    } = detailService();
+    findUniqueAccountRole.mockResolvedValue({ id: 'assignment_1' });
+
+    await expect(
+      updateRoleInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'Duplicate assignment attempt',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(createAccountRole).not.toHaveBeenCalled();
+    expect(deleteAccountRole).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
+  it('fails staff role changes closed without act:staff', async () => {
+    const { service, findFirstAccountRole, transaction } = detailService();
+    findFirstAccountRole.mockResolvedValue(null);
+
+    await expect(
+      updateRoleInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'Temporary audit access granted',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(transaction).not.toHaveBeenCalled();
   });
 });

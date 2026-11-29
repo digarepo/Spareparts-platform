@@ -79,6 +79,29 @@ model TenantGovernanceFlag {
 }
 
 /// *
+///  * Append-only governance audit events for platform staff accounts.
+///  *
+///  * Notes:
+///  * - Records platform role assignment and removal actions only.
+///  * - Append-only at the database layer via RLS policies and an immutability trigger.
+///  * - No credentials or session material are stored; correlation IDs link to request traces.
+model StaffGovernanceEvent {
+  id             String   @id
+  accountId      String   @map("account_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  roleCode       String   @map("role_code")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("staff_governance_events")
+}
+
+/// *
 ///  * Represents an authenticated principal.
 ///  *
 ///  * Notes:
@@ -389,16 +412,17 @@ model Identity {
 ///  * - Tenant-scoped accounts require tenantId
 ///  * - Platform-scoped accounts forbid tenantId
 model Account {
-  id                String        @id
-  identityId        String
-  scopeCode         String
-  tenantId          String?
-  accountStatusCode String        @default("active")
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-  identity          Identity      @relation(fields: [identityId], references: [id])
-  accountRoles      AccountRole[]
-  sessions          Session[]
+  id                    String                 @id
+  identityId            String
+  scopeCode             String
+  tenantId              String?
+  accountStatusCode     String                 @default("active")
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  identity              Identity               @relation(fields: [identityId], references: [id])
+  accountRoles          AccountRole[]
+  sessions              Session[]
+  staffGovernanceEvents StaffGovernanceEvent[]
 }
 
 /// *

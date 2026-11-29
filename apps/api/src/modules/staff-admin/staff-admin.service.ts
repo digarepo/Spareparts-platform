@@ -1,14 +1,26 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   AdminStaffAccountStatusSchema,
+  AdminStaffDetailParamsSchema,
+  AdminStaffDetailResponseSchema,
   AdminStaffListQuerySchema,
   AdminStaffListResponseSchema,
+  AdminStaffRoleUpdateRequestSchema,
+  AdminStaffRoleUpdateResponseSchema,
+  type AdminStaffDetailResponse,
   type AdminStaffListResponse,
+  type AdminStaffRoleUpdateResponse,
 } from '@spareparts/contracts/admin';
+import { generateULID, type RequestContext } from '@spareparts/contracts';
 
 import { AuthService } from '../../auth/auth.service';
-import type { AuthContext } from '../../prisma/auth-context.extension';
+import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 import { PrismaService } from '../../prisma/prisma.service';
 
 function firstQueryValue(value: unknown): unknown {
@@ -140,6 +152,195 @@ export class StaffAdminService {
   }
 
   /**
+   * Returns one platform staff account with role assignments and bounded access history.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param auth - Verified platform authentication context.
+   * @returns A contract-validated staff detail response.
+   */
+  async getStaffDetail(staffId: string, auth: AuthContext): Promise<AdminStaffDetailResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    await this.requireStaffViewPermission(auth.accountId);
+
+    const account = await this.prisma.db.account.findFirst({
+      where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+      select: {
+        id: true,
+        accountStatusCode: true,
+        createdAt: true,
+        identity: { select: { email: true } },
+        accountRoles: {
+          orderBy: { assignedAt: 'asc' },
+          select: {
+            assignedAt: true,
+            assignedBy: true,
+            reason: true,
+            role: { select: { code: true, name: true } },
+          },
+        },
+      },
+    });
+    if (!account) throw new NotFoundException('Staff account not found');
+
+    const [platformRoles, lastLoginGroup, accessEvents] = await Promise.all([
+      this.prisma.db.role.findMany({
+        where: { scopeCode: 'platform' },
+        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        select: { code: true, name: true },
+      }),
+      this.prisma.db.authEvent.groupBy({
+        by: ['accountId'],
+        where: {
+          accountId: account.id,
+          eventType: 'login_success',
+          scope: 'platform',
+          success: true,
+        },
+        _max: { timestamp: true },
+      }),
+      this.prisma.db.authEvent.findMany({
+        where: { accountId: account.id, scope: 'platform' },
+        orderBy: { timestamp: 'desc' },
+        take: 10,
+        select: { eventType: true, success: true, timestamp: true, failureReason: true },
+      }),
+    ]);
+
+    const assignedRoleCodes = new Set(account.accountRoles.map((row) => row.role.code));
+
+    return AdminStaffDetailResponseSchema.parse({
+      staff: {
+        id: account.id,
+        email: account.identity.email,
+        roles: account.accountRoles
+          .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
+          .sort((left, right) => left.name.localeCompare(right.name)),
+        status: account.accountStatusCode,
+        createdAt: account.createdAt.toISOString(),
+        lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
+      },
+      roles: account.accountRoles.map((assignment) => ({
+        role: { code: assignment.role.code, name: assignment.role.name },
+        assignedAt: assignment.assignedAt.toISOString(),
+        assignedBy: assignment.assignedBy,
+        reason: assignment.reason,
+      })),
+      availableRoles: platformRoles.filter((role) => !assignedRoleCodes.has(role.code)),
+      accessEvents: accessEvents.map((event) => ({
+        eventType: event.eventType,
+        success: event.success,
+        occurredAt: event.timestamp.toISOString(),
+        failureReason: event.failureReason,
+      })),
+    });
+  }
+
+  /**
+   * Applies one platform role assignment transition to a staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The updated role assignments plus a durable audit reference.
+   */
+  async updateStaffRole(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffRoleUpdateResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const request = AdminStaffRoleUpdateRequestSchema.parse(input);
+    await this.requireStaffActionPermission(auth.accountId);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const account = await tx.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true },
+      });
+      if (!account) throw new NotFoundException('Staff account not found');
+
+      const role = await tx.role.findFirst({
+        where: { code: request.roleCode, scopeCode: 'platform' },
+        select: { code: true },
+      });
+      if (!role) throw new NotFoundException('Platform role not found');
+
+      const existing = await tx.accountRole.findUnique({
+        where: {
+          accountId_roleCode: { accountId: safeStaffId, roleCode: request.roleCode },
+        },
+        select: { id: true },
+      });
+      if (request.action === 'add' && existing) {
+        throw new ConflictException('The role is already assigned to this staff account');
+      }
+      if (request.action === 'remove' && !existing) {
+        throw new ConflictException('The role is not assigned to this staff account');
+      }
+
+      if (request.action === 'add') {
+        await tx.accountRole.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            roleCode: request.roleCode,
+            assignedBy: auth.accountId,
+            reason: request.reason,
+          },
+        });
+      } else {
+        await tx.accountRole.delete({
+          where: {
+            accountId_roleCode: { accountId: safeStaffId, roleCode: request.roleCode },
+          },
+        });
+      }
+
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: safeStaffId,
+          actorAccountId: auth.accountId,
+          action: request.action === 'add' ? 'assign_staff_role' : 'revoke_staff_role',
+          roleCode: request.roleCode,
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+      const roles = await tx.accountRole.findMany({
+        where: { accountId: safeStaffId },
+        orderBy: { assignedAt: 'asc' },
+        select: {
+          assignedAt: true,
+          assignedBy: true,
+          reason: true,
+          role: { select: { code: true, name: true } },
+        },
+      });
+
+      return AdminStaffRoleUpdateResponseSchema.parse({
+        roles: roles.map((assignment) => ({
+          role: { code: assignment.role.code, name: assignment.role.name },
+          assignedAt: assignment.assignedAt.toISOString(),
+          assignedBy: assignment.assignedBy,
+          reason: assignment.reason,
+        })),
+        audit: {
+          id: event.id,
+          action: event.action,
+          roleCode: request.roleCode,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
    * Enforces the durable platform permission required to view staff access posture.
    *
    * @param accountId - Verified platform account identifier from the JWT auth context.
@@ -148,6 +349,31 @@ export class StaffAdminService {
     const authorization = await this.authService.getAuthorizationContext(accountId);
     if (!authorization.permissions.includes('view:staff')) {
       throw new ForbiddenException('The view:staff permission is required');
+    }
+  }
+
+  /**
+   * Enforces the durable platform permission required for staff role changes.
+   *
+   * @param accountId - Verified platform account identifier from the JWT auth context.
+   */
+  private async requireStaffActionPermission(accountId: string): Promise<void> {
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId,
+        role: {
+          scopeCode: 'platform',
+          rolePermissions: {
+            some: {
+              permission: { code: 'act:staff', scopeCode: 'platform' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!grant) {
+      throw new ForbiddenException('The act:staff permission is required');
     }
   }
 }

@@ -1,15 +1,55 @@
 /**
- * Defines the guarded `staff-detail` admin route module.
+ * Defines the platform staff detail and role-governance route.
  *
  * @remarks
- * The leaf feature is intentionally a placeholder until its dedicated implementation task.
- * Access is enforced by the parent guarded layout before this module renders.
+ * - **Scope:** platform-admin staff access posture and role assignments.
+ * - **Authority:** validated staff-detail and role-mutation API responses.
+ * - **Invariants:** role changes require explicit confirmation and a recorded reason, credentials and session material are never rendered, and unavailable data is never fabricated.
  */
+
+import { useState } from 'react';
+import { KeyRound, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { useParams } from 'react-router';
+
+import {
+  Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Textarea,
+} from '@spareparts/ui';
 
 import type { Route } from './+types/staff-detail';
 
-import { AdminRoutePlaceholderPage } from '../components/page';
-import { getAdminRouteMeta } from '../lib/navigation';
+import {
+  GovernanceActionDialog,
+  type GovernanceActionOutcome,
+} from '../components/governance/governance-action-dialog';
+import {
+  AdminBreadcrumbs,
+  AdminCard,
+  AdminLastRefreshed,
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+} from '../components/page';
+import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
+import { ApiError } from '../lib/api';
+import { formatAuditTimestamp, toAuditIsoTimestamp } from '../lib/audit';
+import { can, usePlatformAuth } from '../lib/auth';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
+import { describeAdminError } from '../lib/errors/error-view';
+import { getAdminBreadcrumbsForRoute, getAdminRouteMeta } from '../lib/navigation';
+import { createAdminPrefetchLoader } from '../lib/query/prefetch';
+import {
+  adminStaffDetailQueryOptions,
+  useAdminStaffDetailQuery,
+  useAdminStaffRoleMutation,
+} from '../lib/staff';
 
 /**
  * Provides conservative document metadata for the `staff-detail` route.
@@ -21,11 +61,468 @@ export function meta(_: Route.MetaArgs) {
   return getAdminRouteMeta('staff-detail');
 }
 
+/** Warms up the current staff detail query without hiding guarded failures behind a loader error. */
+export const clientLoader = createAdminPrefetchLoader((args) => {
+  const staffId = args.params.staffId;
+  return staffId ? { warmup: [adminStaffDetailQueryOptions(staffId)] } : { warmup: [] };
+});
+
+type StaffRoleAction = { mode: 'add' } | { mode: 'remove'; roleCode: string; roleName: string };
+
+function roleFailureOutcome(error: unknown): GovernanceActionOutcome {
+  if (error instanceof ApiError) {
+    const description =
+      error.status === 403
+        ? 'Your platform account does not have the required staff action permission.'
+        : error.status === 404
+          ? 'The staff account or role could not be found. Refresh the detail before retrying.'
+          : error.status === 409
+            ? 'The role assignments changed before this action completed. Refresh the detail and review the current state.'
+            : 'The staff role could not be updated. No access state was changed.';
+    return {
+      status: 'error',
+      title: 'Role update failed',
+      description,
+      correlationId: error.correlationId,
+    };
+  }
+  return {
+    status: 'error',
+    title: 'Role update failed',
+    description: 'The request could not be completed. No access state was changed.',
+  };
+}
+
+function formatLabel(value: string) {
+  const normalized = value.trim().replace(/[-_]+/g, ' ');
+  return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
+}
+
+function statusVariant(status: string): 'secondary' | 'destructive' | 'outline' {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === 'active') return 'secondary';
+  if (normalized === 'suspended' || normalized === 'closed') return 'destructive';
+  return 'outline';
+}
+
 /**
- * Renders the guarded placeholder for the `staff-detail` administrative area.
+ * Renders one non-sensitive metadata term and value.
  *
- * @returns The route placeholder composed from the authoritative inventory.
+ * @param props - Component props.
+ * @param props.label - Metadata term.
+ * @param props.value - Platform-safe metadata value.
+ * @returns A metadata definition item.
+ */
+function DetailItem({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-xs font-medium break-words">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * Renders the platform staff detail and role-governance page.
+ *
+ * @returns Staff posture, role assignments with audit-tracked transitions, and bounded access history.
  */
 export default function StaffDetailRoute() {
-  return <AdminRoutePlaceholderPage routeId="staff-detail" />;
+  const { staffId = '' } = useParams();
+  const { state: authState } = usePlatformAuth();
+  const query = useAdminStaffDetailQuery(staffId);
+  const mutation = useAdminStaffRoleMutation(staffId);
+  const [roleAction, setRoleAction] = useState<StaffRoleAction | null>(null);
+  const [selectedRoleCode, setSelectedRoleCode] = useState('');
+  const [reason, setReason] = useState('');
+  const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const detail = query.data;
+  const canActOnStaff =
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'staff');
+  const reasonValid = reason.trim().length >= 8;
+  const degradation = evaluateAdminDataDegradation(
+    query.isError ? query.error : undefined,
+    Boolean(detail),
+  );
+  const errorView = query.isError && !detail ? describeAdminError(query.error) : undefined;
+  const showHeaderRefresh = !errorView && degradation.mode !== 'stale';
+  const selectedRole =
+    roleAction?.mode === 'add'
+      ? detail?.availableRoles.find((role) => role.code === selectedRoleCode)
+      : undefined;
+  const targetRoleCode = roleAction?.mode === 'remove' ? roleAction.roleCode : selectedRoleCode;
+  const targetRoleName =
+    roleAction?.mode === 'remove' ? roleAction.roleName : (selectedRole?.name ?? 'Not selected');
+
+  function openRoleAction(action: StaffRoleAction) {
+    setRoleAction(action);
+    setSelectedRoleCode('');
+    setReason('');
+    setOutcome(null);
+    mutation.reset();
+  }
+
+  function closeRoleAction(open: boolean) {
+    if (open) return;
+    setRoleAction(null);
+    setSelectedRoleCode('');
+    setReason('');
+    setOutcome(null);
+    mutation.reset();
+  }
+
+  function confirmRoleAction() {
+    if (!detail || !roleAction || !reasonValid || !targetRoleCode) return;
+    setOutcome(null);
+    mutation.mutate(
+      { action: roleAction.mode, roleCode: targetRoleCode, reason: reason.trim() },
+      {
+        onSuccess: (result) =>
+          setOutcome({
+            status: 'success',
+            title: roleAction.mode === 'add' ? 'Role assigned' : 'Role removed',
+            description: 'The role assignment was recorded with an append-only audit event.',
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+          }),
+        onError: (error) => setOutcome(roleFailureOutcome(error)),
+      },
+    );
+  }
+
+  return (
+    <AdminPage>
+      <AdminBreadcrumbs items={getAdminBreadcrumbsForRoute('staff-detail')} />
+      <AdminPageHeader
+        eyebrow="Platform administration"
+        title={detail?.staff.email ?? 'Staff detail'}
+        description="Staff access posture, platform role assignments, and bounded access history. Credentials and session material are never exposed."
+        metadata={
+          <>
+            <Badge variant="secondary">Platform governance</Badge>
+            {detail ? (
+              <Badge variant={statusVariant(detail.staff.status)}>
+                {formatLabel(detail.staff.status)}
+              </Badge>
+            ) : null}
+            <AdminLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />
+          </>
+        }
+        actions={
+          showHeaderRefresh ? (
+            <Button
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={query.isFetching ? 'animate-spin' : undefined}
+              />
+              {query.isFetching ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {degradation.mode === 'stale' ? (
+        <AdminDataDegradedBanner
+          degradation={degradation}
+          dataUpdatedAt={query.dataUpdatedAt}
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
+
+      {query.isPending && !detail ? (
+        <div className="space-y-6" role="status" aria-label="Loading staff detail">
+          <span className="sr-only">Loading staff detail</span>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Skeleton className="h-56" />
+            <Skeleton className="h-56" />
+          </div>
+          <Skeleton className="h-36" />
+        </div>
+      ) : null}
+
+      {errorView ? (
+        <AdminSection
+          title="Staff detail unavailable"
+          description="No replacement or guessed staff information is shown."
+        >
+          <AdminCard
+            title={errorView.title}
+            description={errorView.description}
+            icon={<ShieldCheck aria-hidden="true" />}
+          >
+            {errorView.correlationId ? (
+              <p className="font-mono text-xs break-all">Reference: {errorView.correlationId}</p>
+            ) : null}
+            {errorView.retryable ? (
+              <Button
+                className="mt-4 min-h-11 sm:min-h-7"
+                onClick={() => void query.refetch()}
+                type="button"
+                variant="outline"
+              >
+                Retry
+              </Button>
+            ) : null}
+          </AdminCard>
+        </AdminSection>
+      ) : null}
+
+      {detail ? (
+        <>
+          <AdminSection
+            title="Account posture"
+            description="Platform-scope account metadata. Credentials and session material are never exposed."
+          >
+            <AdminCard icon={<KeyRound aria-hidden="true" />} title="Staff account">
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <DetailItem
+                  label="Account ID"
+                  value={<code className="font-mono text-xs break-all">{detail.staff.id}</code>}
+                />
+                <DetailItem
+                  label="Status"
+                  value={
+                    <Badge variant={statusVariant(detail.staff.status)}>
+                      {formatLabel(detail.staff.status)}
+                    </Badge>
+                  }
+                />
+                <DetailItem
+                  label="Created"
+                  value={
+                    <time dateTime={toAuditIsoTimestamp(detail.staff.createdAt)}>
+                      {formatAuditTimestamp(detail.staff.createdAt)}
+                    </time>
+                  }
+                />
+                <DetailItem
+                  label="Last successful platform login"
+                  value={
+                    detail.staff.lastLoginAt ? (
+                      <time dateTime={toAuditIsoTimestamp(detail.staff.lastLoginAt)}>
+                        {formatAuditTimestamp(detail.staff.lastLoginAt)}
+                      </time>
+                    ) : (
+                      <span className="text-muted-foreground">Not recorded</span>
+                    )
+                  }
+                />
+              </dl>
+            </AdminCard>
+          </AdminSection>
+
+          <AdminSection
+            actions={
+              canActOnStaff && detail.availableRoles.length > 0 ? (
+                <Button
+                  className="min-h-11 w-full sm:min-h-7 sm:w-auto"
+                  onClick={() => openRoleAction({ mode: 'add' })}
+                  type="button"
+                  variant="outline"
+                >
+                  <Plus aria-hidden="true" />
+                  Assign role
+                </Button>
+              ) : undefined
+            }
+            description="Platform roles currently granted to this account. Changes require a recorded reason and are audit-tracked."
+            title="Role assignments"
+          >
+            {detail.roles.length === 0 ? (
+              <AdminCard icon={<ShieldCheck aria-hidden="true" />} title="No roles assigned">
+                <p className="text-xs text-muted-foreground">
+                  This staff account currently has no platform role assignments.
+                </p>
+              </AdminCard>
+            ) : (
+              <ul className="grid gap-3">
+                {detail.roles.map((assignment) => (
+                  <li className="rounded-xl border bg-card p-3" key={assignment.role.code}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{assignment.role.name}</p>
+                        <p className="mt-1 text-xs break-all text-muted-foreground">
+                          <code className="font-mono">{assignment.role.code}</code>
+                        </p>
+                      </div>
+                      {canActOnStaff ? (
+                        <Button
+                          className="min-h-11 sm:min-h-7"
+                          onClick={() =>
+                            openRoleAction({
+                              mode: 'remove',
+                              roleCode: assignment.role.code,
+                              roleName: assignment.role.name,
+                            })
+                          }
+                          type="button"
+                          variant="outline"
+                        >
+                          <X aria-hidden="true" />
+                          Remove role
+                        </Button>
+                      ) : null}
+                    </div>
+                    <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+                      <DetailItem
+                        label="Assigned"
+                        value={
+                          <time dateTime={toAuditIsoTimestamp(assignment.assignedAt)}>
+                            {formatAuditTimestamp(assignment.assignedAt)}
+                          </time>
+                        }
+                      />
+                      <DetailItem
+                        label="Assigned by"
+                        value={
+                          <code className="font-mono text-xs break-all">
+                            {assignment.assignedBy}
+                          </code>
+                        }
+                      />
+                      <DetailItem
+                        label="Recorded reason"
+                        value={
+                          assignment.reason ?? (
+                            <span className="text-muted-foreground">Not recorded</span>
+                          )
+                        }
+                      />
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AdminSection>
+
+          <AdminSection
+            description="Most recent authentication events for this account, newest first. Session tokens and credentials are never shown."
+            title="Access history"
+          >
+            <AdminCard icon={<KeyRound aria-hidden="true" />} title="Recent access events">
+              {detail.accessEvents.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No access events have been recorded for this staff account.
+                </p>
+              ) : (
+                <ul className="grid gap-2">
+                  {detail.accessEvents.map((event, index) => (
+                    <li
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                      key={`${event.occurredAt}-${index}`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Badge variant={event.success ? 'secondary' : 'destructive'}>
+                          {event.success ? 'Success' : 'Failed'}
+                        </Badge>
+                        <span className="text-xs font-medium break-all">
+                          {formatLabel(event.eventType)}
+                        </span>
+                      </div>
+                      <time
+                        className="text-xs text-muted-foreground"
+                        dateTime={toAuditIsoTimestamp(event.occurredAt)}
+                      >
+                        {formatAuditTimestamp(event.occurredAt)}
+                      </time>
+                      {event.failureReason ? (
+                        <p className="w-full text-xs break-words text-muted-foreground">
+                          {event.failureReason}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </AdminCard>
+          </AdminSection>
+        </>
+      ) : null}
+
+      {detail && roleAction ? (
+        <GovernanceActionDialog
+          actionLabel={roleAction.mode === 'add' ? 'Assign role' : 'Remove role'}
+          confirmDisabled={!reasonValid || (roleAction.mode === 'add' && !selectedRoleCode)}
+          description={
+            roleAction.mode === 'add'
+              ? 'Grant one platform role to this staff account after the required reason is recorded. Credentials and sessions are not modified.'
+              : 'Remove this platform role from the staff account after the required reason is recorded. Credentials and sessions are not modified.'
+          }
+          destructive={roleAction.mode === 'remove'}
+          isSubmitting={mutation.isPending}
+          onConfirm={confirmRoleAction}
+          onOpenChange={closeRoleAction}
+          open
+          outcome={outcome}
+          pendingLabel={roleAction.mode === 'add' ? 'Assigning role…' : 'Removing role…'}
+          requiredPermission="act:staff"
+          scopeItems={[
+            { label: 'Staff account', value: detail.staff.email, mono: false },
+            { label: 'Account ID', value: detail.staff.id, mono: true },
+            { label: 'Role', value: targetRoleName },
+            {
+              label: 'Result',
+              value:
+                roleAction.mode === 'add'
+                  ? 'Role becomes active immediately'
+                  : 'Role access ends immediately; history remains in audit',
+            },
+            { label: 'Data effect', value: 'Credentials and sessions are unchanged' },
+          ]}
+          title={roleAction.mode === 'add' ? 'Assign platform role' : 'Remove platform role'}
+        >
+          {outcome?.status !== 'success' ? (
+            <div className="space-y-4">
+              {roleAction.mode === 'add' ? (
+                <div className="grid gap-2">
+                  <label className="text-xs font-medium" htmlFor="staff-role-code">
+                    Platform role
+                  </label>
+                  <Select
+                    disabled={mutation.isPending}
+                    onValueChange={setSelectedRoleCode}
+                    value={selectedRoleCode}
+                  >
+                    <SelectTrigger className="min-h-11 w-full sm:min-h-7" id="staff-role-code">
+                      <SelectValue placeholder="Select platform role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {detail.availableRoles.map((role) => (
+                        <SelectItem key={role.code} value={role.code}>
+                          {role.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              <div className="grid gap-2">
+                <label className="text-xs font-medium" htmlFor="staff-role-reason">
+                  Governance reason
+                </label>
+                <Textarea
+                  aria-describedby="staff-role-reason-help"
+                  className="min-h-24"
+                  disabled={mutation.isPending}
+                  id="staff-role-reason"
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Record the operational or policy reason for this role change"
+                  value={reason}
+                />
+                <p className="text-xs text-muted-foreground" id="staff-role-reason-help">
+                  At least 8 characters. This reason is stored with the append-only governance audit
+                  event.
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
+      ) : null}
+    </AdminPage>
+  );
 }

@@ -117,6 +117,8 @@ export interface AdminStaffListTableProps {
   hasActiveFilters: boolean;
   /** Server pagination change handler owned by the route URL. */
   onPaginationChange: (pagination: PaginationState) => void;
+  /** Read-only navigation handler for staff detail. */
+  onOpenStaff: (staff: AdminStaffListItem) => void;
 }
 
 function StaffTableEmptyState({
@@ -167,6 +169,7 @@ function StaffTableEmptyState({
  * @param props.pageSize - Current rows-per-page value.
  * @param props.hasActiveFilters - Whether any server-side filter is active.
  * @param props.onPaginationChange - Server pagination change handler owned by the route URL.
+ * @param props.onOpenStaff - Read-only navigation handler for staff detail.
  * @returns A server-filtered, server-paginated staff table without operational actions.
  */
 export function AdminStaffListTable({
@@ -180,6 +183,7 @@ export function AdminStaffListTable({
   pageSize,
   hasActiveFilters,
   onPaginationChange,
+  onOpenStaff,
 }: AdminStaffListTableProps) {
   const staff = data?.staff ?? [];
   const degradation = evaluateAdminDataDegradation(isError ? error : undefined, Boolean(data));
@@ -212,6 +216,7 @@ export function AdminStaffListTable({
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
+      onRowClick={onOpenStaff}
       pagination={
         isError && !data
           ? false
@@ -225,6 +230,7 @@ export function AdminStaffListTable({
               pageSizeOptions: adminStaffPageSizeOptions,
             }
       }
+      rowClickLabel={(member) => `Open staff detail for ${member.email}`}
       search={false}
       sorting={false}
     />

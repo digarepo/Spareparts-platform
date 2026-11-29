@@ -1,9 +1,21 @@
-import { Controller, ForbiddenException, Get, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
+import type { RequestContext } from '@spareparts/contracts';
 
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
+import { CurrentRequest } from '../../http/decorators/tenant-context.decorator';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 import { StaffAdminService } from './staff-admin.service';
 
@@ -32,6 +44,42 @@ export class StaffAdminController {
     @Req() request: Request & { auth?: AuthContext },
   ) {
     return await this.service.listStaff(query, requirePlatformAuth(request));
+  }
+
+  /**
+   * Returns one platform staff account with role assignments and bounded access history.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param request - HTTP request carrying the verified auth context.
+   * @returns A contract-validated staff detail response.
+   */
+  @Get(':staffId')
+  @Scopes('platform')
+  async getStaffDetail(
+    @Param('staffId') staffId: string,
+    @Req() request: Request & { auth?: AuthContext },
+  ) {
+    return await this.service.getStaffDetail(staffId, requirePlatformAuth(request));
+  }
+
+  /**
+   * Applies one platform-governed role assignment transition to a staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param body - Raw JSON mutation body.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns Updated role assignments plus a durable audit reference.
+   */
+  @Post(':staffId/roles')
+  @Scopes('platform')
+  async updateStaffRole(
+    @Param('staffId') staffId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.updateStaffRole(staffId, body, requirePlatformAuth(request), context);
   }
 }
 
