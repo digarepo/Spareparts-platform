@@ -110,3 +110,22 @@ export const AdminStaffRoleUpdateResponseSchema = z.object({
   }),
 });
 export type AdminStaffRoleUpdateResponse = z.infer<typeof AdminStaffRoleUpdateResponseSchema>;
+
+/** Platform governance request for changing one staff account lifecycle status. */
+export const AdminStaffStatusUpdateRequestSchema = z.object({
+  status: z.enum(['active', 'suspended']),
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffStatusUpdateRequest = z.infer<typeof AdminStaffStatusUpdateRequestSchema>;
+
+/** Result of one staff lifecycle transition plus its durable audit reference. */
+export const AdminStaffStatusUpdateResponseSchema = z.object({
+  staff: AdminStaffListItemSchema,
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.enum(['suspend_staff_account', 'reactivate_staff_account']),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffStatusUpdateResponse = z.infer<typeof AdminStaffStatusUpdateResponseSchema>;

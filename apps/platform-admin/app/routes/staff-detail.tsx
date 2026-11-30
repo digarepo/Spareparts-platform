@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react';
-import { KeyRound, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { CircleCheck, KeyRound, Plus, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useParams } from 'react-router';
 
 import {
@@ -49,6 +49,7 @@ import {
   adminStaffDetailQueryOptions,
   useAdminStaffDetailQuery,
   useAdminStaffRoleMutation,
+  useAdminStaffStatusMutation,
 } from '../lib/staff';
 
 /**
@@ -68,6 +69,31 @@ export const clientLoader = createAdminPrefetchLoader((args) => {
 });
 
 type StaffRoleAction = { mode: 'add' } | { mode: 'remove'; roleCode: string; roleName: string };
+type StaffStatusAction = 'suspend' | 'reactivate';
+
+function statusFailureOutcome(error: unknown): GovernanceActionOutcome {
+  if (error instanceof ApiError) {
+    const description =
+      error.status === 403
+        ? 'Your platform account does not have the required staff action permission.'
+        : error.status === 404
+          ? 'The staff account could not be found. Refresh the detail before retrying.'
+          : error.status === 409
+            ? 'The staff account status changed before this action completed. Refresh the detail and review the current state.'
+            : 'The staff account status could not be updated. No access state was changed.';
+    return {
+      status: 'error',
+      title: 'Status update failed',
+      description,
+      correlationId: error.correlationId,
+    };
+  }
+  return {
+    status: 'error',
+    title: 'Status update failed',
+    description: 'The request could not be completed. No access state was changed.',
+  };
+}
 
 function roleFailureOutcome(error: unknown): GovernanceActionOutcome {
   if (error instanceof ApiError) {
@@ -132,13 +158,21 @@ export default function StaffDetailRoute() {
   const { state: authState } = usePlatformAuth();
   const query = useAdminStaffDetailQuery(staffId);
   const mutation = useAdminStaffRoleMutation(staffId);
+  const statusMutation = useAdminStaffStatusMutation(staffId);
   const [roleAction, setRoleAction] = useState<StaffRoleAction | null>(null);
   const [selectedRoleCode, setSelectedRoleCode] = useState('');
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [statusAction, setStatusAction] = useState<StaffStatusAction | null>(null);
+  const [statusReason, setStatusReason] = useState('');
+  const [statusOutcome, setStatusOutcome] = useState<GovernanceActionOutcome | null>(null);
   const detail = query.data;
   const canActOnStaff =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'staff');
+  const isOwnAccount =
+    authState.status === 'authenticated' && authState.user.accountId === detail?.staff.id;
+  const nextStatus = statusAction === 'suspend' ? 'suspended' : 'active';
+  const statusReasonValid = statusReason.trim().length >= 8;
   const reasonValid = reason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
@@ -186,6 +220,41 @@ export default function StaffDetailRoute() {
             correlationId: result.audit.correlationId,
           }),
         onError: (error) => setOutcome(roleFailureOutcome(error)),
+      },
+    );
+  }
+
+  function openStatusAction(action: StaffStatusAction) {
+    setStatusAction(action);
+    setStatusReason('');
+    setStatusOutcome(null);
+    statusMutation.reset();
+  }
+
+  function closeStatusAction(open: boolean) {
+    if (open) return;
+    setStatusAction(null);
+    setStatusReason('');
+    setStatusOutcome(null);
+    statusMutation.reset();
+  }
+
+  function confirmStatusAction() {
+    if (!detail || !statusAction || !statusReasonValid) return;
+    setStatusOutcome(null);
+    statusMutation.mutate(
+      { status: nextStatus, reason: statusReason.trim() },
+      {
+        onSuccess: (result) =>
+          setStatusOutcome({
+            status: 'success',
+            title: result.staff.status === 'suspended' ? 'Staff suspended' : 'Staff reactivated',
+            description:
+              'The staff account lifecycle status was updated and recorded with an append-only audit event.',
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+          }),
+        onError: (error) => setStatusOutcome(statusFailureOutcome(error)),
       },
     );
   }
@@ -313,6 +382,34 @@ export default function StaffDetailRoute() {
                   }
                 />
               </dl>
+              {canActOnStaff ? (
+                <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
+                  {detail.staff.status === 'active' ? (
+                    isOwnAccount ? (
+                      <p className="text-xs text-muted-foreground">
+                        Your own staff account cannot be suspended from this surface.
+                      </p>
+                    ) : (
+                      <Button
+                        className="min-h-11 sm:min-h-7 w-full sm:w-auto"
+                        onClick={() => openStatusAction('suspend')}
+                        type="button"
+                        variant="destructive"
+                      >
+                        <ShieldAlert aria-hidden="true" /> Suspend staff account
+                      </Button>
+                    )
+                  ) : (
+                    <Button
+                      className="min-h-11 sm:min-h-7 w-full sm:w-auto"
+                      onClick={() => openStatusAction('reactivate')}
+                      type="button"
+                    >
+                      <CircleCheck aria-hidden="true" /> Reactivate staff account
+                    </Button>
+                  )}
+                </div>
+              ) : null}
             </AdminCard>
           </AdminSection>
 
@@ -519,6 +616,60 @@ export default function StaffDetailRoute() {
                   event.
                 </p>
               </div>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
+      ) : null}
+
+      {detail && statusAction ? (
+        <GovernanceActionDialog
+          actionLabel={statusAction === 'suspend' ? 'Suspend account' : 'Reactivate account'}
+          confirmDisabled={!statusReasonValid}
+          description={
+            statusAction === 'suspend'
+              ? 'Set this staff account lifecycle status to suspended after the required reason is recorded. Role assignments, credentials, and audit history are not modified.'
+              : 'Set this staff account lifecycle status back to active after the required reason is recorded. Role assignments, credentials, and audit history are not modified.'
+          }
+          destructive={statusAction === 'suspend'}
+          isSubmitting={statusMutation.isPending}
+          onConfirm={confirmStatusAction}
+          onOpenChange={closeStatusAction}
+          open
+          outcome={statusOutcome}
+          pendingLabel={statusAction === 'suspend' ? 'Suspending…' : 'Reactivating…'}
+          requiredPermission="act:staff"
+          scopeItems={[
+            { label: 'Staff account', value: detail.staff.email, mono: false },
+            { label: 'Account ID', value: detail.staff.id, mono: true },
+            {
+              label: 'Result',
+              value:
+                statusAction === 'suspend'
+                  ? 'Platform sign-in and governed actions are blocked'
+                  : 'Platform sign-in and governed actions resume',
+            },
+            { label: 'Data effect', value: 'Roles, credentials, and history are unchanged' },
+          ]}
+          title={statusAction === 'suspend' ? 'Suspend staff account' : 'Reactivate staff account'}
+        >
+          {statusOutcome?.status !== 'success' ? (
+            <div className="grid gap-2">
+              <label className="text-xs font-medium" htmlFor="staff-status-reason">
+                Governance reason
+              </label>
+              <Textarea
+                aria-describedby="staff-status-reason-help"
+                className="min-h-24"
+                disabled={statusMutation.isPending}
+                id="staff-status-reason"
+                onChange={(event) => setStatusReason(event.target.value)}
+                placeholder="Record the operational or policy reason for this status change"
+                value={statusReason}
+              />
+              <p className="text-xs text-muted-foreground" id="staff-status-reason-help">
+                At least 8 characters. This reason is stored with the append-only governance audit
+                event.
+              </p>
             </div>
           ) : null}
         </GovernanceActionDialog>

@@ -184,8 +184,12 @@ function detailService() {
     roles: ['platform_admin'],
     permissions: ['view:staff'],
   });
+  const updateAccount = vi.fn().mockResolvedValue({
+    id: '01M8JBT2VY64A0HG40AY1SN3NF',
+    accountStatusCode: 'suspended',
+  });
   const modelDelegates = {
-    account: { findFirst: findFirstAccount },
+    account: { findFirst: findFirstAccount, update: updateAccount },
     accountRole: {
       findFirst: findFirstAccountRole,
       findUnique: findUniqueAccountRole,
@@ -217,6 +221,7 @@ function detailService() {
     deleteAccountRole,
     findManyAccountRoles,
     createGovernanceEvent,
+    updateAccount,
     getAuthorizationContext,
     transaction,
     executeRaw,
@@ -235,6 +240,24 @@ function updateRoleInPlatformContext(service: StaffAdminService, staffId: string
   };
   return AuthContextManager.withContext(auth, async () =>
     service.updateStaffRole(staffId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
+  );
+}
+
+function updateStatusInPlatformContext(
+  service: StaffAdminService,
+  staffId: string,
+  input: unknown,
+) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.updateStaffStatus(staffId, input, auth, {
       correlationId: 'corr-123456',
       actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
     }),
@@ -386,6 +409,113 @@ describe('StaffAdminService detail and role governance', () => {
         reason: 'Temporary audit access granted',
       }),
     ).rejects.toMatchObject({ status: 403 });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('suspends a staff account atomically with an audit event', async () => {
+    const { service, updateAccount, createGovernanceEvent } = detailService();
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'suspend_staff_account',
+      createdAt: new Date('2026-11-30T10:20:31.000Z'),
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        status: 'suspended',
+        reason: 'Access review for governance verification',
+      }),
+    ).resolves.toMatchObject({
+      staff: { id: '01M8JBT2VY64A0HG40AY1SN3NF', status: 'suspended' },
+      audit: { action: 'suspend_staff_account', correlationId: 'corr-123456' },
+    });
+    expect(updateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: '01M8JBT2VY64A0HG40AY1SN3NF' },
+        data: { accountStatusCode: 'suspended' },
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          actorAccountId: 'platform-account',
+          action: 'suspend_staff_account',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+  });
+
+  it('reactivates a suspended staff account atomically with an audit event', async () => {
+    const { service, findFirstAccount, updateAccount, createGovernanceEvent } = detailService();
+    findFirstAccount.mockResolvedValue({
+      id: '01M8JBT2VY64A0HG40AY1SN3NF',
+      accountStatusCode: 'suspended',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      identity: { email: 'platform.admin@spareparts.local' },
+    });
+    updateAccount.mockResolvedValue({
+      id: '01M8JBT2VY64A0HG40AY1SN3NF',
+      accountStatusCode: 'active',
+    });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'reactivate_staff_account',
+      createdAt: new Date('2026-11-30T10:20:31.000Z'),
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        status: 'active',
+        reason: 'Reinstating staff after review completion',
+      }),
+    ).resolves.toMatchObject({
+      staff: { status: 'active' },
+      audit: { action: 'reactivate_staff_account' },
+    });
+  });
+
+  it('rejects redundant status transitions without writing audit state', async () => {
+    const { service, findFirstAccount, updateAccount, createGovernanceEvent } = detailService();
+    findFirstAccount.mockResolvedValue({
+      id: '01M8JBT2VY64A0HG40AY1SN3NF',
+      accountStatusCode: 'suspended',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      identity: { email: 'platform.admin@spareparts.local' },
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        status: 'suspended',
+        reason: 'Duplicate suspension attempt recorded',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(updateAccount).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
+  it('blocks self-suspension before touching the transaction', async () => {
+    const { service, transaction } = detailService();
+    const auth = {
+      accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+      identityId: 'platform-identity',
+      scope: 'platform' as const,
+    };
+
+    await expect(
+      AuthContextManager.withContext(auth, async () =>
+        service.updateStaffStatus(
+          '01M8JBT2VY64A0HG40AY1SN3NF',
+          { status: 'suspended', reason: 'Attempting self suspension guard check' },
+          auth,
+          {
+            correlationId: 'corr-123456',
+            actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+          },
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 409 });
     expect(transaction).not.toHaveBeenCalled();
   });
 });

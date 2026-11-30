@@ -12,6 +12,8 @@ import {
   AdminStaffDetailResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffStatusUpdateRequestSchema,
+  AdminStaffStatusUpdateResponseSchema,
 } from '@spareparts/contracts/admin';
 
 import { apiClient } from '../api';
@@ -23,6 +25,8 @@ export type {
   AdminStaffRoleAssignment,
   AdminStaffRoleUpdateRequest,
   AdminStaffRoleUpdateResponse,
+  AdminStaffStatusUpdateRequest,
+  AdminStaffStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
 
 /** Validated staff-detail response envelope. */
@@ -33,6 +37,12 @@ export const adminStaffRoleUpdateRequestSchema = AdminStaffRoleUpdateRequestSche
 
 /** Validated staff role mutation response envelope. */
 export const adminStaffRoleUpdateResponseSchema = AdminStaffRoleUpdateResponseSchema;
+
+/** Validated staff status mutation request body. */
+export const adminStaffStatusUpdateRequestSchema = AdminStaffStatusUpdateRequestSchema;
+
+/** Validated staff status mutation response envelope. */
+export const adminStaffStatusUpdateResponseSchema = AdminStaffStatusUpdateResponseSchema;
 
 /**
  * Creates query options for one read-only staff detail envelope.
@@ -76,6 +86,32 @@ export function useAdminStaffRoleMutation(staffId: string) {
       const body = AdminStaffRoleUpdateRequestSchema.parse(input);
       return apiClient.post(`/admin/staff/${encodeURIComponent(staffId)}/roles`, body, {
         schema: AdminStaffRoleUpdateResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });
+      await queryClient.invalidateQueries({
+        queryKey: [...adminQueryKeys.all, 'staff', 'list'],
+      });
+    },
+  });
+}
+
+/**
+ * Subscribes to the platform lifecycle mutation for one staff account.
+ *
+ * @param staffId - Staff account identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated status transition.
+ */
+export function useAdminStaffStatusMutation(staffId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminStaffStatusUpdateRequestSchema.parse(input);
+      return apiClient.post(`/admin/staff/${encodeURIComponent(staffId)}/status`, body, {
+        schema: AdminStaffStatusUpdateResponseSchema,
         auth: 'required',
       });
     },

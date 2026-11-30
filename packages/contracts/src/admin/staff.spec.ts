@@ -6,6 +6,8 @@ import {
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffStatusUpdateRequestSchema,
+  AdminStaffStatusUpdateResponseSchema,
 } from './staff';
 
 describe('admin staff contracts', () => {
@@ -143,6 +145,48 @@ describe('admin staff contracts', () => {
           roleCode: 'platform_admin',
           correlationId: 'corr-123456',
           occurredAt: '2026-11-29T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('enforces the bounded staff lifecycle governance request', () => {
+    expect(
+      AdminStaffStatusUpdateRequestSchema.safeParse({
+        status: 'suspended',
+        reason: 'Access review for lifecycle verification',
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminStaffStatusUpdateRequestSchema.safeParse({
+        status: 'closed',
+        reason: 'Access review for lifecycle verification',
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminStaffStatusUpdateRequestSchema.safeParse({
+        status: 'active',
+        reason: 'short',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates the staff status update response audit envelope', () => {
+    expect(
+      AdminStaffStatusUpdateResponseSchema.safeParse({
+        staff: {
+          id: '01M8JBT2VY64A0HG40AY1SN3NF',
+          email: 'platform.admin@spareparts.local',
+          roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
+          status: 'suspended',
+          createdAt: '2026-11-20T10:20:30.000Z',
+          lastLoginAt: '2026-11-29T10:20:30.000Z',
+        },
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'suspend_staff_account',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-30T10:20:31.000Z',
         },
       }).success,
     ).toBe(true);

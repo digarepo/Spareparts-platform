@@ -57,6 +57,7 @@ async function renderRoute(
   responsePayload: unknown = payload,
   status = 200,
   permissions: readonly string[] = ['view:staff', 'act:staff'],
+  accountId = 'account_1',
 ) {
   window.sessionStorage.setItem('pa.accessToken', 'test-platform-token');
   const fetchMock = vi.fn().mockImplementation(
@@ -80,7 +81,7 @@ async function renderRoute(
             status: 'authenticated',
             user: {
               identityId: 'identity_1',
-              accountId: 'account_1',
+              accountId,
               scope: 'platform',
               roles: ['platform_admin'],
               permissions,
@@ -126,12 +127,96 @@ describe('StaffDetailRoute', () => {
     );
   });
 
-  it('hides role governance actions without act:staff', async () => {
+  it('hides role and lifecycle governance actions without act:staff', async () => {
     const { container } = await renderRoute(payload, 200, ['view:staff']);
 
     expect(container.textContent).toContain('Role assignments');
     expect(container.textContent).not.toContain('Assign role');
     expect(container.textContent).not.toContain('Remove role');
+    expect(container.textContent).not.toContain('Suspend staff account');
+    expect(container.textContent).not.toContain('Reactivate staff account');
+  });
+
+  it('does not offer suspension for the signed-in staff account', async () => {
+    const { container } = await renderRoute(
+      payload,
+      200,
+      ['view:staff', 'act:staff'],
+      '01M8JBT2VY64A0HG40AY1SN3NF',
+    );
+
+    expect(container.textContent).not.toContain('Suspend staff account');
+    expect(container.textContent).toContain(
+      'Your own staff account cannot be suspended from this surface.',
+    );
+  });
+
+  it('requires a reason and returns the audit reference after suspending a staff account', async () => {
+    const { container, fetchMock } = await renderRoute();
+    const openButton = [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Suspend staff account'),
+    );
+    expect(openButton).not.toBeUndefined();
+
+    await act(async () => openButton?.click());
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    const confirmBeforeReason = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Suspend account',
+    ) as HTMLButtonElement | undefined;
+    expect(confirmBeforeReason?.disabled).toBe(true);
+
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#staff-status-reason');
+    expect(reason).not.toBeNull();
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      nativeSetter?.call(reason, 'Access review for lifecycle verification');
+      reason?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    fetchMock.mockImplementationOnce(async (input, init) => {
+      expect(String(input)).toContain('/admin/staff/01M8JBT2VY64A0HG40AY1SN3NF/status');
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe(
+        JSON.stringify({
+          status: 'suspended',
+          reason: 'Access review for lifecycle verification',
+        }),
+      );
+      return new Response(
+        JSON.stringify({
+          staff: {
+            id: '01M8JBT2VY64A0HG40AY1SN3NF',
+            email: 'platform.admin@spareparts.local',
+            roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
+            status: 'suspended',
+            createdAt: '2026-11-20T10:20:30.000Z',
+            lastLoginAt: '2026-11-29T10:20:30.000Z',
+          },
+          audit: {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'suspend_staff_account',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-30T10:20:31.000Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const confirmButton = [...(dialog?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Suspend account',
+    );
+    expect(confirmButton).not.toBeUndefined();
+    await act(async () => confirmButton?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(document.body.textContent).toContain('Staff suspended');
+    expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
+    expect(document.body.textContent).toContain('corr-123456');
   });
 
   it('requires a reason and returns the audit reference after removing a role', async () => {

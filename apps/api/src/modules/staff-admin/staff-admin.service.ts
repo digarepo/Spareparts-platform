@@ -13,9 +13,12 @@ import {
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffStatusUpdateRequestSchema,
+  AdminStaffStatusUpdateResponseSchema,
   type AdminStaffDetailResponse,
   type AdminStaffListResponse,
   type AdminStaffRoleUpdateResponse,
+  type AdminStaffStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 
@@ -333,6 +336,98 @@ export class StaffAdminService {
           id: event.id,
           action: event.action,
           roleCode: request.roleCode,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
+   * Applies a platform-governed lifecycle transition to one staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The updated staff account plus a durable audit reference.
+   */
+  async updateStaffStatus(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffStatusUpdateResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const request = AdminStaffStatusUpdateRequestSchema.parse(input);
+    await this.requireStaffActionPermission(auth.accountId);
+    if (request.status === 'suspended' && safeStaffId === auth.accountId) {
+      throw new ConflictException('Staff accounts cannot suspend their own account');
+    }
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const account = await tx.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: {
+          id: true,
+          accountStatusCode: true,
+          createdAt: true,
+          identity: { select: { email: true } },
+        },
+      });
+      if (!account) throw new NotFoundException('Staff account not found');
+      if (account.accountStatusCode === request.status) {
+        throw new ConflictException(`Staff account is already ${request.status}`);
+      }
+
+      const updated = await tx.account.update({
+        where: { id: safeStaffId },
+        data: { accountStatusCode: request.status },
+        select: { id: true, accountStatusCode: true },
+      });
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: safeStaffId,
+          actorAccountId: auth.accountId,
+          action:
+            request.status === 'suspended' ? 'suspend_staff_account' : 'reactivate_staff_account',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+      const roles = await tx.accountRole.findMany({
+        where: { accountId: safeStaffId },
+        orderBy: { assignedAt: 'asc' },
+        select: { role: { select: { code: true, name: true } } },
+      });
+      const lastLoginGroup = await tx.authEvent.groupBy({
+        by: ['accountId'],
+        where: {
+          accountId: safeStaffId,
+          eventType: 'login_success',
+          scope: 'platform',
+          success: true,
+        },
+        _max: { timestamp: true },
+      });
+
+      return AdminStaffStatusUpdateResponseSchema.parse({
+        staff: {
+          id: account.id,
+          email: account.identity.email,
+          roles: roles
+            .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
+            .sort((left, right) => left.name.localeCompare(right.name)),
+          status: updated.accountStatusCode,
+          createdAt: account.createdAt.toISOString(),
+          lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
+        },
+        audit: {
+          id: event.id,
+          action: event.action,
           correlationId: requestContext.correlationId,
           occurredAt: event.createdAt.toISOString(),
         },

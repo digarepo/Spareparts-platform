@@ -81,6 +81,31 @@ export class StaffAdminController {
   ) {
     return await this.service.updateStaffRole(staffId, body, requirePlatformAuth(request), context);
   }
+
+  /**
+   * Applies a platform-governed lifecycle transition to a staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param body - Raw JSON mutation body.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns The updated staff account plus a durable audit reference.
+   */
+  @Post(':staffId/status')
+  @Scopes('platform')
+  async updateStaffStatus(
+    @Param('staffId') staffId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.updateStaffStatus(
+      staffId,
+      body,
+      requirePlatformAuth(request),
+      context,
+    );
+  }
 }
 
 function requirePlatformAuth(request: Request & { auth?: AuthContext }): AuthContext {

@@ -90,7 +90,7 @@ model StaffGovernanceEvent {
   accountId      String   @map("account_id")
   actorAccountId String   @map("actor_account_id")
   action         String
-  roleCode       String   @map("role_code")
+  roleCode       String?  @map("role_code")
   reason         String
   correlationId  String   @map("correlation_id")
   createdAt      DateTime @default(now()) @map("created_at")
