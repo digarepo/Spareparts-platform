@@ -30,7 +30,7 @@ import { generateULID } from '@spareparts/contracts';
 import type { RequestContext } from '@spareparts/contracts';
 import { AuthService } from '../../auth/auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { AuthContext } from '../../prisma/auth-context.extension';
+import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 
 const PAGE_SIZE = 50;
 const EXPORT_ROW_LIMIT = 1000;
@@ -294,7 +294,11 @@ export class AuditAdminService {
       ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
       : Prisma.empty;
 
-    return await this.prisma.db.$queryRaw<FeedRow[]>`
+    // $queryRaw bypasses per-operation RLS context; the feed must run inside an
+    // RLS-scoped transaction or FORCE-RLS source tables silently return zero rows.
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      return await tx.$queryRaw<FeedRow[]>`
       SELECT * FROM (
         SELECT 'auth' AS source, id AS ref_id, "timestamp" AS occurred_at,
                COALESCE("accountId", "identityId", 'unknown') AS actor,
@@ -329,6 +333,7 @@ export class AuditAdminService {
       ORDER BY e.occurred_at DESC, e.ref_id DESC
       LIMIT ${limit}
     `;
+    });
   }
 
   private async fetchDetail(source: AdminAuditSource, id: string) {

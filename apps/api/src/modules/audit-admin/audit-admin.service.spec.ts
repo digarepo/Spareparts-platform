@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { generateULID } from '@spareparts/contracts';
 import type { AuthService } from '../../auth/auth.service';
 import type { PrismaService } from '../../prisma/prisma.service';
-import type { AuthContext } from '../../prisma/auth-context.extension';
+import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 import { AuditAdminService } from './audit-admin.service';
 
 const platform = { accountId: 'staff-account', scope: 'platform' } as AuthContext;
@@ -14,6 +14,7 @@ function fixture(permissions: string[] = []) {
   const getAuthorizationContext = vi.fn().mockResolvedValue({ permissions });
   const db = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     authEvent: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn() },
     staffGovernanceEvent: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn() },
     tenantGovernanceEvent: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn() },
@@ -31,6 +32,16 @@ function fixture(permissions: string[] = []) {
       deleteMany: vi.fn(),
     },
   };
+  (db as Record<string, unknown>).$transaction = vi.fn(
+    async (callback: (tx: unknown) => Promise<unknown>) => callback(db),
+  );
+  // listEvents/export run inside an RLS-scoped transaction, which fails closed
+  // without an auth context; emulate the request-scoped context for unit runs.
+  AuthContextManager.setContext({
+    accountId: 'staff-account',
+    identityId: 'identity-1',
+    scope: 'platform',
+  } as never);
   return {
     service: new AuditAdminService(
       { getAuthorizationContext } as unknown as AuthService,

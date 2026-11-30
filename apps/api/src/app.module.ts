@@ -19,6 +19,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PaymentsAdminModule } from './modules/payments-admin/payments-admin.module';
 import { AuditAdminModule } from './modules/audit-admin/audit-admin.module';
+import { SystemHealthModule } from './modules/system-health/system-health.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { RedisModule } from './redis/redis.module';
 import { SearchModule } from './modules/search/search.module';
@@ -49,6 +50,7 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
     PaymentsModule,
     PaymentsAdminModule,
     AuditAdminModule,
+    SystemHealthModule,
     FulfillmentModule,
     RedisModule,
     RolesAdminModule,

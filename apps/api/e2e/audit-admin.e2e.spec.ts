@@ -155,4 +155,40 @@ describe('Audit explorer boundary E2E', () => {
       .expect(200);
     expect(detail.body.event.action).toBe('audit_export');
   });
+
+  it('surfaces a governance action in the explorer and its detail (ADMINUI10-121)', async () => {
+    authorization = { permissions: ['act:search-governance', 'view:audit'] };
+    const action = await request(server)
+      .post('/admin/search/synonyms')
+      .set('authorization', `Bearer ${platformToken}`)
+      .send({
+        scope: 'global',
+        key: `smoke-${ulid().toLowerCase()}`,
+        terms: ['brake', 'braking'],
+        reason: 'audit explorer smoke action',
+      })
+      .expect(201);
+    expect(action.body.auditReference ?? action.body.correlationId).toBeDefined();
+
+    const feed = await request(server)
+      .get('/admin/audit/events?source=search&action=synonym_updated')
+      .set('authorization', `Bearer ${platformToken}`)
+      .expect(200);
+    const entry = feed.body.events.find(
+      (event: { reason?: string }) => event.reason === 'audit explorer smoke action',
+    );
+    expect(entry).toBeDefined();
+    expect(entry.source).toBe('search');
+    expect(entry.outcome).toBe('succeeded');
+
+    const detail = await request(server)
+      .get(`/admin/audit/events/${encodeURIComponent(entry.ref)}`)
+      .set('authorization', `Bearer ${platformToken}`)
+      .expect(200);
+    expect(detail.body.event.action).toBe('synonym_updated');
+    expect(detail.body.event.actor).toBeDefined();
+    expect(detail.body.event.correlationId).toBeDefined();
+    expect(JSON.stringify(detail.body)).not.toContain('beforeState');
+    expect(JSON.stringify(detail.body)).not.toContain('afterState');
+  });
 });
