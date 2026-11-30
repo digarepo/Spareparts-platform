@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminQueryClient } from '../lib/query/query-client';
 import PoliciesRoute from './policies';
 import AuditDetailRoute from './audit-detail';
+import SearchGovernanceRoute from './search-governance';
+import { PlatformAuthContext } from '../lib/auth/platform-auth-context';
+import { rebuildSearch } from '../lib/search-governance';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const roots: Root[] = [];
@@ -105,6 +108,192 @@ async function renderRoute(
   await settleQueries(client);
   return { container, fetchMock, client };
 }
+describe('SearchGovernanceRoute', () => {
+  it('does not treat a failed reindex response as successful', async () => {
+    window.sessionStorage.setItem('pa.accessToken', 'test-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              indexName: 'products-v3',
+              version: 3,
+              indexedDocuments: 0,
+              sourceDocuments: 0,
+              state: 'failed',
+              auditReference: '01KAY8H4A00000000000000001',
+              correlationId: 'test-search-action',
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } },
+          ),
+      ),
+    );
+    await expect(
+      rebuildSearch({
+        expectedIndexName: 'products',
+        expectedVersion: 3,
+        confirmation: 'REINDEX products v3',
+        reason: 'Approved rebuild',
+      }),
+    ).rejects.toThrow();
+  });
+  const health = {
+    indexes: [
+      {
+        id: '01KAY8H4A00000000000000000',
+        indexName: 'products',
+        entityType: 'product',
+        version: 2,
+        mappingHash: 'mapping',
+        active: true,
+        rebuildState: 'ready',
+        lastRebuildAt: '2026-11-30T10:00:00.000Z',
+        createdAt: '2026-11-30T10:00:00.000Z',
+      },
+    ],
+    warnings: [],
+    reindexTarget: {
+      indexName: 'products',
+      version: 3,
+      physicalIndexName: 'products-v3',
+      building: false,
+    },
+  };
+  async function renderSearch(actAllowed = true, status = 200) {
+    window.sessionStorage.setItem('pa.accessToken', 'test-token');
+    const fetchMock = vi.fn(
+      async (url: string, options?: RequestInit) =>
+        new Response(
+          JSON.stringify(
+            status !== 200
+              ? { message: 'Forbidden', statusCode: status }
+              : options?.method === 'POST'
+                ? {
+                    id: '01KAY8H4A00000000000000000',
+                    scope: 'global',
+                    configType: 'synonym',
+                    key: 'brakes',
+                    version: 1,
+                    status: 'active',
+                    auditReference: '01KAY8H4A00000000000000001',
+                    correlationId: 'test-search-action',
+                  }
+                : String(url).includes('index-status')
+                  ? health
+                  : { configurations: [], hasMore: false },
+          ),
+          {
+            status: options?.method === 'POST' && status === 200 ? 201 : status,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createAdminQueryClient();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <PlatformAuthContext.Provider
+            value={{
+              state: {
+                status: 'authenticated',
+                user: {
+                  accountId: 'staff',
+                  identityId: 'staff',
+                  scope: 'platform',
+                  roles: [],
+                  permissions: [
+                    'view:search-governance',
+                    ...(actAllowed ? ['act:search-governance'] : []),
+                  ],
+                },
+              },
+              refreshAuth: async () => {},
+              clearLocalSession: () => {},
+            }}
+          >
+            <MemoryRouter>
+              <SearchGovernanceRoute />
+            </MemoryRouter>
+          </PlatformAuthContext.Provider>
+        </QueryClientProvider>,
+      ),
+    );
+    await settleQueries(client);
+    return { container, client, fetchMock };
+  }
+  const button = (text: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (node) => node.textContent === text,
+    );
+  async function enter(selector: string, value: string) {
+    const node = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    const prototype =
+      node instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(node, value);
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  it('shows health and the explicit next rebuild target', async () => {
+    const { container } = await renderSearch();
+    expect(container.textContent).toContain('products-v3');
+    expect(container.textContent).toContain('Ready');
+    expect(container.textContent).toContain('No overrides are recorded');
+  });
+  it('does not expose action controls to view-only staff', async () => {
+    await renderSearch(false);
+    expect(button('Reindex product search')).toBeUndefined();
+    expect(button('Add synonym group')).toBeUndefined();
+  });
+  it('fails closed when permissions are denied', async () => {
+    const { container } = await renderSearch(true, 403);
+    expect(container.textContent).toContain('Access not permitted');
+    expect(container.textContent).not.toContain('products-v3');
+    expect(button('Add synonym group')).toBeUndefined();
+  });
+  it('requires exact typed confirmation before a reindex can be sent', async () => {
+    const { fetchMock } = await renderSearch();
+    await act(async () => button('Reindex product search')!.click());
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('products-v3');
+    expect(button('Reindex search')?.disabled).toBe(true);
+    await enter('[data-slot="governance-typed-confirmation"] input', 'wrong');
+    expect(button('Reindex search')?.disabled).toBe(true);
+    await enter('[data-slot="governance-typed-confirmation"] input', 'REINDEX products v3');
+    expect(button('Reindex search')?.disabled).toBe(false);
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  });
+  it('validates configuration before posting and shows audit references on success', async () => {
+    const { fetchMock, client } = await renderSearch();
+    await act(async () => button('Add synonym group')!.click());
+    await act(async () => button('Save configuration')!.click());
+    expect(document.querySelector('[id$="-key"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+    await enter('[id$="-key"]', 'brakes');
+    await enter('textarea[id$="-terms"]', 'brake\nbraking');
+    await enter('textarea[id$="-reason"]', 'Approved synonym group');
+    await act(async () => button('Save configuration')!.click());
+    await settleQueries(client);
+    const sent = fetchMock.mock.calls.find(([, options]) => options?.method === 'POST');
+    expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({
+      scope: 'global',
+      key: 'brakes',
+      terms: ['brake', 'braking'],
+      reason: 'Approved synonym group',
+    });
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      'test-search-action',
+    );
+  });
+});
+
 describe('PoliciesRoute', () => {
   const entry = {
     id: '01KAY8H4A00000000000000000',

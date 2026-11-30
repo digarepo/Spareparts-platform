@@ -8,7 +8,30 @@
 
 import type { Route } from './+types/search-governance';
 
-import { AdminRoutePlaceholderPage } from '../components/page';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ActivityTimestamp,
+  Badge,
+  Button,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+} from '@spareparts/ui';
+import { SearchConfigurationQuerySchema } from '@spareparts/contracts/search';
+import { AdminCard, AdminLastRefreshed, AdminPage, AdminPageHeader } from '../components/page';
+import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
+import { SearchGovernanceAction, type SearchAction } from '../components/search-governance-actions';
+import { usePlatformAuth } from '../lib/auth/platform-auth-context';
+import { searchHealthOptions, useSearchConfiguration } from '../lib/search-governance';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
+import { describeAdminError } from '../lib/errors/error-view';
+import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 import { getAdminRouteMeta } from '../lib/navigation';
 
 /**
@@ -26,6 +49,324 @@ export function meta(_: Route.MetaArgs) {
  *
  * @returns The route placeholder composed from the authoritative inventory.
  */
+export const clientLoader = createAdminPrefetchLoader(() => ({ warmup: [searchHealthOptions()] }));
+
 export default function SearchGovernanceRoute() {
-  return <AdminRoutePlaceholderPage routeId="search-governance" />;
+  const { state } = usePlatformAuth();
+  const canAct =
+    state.status === 'authenticated' && state.user.permissions.includes('act:search-governance');
+  const health = useQuery(searchHealthOptions());
+  const [scope, setScope] = useState<'global' | 'tenant'>('global');
+  const [tenantId, setTenantId] = useState('');
+  const validScope = SearchConfigurationQuerySchema.safeParse({
+    scope,
+    ...(scope === 'tenant' ? { tenantId } : {}),
+  }).success;
+  const configuration = useSearchConfiguration(
+    scope,
+    scope === 'tenant' ? tenantId : '',
+    validScope,
+  );
+  const [action, setAction] = useState<SearchAction>();
+  const healthDegradation = evaluateAdminDataDegradation(
+    health.isError ? health.error : undefined,
+    Boolean(health.data),
+  );
+  const configDegradation = evaluateAdminDataDegradation(
+    configuration.isError ? configuration.error : undefined,
+    Boolean(configuration.data),
+  );
+  const healthData = healthDegradation.mode === 'hidden' ? undefined : health.data;
+  const configData =
+    !validScope || configDegradation.mode === 'hidden' ? undefined : configuration.data;
+  const denied = healthDegradation.mode === 'hidden' || configDegradation.mode === 'hidden';
+  const canChange = canAct && !denied;
+  const errorCard = (error: unknown, retry: () => void) => {
+    const view = describeAdminError(error);
+    return (
+      <div role="alert">
+        <p className="text-sm font-medium">{view.title}</p>
+        <p className="text-sm text-muted-foreground">{view.description}</p>
+        {view.correlationId ? (
+          <p className="mt-2 break-all text-xs">Reference: {view.correlationId}</p>
+        ) : null}
+        {view.retryable ? (
+          <Button className="mt-3" variant="outline" onClick={retry}>
+            Retry
+          </Button>
+        ) : null}
+      </div>
+    );
+  };
+  return (
+    <AdminPage>
+      <AdminPageHeader
+        title="Search governance"
+        eyebrow="Platform administration"
+        description="Review search health and manage how products are discovered."
+        metadata={
+          healthData ? <AdminLastRefreshed refreshedAt={health.dataUpdatedAt} /> : undefined
+        }
+        actions={
+          <Button
+            variant="outline"
+            disabled={health.isFetching || configuration.isFetching}
+            onClick={() => {
+              void health.refetch();
+              if (validScope) void configuration.refetch();
+            }}
+          >
+            {health.isFetching || configuration.isFetching ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        }
+      />
+      <AdminCard
+        title="Product index health"
+        description="Search indexes update separately from product records."
+      >
+        {health.isPending ? (
+          <div role="status" aria-label="Loading search health">
+            <Skeleton className="h-24" />
+            <span className="sr-only">Loading search health</span>
+          </div>
+        ) : null}
+        {healthDegradation.mode === 'stale' ? (
+          <AdminDataDegradedBanner
+            degradation={healthDegradation}
+            dataUpdatedAt={health.dataUpdatedAt}
+            onRetry={() => void health.refetch()}
+          />
+        ) : null}
+        {health.isError && !healthData
+          ? errorCard(health.error, () => void health.refetch())
+          : null}
+        {healthData ? (
+          <div className="space-y-4">
+            {healthData.warnings.length ? (
+              <p
+                role="status"
+                className="rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200"
+              >
+                Search availability could not be verified. Index records below are the last recorded
+                state.
+              </p>
+            ) : null}
+            {healthData.indexes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No product indexes have been recorded.
+              </p>
+            ) : (
+              <ul className="grid gap-3 lg:grid-cols-2" aria-label="Search indexes">
+                {healthData.indexes.map((index) => (
+                  <li key={index.id} className="min-w-0 space-y-2 rounded-lg border p-4">
+                    <p className="break-all text-sm font-medium">
+                      {index.indexName} · Version {index.version}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge
+                        variant={
+                          index.rebuildState === 'ready'
+                            ? 'success'
+                            : index.rebuildState === 'failed'
+                              ? 'destructive'
+                              : 'warning'
+                        }
+                      >
+                        {index.rebuildState === 'ready'
+                          ? 'Ready'
+                          : index.rebuildState === 'failed'
+                            ? 'Failed'
+                            : 'Building'}
+                      </Badge>
+                      <Badge variant={index.active ? 'success' : 'secondary'}>
+                        {index.active ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Last rebuilt: <ActivityTimestamp value={index.lastRebuildAt} />
+                    </p>
+                    <p className="break-all font-mono text-xs text-muted-foreground">
+                      Mapping: {index.mappingHash}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-col items-start gap-3 border-t pt-4">
+              <p className="break-all text-sm">
+                Next rebuild:{' '}
+                <span className="font-mono">{healthData.reindexTarget.physicalIndexName}</span>
+              </p>
+              {healthData.reindexTarget.building ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  A rebuild is already in progress. Refresh to check its status.
+                </p>
+              ) : null}
+              {canAct ? (
+                <Button
+                  variant="outline"
+                  disabled={
+                    !canChange ||
+                    healthDegradation.mode !== 'none' ||
+                    healthData.reindexTarget.building ||
+                    healthData.warnings.length > 0 ||
+                    health.isFetching
+                  }
+                  onClick={() =>
+                    setAction({ kind: 'reindex', target: { ...healthData.reindexTarget } })
+                  }
+                >
+                  Reindex product search
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </AdminCard>
+      <AdminCard
+        title="Synonyms and relevance weights"
+        description="Global defaults apply across search. Tenant overrides apply only to that tenant’s signed-in search."
+      >
+        <div className="mb-5 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="search-config-scope">Configuration scope</Label>
+            <Select value={scope} onValueChange={(value) => setScope(value as 'global' | 'tenant')}>
+              <SelectTrigger id="search-config-scope" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="global">Global</SelectItem>
+                <SelectItem value="tenant">Tenant override</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {scope === 'tenant' ? (
+            <div className="space-y-2">
+              <Label htmlFor="search-config-tenant">Tenant ID</Label>
+              <Input
+                id="search-config-tenant"
+                value={tenantId}
+                onChange={(event) => setTenantId(event.target.value.trim())}
+                aria-invalid={!validScope}
+                aria-describedby="search-config-tenant-help"
+              />
+              <p
+                id="search-config-tenant-help"
+                className={`text-xs ${validScope ? 'text-muted-foreground' : 'text-destructive'}`}
+              >
+                Enter the tenant’s full ID to load its overrides.
+              </p>
+            </div>
+          ) : null}
+        </div>
+        {validScope && configuration.isPending ? (
+          <div role="status" aria-label="Loading search configuration">
+            <Skeleton className="h-24" />
+            <span className="sr-only">Loading search configuration</span>
+          </div>
+        ) : null}
+        {validScope && configDegradation.mode === 'stale' ? (
+          <AdminDataDegradedBanner
+            degradation={configDegradation}
+            dataUpdatedAt={configuration.dataUpdatedAt}
+            onRetry={() => void configuration.refetch()}
+          />
+        ) : null}
+        {validScope && configuration.isError && !configData
+          ? errorCard(configuration.error, () => void configuration.refetch())
+          : null}
+        {configData ? (
+          <div className="space-y-4">
+            <AdminLastRefreshed refreshedAt={configuration.dataUpdatedAt} />
+            {canAct ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={!canChange || configDegradation.mode !== 'none'}
+                  onClick={() =>
+                    setAction({
+                      kind: 'synonym',
+                      scope,
+                      ...(scope === 'tenant' ? { tenantId } : {}),
+                    })
+                  }
+                >
+                  Add synonym group
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!canChange || configDegradation.mode !== 'none'}
+                  onClick={() =>
+                    setAction({
+                      kind: 'weight',
+                      scope,
+                      ...(scope === 'tenant' ? { tenantId } : {}),
+                      configuration: configData.configurations.find(
+                        (item) => item.configType === 'weight',
+                      ),
+                    })
+                  }
+                >
+                  Set relevance weights
+                </Button>
+              </div>
+            ) : null}
+            {!configData.configurations.length ? (
+              <p className="text-sm text-muted-foreground">
+                No overrides are recorded for this scope. Inherited or default search settings
+                apply.
+              </p>
+            ) : (
+              <ul className="space-y-3" aria-label="Search configuration">
+                {configData.configurations.map((item) => (
+                  <li key={item.id} className="min-w-0 space-y-3 rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="break-all text-sm font-medium">
+                        {item.configType === 'synonym' ? item.key : 'Product field weights'}
+                      </p>
+                      <Badge variant="secondary">Version {item.version}</Badge>
+                    </div>
+                    <p className="break-words text-sm">
+                      {item.configType === 'synonym'
+                        ? item.terms.join(', ')
+                        : Object.entries(item.weights)
+                            .map(([field, weight]) => `${field}: ${weight}`)
+                            .join(', ')}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Saved <ActivityTimestamp value={item.createdAt} />
+                    </p>
+                    {canAct ? (
+                      <Button
+                        variant="outline"
+                        disabled={!canChange || configDegradation.mode !== 'none'}
+                        onClick={() =>
+                          setAction({
+                            kind: item.configType,
+                            scope,
+                            ...(scope === 'tenant' ? { tenantId } : {}),
+                            configuration: item,
+                          })
+                        }
+                      >
+                        Edit {item.configType === 'synonym' ? 'synonyms' : 'weights'}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {configData.hasMore ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Showing the first 100 configuration groups for this scope.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </AdminCard>
+      {action && canChange ? (
+        <SearchGovernanceAction action={action} onClose={() => setAction(undefined)} />
+      ) : null}
+    </AdminPage>
+  );
 }

@@ -1,4 +1,5 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { AuthService } from '../../auth/auth.service';
 import type {
   SearchConfigMutationResponse,
   SearchIndexStatus,
@@ -8,6 +9,8 @@ import {
   SearchReindexRequestSchema,
   SearchSynonymMutationSchema,
   SearchWeightMutationSchema,
+  SearchConfigurationQuerySchema,
+  SearchConfigurationListSchema,
 } from '@spareparts/contracts/search';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 import { buildProductSearchDocument, type ProductProjectionFact } from '@spareparts/domains/search';
@@ -32,13 +35,47 @@ export class SearchAdminService {
     private readonly adapter: ElasticsearchSearchAdapter,
     @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
     private readonly relevanceConfig: SearchRelevanceConfigService,
+    private readonly authService: AuthService,
   ) {}
+
+  private async requirePermission(auth: AuthContext, action: 'view' | 'act') {
+    if (auth.scope !== 'platform') throw new ForbiddenException('Platform context is required');
+    const authorization = await this.authService.getAuthorizationContext(auth.accountId);
+    if (!authorization.permissions.includes(`${action}:search-governance`))
+      throw new ForbiddenException('Search governance access is not permitted');
+  }
+
+  async listConfiguration(input: unknown, auth: AuthContext) {
+    await this.requirePermission(auth, 'view');
+    const parsed = SearchConfigurationQuerySchema.parse(input);
+    const rows = await this.prisma.db.searchRelevanceConfig.findMany({
+      where: { scopeType: parsed.scope, tenantId: parsed.tenantId ?? null, status: 'active' },
+      orderBy: [{ configType: 'asc' }, { key: 'asc' }],
+      take: 101,
+    });
+    return SearchConfigurationListSchema.parse({
+      configurations: rows.slice(0, 100).map((row) => ({
+        id: row.id,
+        scope: row.scopeType,
+        tenantId: row.tenantId,
+        configType: row.configType,
+        key: row.key,
+        version: row.version,
+        createdAt: row.createdAt.toISOString(),
+        ...(row.configType === 'synonym'
+          ? { terms: (row.value as Record<string, unknown>).terms }
+          : { weights: (row.value as Record<string, unknown>).weights }),
+      })),
+      hasMore: rows.length > 100,
+    });
+  }
 
   async upsertSynonyms(
     input: unknown,
     auth: AuthContext,
     requestContext: RequestContext,
   ): Promise<SearchConfigMutationResponse> {
+    await this.requirePermission(auth, 'act');
     const parsed = SearchSynonymMutationSchema.parse(input);
     return await this.writeRelevanceConfig({
       scopeType: parsed.scope,
@@ -58,6 +95,7 @@ export class SearchAdminService {
     auth: AuthContext,
     requestContext: RequestContext,
   ): Promise<SearchConfigMutationResponse> {
+    await this.requirePermission(auth, 'act');
     const parsed = SearchWeightMutationSchema.parse(input);
     return await this.writeRelevanceConfig({
       scopeType: parsed.scope,
@@ -72,7 +110,16 @@ export class SearchAdminService {
     });
   }
 
-  async indexStatus(): Promise<SearchIndexStatus> {
+  async indexStatus(auth: AuthContext): Promise<SearchIndexStatus> {
+    await this.requirePermission(auth, 'view');
+    const latest = await this.prisma.db.searchIndexMetadata.findFirst({
+      where: { indexName: this.config.productAlias, entityType: 'product' },
+      orderBy: { version: 'desc' },
+    });
+    const building = await this.prisma.db.searchIndexMetadata.count({
+      where: { indexName: this.config.productAlias, rebuildState: 'building' },
+    });
+    const nextVersion = (latest?.version ?? 0) + 1;
     const rows = await this.prisma.db.searchIndexMetadata.findMany({
       orderBy: [{ indexName: 'asc' }, { version: 'desc' }],
       take: 50,
@@ -96,6 +143,12 @@ export class SearchAdminService {
         createdAt: row.createdAt.toISOString(),
       })),
       warnings,
+      reindexTarget: {
+        indexName: this.config.productAlias,
+        version: nextVersion,
+        physicalIndexName: `${this.config.productAlias}-v${nextVersion}`,
+        building: building > 0,
+      },
     };
   }
 
@@ -104,10 +157,11 @@ export class SearchAdminService {
     auth: AuthContext,
     requestContext: RequestContext,
   ): Promise<SearchReindexResponse> {
+    await this.requirePermission(auth, 'act');
     const parsed = SearchReindexRequestSchema.parse(input);
     if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
 
-    const started = await this.startReindexMetadata(auth, requestContext, parsed.reason);
+    const started = await this.startReindexMetadata(auth, requestContext, parsed);
     const physicalIndexName = `${this.config.productAlias}-v${started.version}`;
     try {
       const products = await this.scanProductProjectionFacts();
@@ -121,7 +175,12 @@ export class SearchAdminService {
         );
       }
       await this.adapter.swapProductIndexAlias(this.config.productAlias, physicalIndexName);
-      await this.completeReindexMetadata(started.id, auth, requestContext, parsed.reason);
+      const auditReference = await this.completeReindexMetadata(
+        started.id,
+        auth,
+        requestContext,
+        parsed.reason,
+      );
       this.relevanceConfig.invalidate();
       return {
         indexName: physicalIndexName,
@@ -129,6 +188,8 @@ export class SearchAdminService {
         indexedDocuments,
         sourceDocuments: products.length,
         state: 'ready',
+        auditReference,
+        correlationId: requestContext.correlationId,
       };
     } catch (error) {
       await this.failReindexMetadata(started.id, auth, requestContext, parsed.reason, error);
@@ -148,10 +209,12 @@ export class SearchAdminService {
     correlationId: string;
   }): Promise<SearchConfigMutationResponse> {
     const id = generateULID();
+    const auditReference = generateULID();
     const result = await AuthContextManager.withRlsTransaction(
       this.prisma.db,
       async (txUnknown) => {
         const tx = txUnknown as any;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`search-config:${input.scopeType}:${input.tenantId ?? ''}:${input.configType}:${input.key}`}))`;
         const prior = await tx.searchRelevanceConfig.findMany({
           where: {
             scopeType: input.scopeType,
@@ -189,7 +252,7 @@ export class SearchAdminService {
         });
         await tx.searchAuditLog.create({
           data: {
-            id: generateULID(),
+            id: auditReference,
             actorId: input.actorId,
             actorScope: 'platform',
             changeType: input.changeType,
@@ -213,16 +276,20 @@ export class SearchAdminService {
       key: result.key,
       version: result.version,
       status: 'active',
+      auditReference,
+      correlationId: input.correlationId,
     };
   }
 
   private async startReindexMetadata(
     auth: AuthContext,
     requestContext: RequestContext,
-    reason: string,
+    input: { reason: string; expectedIndexName: string; expectedVersion: number },
   ) {
+    const reason = input.reason;
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`search-reindex:${this.config.productAlias}`}))`;
       const building = await tx.searchIndexMetadata.count({
         where: { indexName: this.config.productAlias, rebuildState: 'building' },
       });
@@ -233,6 +300,10 @@ export class SearchAdminService {
         select: { version: true },
       });
       const version = (latest?.version ?? 0) + 1;
+      if (input.expectedIndexName !== this.config.productAlias || input.expectedVersion !== version)
+        throw new ConflictException(
+          'Reindex target changed. Refresh index health and confirm the new target.',
+        );
       const metadata = await tx.searchIndexMetadata.create({
         data: {
           id: generateULID(),
@@ -270,7 +341,8 @@ export class SearchAdminService {
     auth: AuthContext,
     requestContext: RequestContext,
     reason: string,
-  ): Promise<void> {
+  ): Promise<string> {
+    const auditReference = generateULID();
     await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
       const before = await tx.searchIndexMetadata.findUnique({ where: { id: metadataId } });
@@ -288,7 +360,7 @@ export class SearchAdminService {
       });
       await tx.searchAuditLog.create({
         data: {
-          id: generateULID(),
+          id: auditReference,
           actorId: auth.accountId,
           actorScope: 'platform',
           changeType: 'index_rebuild_completed',
@@ -301,6 +373,7 @@ export class SearchAdminService {
         },
       });
     });
+    return auditReference;
   }
 
   private async failReindexMetadata(
