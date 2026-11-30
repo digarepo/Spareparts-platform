@@ -13,11 +13,14 @@ import {
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffSessionsRevokeRequestSchema,
+  AdminStaffSessionsRevokeResponseSchema,
   AdminStaffStatusUpdateRequestSchema,
   AdminStaffStatusUpdateResponseSchema,
   type AdminStaffDetailResponse,
   type AdminStaffListResponse,
   type AdminStaffRoleUpdateResponse,
+  type AdminStaffSessionsRevokeResponse,
   type AdminStaffStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
@@ -425,6 +428,66 @@ export class StaffAdminService {
           createdAt: account.createdAt.toISOString(),
           lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
         },
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
+   * Revokes every active platform session owned by one staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The number of revoked sessions plus a durable audit reference.
+   */
+  async revokeStaffSessions(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffSessionsRevokeResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const request = AdminStaffSessionsRevokeRequestSchema.parse(input);
+    await this.requireStaffActionPermission(auth.accountId);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const account = await tx.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true },
+      });
+      if (!account) throw new NotFoundException('Staff account not found');
+
+      const revoked = await tx.session.updateMany({
+        where: {
+          accountId: safeStaffId,
+          scopeCode: 'platform',
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { revokedAt: new Date(), revokedReasonCode: 'platform_governance' },
+      });
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: safeStaffId,
+          actorAccountId: auth.accountId,
+          action: 'revoke_staff_sessions',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminStaffSessionsRevokeResponseSchema.parse({
+        revokedSessionCount: revoked.count,
         audit: {
           id: event.id,
           action: event.action,

@@ -12,6 +12,8 @@ import {
   AdminStaffDetailResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffSessionsRevokeRequestSchema,
+  AdminStaffSessionsRevokeResponseSchema,
   AdminStaffStatusUpdateRequestSchema,
   AdminStaffStatusUpdateResponseSchema,
 } from '@spareparts/contracts/admin';
@@ -25,6 +27,8 @@ export type {
   AdminStaffRoleAssignment,
   AdminStaffRoleUpdateRequest,
   AdminStaffRoleUpdateResponse,
+  AdminStaffSessionsRevokeRequest,
+  AdminStaffSessionsRevokeResponse,
   AdminStaffStatusUpdateRequest,
   AdminStaffStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
@@ -43,6 +47,12 @@ export const adminStaffStatusUpdateRequestSchema = AdminStaffStatusUpdateRequest
 
 /** Validated staff status mutation response envelope. */
 export const adminStaffStatusUpdateResponseSchema = AdminStaffStatusUpdateResponseSchema;
+
+/** Validated staff session-revocation request body. */
+export const adminStaffSessionsRevokeRequestSchema = AdminStaffSessionsRevokeRequestSchema;
+
+/** Validated staff session-revocation response envelope. */
+export const adminStaffSessionsRevokeResponseSchema = AdminStaffSessionsRevokeResponseSchema;
 
 /**
  * Creates query options for one read-only staff detail envelope.
@@ -94,6 +104,29 @@ export function useAdminStaffRoleMutation(staffId: string) {
       await queryClient.invalidateQueries({
         queryKey: [...adminQueryKeys.all, 'staff', 'list'],
       });
+    },
+  });
+}
+
+/**
+ * Subscribes to the platform session-revocation mutation for one staff account.
+ *
+ * @param staffId - Staff account identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated session revocation.
+ */
+export function useAdminStaffSessionsRevokeMutation(staffId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminStaffSessionsRevokeRequestSchema.parse(input);
+      return apiClient.post(`/admin/staff/${encodeURIComponent(staffId)}/sessions/revoke`, body, {
+        schema: AdminStaffSessionsRevokeResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });
     },
   });
 }

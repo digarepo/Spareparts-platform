@@ -6,6 +6,8 @@ import {
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffSessionsRevokeRequestSchema,
+  AdminStaffSessionsRevokeResponseSchema,
   AdminStaffStatusUpdateRequestSchema,
   AdminStaffStatusUpdateResponseSchema,
 } from './staff';
@@ -190,5 +192,41 @@ describe('admin staff contracts', () => {
         },
       }).success,
     ).toBe(true);
+  });
+
+  it('enforces the staff session-revocation governance request', () => {
+    expect(
+      AdminStaffSessionsRevokeRequestSchema.safeParse({
+        reason: 'Revoking sessions during access review',
+      }).success,
+    ).toBe(true);
+    expect(AdminStaffSessionsRevokeRequestSchema.safeParse({ reason: 'short' }).success).toBe(
+      false,
+    );
+  });
+
+  it('validates the staff session-revocation response audit envelope', () => {
+    expect(
+      AdminStaffSessionsRevokeResponseSchema.safeParse({
+        revokedSessionCount: 2,
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'revoke_staff_sessions',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-30T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminStaffSessionsRevokeResponseSchema.safeParse({
+        revokedSessionCount: -1,
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'revoke_staff_sessions',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-30T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(false);
   });
 });

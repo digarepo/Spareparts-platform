@@ -49,6 +49,7 @@ import {
   adminStaffDetailQueryOptions,
   useAdminStaffDetailQuery,
   useAdminStaffRoleMutation,
+  useAdminStaffSessionsRevokeMutation,
   useAdminStaffStatusMutation,
 } from '../lib/staff';
 
@@ -91,6 +92,28 @@ function statusFailureOutcome(error: unknown): GovernanceActionOutcome {
   return {
     status: 'error',
     title: 'Status update failed',
+    description: 'The request could not be completed. No access state was changed.',
+  };
+}
+
+function revokeFailureOutcome(error: unknown): GovernanceActionOutcome {
+  if (error instanceof ApiError) {
+    const description =
+      error.status === 403
+        ? 'Your platform account does not have the required staff action permission.'
+        : error.status === 404
+          ? 'The staff account could not be found. Refresh the detail before retrying.'
+          : 'The staff sessions could not be revoked. No access state was changed.';
+    return {
+      status: 'error',
+      title: 'Session revocation failed',
+      description,
+      correlationId: error.correlationId,
+    };
+  }
+  return {
+    status: 'error',
+    title: 'Session revocation failed',
     description: 'The request could not be completed. No access state was changed.',
   };
 }
@@ -159,6 +182,7 @@ export default function StaffDetailRoute() {
   const query = useAdminStaffDetailQuery(staffId);
   const mutation = useAdminStaffRoleMutation(staffId);
   const statusMutation = useAdminStaffStatusMutation(staffId);
+  const revokeMutation = useAdminStaffSessionsRevokeMutation(staffId);
   const [roleAction, setRoleAction] = useState<StaffRoleAction | null>(null);
   const [selectedRoleCode, setSelectedRoleCode] = useState('');
   const [reason, setReason] = useState('');
@@ -166,6 +190,9 @@ export default function StaffDetailRoute() {
   const [statusAction, setStatusAction] = useState<StaffStatusAction | null>(null);
   const [statusReason, setStatusReason] = useState('');
   const [statusOutcome, setStatusOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [revokeOutcome, setRevokeOutcome] = useState<GovernanceActionOutcome | null>(null);
   const detail = query.data;
   const canActOnStaff =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'staff');
@@ -173,6 +200,7 @@ export default function StaffDetailRoute() {
     authState.status === 'authenticated' && authState.user.accountId === detail?.staff.id;
   const nextStatus = statusAction === 'suspend' ? 'suspended' : 'active';
   const statusReasonValid = statusReason.trim().length >= 8;
+  const revokeReasonValid = revokeReason.trim().length >= 8;
   const reasonValid = reason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
@@ -255,6 +283,42 @@ export default function StaffDetailRoute() {
             correlationId: result.audit.correlationId,
           }),
         onError: (error) => setStatusOutcome(statusFailureOutcome(error)),
+      },
+    );
+  }
+
+  function openRevokeAction() {
+    setRevokeOpen(true);
+    setRevokeReason('');
+    setRevokeOutcome(null);
+    revokeMutation.reset();
+  }
+
+  function closeRevokeAction(open: boolean) {
+    if (open) return;
+    setRevokeOpen(false);
+    setRevokeReason('');
+    setRevokeOutcome(null);
+    revokeMutation.reset();
+  }
+
+  function confirmRevokeAction() {
+    if (!detail || !revokeReasonValid) return;
+    setRevokeOutcome(null);
+    revokeMutation.mutate(
+      { reason: revokeReason.trim() },
+      {
+        onSuccess: (result) =>
+          setRevokeOutcome({
+            status: 'success',
+            title: 'Sessions revoked',
+            description: `${result.revokedSessionCount} active platform session${
+              result.revokedSessionCount === 1 ? '' : 's'
+            } revoked and recorded with an append-only audit event.`,
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+          }),
+        onError: (error) => setRevokeOutcome(revokeFailureOutcome(error)),
       },
     );
   }
@@ -408,6 +472,14 @@ export default function StaffDetailRoute() {
                       <CircleCheck aria-hidden="true" /> Reactivate staff account
                     </Button>
                   )}
+                  <Button
+                    className="min-h-11 sm:min-h-7 w-full sm:w-auto"
+                    onClick={openRevokeAction}
+                    type="button"
+                    variant="outline"
+                  >
+                    <KeyRound aria-hidden="true" /> Revoke sessions
+                  </Button>
                 </div>
               ) : null}
             </AdminCard>
@@ -667,6 +739,62 @@ export default function StaffDetailRoute() {
                 value={statusReason}
               />
               <p className="text-xs text-muted-foreground" id="staff-status-reason-help">
+                At least 8 characters. This reason is stored with the append-only governance audit
+                event.
+              </p>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
+      ) : null}
+
+      {detail && revokeOpen ? (
+        <GovernanceActionDialog
+          actionLabel="Revoke sessions"
+          confirmDisabled={!revokeReasonValid}
+          description="Immediately revoke every active platform session for this staff account after the required reason and exact typed confirmation are recorded. The account must sign in again to regain access."
+          destructive
+          isSubmitting={revokeMutation.isPending}
+          onConfirm={confirmRevokeAction}
+          onOpenChange={closeRevokeAction}
+          open
+          outcome={revokeOutcome}
+          pendingLabel="Revoking sessions…"
+          requiredPermission="act:staff"
+          scopeItems={[
+            { label: 'Staff account', value: detail.staff.email, mono: false },
+            { label: 'Account ID', value: detail.staff.id, mono: true },
+            {
+              label: 'Result',
+              value: 'All active platform sessions end immediately',
+            },
+            {
+              label: 'Data effect',
+              value: 'Account status, roles, credentials, and history are unchanged',
+            },
+          ]}
+          title="Revoke staff sessions"
+          typedConfirmation={{
+            expectedText: detail.staff.email,
+            label: 'Type the staff email to confirm',
+            description:
+              'Session revocation signs this account out of every active platform session.',
+          }}
+        >
+          {revokeOutcome?.status !== 'success' ? (
+            <div className="grid gap-2">
+              <label className="text-xs font-medium" htmlFor="staff-revoke-reason">
+                Governance reason
+              </label>
+              <Textarea
+                aria-describedby="staff-revoke-reason-help"
+                className="min-h-24"
+                disabled={revokeMutation.isPending}
+                id="staff-revoke-reason"
+                onChange={(event) => setRevokeReason(event.target.value)}
+                placeholder="Record the operational or policy reason for revoking sessions"
+                value={revokeReason}
+              />
+              <p className="text-xs text-muted-foreground" id="staff-revoke-reason-help">
                 At least 8 characters. This reason is stored with the append-only governance audit
                 event.
               </p>

@@ -106,6 +106,31 @@ export class StaffAdminController {
       context,
     );
   }
+
+  /**
+   * Revokes every active platform session owned by a staff account.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param body - Raw JSON mutation body.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns The revoked-session count plus a durable audit reference.
+   */
+  @Post(':staffId/sessions/revoke')
+  @Scopes('platform')
+  async revokeStaffSessions(
+    @Param('staffId') staffId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.revokeStaffSessions(
+      staffId,
+      body,
+      requirePlatformAuth(request),
+      context,
+    );
+  }
 }
 
 function requirePlatformAuth(request: Request & { auth?: AuthContext }): AuthContext {

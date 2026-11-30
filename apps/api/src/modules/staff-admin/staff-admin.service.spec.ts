@@ -188,8 +188,10 @@ function detailService() {
     id: '01M8JBT2VY64A0HG40AY1SN3NF',
     accountStatusCode: 'suspended',
   });
+  const updateManySessions = vi.fn().mockResolvedValue({ count: 2 });
   const modelDelegates = {
     account: { findFirst: findFirstAccount, update: updateAccount },
+    session: { updateMany: updateManySessions },
     accountRole: {
       findFirst: findFirstAccountRole,
       findUnique: findUniqueAccountRole,
@@ -222,6 +224,7 @@ function detailService() {
     findManyAccountRoles,
     createGovernanceEvent,
     updateAccount,
+    updateManySessions,
     getAuthorizationContext,
     transaction,
     executeRaw,
@@ -258,6 +261,24 @@ function updateStatusInPlatformContext(
   };
   return AuthContextManager.withContext(auth, async () =>
     service.updateStaffStatus(staffId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
+  );
+}
+
+function revokeSessionsInPlatformContext(
+  service: StaffAdminService,
+  staffId: string,
+  input: unknown,
+) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.revokeStaffSessions(staffId, input, auth, {
       correlationId: 'corr-123456',
       actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
     }),
@@ -516,6 +537,70 @@ describe('StaffAdminService detail and role governance', () => {
         ),
       ),
     ).rejects.toMatchObject({ status: 409 });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('revokes active platform sessions atomically with an audit event', async () => {
+    const { service, updateManySessions, createGovernanceEvent } = detailService();
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'revoke_staff_sessions',
+      createdAt: new Date('2026-11-30T10:20:31.000Z'),
+    });
+
+    await expect(
+      revokeSessionsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        reason: 'Revoking sessions during access review',
+      }),
+    ).resolves.toMatchObject({
+      revokedSessionCount: 2,
+      audit: { action: 'revoke_staff_sessions', correlationId: 'corr-123456' },
+    });
+    expect(updateManySessions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          scopeCode: 'platform',
+          revokedAt: null,
+        }),
+        data: expect.objectContaining({ revokedReasonCode: 'platform_governance' }),
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          actorAccountId: 'platform-account',
+          action: 'revoke_staff_sessions',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+  });
+
+  it('rejects session revocation for a missing staff account', async () => {
+    const { service, findFirstAccount, updateManySessions, createGovernanceEvent } =
+      detailService();
+    findFirstAccount.mockResolvedValue(null);
+
+    await expect(
+      revokeSessionsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        reason: 'Revoking sessions during access review',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(updateManySessions).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
+  it('fails session revocation closed without act:staff', async () => {
+    const { service, findFirstAccountRole, transaction } = detailService();
+    findFirstAccountRole.mockResolvedValue(null);
+
+    await expect(
+      revokeSessionsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        reason: 'Revoking sessions during access review',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
     expect(transaction).not.toHaveBeenCalled();
   });
 });

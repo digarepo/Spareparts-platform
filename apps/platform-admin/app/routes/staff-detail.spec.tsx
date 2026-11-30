@@ -135,6 +135,7 @@ describe('StaffDetailRoute', () => {
     expect(container.textContent).not.toContain('Remove role');
     expect(container.textContent).not.toContain('Suspend staff account');
     expect(container.textContent).not.toContain('Reactivate staff account');
+    expect(container.textContent).not.toContain('Revoke sessions');
   });
 
   it('does not offer suspension for the signed-in staff account', async () => {
@@ -217,6 +218,67 @@ describe('StaffDetailRoute', () => {
     expect(document.body.textContent).toContain('Staff suspended');
     expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
     expect(document.body.textContent).toContain('corr-123456');
+  });
+
+  it('requires typed confirmation and a reason before revoking sessions', async () => {
+    const { container, fetchMock } = await renderRoute();
+    const openButton = [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Revoke sessions'),
+    );
+    expect(openButton).not.toBeUndefined();
+
+    await act(async () => openButton?.click());
+    const dialog = document.body.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    const revokeButton = () =>
+      [...(dialog?.querySelectorAll('button') ?? [])].find(
+        (button) => button.textContent === 'Revoke sessions',
+      ) as HTMLButtonElement | undefined;
+    expect(revokeButton()?.disabled).toBe(true);
+
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#staff-revoke-reason');
+    const typed = dialog?.querySelector<HTMLInputElement>(
+      '[data-slot="governance-typed-confirmation"] input',
+    );
+    expect(reason).not.toBeNull();
+    expect(typed).not.toBeNull();
+    const textareaSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      textareaSetter?.call(reason, 'Revoking sessions during access review');
+      reason?.dispatchEvent(new Event('input', { bubbles: true }));
+      inputSetter?.call(typed, 'platform.admin@spareparts.local');
+      typed?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(revokeButton()?.disabled).toBe(false);
+
+    fetchMock.mockImplementationOnce(async (input, init) => {
+      expect(String(input)).toContain('/admin/staff/01M8JBT2VY64A0HG40AY1SN3NF/sessions/revoke');
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBe(JSON.stringify({ reason: 'Revoking sessions during access review' }));
+      return new Response(
+        JSON.stringify({
+          revokedSessionCount: 2,
+          audit: {
+            id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+            action: 'revoke_staff_sessions',
+            correlationId: 'corr-123456',
+            occurredAt: '2026-11-30T10:20:31.000Z',
+          },
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    await act(async () => revokeButton()?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(document.body.textContent).toContain('Sessions revoked');
+    expect(document.body.textContent).toContain('2 active platform sessions');
+    expect(document.body.textContent).toContain('01K7E7M9Y2V0S8D6F4G3H2J1K0');
   });
 
   it('requires a reason and returns the audit reference after removing a role', async () => {

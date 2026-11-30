@@ -129,3 +129,23 @@ export const AdminStaffStatusUpdateResponseSchema = z.object({
   }),
 });
 export type AdminStaffStatusUpdateResponse = z.infer<typeof AdminStaffStatusUpdateResponseSchema>;
+
+/** Platform governance request for revoking every active session of one staff account. */
+export const AdminStaffSessionsRevokeRequestSchema = z.object({
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffSessionsRevokeRequest = z.infer<typeof AdminStaffSessionsRevokeRequestSchema>;
+
+/** Result of one staff session-revocation action plus its durable audit reference. */
+export const AdminStaffSessionsRevokeResponseSchema = z.object({
+  revokedSessionCount: z.number().int().nonnegative(),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.literal('revoke_staff_sessions'),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffSessionsRevokeResponse = z.infer<
+  typeof AdminStaffSessionsRevokeResponseSchema
+>;
