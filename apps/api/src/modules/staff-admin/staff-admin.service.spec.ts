@@ -176,12 +176,17 @@ function detailService() {
   ]);
   const findManyAuthEvents = vi.fn().mockResolvedValue([
     {
+      id: 'clsk3j2x90000a1b2c3d4e5f6',
       eventType: 'login_success',
       success: true,
       timestamp: new Date('2026-11-29T10:20:30.000Z'),
       failureReason: null,
+      sessionId: '01M8P199F9M04ZEC0H4B3N9933',
+      ipAddress: '203.0.113.10',
+      userAgent: 'VitestBrowser/1.0',
     },
   ]);
+  const countAuthEvents = vi.fn().mockResolvedValue(1);
   const getAuthorizationContext = vi.fn().mockResolvedValue({
     roles: ['platform_admin'],
     permissions: ['view:staff'],
@@ -223,7 +228,11 @@ function detailService() {
     },
     role: { findFirst: findFirstRole, findMany: findManyRoles },
     staffGovernanceEvent: { create: createGovernanceEvent },
-    authEvent: { groupBy: groupByAuthEvents, findMany: findManyAuthEvents },
+    authEvent: {
+      groupBy: groupByAuthEvents,
+      findMany: findManyAuthEvents,
+      count: countAuthEvents,
+    },
   };
   const executeRaw = vi.fn().mockResolvedValue(0);
   const transaction = vi
@@ -255,6 +264,9 @@ function detailService() {
     createIdentity,
     createPasswordCredential,
     hashPassword,
+    findManyAuthEvents,
+    countAuthEvents,
+    groupByAuthEvents,
     getAuthorizationContext,
     transaction,
     executeRaw,
@@ -326,6 +338,21 @@ function inviteInPlatformContext(service: StaffAdminService, input: unknown) {
       correlationId: 'corr-123456',
       actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
     }),
+  );
+}
+
+function listAccessEventsInPlatformContext(
+  service: StaffAdminService,
+  staffId: string,
+  input: unknown,
+) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.listStaffAccessEvents(staffId, input, auth),
   );
 }
 
@@ -763,5 +790,76 @@ describe('StaffAdminService detail and role governance', () => {
       }),
     ).rejects.toMatchObject({ status: 403 });
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('lists paginated staff access events with filter options', async () => {
+    const { service, groupByAuthEvents } = detailService();
+    groupByAuthEvents.mockResolvedValue([
+      { eventType: 'login_success' },
+      { eventType: 'login_failure' },
+    ]);
+
+    await expect(
+      listAccessEventsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        page: '1',
+        page_size: '10',
+      }),
+    ).resolves.toMatchObject({
+      events: [
+        {
+          id: 'clsk3j2x90000a1b2c3d4e5f6',
+          eventType: 'login_success',
+          success: true,
+          sessionId: '01M8P199F9M04ZEC0H4B3N9933',
+          ipAddress: '203.0.113.10',
+        },
+      ],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+      filters: { eventTypes: ['login_failure', 'login_success'] },
+    });
+  });
+
+  it('applies event type and outcome filters to the platform-scoped query', async () => {
+    const { service, findManyAuthEvents } = detailService();
+
+    await listAccessEventsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+      event_type: 'login_failure',
+      outcome: 'failure',
+      page: '2',
+      page_size: '20',
+    });
+
+    expect(findManyAuthEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          accountId: '01M8JBT2VY64A0HG40AY1SN3NF',
+          scope: 'platform',
+          eventType: 'login_failure',
+          success: false,
+        }),
+        skip: 20,
+        take: 20,
+      }),
+    );
+  });
+
+  it('rejects access events for a missing staff account', async () => {
+    const { service, findFirstAccount, findManyAuthEvents } = detailService();
+    findFirstAccount.mockResolvedValue(null);
+
+    await expect(
+      listAccessEventsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {}),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(findManyAuthEvents).not.toHaveBeenCalled();
+  });
+
+  it('fails access events closed without view:staff', async () => {
+    const { service, getAuthorizationContext, findManyAuthEvents } = detailService();
+    getAuthorizationContext.mockResolvedValue({ roles: ['support_operator'], permissions: [] });
+
+    await expect(
+      listAccessEventsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {}),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(findManyAuthEvents).not.toHaveBeenCalled();
   });
 });

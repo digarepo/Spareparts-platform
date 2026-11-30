@@ -46,6 +46,33 @@ const payload = {
   ],
 };
 
+const accessEventsPayload = {
+  events: [
+    {
+      id: 'clsk3j2x90000a1b2c3d4e5f6',
+      eventType: 'login_success',
+      success: true,
+      occurredAt: '2026-11-29T10:20:30.000Z',
+      failureReason: null,
+      sessionId: '01M8P199F9M04ZEC0H4B3N9933',
+      ipAddress: '203.0.113.10',
+      userAgent: 'VitestBrowser/1.0',
+    },
+    {
+      id: 'clsk3j2x90001a1b2c3d4e5f7',
+      eventType: 'login_failure',
+      success: false,
+      occurredAt: '2026-11-28T10:20:30.000Z',
+      failureReason: 'invalid_password',
+      sessionId: null,
+      ipAddress: null,
+      userAgent: null,
+    },
+  ],
+  pagination: { page: 1, pageSize: 10, total: 2, totalPages: 1 },
+  filters: { eventTypes: ['login_failure', 'login_success'] },
+};
+
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   document.body.innerHTML = '';
@@ -60,13 +87,19 @@ async function renderRoute(
   accountId = 'account_1',
 ) {
   window.sessionStorage.setItem('pa.accessToken', 'test-platform-token');
-  const fetchMock = vi.fn().mockImplementation(
-    async () =>
-      new Response(JSON.stringify(responsePayload), {
-        status,
+  const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost:3003');
+    if (url.pathname.endsWith('/access-events')) {
+      return new Response(JSON.stringify(accessEventsPayload), {
+        status: 200,
         headers: { 'content-type': 'application/json' },
-      }),
-  );
+      });
+    }
+    return new Response(JSON.stringify(responsePayload), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
   vi.stubGlobal('fetch', fetchMock);
   const client = createAdminQueryClient();
   const container = document.createElement('div');
@@ -117,14 +150,27 @@ describe('StaffDetailRoute', () => {
     expect(container.textContent).toContain('Local development integration seed');
     expect(container.textContent).toContain('Assign role');
     expect(container.textContent).toContain('Remove role');
-    expect(container.textContent).toContain('Access history');
+    expect(container.textContent).toContain('Access events');
     expect(container.textContent).toContain('Login Success');
+    expect(container.textContent).toContain('Login Failure');
     expect(container.textContent).toContain('invalid_password');
+    expect(container.textContent).toContain('203.0.113.10');
+    expect(container.textContent).toContain('Showing 1–2 of 2');
+    expect(container.textContent).toContain('Page 1 of 1');
+    expect(container.querySelector('a[href="/audit/clsk3j2x90000a1b2c3d4e5f6"]')).not.toBeNull();
     expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();
-    const [input] = fetchMock.mock.calls[0] as [string];
-    expect(new URL(input, 'http://localhost:3003').pathname).toBe(
-      '/api/admin/staff/01M8JBT2VY64A0HG40AY1SN3NF',
+    const detailCall = fetchMock.mock.calls.find(
+      ([input]) =>
+        new URL(String(input), 'http://localhost:3003').pathname ===
+        '/api/admin/staff/01M8JBT2VY64A0HG40AY1SN3NF',
     );
+    expect(detailCall).toBeDefined();
+    const eventsCall = fetchMock.mock.calls.find(
+      ([input]) =>
+        new URL(String(input), 'http://localhost:3003').pathname ===
+        '/api/admin/staff/01M8JBT2VY64A0HG40AY1SN3NF/access-events',
+    );
+    expect(eventsCall).toBeDefined();
   });
 
   it('hides role and lifecycle governance actions without act:staff', async () => {

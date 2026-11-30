@@ -81,6 +81,24 @@ export class StaffAdminController {
   }
 
   /**
+   * Lists one staff account's platform access events with bounded filters and pagination.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param query - Raw HTTP query-string parameters.
+   * @param request - HTTP request carrying the verified auth context.
+   * @returns A contract-validated paginated access-events response.
+   */
+  @Get(':staffId/access-events')
+  @Scopes('platform')
+  async listStaffAccessEvents(
+    @Param('staffId') staffId: string,
+    @Query() query: Record<string, unknown>,
+    @Req() request: Request & { auth?: AuthContext },
+  ) {
+    return await this.service.listStaffAccessEvents(staffId, query, requirePlatformAuth(request));
+  }
+
+  /**
    * Applies one platform-governed role assignment transition to a staff account.
    *
    * @param staffId - Staff account identifier path parameter.

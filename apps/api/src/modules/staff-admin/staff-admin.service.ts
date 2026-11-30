@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  AdminStaffAccessEventsQuerySchema,
+  AdminStaffAccessEventsResponseSchema,
   AdminStaffAccountStatusSchema,
   AdminStaffDetailParamsSchema,
   AdminStaffDetailResponseSchema,
@@ -22,6 +24,7 @@ import {
   AdminStaffSessionsRevokeResponseSchema,
   AdminStaffStatusUpdateRequestSchema,
   AdminStaffStatusUpdateResponseSchema,
+  type AdminStaffAccessEventsResponse,
   type AdminStaffDetailResponse,
   type AdminStaffInviteResponse,
   type AdminStaffListResponse,
@@ -246,6 +249,86 @@ export class StaffAdminService {
         occurredAt: event.timestamp.toISOString(),
         failureReason: event.failureReason,
       })),
+    });
+  }
+
+  /**
+   * Lists one staff account's platform access events with bounded filters and pagination.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param input - Raw HTTP query-string input.
+   * @param auth - Verified platform authentication context.
+   * @returns A contract-validated paginated access-events response.
+   */
+  async listStaffAccessEvents(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+  ): Promise<AdminStaffAccessEventsResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const query = AdminStaffAccessEventsQuerySchema.parse(normalizeQueryInput(input));
+    await this.requireStaffViewPermission(auth.accountId);
+
+    const account = await this.prisma.db.account.findFirst({
+      where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+      select: { id: true },
+    });
+    if (!account) throw new NotFoundException('Staff account not found');
+
+    const where: Prisma.AuthEventWhereInput = {
+      accountId: safeStaffId,
+      scope: 'platform',
+    };
+    if (query.event_type) where.eventType = query.event_type;
+    if (query.outcome) where.success = query.outcome === 'success';
+
+    const [events, total, eventTypeGroups] = await Promise.all([
+      this.prisma.db.authEvent.findMany({
+        where,
+        orderBy: { timestamp: 'desc' },
+        skip: (query.page - 1) * query.page_size,
+        take: query.page_size,
+        select: {
+          id: true,
+          eventType: true,
+          success: true,
+          timestamp: true,
+          failureReason: true,
+          sessionId: true,
+          ipAddress: true,
+          userAgent: true,
+        },
+      }),
+      this.prisma.db.authEvent.count({ where }),
+      this.prisma.db.authEvent.groupBy({
+        by: ['eventType'],
+        where: { accountId: safeStaffId, scope: 'platform' },
+      }),
+    ]);
+
+    return AdminStaffAccessEventsResponseSchema.parse({
+      events: events.map((event) => ({
+        id: event.id,
+        eventType: event.eventType,
+        success: event.success,
+        occurredAt: event.timestamp.toISOString(),
+        failureReason: event.failureReason,
+        sessionId: event.sessionId,
+        ipAddress: event.ipAddress,
+        userAgent: event.userAgent,
+      })),
+      pagination: {
+        page: query.page,
+        pageSize: query.page_size,
+        total,
+        totalPages: Math.ceil(total / query.page_size),
+      },
+      filters: {
+        eventTypes: eventTypeGroups
+          .map((group) => group.eventType)
+          .filter((eventType): eventType is string => Boolean(eventType))
+          .sort(),
+      },
     });
   }
 

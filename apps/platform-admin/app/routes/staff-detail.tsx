@@ -8,8 +8,18 @@
  */
 
 import { useState } from 'react';
-import { CircleCheck, KeyRound, Plus, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
-import { useParams } from 'react-router';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import {
   Badge,
@@ -25,6 +35,7 @@ import {
 
 import type { Route } from './+types/staff-detail';
 
+import { AdminFilterBar } from '../components/filter-bar';
 import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
@@ -46,7 +57,11 @@ import { describeAdminError } from '../lib/errors/error-view';
 import { getAdminBreadcrumbsForRoute, getAdminRouteMeta } from '../lib/navigation';
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 import {
+  adminStaffAccessEventsPageSizeOptions,
   adminStaffDetailQueryOptions,
+  defaultAdminStaffAccessEventsPageSize,
+  parseAdminStaffAccessEventsSearchParams,
+  useAdminStaffAccessEventsQuery,
   useAdminStaffDetailQuery,
   useAdminStaffRoleMutation,
   useAdminStaffSessionsRevokeMutation,
@@ -179,6 +194,9 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 export default function StaffDetailRoute() {
   const { staffId = '' } = useParams();
   const { state: authState } = usePlatformAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const eventsState = parseAdminStaffAccessEventsSearchParams(searchParams);
+  const eventsQuery = useAdminStaffAccessEventsQuery(staffId, eventsState);
   const query = useAdminStaffDetailQuery(staffId);
   const mutation = useAdminStaffRoleMutation(staffId);
   const statusMutation = useAdminStaffStatusMutation(staffId);
@@ -322,6 +340,34 @@ export default function StaffDetailRoute() {
       },
     );
   }
+
+  function updateEventsPage(pageIndex: number) {
+    const next = new URLSearchParams(searchParams);
+    if (pageIndex > 0) next.set('ev_page', String(pageIndex + 1));
+    else next.delete('ev_page');
+    setSearchParams(next);
+  }
+
+  function updateEventsPageSize(pageSize: number) {
+    const next = new URLSearchParams(searchParams);
+    if (pageSize !== defaultAdminStaffAccessEventsPageSize) {
+      next.set('ev_page_size', String(pageSize));
+    } else {
+      next.delete('ev_page_size');
+    }
+    next.delete('ev_page');
+    setSearchParams(next);
+  }
+
+  const events = eventsQuery.data?.events ?? [];
+  const eventsPagination = eventsQuery.data?.pagination;
+  const eventsFrom =
+    eventsPagination && eventsPagination.total > 0
+      ? (eventsPagination.page - 1) * eventsPagination.pageSize + 1
+      : 0;
+  const eventsTo = eventsPagination
+    ? Math.min(eventsPagination.page * eventsPagination.pageSize, eventsPagination.total)
+    : 0;
 
   return (
     <AdminPage>
@@ -570,44 +616,147 @@ export default function StaffDetailRoute() {
           </AdminSection>
 
           <AdminSection
-            description="Most recent authentication events for this account, newest first. Session tokens and credentials are never shown."
-            title="Access history"
+            description="Paginated authentication events for this account, newest first. Filter by event type or outcome; entries link to audit detail when available. Session tokens and credentials are never shown."
+            title="Access events"
           >
-            <AdminCard icon={<KeyRound aria-hidden="true" />} title="Recent access events">
-              {detail.accessEvents.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No access events have been recorded for this staff account.
-                </p>
-              ) : (
-                <ul className="grid gap-2">
-                  {detail.accessEvents.map((event, index) => (
-                    <li
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                      key={`${event.occurredAt}-${index}`}
+            <AdminCard icon={<KeyRound aria-hidden="true" />} title="Account access events">
+              <div className="space-y-3">
+                <AdminFilterBar
+                  filters={[
+                    {
+                      type: 'select',
+                      key: 'ev_type',
+                      label: 'Event type',
+                      allLabel: 'All event types',
+                      options: (eventsQuery.data?.filters.eventTypes ?? []).map((eventType) => ({
+                        value: eventType,
+                        label: formatLabel(eventType),
+                      })),
+                    },
+                    {
+                      type: 'select',
+                      key: 'ev_outcome',
+                      label: 'Outcome',
+                      allLabel: 'All outcomes',
+                      options: [
+                        { value: 'success', label: 'Success' },
+                        { value: 'failure', label: 'Failed' },
+                      ],
+                    },
+                  ]}
+                  search={false}
+                />
+                {eventsQuery.isPending ? (
+                  <p className="text-xs text-muted-foreground">Loading access events…</p>
+                ) : eventsQuery.isError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Access events could not be loaded. No event data was fabricated.
+                    </p>
+                    <Button
+                      onClick={() => void eventsQuery.refetch()}
+                      type="button"
+                      variant="outline"
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Badge variant={event.success ? 'secondary' : 'destructive'}>
-                          {event.success ? 'Success' : 'Failed'}
-                        </Badge>
-                        <span className="text-xs font-medium break-all">
-                          {formatLabel(event.eventType)}
-                        </span>
-                      </div>
-                      <time
-                        className="text-xs text-muted-foreground"
-                        dateTime={toAuditIsoTimestamp(event.occurredAt)}
+                      Retry
+                    </Button>
+                  </div>
+                ) : events.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No access events match the current filters for this staff account.
+                  </p>
+                ) : (
+                  <ul className="grid gap-2">
+                    {events.map((event) => (
+                      <li
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                        key={event.id}
                       >
-                        {formatAuditTimestamp(event.occurredAt)}
-                      </time>
-                      {event.failureReason ? (
-                        <p className="w-full text-xs break-words text-muted-foreground">
-                          {event.failureReason}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Badge variant={event.success ? 'secondary' : 'destructive'}>
+                            {event.success ? 'Success' : 'Failed'}
+                          </Badge>
+                          <Link
+                            className="text-xs font-medium break-all underline-offset-2 hover:underline"
+                            to={`/audit/${encodeURIComponent(event.id)}`}
+                          >
+                            {formatLabel(event.eventType)}
+                          </Link>
+                        </div>
+                        <time
+                          className="text-xs text-muted-foreground"
+                          dateTime={toAuditIsoTimestamp(event.occurredAt)}
+                        >
+                          {formatAuditTimestamp(event.occurredAt)}
+                        </time>
+                        {event.failureReason ? (
+                          <p className="w-full text-xs break-words text-muted-foreground">
+                            {event.failureReason}
+                          </p>
+                        ) : null}
+                        {event.ipAddress || event.userAgent ? (
+                          <p className="w-full text-xs break-words text-muted-foreground">
+                            {[event.ipAddress, event.userAgent].filter(Boolean).join(' · ')}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {eventsPagination ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                    <p className="text-xs text-muted-foreground">
+                      Showing {eventsFrom}–{eventsTo} of {eventsPagination.total}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        onValueChange={(value) => updateEventsPageSize(Number(value))}
+                        value={String(eventsState.pageSize)}
+                      >
+                        <SelectTrigger
+                          aria-label="Access events page size"
+                          className="min-h-11 w-auto sm:min-h-7"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {adminStaffAccessEventsPageSizeOptions.map((size) => (
+                            <SelectItem key={size} value={String(size)}>
+                              {size} per page
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        aria-label="Previous access events page"
+                        disabled={eventsState.pageIndex === 0 || eventsQuery.isFetching}
+                        onClick={() => updateEventsPage(eventsState.pageIndex - 1)}
+                        type="button"
+                        variant="outline"
+                      >
+                        <ChevronLeft aria-hidden="true" />
+                        Previous
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        Page {eventsPagination.page} of {Math.max(eventsPagination.totalPages, 1)}
+                      </span>
+                      <Button
+                        aria-label="Next access events page"
+                        disabled={
+                          eventsState.pageIndex + 1 >= eventsPagination.totalPages ||
+                          eventsQuery.isFetching
+                        }
+                        onClick={() => updateEventsPage(eventsState.pageIndex + 1)}
+                        type="button"
+                        variant="outline"
+                      >
+                        Next
+                        <ChevronRight aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </AdminCard>
           </AdminSection>
         </>

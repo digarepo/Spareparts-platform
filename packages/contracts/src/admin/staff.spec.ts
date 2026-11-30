@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AdminStaffAccessEventsQuerySchema,
+  AdminStaffAccessEventsResponseSchema,
   AdminStaffDetailResponseSchema,
   AdminStaffInviteRequestSchema,
   AdminStaffInviteResponseSchema,
@@ -302,6 +304,69 @@ describe('admin staff contracts', () => {
           correlationId: 'corr-123456',
           occurredAt: '2026-11-30T10:20:31.000Z',
         },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('normalizes bounded staff access-events query parameters', () => {
+    const parsed = AdminStaffAccessEventsQuerySchema.safeParse({
+      event_type: 'login_failure',
+      outcome: 'failure',
+      page: '2',
+      page_size: '20',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data).toEqual({
+        event_type: 'login_failure',
+        outcome: 'failure',
+        page: 2,
+        page_size: 20,
+      });
+    }
+    expect(AdminStaffAccessEventsQuerySchema.safeParse({}).success).toBe(true);
+    expect(AdminStaffAccessEventsQuerySchema.safeParse({ page_size: '7' }).success).toBe(false);
+    expect(AdminStaffAccessEventsQuerySchema.safeParse({ outcome: 'unknown' }).success).toBe(false);
+    expect(AdminStaffAccessEventsQuerySchema.safeParse({ event_type: 'bad type!' }).success).toBe(
+      false,
+    );
+  });
+
+  it('validates the staff access-events response envelope', () => {
+    expect(
+      AdminStaffAccessEventsResponseSchema.safeParse({
+        events: [
+          {
+            id: 'clsk3j2x90000a1b2c3d4e5f6',
+            eventType: 'login_success',
+            success: true,
+            occurredAt: '2026-11-29T10:20:30.000Z',
+            failureReason: null,
+            sessionId: '01M8P199F9M04ZEC0H4B3N9933',
+            ipAddress: '203.0.113.10',
+            userAgent: 'Browser/1.0',
+          },
+        ],
+        pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        filters: { eventTypes: ['login_success'] },
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminStaffAccessEventsResponseSchema.safeParse({
+        events: [
+          {
+            id: 'clsk3j2x90000a1b2c3d4e5f6',
+            eventType: 'login_success',
+            success: true,
+            occurredAt: 'not-a-date',
+            failureReason: null,
+            sessionId: null,
+            ipAddress: null,
+            userAgent: null,
+          },
+        ],
+        pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        filters: { eventTypes: [] },
       }).success,
     ).toBe(false);
   });

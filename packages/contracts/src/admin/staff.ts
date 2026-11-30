@@ -175,3 +175,54 @@ export const AdminStaffInviteResponseSchema = z.object({
   }),
 });
 export type AdminStaffInviteResponse = z.infer<typeof AdminStaffInviteResponseSchema>;
+
+/** Filterable staff access event type identifier (bounded, not a closed enum). */
+export const AdminStaffAccessEventTypeSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .regex(/^[a-z0-9_]+$/i);
+
+/** Query-string contract for the paginated staff access-events surface. */
+export const AdminStaffAccessEventsQuerySchema = z.object({
+  event_type: AdminStaffAccessEventTypeSchema.optional(),
+  outcome: z.enum(['success', 'failure']).optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  page_size: z.coerce
+    .number()
+    .int()
+    .refine((value) => [10, 20, 50].includes(value), {
+      message: 'Expected page_size to be one of 10, 20, or 50',
+    })
+    .default(10),
+});
+export type AdminStaffAccessEventsQuery = z.infer<typeof AdminStaffAccessEventsQuerySchema>;
+
+/** One safe access-event entry for compliance and incident-response review. */
+export const AdminStaffAccessEventEntrySchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  eventType: z.string().trim().min(1).max(80),
+  success: z.boolean(),
+  occurredAt: z.iso.datetime(),
+  failureReason: z.string().max(255).nullable(),
+  sessionId: z.string().trim().min(1).max(64).nullable(),
+  ipAddress: z.string().trim().min(1).max(64).nullable(),
+  userAgent: z.string().trim().min(1).max(512).nullable(),
+});
+export type AdminStaffAccessEventEntry = z.infer<typeof AdminStaffAccessEventEntrySchema>;
+
+/** Paginated response contract for one staff account's access events. */
+export const AdminStaffAccessEventsResponseSchema = z.object({
+  events: z.array(AdminStaffAccessEventEntrySchema),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+  filters: z.object({
+    eventTypes: z.array(z.string().min(1).max(80)),
+  }),
+});
+export type AdminStaffAccessEventsResponse = z.infer<typeof AdminStaffAccessEventsResponseSchema>;

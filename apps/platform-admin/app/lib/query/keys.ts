@@ -28,6 +28,8 @@ export const adminQueryKeys = {
   staff: (filters: QueryFilters = {}) =>
     [...adminQueryKeys.all, 'staff', 'list', stableFilters(filters)] as const,
   staffMember: (staffId: string) => [...adminQueryKeys.all, 'staff', 'detail', staffId] as const,
+  staffAccessEvents: (staffId: string, filters: QueryFilters = {}) =>
+    [...adminQueryKeys.all, 'staff', 'access-events', staffId, stableFilters(filters)] as const,
   roles: () => [...adminQueryKeys.all, 'staff', 'roles'] as const,
   policies: (filters: QueryFilters = {}) =>
     [...adminQueryKeys.all, 'policies', 'list', stableFilters(filters)] as const,
