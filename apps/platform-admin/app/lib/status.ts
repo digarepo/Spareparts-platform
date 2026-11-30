@@ -4,6 +4,7 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'success':
     case 'succeeded':
     case 'completed':
+    case 'processed':
       return 'success';
     case 'suspended':
     case 'failed':
@@ -12,6 +13,8 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'pending':
     case 'invited':
     case 'partial':
+    case 'processing':
+    case 'timeout':
       return 'warning';
     default:
       return 'neutral';
