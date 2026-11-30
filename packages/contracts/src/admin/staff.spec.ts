@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AdminStaffDetailResponseSchema,
+  AdminStaffInviteRequestSchema,
+  AdminStaffInviteResponseSchema,
   AdminStaffListQuerySchema,
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
@@ -223,6 +225,80 @@ describe('admin staff contracts', () => {
         audit: {
           id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
           action: 'revoke_staff_sessions',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-30T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('enforces the bounded staff-invitation governance request', () => {
+    const parsed = AdminStaffInviteRequestSchema.safeParse({
+      email: ' Invited.Staff@Spareparts-Platform.TEST ',
+      roleCodes: ['platform_auditor'],
+      reason: 'Quarterly access review requires a second auditor',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.email).toBe('invited.staff@spareparts-platform.test');
+    }
+    expect(
+      AdminStaffInviteRequestSchema.safeParse({
+        email: 'not-an-email',
+        roleCodes: ['platform_auditor'],
+        reason: 'Quarterly access review requires a second auditor',
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminStaffInviteRequestSchema.safeParse({
+        email: 'invited.staff@spareparts-platform.test',
+        roleCodes: [],
+        reason: 'Quarterly access review requires a second auditor',
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminStaffInviteRequestSchema.safeParse({
+        email: 'invited.staff@spareparts-platform.test',
+        roleCodes: ['platform_auditor'],
+        reason: 'short',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates the staff-invitation response audit envelope', () => {
+    expect(
+      AdminStaffInviteResponseSchema.safeParse({
+        staff: {
+          id: '01M8P192GT8Q9VYCGXPSRP0GDP',
+          email: 'invited.staff@spareparts-platform.test',
+          roles: [{ code: 'platform_auditor', name: 'Platform Auditor' }],
+          status: 'active',
+          createdAt: '2026-11-30T10:20:31.000Z',
+          lastLoginAt: null,
+        },
+        temporaryPassword: 'temporary-one-time-password-24',
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'invite_staff_account',
+          correlationId: 'corr-123456',
+          occurredAt: '2026-11-30T10:20:31.000Z',
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminStaffInviteResponseSchema.safeParse({
+        staff: {
+          id: '01M8P192GT8Q9VYCGXPSRP0GDP',
+          email: 'invited.staff@spareparts-platform.test',
+          roles: [],
+          status: 'active',
+          createdAt: '2026-11-30T10:20:31.000Z',
+          lastLoginAt: null,
+        },
+        temporaryPassword: '',
+        audit: {
+          id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+          action: 'invite_staff_account',
           correlationId: 'corr-123456',
           occurredAt: '2026-11-30T10:20:31.000Z',
         },

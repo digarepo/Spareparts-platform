@@ -47,6 +47,24 @@ export class StaffAdminController {
   }
 
   /**
+   * Invites one new platform staff account with a generated temporary password.
+   *
+   * @param body - Raw JSON mutation body.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns The created staff account, one-time temporary password, and audit reference.
+   */
+  @Post()
+  @Scopes('platform')
+  async inviteStaff(
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.inviteStaff(body, requirePlatformAuth(request), context);
+  }
+
+  /**
    * Returns one platform staff account with role assignments and bounded access history.
    *
    * @param staffId - Staff account identifier path parameter.

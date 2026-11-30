@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto';
+
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -9,6 +12,8 @@ import {
   AdminStaffAccountStatusSchema,
   AdminStaffDetailParamsSchema,
   AdminStaffDetailResponseSchema,
+  AdminStaffInviteRequestSchema,
+  AdminStaffInviteResponseSchema,
   AdminStaffListQuerySchema,
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
@@ -18,6 +23,7 @@ import {
   AdminStaffStatusUpdateRequestSchema,
   AdminStaffStatusUpdateResponseSchema,
   type AdminStaffDetailResponse,
+  type AdminStaffInviteResponse,
   type AdminStaffListResponse,
   type AdminStaffRoleUpdateResponse,
   type AdminStaffSessionsRevokeResponse,
@@ -26,6 +32,7 @@ import {
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 
 import { AuthService } from '../../auth/auth.service';
+import { PasswordService } from '../../infrastructure/password.service';
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -55,6 +62,7 @@ export class StaffAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly passwordService: PasswordService,
   ) {}
 
   /**
@@ -488,6 +496,112 @@ export class StaffAdminService {
 
       return AdminStaffSessionsRevokeResponseSchema.parse({
         revokedSessionCount: revoked.count,
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
+   * Invites one new platform staff account with a generated temporary password.
+   *
+   * @param input - Raw JSON mutation body.
+   * @param auth - Verified platform authentication context.
+   * @param requestContext - Request trust-boundary context containing the correlation ID.
+   * @returns The created staff account, a one-time temporary password, and an audit reference.
+   * @remarks The temporary password is generated server-side and returned once in the
+   * response; the inviting administrator conveys it to the staff member out of band.
+   * A pre-registered email fails with a generic conflict so the endpoint does not
+   * disclose whether the email is already registered in any scope.
+   */
+  async inviteStaff(
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffInviteResponse> {
+    const request = AdminStaffInviteRequestSchema.parse(input);
+    await this.requireStaffActionPermission(auth.accountId);
+
+    const temporaryPassword = randomBytes(18).toString('base64url');
+    const credential = await this.passwordService.hashPassword(temporaryPassword);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+
+      const roles = await tx.role.findMany({
+        where: { code: { in: request.roleCodes }, scopeCode: 'platform' },
+        select: { code: true, name: true },
+      });
+      if (roles.length !== new Set(request.roleCodes).size) {
+        throw new BadRequestException('roleCodes must reference platform roles');
+      }
+
+      const registered = await tx.identity.findUnique({
+        where: { email: request.email },
+        select: { id: true },
+      });
+      if (registered) {
+        throw new ConflictException(
+          'The invitation could not be completed for the provided details',
+        );
+      }
+
+      const identity = await tx.identity.create({
+        data: { id: generateULID(), email: request.email },
+        select: { id: true, createdAt: true },
+      });
+      await tx.passwordCredential.create({
+        data: {
+          identityId: identity.id,
+          passwordHash: credential.hash,
+          algorithm: 'argon2id',
+        },
+      });
+      const account = await tx.account.create({
+        data: {
+          id: generateULID(),
+          identityId: identity.id,
+          scopeCode: 'platform',
+          tenantId: null,
+          accountStatusCode: 'active',
+        },
+        select: { id: true, accountStatusCode: true, createdAt: true },
+      });
+      await tx.accountRole.createMany({
+        data: roles.map((role) => ({
+          id: generateULID(),
+          accountId: account.id,
+          roleCode: role.code,
+          assignedBy: auth.accountId,
+          reason: request.reason,
+        })),
+      });
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: account.id,
+          actorAccountId: auth.accountId,
+          action: 'invite_staff_account',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminStaffInviteResponseSchema.parse({
+        staff: {
+          id: account.id,
+          email: request.email,
+          roles: roles.map((role) => ({ code: role.code, name: role.name })),
+          status: AdminStaffAccountStatusSchema.parse(account.accountStatusCode),
+          createdAt: account.createdAt.toISOString(),
+          lastLoginAt: null,
+        },
+        temporaryPassword,
         audit: {
           id: event.id,
           action: event.action,

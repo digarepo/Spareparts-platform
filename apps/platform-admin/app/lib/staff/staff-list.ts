@@ -7,9 +7,11 @@
  * - **Invariants:** list access is read-only and permission-gated, malformed URL state is ignored, and unavailable backend data is never replaced with fabricated staff.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AdminStaffAccountStatusSchema,
+  AdminStaffInviteRequestSchema,
+  AdminStaffInviteResponseSchema,
   AdminStaffListItemSchema,
   AdminStaffListResponseSchema,
 } from '@spareparts/contracts/admin';
@@ -27,7 +29,18 @@ export const adminStaffListItemSchema = AdminStaffListItemSchema;
 /** Validated staff-list response envelope. */
 export const adminStaffListResponseSchema = AdminStaffListResponseSchema;
 
-export type { AdminStaffListItem, AdminStaffListResponse } from '@spareparts/contracts/admin';
+/** Validated staff-invitation request body. */
+export const adminStaffInviteRequestSchema = AdminStaffInviteRequestSchema;
+
+/** Validated staff-invitation response envelope. */
+export const adminStaffInviteResponseSchema = AdminStaffInviteResponseSchema;
+
+export type {
+  AdminStaffInviteRequest,
+  AdminStaffInviteResponse,
+  AdminStaffListItem,
+  AdminStaffListResponse,
+} from '@spareparts/contracts/admin';
 
 /** Normalized staff-list state derived from shareable URL parameters. */
 export interface AdminStaffListQueryState {
@@ -144,4 +157,31 @@ export function adminStaffQueryOptions(state: AdminStaffListQueryState) {
  */
 export function useAdminStaffQuery(state: AdminStaffListQueryState) {
   return useQuery(adminStaffQueryOptions(state));
+}
+
+/**
+ * Subscribes to the platform staff-invitation mutation.
+ *
+ * @returns TanStack mutation for the contract-validated staff invitation.
+ * @remarks The response carries a one-time temporary password that must be
+ * conveyed to the invited staff member out of band; it is never persisted
+ * in query cache beyond the settled mutation result.
+ */
+export function useAdminStaffInviteMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminStaffInviteRequestSchema.parse(input);
+      return apiClient.post('/admin/staff', body, {
+        schema: AdminStaffInviteResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: [...adminQueryKeys.all, 'staff', 'list'],
+      });
+    },
+  });
 }

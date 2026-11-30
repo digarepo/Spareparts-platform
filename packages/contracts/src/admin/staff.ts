@@ -149,3 +149,29 @@ export const AdminStaffSessionsRevokeResponseSchema = z.object({
 export type AdminStaffSessionsRevokeResponse = z.infer<
   typeof AdminStaffSessionsRevokeResponseSchema
 >;
+
+/** Platform governance request for inviting one new platform staff account. */
+export const AdminStaffInviteRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(255)),
+  roleCodes: z.array(RoleCodeSchema).min(1),
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffInviteRequest = z.infer<typeof AdminStaffInviteRequestSchema>;
+
+/**
+ * Result of one staff invitation plus its durable audit reference.
+ *
+ * @remarks `temporaryPassword` is returned exactly once; the inviting
+ * administrator must convey it to the staff member out of band.
+ */
+export const AdminStaffInviteResponseSchema = z.object({
+  staff: AdminStaffListItemSchema,
+  temporaryPassword: z.string().min(1),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.literal('invite_staff_account'),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffInviteResponse = z.infer<typeof AdminStaffInviteResponseSchema>;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AuthService } from '../../auth/auth.service';
+import type { PasswordService } from '../../infrastructure/password.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { StaffAdminService } from './staff-admin.service';
@@ -37,6 +38,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
       },
     } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
+    { hashPassword: vi.fn() } as unknown as PasswordService,
   );
   return { service, findMany, count, findManyRoles, groupBy, getAuthorizationContext };
 }
@@ -188,15 +190,35 @@ function detailService() {
     id: '01M8JBT2VY64A0HG40AY1SN3NF',
     accountStatusCode: 'suspended',
   });
+  const createAccount = vi.fn().mockResolvedValue({
+    id: '01M8P192GT8Q9VYCGXPSRP0GDP',
+    accountStatusCode: 'active',
+    createdAt: new Date('2026-11-30T10:20:31.000Z'),
+  });
   const updateManySessions = vi.fn().mockResolvedValue({ count: 2 });
+  const findUniqueIdentity = vi.fn().mockResolvedValue(null);
+  const createIdentity = vi.fn().mockResolvedValue({
+    id: '01M8P192GPSHDJS8JVWCEZCVMZ',
+    createdAt: new Date('2026-11-30T10:20:31.000Z'),
+  });
+  const createPasswordCredential = vi.fn().mockResolvedValue({});
+  const createManyAccountRoles = vi.fn().mockResolvedValue({ count: 1 });
+  const hashPassword = vi.fn().mockResolvedValue({
+    hash: '$argon2id$hashed-temporary-password',
+    version: { algorithm: 'argon2id', version: 2, parameters: {} },
+    createdAt: new Date('2026-11-30T10:20:31.000Z'),
+  });
   const modelDelegates = {
-    account: { findFirst: findFirstAccount, update: updateAccount },
+    account: { findFirst: findFirstAccount, update: updateAccount, create: createAccount },
     session: { updateMany: updateManySessions },
+    identity: { findUnique: findUniqueIdentity, create: createIdentity },
+    passwordCredential: { create: createPasswordCredential },
     accountRole: {
       findFirst: findFirstAccountRole,
       findUnique: findUniqueAccountRole,
       findMany: findManyAccountRoles,
       create: createAccountRole,
+      createMany: createManyAccountRoles,
       delete: deleteAccountRole,
     },
     role: { findFirst: findFirstRole, findMany: findManyRoles },
@@ -212,6 +234,7 @@ function detailService() {
   const service = new StaffAdminService(
     { db: { ...modelDelegates, $transaction: transaction } } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
+    { hashPassword } as unknown as PasswordService,
   );
   return {
     service,
@@ -219,12 +242,19 @@ function detailService() {
     findFirstRole,
     findFirstAccountRole,
     findUniqueAccountRole,
+    findManyRoles,
     createAccountRole,
+    createManyAccountRoles,
     deleteAccountRole,
     findManyAccountRoles,
     createGovernanceEvent,
     updateAccount,
+    createAccount,
     updateManySessions,
+    findUniqueIdentity,
+    createIdentity,
+    createPasswordCredential,
+    hashPassword,
     getAuthorizationContext,
     transaction,
     executeRaw,
@@ -279,6 +309,20 @@ function revokeSessionsInPlatformContext(
   };
   return AuthContextManager.withContext(auth, async () =>
     service.revokeStaffSessions(staffId, input, auth, {
+      correlationId: 'corr-123456',
+      actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
+    }),
+  );
+}
+
+function inviteInPlatformContext(service: StaffAdminService, input: unknown) {
+  const auth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform' as const,
+  };
+  return AuthContextManager.withContext(auth, async () =>
+    service.inviteStaff(input, auth, {
       correlationId: 'corr-123456',
       actor: { kind: 'platform', scope: 'platform', userId: auth.accountId },
     }),
@@ -599,6 +643,123 @@ describe('StaffAdminService detail and role governance', () => {
     await expect(
       revokeSessionsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
         reason: 'Revoking sessions during access review',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('invites a staff account atomically with credential, roles, and audit event', async () => {
+    const {
+      service,
+      hashPassword,
+      createIdentity,
+      createPasswordCredential,
+      createAccount,
+      createManyAccountRoles,
+      createGovernanceEvent,
+      findManyRoles,
+    } = detailService();
+    findManyRoles.mockResolvedValue([{ code: 'platform_auditor', name: 'Platform Auditor' }]);
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'invite_staff_account',
+      createdAt: new Date('2026-11-30T10:20:31.000Z'),
+    });
+
+    const result = await inviteInPlatformContext(service, {
+      email: 'Invited.Staff@Spareparts-Platform.TEST',
+      roleCodes: ['platform_auditor'],
+      reason: 'Quarterly access review requires a second auditor',
+    });
+
+    expect(result.staff).toMatchObject({
+      email: 'invited.staff@spareparts-platform.test',
+      status: 'active',
+      lastLoginAt: null,
+    });
+    expect(result.temporaryPassword.length).toBeGreaterThanOrEqual(12);
+    expect(result.audit).toMatchObject({
+      action: 'invite_staff_account',
+      correlationId: 'corr-123456',
+    });
+    expect(hashPassword).toHaveBeenCalledWith(result.temporaryPassword);
+    expect(createPasswordCredential).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          passwordHash: '$argon2id$hashed-temporary-password',
+          algorithm: 'argon2id',
+        }),
+      }),
+    );
+    expect(createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ scopeCode: 'platform', tenantId: null }),
+      }),
+    );
+    expect(createManyAccountRoles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({
+            roleCode: 'platform_auditor',
+            assignedBy: 'platform-account',
+          }),
+        ],
+      }),
+    );
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'invite_staff_account',
+          correlationId: 'corr-123456',
+        }),
+      }),
+    );
+    expect(createIdentity).toHaveBeenCalled();
+  });
+
+  it('rejects invitations for non-platform role codes', async () => {
+    const { service, createIdentity, createGovernanceEvent } = detailService();
+
+    await expect(
+      inviteInPlatformContext(service, {
+        email: 'new.staff@spareparts-platform.test',
+        roleCodes: ['tenant_owner'],
+        reason: 'Role validation check for invite',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(createIdentity).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
+  it('rejects invitations for a registered email without disclosing existence', async () => {
+    const { service, findUniqueIdentity, createIdentity, createGovernanceEvent, findManyRoles } =
+      detailService();
+    findManyRoles.mockResolvedValue([{ code: 'platform_auditor', name: 'Platform Auditor' }]);
+    findUniqueIdentity.mockResolvedValue({ id: 'existing-identity' });
+
+    await expect(
+      inviteInPlatformContext(service, {
+        email: 'registered@spareparts-platform.test',
+        roleCodes: ['platform_auditor'],
+        reason: 'Duplicate invite check for existence safety',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'The invitation could not be completed for the provided details',
+    });
+    expect(createIdentity).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
+  it('fails staff invitations closed without act:staff', async () => {
+    const { service, findFirstAccountRole, transaction } = detailService();
+    findFirstAccountRole.mockResolvedValue(null);
+
+    await expect(
+      inviteInPlatformContext(service, {
+        email: 'new.staff@spareparts-platform.test',
+        roleCodes: ['platform_auditor'],
+        reason: 'Permission guard check for invite',
       }),
     ).rejects.toMatchObject({ status: 403 });
     expect(transaction).not.toHaveBeenCalled();
