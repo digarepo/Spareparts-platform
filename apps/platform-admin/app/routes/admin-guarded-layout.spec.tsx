@@ -53,6 +53,7 @@ function renderGuard(state: AdminAuthState, path: string) {
           }}
         >
           <Routes>
+            <Route path="/sign-in" element={<div>sign-in route</div>} />
             <Route element={<AdminGuardedLayout />}>
               <Route path="*" element={<div>privileged route content</div>} />
             </Route>
@@ -66,11 +67,12 @@ function renderGuard(state: AdminAuthState, path: string) {
 }
 
 describe('AdminGuardedLayout', () => {
-  it('blocks unauthenticated deep links before any route content renders', () => {
+  it('redirects unauthenticated deep links to the chrome-free sign-in route', () => {
     const { container } = renderGuard({ status: 'unauthenticated' }, '/tenants/tenant_123');
 
-    expect(container.textContent).toContain('Sign-in required');
+    expect(container.textContent).toContain('sign-in route');
     expect(container.textContent).not.toContain('privileged route content');
+    expect(container.querySelector('nav, aside')).toBeNull();
   });
 
   it('keeps loading deep links in a safe pending state', () => {

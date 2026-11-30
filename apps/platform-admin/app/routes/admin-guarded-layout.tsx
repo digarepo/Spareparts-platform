@@ -9,6 +9,7 @@
 
 import { Outlet, useLocation } from 'react-router';
 
+import { AdminAppShell } from '../components/layout';
 import { AdminShellRouteErrorBoundary } from '../components/states';
 import { RequirePlatformAccess } from '../lib/auth';
 import { findAdminRouteByPathname, isAdminPageRoute } from '../lib/navigation';
@@ -29,9 +30,11 @@ export default function AdminGuardedLayout() {
     inventoryRoute && isAdminPageRoute(inventoryRoute) ? inventoryRoute.access : undefined;
 
   return (
-    <RequirePlatformAccess requirement={requirement}>
-      <Outlet />
-    </RequirePlatformAccess>
+    <AdminAppShell>
+      <RequirePlatformAccess requirement={requirement}>
+        <Outlet />
+      </RequirePlatformAccess>
+    </AdminAppShell>
   );
 }
 

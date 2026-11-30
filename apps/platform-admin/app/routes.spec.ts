@@ -20,16 +20,26 @@ function collectConfiguredPaths(entries: readonly RouteConfigEntryShape[]): stri
   });
 }
 
+const NON_INVENTORY_PATHS = ['/sign-in'];
+
 describe('platform-admin route configuration', () => {
   it('configures every authoritative inventory route exactly once', () => {
     const configuredPaths = collectConfiguredPaths(appRoutes as RouteConfigEntryShape[]).filter(
-      (path) => path !== '*',
+      (path) => path !== '*' && !NON_INVENTORY_PATHS.includes(path),
     );
     const inventoryPaths = ADMIN_ROUTES.map((route) => route.path);
 
     expect(configuredPaths).toEqual(expect.arrayContaining(inventoryPaths));
     expect(configuredPaths).toHaveLength(inventoryPaths.length);
     expect(new Set(configuredPaths).size).toBe(inventoryPaths.length);
+  });
+
+  it('configures the unauthenticated sign-in route outside the inventory', () => {
+    const configuredPaths = collectConfiguredPaths(appRoutes as RouteConfigEntryShape[]);
+    const inventoryPaths = ADMIN_ROUTES.map((route) => route.path);
+
+    expect(configuredPaths).toContain('/sign-in');
+    expect(inventoryPaths).not.toContain('/sign-in');
   });
 
   it('adds a guarded catch-all route after the inventory routes', () => {

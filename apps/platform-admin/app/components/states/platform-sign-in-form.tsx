@@ -39,7 +39,7 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
     try {
       const response = await apiClient.post(
         '/auth/login',
-        { email, password, scopeCode: 'platform' },
+        { email: email.trim().toLowerCase(), password, scopeCode: 'platform' },
         { auth: 'none', schema: AuthResponseSchema },
       );
       storeAuthTokens({
@@ -63,8 +63,11 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
             id={`${formId}-email`}
             name="email"
             type="email"
+            autoCapitalize="none"
             autoComplete="username"
+            autoCorrect="off"
             inputMode="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}

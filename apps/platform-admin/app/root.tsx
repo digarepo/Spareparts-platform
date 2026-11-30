@@ -6,7 +6,6 @@ import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { PlatformAuthProvider } from './lib/auth';
 import { AdminQueryProvider } from './lib/query';
-import { AdminAppShell } from './components/layout';
 import { AdminRouteErrorBoundary } from './components/states';
 
 /**
@@ -79,11 +78,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
  * @returns The admin shell containing the current React Router outlet.
  */
 export default function App() {
-  return (
-    <AdminAppShell>
-      <Outlet />
-    </AdminAppShell>
-  );
+  return <Outlet />;
 }
 
 /**

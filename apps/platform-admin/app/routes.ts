@@ -8,6 +8,7 @@ import { type RouteConfig, index, layout, route } from '@react-router/dev/routes
  * modules remain thin placeholders until their dedicated feature implementation tasks.
  */
 export default [
+  route('sign-in', 'routes/sign-in.tsx'),
   layout('routes/admin-guarded-layout.tsx', [
     index('routes/home.tsx'),
     route('dashboard', 'routes/dashboard.tsx'),

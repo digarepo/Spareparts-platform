@@ -8,21 +8,13 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useLocation } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 
 import { Button } from '@spareparts/ui/components/ui/button';
 
-import {
-  AuthLoadingState,
-  ForbiddenState,
-  OperationalState,
-  PlatformSignInForm,
-  UnauthenticatedState,
-} from '@/components/states';
+import { AuthLoadingState, ForbiddenState, OperationalState } from '@/components/states';
 import { logAdminTelemetry } from '../telemetry';
-import { ADMIN_DEV_PREVIEW_ACCESS_TOKEN, isAdminAuthPreviewEnabled } from './dev-preview-auth';
 import { usePlatformAuth } from './platform-auth-context';
-import { storeAuthTokens } from './session-storage';
 import { evaluateRouteAccess, type AdminAccessRequirement } from './route-access';
 
 interface RequirePlatformAccessProps {
@@ -90,23 +82,8 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
   if (decision.kind === 'loading') return <AuthLoadingState />;
 
   if (decision.kind === 'unauthenticated') {
-    const previewAction = isAdminAuthPreviewEnabled() ? (
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => {
-          storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
-          void refreshAuth();
-        }}
-        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal"
-      >
-        Preview UI with mock access
-      </Button>
-    ) : undefined;
-
-    return (
-      <UnauthenticatedState action={<PlatformSignInForm developmentAction={previewAction} />} />
-    );
+    const returnTo = `${location.pathname}${location.search}`;
+    return <Navigate to={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   }
 
   if (decision.kind === 'forbidden') {

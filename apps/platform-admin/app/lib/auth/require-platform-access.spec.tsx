@@ -2,7 +2,7 @@
 
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setAdminTelemetryReporter, type AdminTelemetryEvent } from '../telemetry';
@@ -115,47 +115,55 @@ describe('RequirePlatformAccess telemetry', () => {
       });
     }
   });
-});
 
-describe('development auth preview entry point', () => {
-  it('shows an explicit mock-access action in development and stores only the preview sentinel when chosen', async () => {
-    window.sessionStorage.clear();
-    const refreshAuth = vi.fn(async () => undefined);
+  it('redirects unauthenticated requests to the sign-in route with a return path', async () => {
+    const events: AdminTelemetryEvent[] = [];
+    const restoreReporter = setAdminTelemetryReporter((event) => events.push(event));
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
 
     act(() => {
       root.render(
-        <MemoryRouter initialEntries={['/tenants']}>
+        <MemoryRouter initialEntries={['/tenants/tenant_123?view=full']}>
           <PlatformAuthContext.Provider
             value={{
               state: { status: 'unauthenticated' },
-              refreshAuth,
+              refreshAuth: vi.fn(async () => undefined),
               clearLocalSession: vi.fn(),
             }}
           >
-            <RequirePlatformAccess requirement={{ action: 'view', resource: 'tenants' }}>
-              <span>privileged content</span>
-            </RequirePlatformAccess>
+            <Routes>
+              <Route path="/sign-in" element={<div>sign-in route</div>} />
+              <Route
+                path="*"
+                element={
+                  <RequirePlatformAccess requirement={{ action: 'view', resource: 'tenants' }}>
+                    <span>privileged content</span>
+                  </RequirePlatformAccess>
+                }
+              />
+            </Routes>
           </PlatformAuthContext.Provider>
         </MemoryRouter>,
       );
     });
 
-    const button = Array.from(container.querySelectorAll('button')).find((candidate) =>
-      candidate.textContent?.includes('Preview UI with mock access'),
-    );
-    expect(button).toBeDefined();
-    expect(container.textContent).not.toContain('privileged content');
-
     await act(async () => {
-      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await Promise.resolve();
     });
 
-    expect(window.sessionStorage.getItem('pa.accessToken')).toBe('dev-preview-platform-access');
-    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('sign-in route');
+    expect(container.textContent).not.toContain('privileged content');
+    expect(events).toEqual([
+      {
+        feature: 'platform-access',
+        action: 'route-access-unauthenticated',
+        route: '/tenants/tenant_123',
+      },
+    ]);
 
+    restoreReporter();
     await act(async () => {
       root.unmount();
     });
