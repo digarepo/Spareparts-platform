@@ -4,6 +4,7 @@ import type { CreateReservationDto } from '../../dto/requests/create-reservation
 import type { RequestContext } from '@spareparts/contracts';
 import type { CreateReservationResponse } from '@spareparts/contracts';
 import { randomUUID } from 'crypto';
+import { DEFAULT_RESERVATION_HOLD_MS } from '../../../../policy/operational-policies';
 
 // Domain imports - using clean path aliases
 import {
@@ -132,7 +133,7 @@ export class ReservationService {
         catalogVariantId: request.catalogVariantId,
         quantity: request.quantity,
         purpose: request.purpose,
-        expiresAt: request.expiresAt || new Date(Date.now() + 60 * 60 * 1000), // 1 hour default
+        expiresAt: request.expiresAt || new Date(Date.now() + DEFAULT_RESERVATION_HOLD_MS), // 1 hour default
         createdAt: new Date(),
         referenceId: request.referenceId,
       },
