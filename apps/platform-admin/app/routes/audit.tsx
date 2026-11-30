@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  DateTimeRangePicker,
   Input,
   Label,
   Select,
@@ -29,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  type DateRange,
 } from '@spareparts/ui';
 import type { AdminAuditFilters, AdminAuditSource } from '@spareparts/contracts/admin';
 import type { Route } from './+types/audit';
@@ -75,20 +77,14 @@ const SOURCES: { id: AdminAuditSource; label: string }[] = [
   { id: 'platform', label: 'Platform actions' },
 ];
 
-function localInputToIso(value: string): string | undefined {
+function isoToDate(value: string | undefined): Date | undefined {
   if (!value) return undefined;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-function isoToLocalInput(value: string | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+function draftRange(filters: AdminAuditFilters): DateRange {
+  return { from: isoToDate(filters.from), to: isoToDate(filters.to) };
 }
 
 function errorView(error: unknown, retry: () => void) {
@@ -238,41 +234,41 @@ export default function AuditRoute() {
       <AdminSection title="Filters">
         <AdminCard title="Search filters">
           <form
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end"
             onSubmit={(event) => {
               event.preventDefault();
               applyFilters();
             }}
           >
-            <div className="grid gap-2">
-              <Label htmlFor="audit-from">From</Label>
-              <Input
-                id="audit-from"
-                type="datetime-local"
-                value={isoToLocalInput(draft.from)}
-                onChange={(event) =>
-                  setDraftField('from', localInputToIso(event.target.value))
+            <fieldset className="min-w-0 sm:col-span-2 xl:w-80">
+              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+                Time range
+              </legend>
+              <DateTimeRangePicker
+                aria-label="Time range"
+                className="h-11 sm:h-7"
+                onChange={(range) =>
+                  setDraft((current) => ({
+                    ...current,
+                    from: range?.from?.toISOString(),
+                    to: range?.to?.toISOString(),
+                  }))
                 }
+                placeholder="Select time range"
+                value={draftRange(draft)}
               />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="audit-to">To</Label>
-              <Input
-                id="audit-to"
-                type="datetime-local"
-                value={isoToLocalInput(draft.to)}
-                onChange={(event) => setDraftField('to', localInputToIso(event.target.value))}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="audit-source">Source</Label>
+            </fieldset>
+            <div className="min-w-0 xl:w-44">
+              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Source
+              </span>
               <Select
                 value={draft.source ?? 'all'}
                 onValueChange={(value) =>
                   setDraftField('source', value === 'all' ? undefined : value)
                 }
               >
-                <SelectTrigger id="audit-source">
+                <SelectTrigger aria-label="Source" className="min-h-11 w-full sm:min-h-7">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -285,15 +281,17 @@ export default function AuditRoute() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="audit-action">Action</Label>
+            <div className="min-w-0 xl:w-52">
+              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Action
+              </span>
               <Select
                 value={draft.action ?? 'all'}
                 onValueChange={(value) =>
                   setDraftField('action', value === 'all' ? undefined : value)
                 }
               >
-                <SelectTrigger id="audit-action">
+                <SelectTrigger aria-label="Action" className="min-h-11 w-full sm:min-h-7">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -308,15 +306,17 @@ export default function AuditRoute() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="audit-outcome">Outcome</Label>
+            <div className="min-w-0 xl:w-36">
+              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Outcome
+              </span>
               <Select
                 value={draft.outcome ?? 'all'}
                 onValueChange={(value) =>
                   setDraftField('outcome', value === 'all' ? undefined : value)
                 }
               >
-                <SelectTrigger id="audit-outcome">
+                <SelectTrigger aria-label="Outcome" className="min-h-11 w-full sm:min-h-7">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -326,9 +326,15 @@ export default function AuditRoute() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="audit-actor">Actor</Label>
+            <div className="min-w-0 xl:w-52">
+              <Label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="audit-actor"
+              >
+                Actor
+              </Label>
               <Input
+                className="h-11 sm:h-7"
                 id="audit-actor"
                 autoComplete="off"
                 placeholder="Exact account reference"
@@ -336,23 +342,41 @@ export default function AuditRoute() {
                 onChange={(event) => setDraftField('actor', event.target.value.trim())}
               />
             </div>
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="audit-correlation">Correlation reference</Label>
+            <div className="min-w-0 xl:w-52">
+              <Label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="audit-correlation"
+              >
+                Correlation reference
+              </Label>
               <Input
+                className="h-11 sm:h-7"
                 id="audit-correlation"
                 autoComplete="off"
-                placeholder="Exact correlation or session reference"
+                placeholder="Correlation or session reference"
                 value={draft.correlationId ?? ''}
                 onChange={(event) => setDraftField('correlationId', event.target.value.trim())}
               />
             </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <Button type="submit">Apply filters</Button>
-              <Button type="button" variant="outline" onClick={clearFilters}>
+            <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-auto xl:ml-auto">
+              <Button className="h-11 sm:h-7" type="submit">
+                Apply filters
+              </Button>
+              <Button
+                className="h-11 sm:h-7"
+                type="button"
+                variant="ghost"
+                onClick={clearFilters}
+              >
                 Clear
               </Button>
               {canAct ? (
-                <Button type="button" variant="outline" onClick={() => setSaveOpen(true)}>
+                <Button
+                  className="h-11 sm:h-7"
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSaveOpen(true)}
+                >
                   <Save aria-hidden="true" />
                   Save view
                 </Button>

@@ -6,6 +6,7 @@ import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 export default defineConfig({
   server: {
+    host: true,
     port: 3003,
     proxy: {
       '/api': {
