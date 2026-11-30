@@ -27,7 +27,7 @@ describe('audit attribution components', () => {
     expect(html).toContain('Platform operator');
     expect(html).toContain('platform');
     expect(html).toContain('dateTime="2026-11-28T12:34:56.000Z"');
-    expect(html).toContain('28 Nov 2026, 12:34:56 UTC');
+    expect(html).toContain('28 Nov 2026, 15:34:56 EAT');
     expect(html).toContain('Update search synonym governance');
     expect(html).toContain('Partially completed');
     expect(html).toContain('corr-audit-1');

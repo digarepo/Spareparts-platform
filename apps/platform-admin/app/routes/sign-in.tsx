@@ -87,17 +87,14 @@ export default function SignInRoute() {
         <Card>
           <CardHeader>
             <CardTitle>Sign in</CardTitle>
-            <CardDescription>
-              Authenticate with a platform staff account to continue.
-            </CardDescription>
+            <CardDescription>Use your staff account to continue.</CardDescription>
           </CardHeader>
           <CardContent>
             <PlatformSignInForm developmentAction={developmentAction} />
           </CardContent>
         </Card>
         <p className="text-center text-xs leading-5 text-muted-foreground">
-          Access is limited to authorized platform staff. Administrative activity is recorded in the
-          append-only audit trail.
+          Authorized staff only. Administrative activity is recorded for security.
         </p>
       </div>
     </main>

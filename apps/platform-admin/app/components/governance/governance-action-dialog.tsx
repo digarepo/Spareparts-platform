@@ -20,6 +20,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
   Button,
+  FieldDescription,
   Input,
   cn,
 } from '@spareparts/ui';
@@ -227,14 +228,12 @@ export function GovernanceTypedConfirmationInput({
       <label className="text-xs font-medium" htmlFor={inputId}>
         {config.label ?? 'Typed confirmation'}
       </label>
-      <p className="text-xs text-muted-foreground" id={instructionId}>
+      <FieldDescription id={instructionId}>
         Type <code className="font-mono text-foreground">{config.expectedText}</code> exactly to
         enable this action.
-      </p>
+      </FieldDescription>
       {config.description ? (
-        <p className="text-xs text-muted-foreground" id={descriptionId}>
-          {config.description}
-        </p>
+        <FieldDescription id={descriptionId}>{config.description}</FieldDescription>
       ) : null}
       <Input
         aria-describedby={config.description ? `${instructionId} ${descriptionId}` : instructionId}
@@ -286,6 +285,7 @@ export interface GovernanceActionDialogProps {
   cancelLabel?: string;
   /** Close label after successful completion. */
   closeLabel?: string;
+  layout?: 'stacked' | 'columns';
 }
 
 /**
@@ -334,6 +334,7 @@ export function GovernanceActionDialog({
   children,
   cancelLabel = 'Cancel',
   closeLabel = 'Close',
+  layout = 'stacked',
 }: GovernanceActionDialogProps) {
   const [typedValue, setTypedValue] = useState('');
   const completed = outcome?.status === 'success';
@@ -346,7 +347,12 @@ export function GovernanceActionDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg flex-col overflow-hidden">
+      <AlertDialogContent
+        className={cn(
+          'flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg flex-col overflow-hidden',
+          layout === 'columns' && 'data-[size=default]:sm:max-w-3xl',
+        )}
+      >
         <AlertDialogHeader>
           <AlertDialogMedia>
             <ShieldAlert aria-hidden="true" />
@@ -357,8 +363,15 @@ export function GovernanceActionDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="grid gap-3 pb-1">
-            <GovernanceActionScope items={scopeItems} requiredPermission={requiredPermission} />
-            {children}
+            <div
+              className={cn(
+                'grid items-start gap-4',
+                layout === 'columns' && 'sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]',
+              )}
+            >
+              <GovernanceActionScope items={scopeItems} requiredPermission={requiredPermission} />
+              {children ? <div className="min-w-0">{children}</div> : null}
+            </div>
             {outcome ? <GovernanceActionOutcomeNotice outcome={outcome} /> : null}
             {!completed && typedConfirmation ? (
               <GovernanceTypedConfirmationInput

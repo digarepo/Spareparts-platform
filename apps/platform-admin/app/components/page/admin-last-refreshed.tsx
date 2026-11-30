@@ -7,7 +7,8 @@
  * - **Invariants:** missing or invalid timestamps are shown as unavailable and are never guessed.
  */
 
-import { formatAuditTimestamp, toAuditIsoTimestamp } from '../../lib/audit';
+import { toAuditIsoTimestamp } from '../../lib/audit';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { cn } from '@spareparts/ui/lib/utils';
 
 /**
@@ -40,7 +41,6 @@ export function AdminLastRefreshed({
   label = 'Last refreshed',
   className,
 }: AdminLastRefreshedProps) {
-  const formatted = formatAuditTimestamp(refreshedAt);
   const iso = toAuditIsoTimestamp(refreshedAt);
 
   return (
@@ -49,13 +49,7 @@ export function AdminLastRefreshed({
       className={cn('inline-flex min-w-0 items-center gap-1.5', className)}
     >
       <span className="font-medium text-foreground">{label}:</span>
-      {formatted && iso ? (
-        <time dateTime={iso} className="break-words">
-          {formatted}
-        </time>
-      ) : (
-        <span>Not available</span>
-      )}
+      {iso ? <ActivityTimestamp value={iso} /> : <span>Not available</span>}
     </span>
   );
 }

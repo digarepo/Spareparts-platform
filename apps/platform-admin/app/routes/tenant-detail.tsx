@@ -24,6 +24,7 @@ import { Link, useParams } from 'react-router';
 import {
   Badge,
   Button,
+  FieldDescription,
   Select,
   SelectContent,
   SelectItem,
@@ -51,6 +52,7 @@ import { AdminDataDegradedBanner } from '../components/states/admin-data-degrade
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
 import { ApiError } from '../lib/api';
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '../lib/audit';
+import { statusVariant } from '../lib/status';
 import { can, usePlatformAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -338,7 +340,7 @@ export default function TenantDetailRoute() {
           <>
             <Badge variant="secondary">Platform governance</Badge>
             {detail ? (
-              <Badge variant={detail.tenant.status === 'suspended' ? 'destructive' : 'secondary'}>
+              <Badge variant={statusVariant(detail.tenant.status)}>
                 {formatTenantStatusLabel(detail.tenant.status)}
               </Badge>
             ) : null}
@@ -700,13 +702,12 @@ export default function TenantDetailRoute() {
                 disabled={mutation.isPending}
                 id="tenant-governance-reason"
                 onChange={(event) => setGovernanceReason(event.target.value)}
-                placeholder="Record the operational or policy reason for this lifecycle change"
+                placeholder="Enter a reason"
                 value={governanceReason}
               />
-              <p className="text-xs text-muted-foreground" id="tenant-governance-reason-help">
-                At least 8 characters. This reason is stored with the append-only governance audit
-                event.
-              </p>
+              <FieldDescription id="tenant-governance-reason-help">
+                At least 8 characters. Saved in the audit log.
+              </FieldDescription>
             </div>
           ) : null}
         </GovernanceActionDialog>
@@ -787,16 +788,12 @@ export default function TenantDetailRoute() {
                   disabled={flagMutation.isPending}
                   id="tenant-governance-flag-reason"
                   onChange={(event) => setFlagReason(event.target.value)}
-                  placeholder="Record the operational or policy reason for this flag change"
+                  placeholder="Enter a reason"
                   value={flagReason}
                 />
-                <p
-                  className="text-xs text-muted-foreground"
-                  id="tenant-governance-flag-reason-help"
-                >
-                  At least 8 characters. This reason is stored with the append-only governance audit
-                  event.
-                </p>
+                <FieldDescription id="tenant-governance-flag-reason-help">
+                  At least 8 characters. Saved in the audit log.
+                </FieldDescription>
               </div>
             </div>
           ) : null}

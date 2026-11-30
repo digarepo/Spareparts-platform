@@ -20,7 +20,7 @@ interface AdminPageProps {
 
 const widthClasses = {
   narrow: 'max-w-4xl',
-  default: 'max-w-7xl',
+  default: 'max-w-none',
   wide: 'max-w-[90rem]',
 } as const;
 

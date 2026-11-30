@@ -60,7 +60,7 @@ export function CheckoutPaymentSection({
           </label>
         ))}
         <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          Card payments aren't available yet — they'll appear here when the shop enables them.
+          Card payments aren't available yet. They'll appear here when the shop enables them.
         </p>
       </div>
     </fieldset>

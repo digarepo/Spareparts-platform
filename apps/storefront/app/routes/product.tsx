@@ -39,7 +39,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export function meta({ params, data }: Route.MetaArgs) {
   const name = data?.productName;
   return [
-    { title: name ? `${name} — Spareparts` : 'Part — Spareparts' },
+    { title: name ? `${name} | Spareparts` : 'Part | Spareparts' },
     ...(data?.description ? [{ name: 'description', content: data.description }] : []),
     {
       tagName: 'link',

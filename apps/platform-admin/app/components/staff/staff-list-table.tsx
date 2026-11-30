@@ -10,9 +10,9 @@
 import type { PaginationState } from '@tanstack/react-table';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { ActivityTimestamp, Badge } from '@spareparts/ui';
+import { statusVariant } from '../../lib/status';
 
-import { formatAuditTimestamp, toAuditIsoTimestamp } from '../../lib/audit';
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
 import {
@@ -29,13 +29,6 @@ const columnHelper = createAdminDataTableColumnHelper<AdminStaffListItem>();
 function formatStatusLabel(status: string) {
   const normalized = status.trim().replace(/[-_]+/g, ' ');
   return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
-}
-
-function statusVariant(status: string): 'secondary' | 'destructive' | 'outline' {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'active') return 'secondary';
-  if (normalized === 'suspended' || normalized === 'closed') return 'destructive';
-  return 'outline';
 }
 
 /** Read-only staff directory columns required by the route contract. */
@@ -81,16 +74,7 @@ export const adminStaffListColumns = columnHelper.columns([
   }),
   columnHelper.accessor('lastLoginAt', {
     header: 'Last login',
-    cell: ({ getValue }) => {
-      const value = getValue();
-      const iso = value ? toAuditIsoTimestamp(value) : undefined;
-      const label = value ? formatAuditTimestamp(value) : undefined;
-      return iso && label ? (
-        <time dateTime={iso}>{label}</time>
-      ) : (
-        <span className="text-muted-foreground">Not recorded</span>
-      );
-    },
+    cell: ({ getValue }) => <ActivityTimestamp value={getValue()} />,
     meta: { label: 'Last login', mobilePriority: 'secondary', minWidth: '13rem' },
   }),
 ]);

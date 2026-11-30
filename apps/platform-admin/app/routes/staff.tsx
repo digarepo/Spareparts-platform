@@ -12,7 +12,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw, UserPlus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge, Button, Input, Textarea } from '@spareparts/ui';
+import { Badge, Button, Checkbox, FieldDescription, Input, Textarea } from '@spareparts/ui';
 
 import type { Route } from './+types/staff';
 
@@ -201,10 +201,9 @@ export default function StaffRoute() {
       <AdminPageHeader
         eyebrow="Platform administration"
         title="Platform staff"
-        description="Read-only platform staff directory for access posture and account visibility. Use search and shareable URL filters to narrow staff records."
+        description="Manage your team’s access and account status."
         metadata={
           <>
-            <Badge variant="secondary">Read-only</Badge>
             <Badge variant="secondary">Platform scope</Badge>
             <AdminLastRefreshed refreshedAt={staffQuery.dataUpdatedAt || undefined} />
           </>
@@ -235,7 +234,7 @@ export default function StaffRoute() {
 
       <AdminSection
         title="Staff directory"
-        description="Platform staff identity, role assignments, account status, and last successful login."
+        description="Select a staff member to view details or manage access."
       >
         <div className="space-y-3">
           <AdminFilterBar
@@ -287,7 +286,7 @@ export default function StaffRoute() {
         <GovernanceActionDialog
           actionLabel="Invite staff"
           confirmDisabled={!inviteValid}
-          description="Create a new platform staff account with the selected roles and a generated temporary password. The password is shown exactly once in the outcome and must be conveyed to the staff member out of band."
+          description="Choose roles for the new staff member. You’ll receive a temporary password once. Share it with them securely."
           isSubmitting={inviteMutation.isPending}
           onConfirm={confirmInvite}
           onOpenChange={closeInvite}
@@ -316,6 +315,7 @@ export default function StaffRoute() {
               value: 'A new identity, account, credential, and role assignments are created',
             },
           ]}
+          layout="columns"
           title="Invite platform staff"
         >
           {inviteOutcome?.status === 'success' && temporaryPassword ? (
@@ -357,15 +357,13 @@ export default function StaffRoute() {
                   <div className="grid gap-1 rounded-lg border bg-muted/40 p-3">
                     {roleOptions.map((role) => (
                       <label
-                        className="flex min-h-7 cursor-pointer items-center gap-2 text-xs"
+                        className="flex min-h-11 sm:min-h-8 cursor-pointer flex-wrap items-center gap-2 text-xs"
                         key={role.code}
                       >
-                        <input
+                        <Checkbox
                           checked={inviteRoleCodes.includes(role.code)}
-                          className="size-3.5 accent-current"
                           disabled={inviteMutation.isPending}
-                          onChange={() => toggleInviteRole(role.code)}
-                          type="checkbox"
+                          onCheckedChange={() => toggleInviteRole(role.code)}
                         />
                         <span>{role.name}</span>
                         <code className="text-muted-foreground">{role.code}</code>
@@ -388,13 +386,12 @@ export default function StaffRoute() {
                   disabled={inviteMutation.isPending}
                   id="staff-invite-reason"
                   onChange={(event) => setInviteReason(event.target.value)}
-                  placeholder="Record the operational or policy reason for this invitation"
+                  placeholder="Enter a reason"
                   value={inviteReason}
                 />
-                <p className="text-xs text-muted-foreground" id="staff-invite-reason-help">
-                  At least 8 characters. This reason is stored with the append-only governance audit
-                  event.
-                </p>
+                <FieldDescription id="staff-invite-reason-help">
+                  At least 8 characters. Saved in the audit log.
+                </FieldDescription>
               </div>
             </div>
           )}

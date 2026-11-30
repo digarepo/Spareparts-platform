@@ -62,7 +62,7 @@ function AdminSidebarBrand() {
       onClick={() => {
         if (isMobile) setOpenMobile(false);
       }}
-      className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
         <ShieldCheck aria-hidden="true" className="size-4" />
@@ -97,7 +97,7 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
     <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
       <a
         href="#admin-main-content"
-        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-2 focus:ring-ring focus:outline-none"
+        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-1 focus:ring-ring focus:outline-none"
       >
         Skip to main content
       </a>

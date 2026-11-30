@@ -9,7 +9,7 @@ import { AdminPageHeader } from './admin-page-header';
 import { AdminSection } from './admin-section';
 
 describe('admin page primitives', () => {
-  it('composes a mobile-first page container with bounded desktop width', () => {
+  it('composes a mobile-first page container that fills the available desktop width', () => {
     const html = renderToStaticMarkup(
       <AdminPage>
         <div>Page content</div>
@@ -21,7 +21,7 @@ describe('admin page primitives', () => {
     expect(html).toContain('px-4');
     expect(html).toContain('sm:px-6');
     expect(html).toContain('lg:px-8');
-    expect(html).toContain('max-w-7xl');
+    expect(html).toContain('max-w-none');
   });
 
   it('renders an accessible page header hierarchy and touch-aware action layout', () => {

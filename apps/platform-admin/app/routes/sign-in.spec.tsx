@@ -57,7 +57,7 @@ describe('SignInRoute', () => {
 
     expect(container.textContent).toContain('Platform administration');
     expect(container.textContent).toContain('Sign in');
-    expect(container.textContent).toContain('Authenticate with a platform staff account');
+    expect(container.textContent).toContain('Use your staff account to continue.');
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('input[name="password"]')).not.toBeNull();
     expect(container.querySelector('nav, aside')).toBeNull();

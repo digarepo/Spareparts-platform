@@ -544,7 +544,7 @@ export function AdminDataTable<TData extends object>({
                     className={cn(
                       'rounded-xl border bg-card p-4 shadow-xs',
                       onRowClick &&
-                        'cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        'cursor-pointer transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
                     )}
                     key={row.id}
                     onClick={
@@ -649,7 +649,7 @@ export function AdminDataTable<TData extends object>({
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           aria-label={`Sort by ${columnLabel(header.column)}`}
-                          className="inline-flex min-h-7 items-center gap-1.5 rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex min-h-7 items-center gap-1.5 rounded-md font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           onClick={header.column.getToggleSortingHandler()}
                           type="button"
                         >

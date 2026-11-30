@@ -6,26 +6,16 @@
  *   input renders as em dash rather than a fabricated number.
  */
 
-const ETB = new Intl.NumberFormat('en-ET', {
-  style: 'currency',
-  currency: 'ETB',
-  currencyDisplay: 'narrowSymbol',
-});
+import {
+  formatDate as sharedFormatDate,
+  formatMoney as sharedFormatMoney,
+} from '@spareparts/ui/lib/format';
+export { formatPhone, EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
 
 export function formatMoney(amount: string | number | undefined | null): string {
-  if (amount === undefined || amount === null) return '—';
-  const value = typeof amount === 'string' ? Number.parseFloat(amount) : amount;
-  if (!Number.isFinite(value)) return '—';
-  return ETB.format(value);
+  return sharedFormatMoney(amount) ?? 'Not available';
 }
 
 export function formatDate(iso: string | undefined | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-ET', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return sharedFormatDate(iso) ?? 'Not available';
 }

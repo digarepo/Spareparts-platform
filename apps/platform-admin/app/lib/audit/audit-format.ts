@@ -1,31 +1,6 @@
 export type AuditOutcomeTone = 'success' | 'error' | 'warning' | 'neutral';
 
-export function formatAuditTimestamp(value: string | number | Date | null | undefined) {
-  if (value === null || value === undefined || value === '') {
-    return undefined;
-  }
-
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
-
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'UTC',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(date);
-
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((entry) => entry.type === type)?.value;
-
-  return `${part('day')} ${part('month')} ${part('year')}, ${part('hour')}:${part('minute')}:${part('second')} UTC`;
-}
+export { formatDateTime as formatAuditTimestamp } from '../format';
 
 export function toAuditIsoTimestamp(value: string | number | Date | null | undefined) {
   if (value === null || value === undefined || value === '') {

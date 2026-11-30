@@ -1,4 +1,6 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { z } from 'zod';
 
 import { AuthResponseSchema } from '@spareparts/contracts/iam';
 import { Button } from '@spareparts/ui/components/ui/button';
@@ -9,14 +11,19 @@ import { apiClient, ApiError, ContractValidationError } from '../../lib/api';
 import { usePlatformAuth } from '../../lib/auth/platform-auth-context';
 import { storeAuthTokens } from '../../lib/auth/session-storage';
 
+const signInSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
+  password: z.string().min(1, 'Enter your password.'),
+});
+
 function signInErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return 'The email or password is incorrect.';
     if (error.code === 'NETWORK_ERROR')
-      return 'The API is unreachable. Start the local API and try again.';
+      return 'We couldn’t connect. Check your connection and try again.';
   }
   if (error instanceof ContractValidationError) {
-    return 'The API returned an unexpected authentication response.';
+    return 'We couldn’t complete sign-in. Please try again.';
   }
   return 'Sign-in failed. Try again.';
 }
@@ -29,17 +36,37 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  function validateField(field: 'email' | 'password', value: string) {
+    const result = signInSchema.shape[field].safeParse(value);
+    setFieldErrors((previous) => ({
+      ...previous,
+      [field]: result.success ? undefined : result.error.issues[0]?.message,
+    }));
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    const parsed = signInSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      const errors = z.flattenError(parsed.error).fieldErrors;
+      setFieldErrors({ email: errors.email?.[0], password: errors.password?.[0] });
+      (errors.email ? emailRef : passwordRef).current?.focus();
+      return;
+    }
+    setFieldErrors({});
     setPending(true);
     setErrorMessage(undefined);
 
     try {
       const response = await apiClient.post(
         '/auth/login',
-        { email: email.trim().toLowerCase(), password, scopeCode: 'platform' },
+        { ...parsed.data, scopeCode: 'platform' },
         { auth: 'none', schema: AuthResponseSchema },
       );
       storeAuthTokens({
@@ -55,7 +82,7 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full space-y-4">
+    <form noValidate onSubmit={onSubmit} className="w-full space-y-4">
       <div className="grid gap-4">
         <div className="space-y-2">
           <Label htmlFor={`${formId}-email`}>Work email</Label>
@@ -68,25 +95,65 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
             autoCorrect="off"
             inputMode="email"
             spellCheck={false}
-            required
+            ref={emailRef}
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
+            disabled={pending}
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="min-h-11 sm:min-h-7"
+            onBlur={() => validateField('email', email)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setErrorMessage(undefined);
+              if (fieldErrors.email) validateField('email', event.target.value);
+            }}
+            className="min-h-11 text-base sm:text-sm"
           />
+          {fieldErrors.email ? (
+            <p id={`${formId}-email-error`} role="alert" className="text-xs text-destructive">
+              {fieldErrors.email}
+            </p>
+          ) : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${formId}-password`}>Password</Label>
-          <Input
-            id={`${formId}-password`}
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="min-h-11 sm:min-h-7"
-          />
+          <div className="relative">
+            <Input
+              ref={passwordRef}
+              id={`${formId}-password`}
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              aria-required="true"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
+              disabled={pending}
+              value={password}
+              onBlur={() => validateField('password', password)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setErrorMessage(undefined);
+                if (fieldErrors.password) validateField('password', event.target.value);
+              }}
+              className="min-h-11 pr-12 text-base sm:text-sm"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              aria-controls={`${formId}-password`}
+              onClick={() => setShowPassword((previous) => !previous)}
+              className="absolute inset-y-0 right-0 h-11 w-11"
+            >
+              {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </Button>
+          </div>
+          {fieldErrors.password ? (
+            <p id={`${formId}-password-error`} role="alert" className="text-xs text-destructive">
+              {fieldErrors.password}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -97,8 +164,11 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
       ) : null}
 
       <div className="flex flex-col gap-3">
-        <Button type="submit" disabled={pending} className="min-h-11 sm:min-h-7 w-full">
-          {pending ? 'Signing in…' : 'Sign in'}
+        <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11 w-full">
+          {pending ? (
+            <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span role="status">{pending ? 'Signing in…' : 'Sign in'}</span>
         </Button>
         {developmentAction}
       </div>

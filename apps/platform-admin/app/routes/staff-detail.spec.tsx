@@ -155,7 +155,7 @@ describe('StaffDetailRoute', () => {
     expect(container.textContent).toContain('Login Failure');
     expect(container.textContent).toContain('invalid_password');
     expect(container.textContent).toContain('203.0.113.10');
-    expect(container.textContent).toContain('Showing 1–2 of 2');
+    expect(container.textContent).toContain('Showing 1 to 2 of 2');
     expect(container.textContent).toContain('Page 1 of 1');
     expect(container.querySelector('a[href="/audit/clsk3j2x90000a1b2c3d4e5f6"]')).not.toBeNull();
     expect(container.querySelector('time[datetime="2026-11-20T10:20:30.000Z"]')).not.toBeNull();

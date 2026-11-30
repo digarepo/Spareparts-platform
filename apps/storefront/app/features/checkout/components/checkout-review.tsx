@@ -24,7 +24,7 @@ export function CheckoutReview({
       className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
     >
       <h2 className="text-sm font-semibold text-foreground">
-        Order review — {itemCount} {itemCount === 1 ? 'item' : 'items'}
+        Order review: {itemCount} {itemCount === 1 ? 'item' : 'items'}
       </h2>
 
       <ul className="flex flex-col gap-3">

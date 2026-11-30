@@ -11,6 +11,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import { Building2, SearchX } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui';
+import { statusVariant } from '../../lib/status';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -29,13 +30,6 @@ const columnHelper = createAdminDataTableColumnHelper<AdminTenantListItem>();
 function formatStatusLabel(status: string) {
   const normalized = status.trim().replace(/[-_]+/g, ' ');
   return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
-}
-
-function statusVariant(status: string): 'secondary' | 'destructive' | 'outline' {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'active') return 'secondary';
-  if (normalized === 'suspended') return 'destructive';
-  return 'outline';
 }
 
 /** Read-only tenant directory columns required by the route contract. */

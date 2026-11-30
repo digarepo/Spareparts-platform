@@ -49,9 +49,9 @@ export interface DateTimeRangePickerProps {
 
 function formatRange(value?: DateRange): string {
   if (!value?.from && !value?.to) return '';
-  if (!value.from) return value.to ? `– ${formatCalendarDateTime(value.to)}` : '';
+  if (!value.from) return value.to ? `Until ${formatCalendarDateTime(value.to)}` : '';
   const from = formatCalendarDateTime(value.from);
-  return value.to ? `${from} – ${formatCalendarDateTime(value.to)}` : `${from} –`;
+  return value.to ? `${from} to ${formatCalendarDateTime(value.to)}` : `From ${from}`;
 }
 
 function formatTime(value: Date): string {
@@ -164,8 +164,8 @@ export function DateTimeRangePicker(props: DateTimeRangePickerProps) {
         <Button
           aria-label={props['aria-label'] ?? placeholder}
           className={cn(
-            'w-full justify-start text-left font-normal',
-            !value?.from && !value?.to && 'text-muted-foreground',
+            'w-full justify-start text-left font-medium',
+            !value?.from && !value?.to && 'font-normal text-muted-foreground',
             className,
           )}
           disabled={disabled}

@@ -49,7 +49,7 @@ export function SearchPage({ query }: { query: string }) {
   if (products.isError) {
     return (
       <div className="flex flex-col gap-6">
-        <DegradedBanner message="Search is unavailable — you can still browse by category." />
+        <DegradedBanner message="Search is unavailable. You can still browse by category." />
         {taxonomies.data && <CategoryNav taxonomies={taxonomies.data.taxonomies} />}
         <AppErrorState
           error={products.error}

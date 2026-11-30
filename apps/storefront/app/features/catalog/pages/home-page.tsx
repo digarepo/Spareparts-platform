@@ -33,7 +33,7 @@ export function HomePage() {
       </section>
 
       {taxonomies.isError && (
-        <DegradedBanner message="Categories are unavailable — browse all products below." />
+        <DegradedBanner message="Categories are unavailable. Browse all products below." />
       )}
 
       {taxonomies.data && taxonomies.data.taxonomies.length > 0 && (
@@ -52,7 +52,7 @@ export function HomePage() {
           </div>
         ) : (
           <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
-            No parts listed yet — check back soon.
+            No parts listed yet. Check back soon.
           </p>
         )}
       </section>

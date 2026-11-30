@@ -7,7 +7,8 @@ import {
   IsOptional,
   Matches,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { normalizeEthiopianPhone } from '@spareparts/contracts/checkout';
 
 /**
  * Ethiopia-specific address command DTO with phone number support.
@@ -81,6 +82,9 @@ export class EthiopiaAddressCommand {
   })
   @IsString({ message: 'Phone number must be a string' })
   @IsNotEmpty({ message: 'Phone number is required for delivery' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? (normalizeEthiopianPhone(value) ?? value) : value,
+  )
   @Matches(/^\+251[79][0-9]{8}$/, {
     message: 'Phone number must be in Ethiopia format: +2519XXXXXXXX',
   })
@@ -92,6 +96,9 @@ export class EthiopiaAddressCommand {
   })
   @IsOptional()
   @IsString({ message: 'Alternative phone number must be a string' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? (normalizeEthiopianPhone(value) ?? value) : value,
+  )
   @Matches(/^\+251[79][0-9]{8}$/, {
     message: 'Alternative phone number must be in Ethiopia format (+2519XXXXXXXX or +2517XXXXXXXX)',
   })

@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { Card, CardContent } from '@spareparts/ui';
 import type { ProductView } from '../../../lib/contracts';
+import { formatMoney } from '../../../lib/format';
 import { StatusPill } from '../../../shared/components/status-pill';
 import { ROUTES } from '../../../shell/nav';
 
@@ -28,11 +29,7 @@ export function ProductCard({ product, price }: { product: ProductView; price?: 
           <div className="mt-auto flex items-center justify-between">
             {price !== undefined ? (
               <span className="text-sm font-semibold tabular-nums text-foreground">
-                {new Intl.NumberFormat('en-ET', {
-                  style: 'currency',
-                  currency: 'ETB',
-                  currencyDisplay: 'narrowSymbol',
-                }).format(price)}
+                {formatMoney(price)}
               </span>
             ) : (
               <span className="text-xs text-muted-foreground">See options</span>

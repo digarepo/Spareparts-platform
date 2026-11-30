@@ -73,9 +73,9 @@ function endOfDay(value: Date): Date {
 
 function formatRange(value?: DateRange) {
   if (!value?.from && !value?.to) return '';
-  if (!value.from) return `– ${formatCalendarDate(value.to)}`;
+  if (!value.from) return `Until ${formatCalendarDate(value.to)}`;
   const from = formatCalendarDate(value.from);
-  return value.to ? `${from} – ${formatCalendarDate(value.to)}` : `${from} –`;
+  return value.to ? `${from} to ${formatCalendarDate(value.to)}` : `From ${from}`;
 }
 
 /**
@@ -152,8 +152,8 @@ export function DateRangePicker(props: DateRangePickerProps) {
         <Button
           aria-label={props['aria-label'] ?? placeholder}
           className={cn(
-            'w-full justify-start text-left font-normal',
-            !value?.from && !value?.to && 'text-muted-foreground',
+            'w-full justify-start text-left font-medium',
+            !value?.from && !value?.to && 'font-normal text-muted-foreground',
             className,
           )}
           disabled={disabled}

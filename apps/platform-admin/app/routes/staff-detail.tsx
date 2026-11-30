@@ -22,8 +22,10 @@ import {
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import {
+  ActivityTimestamp,
   Badge,
   Button,
+  FieldDescription,
   Select,
   SelectContent,
   SelectItem,
@@ -51,6 +53,7 @@ import {
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { ApiError } from '../lib/api';
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '../lib/audit';
+import { statusVariant } from '../lib/status';
 import { can, usePlatformAuth } from '../lib/auth';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -160,13 +163,6 @@ function roleFailureOutcome(error: unknown): GovernanceActionOutcome {
 function formatLabel(value: string) {
   const normalized = value.trim().replace(/[-_]+/g, ' ');
   return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
-}
-
-function statusVariant(status: string): 'secondary' | 'destructive' | 'outline' {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'active') return 'secondary';
-  if (normalized === 'suspended' || normalized === 'closed') return 'destructive';
-  return 'outline';
 }
 
 /**
@@ -375,7 +371,7 @@ export default function StaffDetailRoute() {
       <AdminPageHeader
         eyebrow="Platform administration"
         title={detail?.staff.email ?? 'Staff detail'}
-        description="Staff access posture, platform role assignments, and bounded access history. Credentials and session material are never exposed."
+        description="Manage roles, account status, and sign-in activity."
         metadata={
           <>
             <Badge variant="secondary">Platform governance</Badge>
@@ -427,7 +423,7 @@ export default function StaffDetailRoute() {
       {errorView ? (
         <AdminSection
           title="Staff detail unavailable"
-          description="No replacement or guessed staff information is shown."
+          description="We couldn’t load this staff member’s details. Try again."
         >
           <AdminCard
             title={errorView.title}
@@ -453,10 +449,7 @@ export default function StaffDetailRoute() {
 
       {detail ? (
         <>
-          <AdminSection
-            title="Account posture"
-            description="Platform-scope account metadata. Credentials and session material are never exposed."
-          >
+          <AdminSection title="Account posture" description="Account details and recent sign-in.">
             <AdminCard icon={<KeyRound aria-hidden="true" />} title="Staff account">
               <dl className="grid gap-4 sm:grid-cols-2">
                 <DetailItem
@@ -481,15 +474,7 @@ export default function StaffDetailRoute() {
                 />
                 <DetailItem
                   label="Last successful platform login"
-                  value={
-                    detail.staff.lastLoginAt ? (
-                      <time dateTime={toAuditIsoTimestamp(detail.staff.lastLoginAt)}>
-                        {formatAuditTimestamp(detail.staff.lastLoginAt)}
-                      </time>
-                    ) : (
-                      <span className="text-muted-foreground">Not recorded</span>
-                    )
-                  }
+                  value={<ActivityTimestamp value={detail.staff.lastLoginAt} />}
                 />
               </dl>
               {canActOnStaff ? (
@@ -545,7 +530,7 @@ export default function StaffDetailRoute() {
                 </Button>
               ) : undefined
             }
-            description="Platform roles currently granted to this account. Changes require a recorded reason and are audit-tracked."
+            description="Roles determine what this staff member can access. Changes are recorded in the audit log."
             title="Role assignments"
           >
             {detail.roles.length === 0 ? (
@@ -615,10 +600,7 @@ export default function StaffDetailRoute() {
             )}
           </AdminSection>
 
-          <AdminSection
-            description="Paginated authentication events for this account, newest first. Filter by event type or outcome; entries link to audit detail when available. Session tokens and credentials are never shown."
-            title="Access events"
-          >
+          <AdminSection description="Recent sign-in activity, newest first." title="Access events">
             <AdminCard icon={<KeyRound aria-hidden="true" />} title="Account access events">
               <div className="space-y-3">
                 <AdminFilterBar
@@ -673,7 +655,7 @@ export default function StaffDetailRoute() {
                         key={event.id}
                       >
                         <div className="flex min-w-0 items-center gap-2">
-                          <Badge variant={event.success ? 'secondary' : 'destructive'}>
+                          <Badge variant={statusVariant(event.success ? 'success' : 'failed')}>
                             {event.success ? 'Success' : 'Failed'}
                           </Badge>
                           <Link
@@ -706,7 +688,7 @@ export default function StaffDetailRoute() {
                 {eventsPagination ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <p className="text-xs text-muted-foreground">
-                      Showing {eventsFrom}–{eventsTo} of {eventsPagination.total}
+                      Showing {eventsFrom} to {eventsTo} of {eventsPagination.total}
                     </p>
                     <div className="flex items-center gap-2">
                       <Select
@@ -829,13 +811,12 @@ export default function StaffDetailRoute() {
                   disabled={mutation.isPending}
                   id="staff-role-reason"
                   onChange={(event) => setReason(event.target.value)}
-                  placeholder="Record the operational or policy reason for this role change"
+                  placeholder="Enter a reason"
                   value={reason}
                 />
-                <p className="text-xs text-muted-foreground" id="staff-role-reason-help">
-                  At least 8 characters. This reason is stored with the append-only governance audit
-                  event.
-                </p>
+                <FieldDescription id="staff-role-reason-help">
+                  At least 8 characters. Saved in the audit log.
+                </FieldDescription>
               </div>
             </div>
           ) : null}
@@ -884,13 +865,12 @@ export default function StaffDetailRoute() {
                 disabled={statusMutation.isPending}
                 id="staff-status-reason"
                 onChange={(event) => setStatusReason(event.target.value)}
-                placeholder="Record the operational or policy reason for this status change"
+                placeholder="Enter a reason"
                 value={statusReason}
               />
-              <p className="text-xs text-muted-foreground" id="staff-status-reason-help">
-                At least 8 characters. This reason is stored with the append-only governance audit
-                event.
-              </p>
+              <FieldDescription id="staff-status-reason-help">
+                At least 8 characters. Saved in the audit log.
+              </FieldDescription>
             </div>
           ) : null}
         </GovernanceActionDialog>
@@ -900,7 +880,7 @@ export default function StaffDetailRoute() {
         <GovernanceActionDialog
           actionLabel="Revoke sessions"
           confirmDisabled={!revokeReasonValid}
-          description="Immediately revoke every active platform session for this staff account after the required reason and exact typed confirmation are recorded. The account must sign in again to regain access."
+          description="Sign this staff member out on all devices. They’ll need to sign in again. Enter their email and a reason to confirm."
           destructive
           isSubmitting={revokeMutation.isPending}
           onConfirm={confirmRevokeAction}
@@ -940,13 +920,12 @@ export default function StaffDetailRoute() {
                 disabled={revokeMutation.isPending}
                 id="staff-revoke-reason"
                 onChange={(event) => setRevokeReason(event.target.value)}
-                placeholder="Record the operational or policy reason for revoking sessions"
+                placeholder="Enter a reason"
                 value={revokeReason}
               />
-              <p className="text-xs text-muted-foreground" id="staff-revoke-reason-help">
-                At least 8 characters. This reason is stored with the append-only governance audit
-                event.
-              </p>
+              <FieldDescription id="staff-revoke-reason-help">
+                At least 8 characters. Saved in the audit log.
+              </FieldDescription>
             </div>
           ) : null}
         </GovernanceActionDialog>

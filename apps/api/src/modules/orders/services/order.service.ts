@@ -14,6 +14,7 @@ import { GetOrderQuery, GetCustomerOrdersQuery } from '../dto/queries/get-order.
 import { OrderResponseDto } from '../dto/responses/order-response.dto';
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
+import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
 import { Order, OrderItem, CartItem as PrismaCartItem } from '@prisma/client';
 import { Cart, CartItem as RepositoryCartItem } from '../repositories/cart.repository';
 
@@ -414,6 +415,13 @@ export class OrderService {
    * @private
    */
   private convertAddress(addressCommand: EthiopiaAddressCommand): Record<string, unknown> {
+    const phone = EthiopianPhoneSchema.safeParse(addressCommand.phoneNumber);
+    const alternative = EthiopianPhoneSchema.optional().safeParse(
+      addressCommand.alternativePhoneNumber,
+    );
+    if (!phone.success || !alternative.success) {
+      throw new BadRequestException('Enter a valid Ethiopian mobile number.');
+    }
     return {
       street: addressCommand.street,
       city: addressCommand.city,
@@ -422,8 +430,8 @@ export class OrderService {
       subCity: addressCommand.subCity,
       woreda: addressCommand.woreda,
       country: addressCommand.country,
-      phoneNumber: addressCommand.phoneNumber,
-      alternativePhoneNumber: addressCommand.alternativePhoneNumber,
+      phoneNumber: phone.data,
+      alternativePhoneNumber: alternative.data,
     };
   }
 

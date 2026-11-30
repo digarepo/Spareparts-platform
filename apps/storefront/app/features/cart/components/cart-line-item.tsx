@@ -1,4 +1,5 @@
 import type { CartLine, StaleLineDiff } from '../../../lib/cart';
+import { Input } from '@spareparts/ui';
 import { PriceDisplay } from '../../../shared/components/price-display';
 
 /**
@@ -49,13 +50,13 @@ export function CartLineItem({
         <label className="sr-only" htmlFor={`qty-${line.lineId}`}>
           Quantity
         </label>
-        <input
+        <Input
           id={`qty-${line.lineId}`}
           type="number"
           min={1}
           value={line.quantity}
           onChange={(e) => onUpdateQuantity(line.lineId, Number(e.target.value))}
-          className="h-8 w-16 rounded-md border border-input bg-transparent px-2 text-center text-sm"
+          className="h-8 w-16 bg-transparent px-2 text-center text-sm"
         />
         <PriceDisplay
           amount={line.observedUnitPrice * line.quantity}

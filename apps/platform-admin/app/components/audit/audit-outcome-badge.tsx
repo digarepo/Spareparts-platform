@@ -1,4 +1,4 @@
-import { cn } from '@spareparts/ui/lib/utils';
+import { Badge } from '@spareparts/ui';
 
 import { formatAuditOutcomeLabel, getAuditOutcomeTone, type AuditOutcomeTone } from '@/lib/audit';
 
@@ -7,25 +7,17 @@ interface AuditOutcomeBadgeProps {
   className?: string;
 }
 
-const toneClasses: Record<AuditOutcomeTone, string> = {
-  success: 'border-primary/25 bg-primary/10 text-primary',
-  error: 'border-destructive/25 bg-destructive/10 text-destructive',
-  warning: 'border-warning-border bg-warning text-warning-foreground',
-  neutral: 'border-border bg-muted text-muted-foreground',
-};
+const toneVariants = {
+  success: 'success',
+  error: 'destructive',
+  warning: 'warning',
+  neutral: 'neutral',
+} as const satisfies Record<AuditOutcomeTone, string>;
 
 export function AuditOutcomeBadge({ outcome, className }: AuditOutcomeBadgeProps) {
-  const tone = getAuditOutcomeTone(outcome);
-
   return (
-    <span
-      className={cn(
-        'inline-flex min-h-6 w-fit items-center rounded-full border px-2.5 py-0.5 text-xs leading-5 font-medium',
-        toneClasses[tone],
-        className,
-      )}
-    >
+    <Badge variant={toneVariants[getAuditOutcomeTone(outcome)]} className={className}>
       {formatAuditOutcomeLabel(outcome)}
-    </span>
+    </Badge>
   );
 }

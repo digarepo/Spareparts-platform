@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { formatDateTime } from '../lib/format';
+
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -85,7 +87,7 @@ describe('TenantsRoute', () => {
     expect(container.textContent).toContain('Acme Parts');
     expect(container.textContent).toContain('tenant_1');
     expect(container.textContent).toContain('Active');
-    expect(container.textContent).toContain('20 Nov 2026, 10:20:30 UTC');
+    expect(container.textContent).toContain(formatDateTime('2026-11-20T10:20:30Z'));
     expect(container.textContent).not.toContain('Open actions for this row');
 
     expect(fetchMock).toHaveBeenCalled();

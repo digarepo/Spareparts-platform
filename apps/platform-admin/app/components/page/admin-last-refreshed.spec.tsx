@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AdminLastRefreshed } from './admin-last-refreshed';
 
 describe('AdminLastRefreshed', () => {
-  it('renders valid refresh timestamps in UTC with a machine-readable time element', () => {
+  it('renders valid refresh timestamps in EAT with a machine-readable time element', () => {
     const html = renderToStaticMarkup(
       <AdminLastRefreshed refreshedAt="2026-01-05T14:30:45.000Z" />,
     );
@@ -12,7 +12,7 @@ describe('AdminLastRefreshed', () => {
     expect(html).toContain('Last refreshed');
     expect(html).toContain('<time');
     expect(html).toContain('dateTime="2026-01-05T14:30:45.000Z"');
-    expect(html).toContain('UTC');
+    expect(html).toContain('05 Jan 2026, 17:30:45 EAT');
     expect(html).not.toContain('Not available');
   });
 

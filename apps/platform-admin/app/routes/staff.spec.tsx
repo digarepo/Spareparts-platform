@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { formatDateTime } from '../lib/format';
+
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -127,12 +129,16 @@ describe('StaffRoute', () => {
     );
 
     expect(container.textContent).toContain('Platform staff');
-    expect(container.textContent).toContain('Read-only');
+    expect(container.textContent).toContain('Manage your team’s access and account status.');
     expect(container.textContent).toContain('platform.admin@spareparts.local');
     expect(container.textContent).toContain('01M8JBT2VY64A0HG40AY1SN3NF');
     expect(container.textContent).toContain('Platform administrator');
     expect(container.textContent).toContain('Active');
-    expect(container.textContent).toContain('29 Nov 2026, 10:20:30 UTC');
+    expect(
+      [...container.querySelectorAll('time')].some(
+        (time) => time.title === formatDateTime('2026-11-29T10:20:30Z'),
+      ),
+    ).toBe(true);
     expect(container.textContent).not.toContain('password');
     expect(container.textContent).not.toContain('token');
 
@@ -209,9 +215,10 @@ describe('StaffRoute', () => {
       emailInput.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    const roleCheckbox = [...dialog!.querySelectorAll('input[type="checkbox"]')].find((input) =>
+    const roleCheckbox = [...dialog!.querySelectorAll('[role="checkbox"]')].find((input) =>
       input.closest('label')?.textContent?.includes('Platform Auditor'),
-    ) as HTMLInputElement;
+    ) as HTMLButtonElement;
+    expect(roleCheckbox.dataset.slot).toBe('checkbox');
     await act(async () => roleCheckbox.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
     const reasonInput = dialog!.querySelector('#staff-invite-reason') as HTMLTextAreaElement;

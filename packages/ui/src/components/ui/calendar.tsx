@@ -162,7 +162,7 @@ function Calendar({
           {view === 'days' &&
             navDate.toLocaleString(localeCode, { month: 'short', year: 'numeric' })}
           {view === 'months' && viewYear}
-          {view === 'years' && `${yearPageStart} – ${yearPageStart + 11}`}
+          {view === 'years' && `${yearPageStart} to ${yearPageStart + 11}`}
         </Button>
 
         <Button

@@ -8,8 +8,10 @@ import {
 } from './audit-format';
 
 describe('audit formatting conventions', () => {
-  it('formats timestamps consistently in UTC', () => {
-    expect(formatAuditTimestamp('2026-11-28T12:34:56.000Z')).toBe('28 Nov 2026, 12:34:56 UTC');
+  it('formats timestamps in EAT while keeping machine-readable timestamps in UTC', () => {
+    expect(formatAuditTimestamp('2026-11-28T12:34:56.000Z', 'Africa/Addis_Ababa')).toBe(
+      '28 Nov 2026, 15:34:56 EAT',
+    );
     expect(toAuditIsoTimestamp('2026-11-28T12:34:56.000Z')).toBe('2026-11-28T12:34:56.000Z');
   });
 

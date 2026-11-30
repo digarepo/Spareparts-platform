@@ -38,7 +38,7 @@ export function NotificationsPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-xl font-semibold tracking-tight text-foreground">Notifications</h1>
-      <DegradedBanner message="Notifications aren't delivered yet — order status is always available on your orders page." />
+      <DegradedBanner message="Notifications aren't delivered yet. Order status is always available on your orders page." />
       <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
         No notifications yet. When order updates arrive, they'll appear here with the event that
         triggered them.

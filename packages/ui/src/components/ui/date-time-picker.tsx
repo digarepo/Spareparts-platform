@@ -171,8 +171,8 @@ export function DateTimePicker(props: DateTimePickerProps) {
         <Button
           aria-label={props['aria-label'] ?? placeholder}
           className={cn(
-            'w-full justify-start text-left font-normal',
-            !value && 'text-muted-foreground',
+            'w-full justify-start text-left font-medium',
+            !value && 'font-normal text-muted-foreground',
             className,
           )}
           disabled={disabled}

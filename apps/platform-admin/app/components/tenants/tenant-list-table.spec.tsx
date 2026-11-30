@@ -57,7 +57,7 @@ describe('AdminTenantListTable', () => {
     expect(html).toContain('tenant_1');
     expect(html).toContain('Active');
     expect(html).toContain('Suspended');
-    expect(html).toContain('20 Nov 2026, 10:20:30 UTC');
+    expect(html).toContain('20 Nov 2026, 13:20:30 EAT');
     expect(html).toContain('dateTime="2026-11-20T10:20:30.000Z"');
     expect(html).toContain('Open tenant detail for Acme Parts');
     expect(html).toContain('tabindex="0"');
