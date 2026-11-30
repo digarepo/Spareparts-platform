@@ -17,6 +17,7 @@ import {
   AdminPageHeader,
   AdminSection,
 } from '../components/page';
+import { PolicyHistory } from '../components/policy-history';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -130,6 +131,8 @@ export default function PoliciesRoute() {
                       onClick={() => {
                         const next = new URLSearchParams(params);
                         next.set('policy', policy.id);
+                        next.delete('from');
+                        next.delete('to');
                         setParams(next);
                       }}
                     >
@@ -141,31 +144,34 @@ export default function PoliciesRoute() {
             </AdminSection>
             <AdminSection title="Policy details">
               {selected ? (
-                <AdminCard title={selected.name} description={selected.description}>
-                  <dl className="grid gap-4 sm:grid-cols-2">
-                    {selected.settings.map((setting) => (
-                      <div key={setting.key} className="min-w-0">
-                        <dt className="text-xs font-normal text-muted-foreground">
-                          {setting.label}
-                        </dt>
-                        <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
-                          {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
-                          <span className="text-sm font-normal">
-                            {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
-                          </span>
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className="mt-5 space-y-2 border-t pt-4">
-                    <h3 className="text-sm font-medium">Applies to</h3>
-                    <p className="text-sm text-muted-foreground">{selected.scope}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Changes to these rules require a platform configuration update. Editing is not
-                      available here.
-                    </p>
-                  </div>
-                </AdminCard>
+                <div className="min-w-0 space-y-4">
+                  <AdminCard title={selected.name} description={selected.description}>
+                    <dl className="grid gap-4 sm:grid-cols-2">
+                      {selected.settings.map((setting) => (
+                        <div key={setting.key} className="min-w-0">
+                          <dt className="text-xs font-normal text-muted-foreground">
+                            {setting.label}
+                          </dt>
+                          <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
+                            {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
+                            <span className="text-sm font-normal">
+                              {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
+                            </span>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <div className="mt-5 space-y-2 border-t pt-4">
+                      <h3 className="text-sm font-medium">Applies to</h3>
+                      <p className="text-sm text-muted-foreground">{selected.scope}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Changes to these rules require a platform configuration update. Editing is
+                        not available here.
+                      </p>
+                    </div>
+                  </AdminCard>
+                  <PolicyHistory key={selected.id} policyId={selected.id} />
+                </div>
               ) : (
                 <AdminCard title="Policy not found">
                   <p className="text-sm text-muted-foreground">

@@ -33,6 +33,21 @@ model Tenant {
   @@index([status, createdAt])
 }
 
+model PolicyDeploymentSnapshot {
+  id            String   @id
+  policyId      String   @map("policy_id")
+  deploymentRef String   @map("deployment_ref")
+  actor         String
+  reason        String
+  correlationId String   @map("correlation_id")
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+  snapshot      Json
+
+  @@unique([deploymentRef, policyId])
+  @@index([policyId, recordedAt, id])
+  @@map("policy_deployment_snapshots")
+}
+
 /// *
 ///  * Append-only tenant governance transition log.
 ///  *

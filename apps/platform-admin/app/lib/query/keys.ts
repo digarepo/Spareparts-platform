@@ -34,6 +34,10 @@ export const adminQueryKeys = {
   policies: (filters: QueryFilters = {}) =>
     [...adminQueryKeys.all, 'policies', 'list', stableFilters(filters)] as const,
   policy: (policyId: string) => [...adminQueryKeys.all, 'policies', 'detail', policyId] as const,
+  policyHistory: (policyId: string) =>
+    [...adminQueryKeys.all, 'policies', 'history', policyId] as const,
+  policyDiff: (policyId: string, from: string, to: string) =>
+    [...adminQueryKeys.all, 'policies', 'diff', policyId, from, to] as const,
   searchGovernance: () => [...adminQueryKeys.all, 'search-governance'] as const,
   payments: (filters: QueryFilters = {}) =>
     [...adminQueryKeys.all, 'payments', 'list', stableFilters(filters)] as const,
