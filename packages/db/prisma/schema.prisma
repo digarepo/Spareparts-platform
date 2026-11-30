@@ -49,6 +49,52 @@ model PolicyDeploymentSnapshot {
 }
 
 /// *
+///  * Append-only platform audit records for governance-adjacent actions that
+///  * do not have a dedicated audit table (for example audit exports).
+///  *
+///  * Notes:
+///  * - Written only by server-side platform-scoped actions.
+///  * - Append-only at the database layer via an immutability trigger.
+///  * - `detail` holds a redacted, bounded JSON summary; never raw payloads
+///    or customer/tenant data.
+model PlatformAuditEvent {
+  id             String   @id
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  outcome        String   @default("succeeded")
+  entityType     String?  @map("entity_type")
+  entityId       String?  @map("entity_id")
+  detail         Json?
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("platform_audit_events")
+}
+
+/// *
+///  * Per-staff saved filter sets for the platform audit explorer.
+///  *
+///  * Notes:
+///  * - Rows are readable and writable only by the owning platform account.
+///  * - `filters` must validate against the bounded audit query contract
+///    before persistence; unsafe queries are rejected at the API boundary.
+model AdminAuditSavedView {
+  id        String   @id
+  accountId String   @map("account_id")
+  name      String
+  filters   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([accountId, name])
+  @@index([accountId, createdAt])
+  @@map("admin_audit_saved_views")
+}
+
+/// *
 ///  * Append-only tenant governance transition log.
 ///  *
 ///  * Notes:

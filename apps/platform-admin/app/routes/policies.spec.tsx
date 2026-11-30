@@ -319,17 +319,36 @@ describe('PoliciesRoute', () => {
       },
     ],
   };
+  const auditDetail = {
+    event: {
+      ref: `policy:${entry.id}`,
+      source: 'policy',
+      occurredAt: '2026-11-30T10:00:00.000Z',
+      actor: 'ci:production',
+      action: 'policy_deployment',
+      outcome: 'succeeded',
+      reason: 'Approved release',
+      correlationId: '01KAY8H4A00000000000000001',
+      entityType: 'policy',
+      entityReference: 'cart-lifetime',
+    },
+    fields: [
+      { key: 'deployment', label: 'Deployment', value: 'release-1' },
+      { key: 'policy', label: 'Policy', value: 'Cart lifetime' },
+    ],
+  };
   it('opens an audit destination containing actual policy evidence', async () => {
-    const { container } = await renderRoute({ event: entry }, 200, `/audit/${entry.id}`);
-    expect(container.textContent).toContain('Deployment recorded');
+    const { container } = await renderRoute(auditDetail, 200, `/audit/${entry.id}`);
+    expect(container.textContent).toContain('policy_deployment');
+    expect(container.textContent).toContain('release-1');
     expect(container.textContent).toContain('ci:production');
     expect(container.textContent).toContain(entry.correlationId);
     expect(container.querySelector('time')?.getAttribute('datetime')).not.toBeNull();
-    expect(container.querySelector('a[href="/policies?policy=cart-lifetime"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/audit"]')).not.toBeNull();
   });
   it('hides audit evidence on revoked access and shows missing records honestly', async () => {
     const { container, client, fetchMock } = await renderRoute(
-      { event: entry },
+      auditDetail,
       200,
       `/audit/${entry.id}`,
     );
@@ -354,7 +373,7 @@ describe('PoliciesRoute', () => {
       404,
       `/audit/${entry.id}`,
     );
-    expect(container.textContent).not.toContain('Deployment recorded');
+    expect(container.textContent).not.toContain('policy_deployment');
     expect(container.textContent).not.toContain('ci:production');
   });
   it('renders a structured diff from a shareable selection', async () => {

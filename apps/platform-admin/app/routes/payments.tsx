@@ -141,7 +141,11 @@ export default function PaymentsRoute() {
       ) : null}
 
       <AdminSection title="Aggregate metrics">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Metrics window">
+        <div
+          className="mb-4 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Metrics window"
+        >
           {WINDOWS.map((option) => (
             <Button
               key={option.id}

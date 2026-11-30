@@ -2,21 +2,29 @@
  * Defines the guarded `audit-detail` admin route module.
  *
  * @remarks
- * The leaf feature is intentionally a placeholder until its dedicated implementation task.
- * Access is enforced by the parent guarded layout before this module renders.
+ * Read-only drilldown for a single audit event from the normalized feed.
+ * The event reference carries its source (`<source>:<id>`); bare ids resolve
+ * to policy deployment records for backward compatibility.
  */
 
 import type { Route } from './+types/audit-detail';
 
 import { Link, useParams } from 'react-router';
-import { Button, Skeleton } from '@spareparts/ui';
-import { AdminCard, AdminPage, AdminPageHeader, AdminLastRefreshed } from '../components/page';
+import { Badge, Button, Skeleton } from '@spareparts/ui';
+import {
+  AdminCard,
+  AdminLastRefreshed,
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
 import { formatDateTime } from '../lib/format';
-import { useAdminPolicyAuditQuery } from '../lib/policies';
 import { getAdminRouteMeta } from '../lib/navigation';
+import { useAdminAuditEventQuery } from '../lib/audit';
+import { statusVariant } from '../lib/status';
 
 /**
  * Provides conservative document metadata for the `audit-detail` route.
@@ -29,13 +37,13 @@ export function meta(_: Route.MetaArgs) {
 }
 
 /**
- * Renders the guarded placeholder for the `audit-detail` administrative area.
+ * Renders the audit event detail for the `audit-detail` administrative area.
  *
- * @returns The route placeholder composed from the authoritative inventory.
+ * @returns Attribution, outcome, correlation, and safe related-entity fields.
  */
 export default function AuditDetailRoute() {
   const { eventId = '' } = useParams();
-  const query = useAdminPolicyAuditQuery(eventId);
+  const query = useAdminAuditEventQuery(eventId || null);
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
     Boolean(query.data),
@@ -44,24 +52,19 @@ export default function AuditDetailRoute() {
   const event = data?.event;
   const error = query.isError && !data ? describeAdminError(query.error) : undefined;
   const refresh = () => void query.refetch();
+
   return (
     <AdminPage>
       <AdminPageHeader
         title="Audit record"
         eyebrow="Platform administration"
         description={
-          event
-            ? `Deployment snapshot for ${event.snapshot.name}.`
-            : 'Review recorded deployment evidence.'
+          event ? `${event.action} (${event.source})` : 'Review a recorded audit event.'
         }
         metadata={data ? <AdminLastRefreshed refreshedAt={query.dataUpdatedAt} /> : undefined}
         actions={
           <Button asChild variant="outline">
-            <Link
-              to={event ? `/policies?policy=${encodeURIComponent(event.snapshot.id)}` : '/policies'}
-            >
-              Back to policies
-            </Link>
+            <Link to="/audit">Back to audit explorer</Link>
           </Button>
         }
       />
@@ -81,7 +84,7 @@ export default function AuditDetailRoute() {
       {error ? (
         <AdminCard title={error.title} description={error.description}>
           {error.correlationId ? (
-            <p className="break-all text-xs">Reference: {error.correlationId}</p>
+            <p className="break-all font-mono text-xs">Reference: {error.correlationId}</p>
           ) : null}
           {error.retryable ? (
             <Button className="mt-4" variant="outline" onClick={refresh}>
@@ -91,55 +94,67 @@ export default function AuditDetailRoute() {
         </AdminCard>
       ) : null}
       {event ? (
-        <>
-          <AdminCard
-            title="Deployment recorded"
-            description="This record confirms the captured values, not the exact time they took effect."
-          >
+        <AdminSection title="Event detail">
+          <AdminCard title={event.action} description="Recorded audit evidence.">
             <dl className="grid gap-4 sm:grid-cols-2">
-              {[
-                ['Deployment', event.deploymentRef],
-                ['Recorded by', event.actor],
-                ['Reason', event.reason],
-                ['Record ID', event.id],
-                ['Correlation reference', event.correlationId],
-              ].map(([label, value]) => (
-                <div key={label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="mt-1 break-words text-sm">{value}</dd>
-                </div>
-              ))}
               <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Recorded at</dt>
-                <dd className="mt-1 text-sm">
-                  <time dateTime={event.recordedAt}>{formatDateTime(event.recordedAt)}</time>
+                <dt className="text-xs text-muted-foreground">Source</dt>
+                <dd className="mt-1">
+                  <Badge variant="neutral">{event.source}</Badge>
                 </dd>
               </div>
-            </dl>
-          </AdminCard>
-          <AdminCard title={event.snapshot.name} description={event.snapshot.description}>
-            <p className="mb-4 text-sm text-muted-foreground">{event.snapshot.scope}</p>
-            <dl className="grid gap-4 sm:grid-cols-2">
-              {event.snapshot.settings.map((setting) => (
-                <div key={setting.key} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{setting.label}</dt>
-                  <dd className="mt-1 break-words text-sm font-medium tabular-nums">
-                    {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
-                    {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
-                  </dd>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Outcome</dt>
+                <dd className="mt-1">
+                  <Badge variant={statusVariant(event.outcome)}>{event.outcome}</Badge>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Actor</dt>
+                <dd className="mt-1 break-all font-mono text-sm">{event.actor}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Occurred at</dt>
+                <dd className="mt-1 text-sm">
+                  <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Correlation reference</dt>
+                <dd className="mt-1 break-all font-mono text-sm">
+                  {event.correlationId ?? 'Not recorded'}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Reason</dt>
+                <dd className="mt-1 break-words text-sm">{event.reason ?? 'Not recorded'}</dd>
+              </div>
+              {event.entityType ? (
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Entity type</dt>
+                  <dd className="mt-1 text-sm">{event.entityType}</dd>
+                </div>
+              ) : null}
+              {event.entityReference ? (
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Entity reference</dt>
+                  <dd className="mt-1 break-all font-mono text-sm">{event.entityReference}</dd>
+                </div>
+              ) : null}
+              {data?.fields.map((field) => (
+                <div key={field.key} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{field.label}</dt>
+                  <dd className="mt-1 break-words text-sm">{field.value}</dd>
                 </div>
               ))}
             </dl>
-            <Button
-              className="mt-4"
-              disabled={query.isFetching}
-              variant="outline"
-              onClick={refresh}
-            >
-              {query.isFetching ? 'Refreshing…' : 'Refresh record'}
-            </Button>
+            <div className="mt-5 border-t pt-4">
+              <Button disabled={query.isFetching} variant="outline" onClick={refresh}>
+                {query.isFetching ? 'Refreshing…' : 'Refresh record'}
+              </Button>
+            </div>
           </AdminCard>
-        </>
+        </AdminSection>
       ) : null}
     </AdminPage>
   );
