@@ -25,6 +25,8 @@ describe('platform admin route inventory', () => {
       '/audit',
       '/audit/:eventId',
       '/system/health',
+      '/profile',
+      '/settings',
       '/staff',
       '/staff/:staffId',
       '/roles',

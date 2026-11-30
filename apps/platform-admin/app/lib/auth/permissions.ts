@@ -8,6 +8,7 @@ export const ADMIN_RESOURCES = [
   'payments',
   'audit',
   'system-health',
+  'profile',
 ] as const;
 
 export type AdminResource = (typeof ADMIN_RESOURCES)[number];

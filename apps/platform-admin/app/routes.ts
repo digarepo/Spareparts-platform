@@ -23,6 +23,8 @@ export default [
     route('audit', 'routes/audit.tsx'),
     route('audit/:eventId', 'routes/audit-detail.tsx'),
     route('system/health', 'routes/system-health.tsx'),
+    route('profile', 'routes/profile.tsx'),
+    route('settings', 'routes/settings.tsx'),
     route('*', 'routes/not-found.tsx'),
   ]),
 ] satisfies RouteConfig;

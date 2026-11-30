@@ -5,3 +5,4 @@ export * from './roles';
 export * from './staff';
 export * from './tenants';
 export * from './system-health';
+export * from './profile';

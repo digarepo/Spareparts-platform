@@ -12,6 +12,7 @@ import { Badge } from '@spareparts/ui/components/ui/badge';
 import { SidebarTrigger } from '@spareparts/ui/components/ui/sidebar';
 
 import { isAdminDevPreviewUser, usePlatformAuth } from '../../lib/auth';
+import { AdminUserMenu } from './admin-user-menu';
 import { PlatformScopeBadge } from './platform-scope-badge';
 
 /**
@@ -49,6 +50,7 @@ export function AdminShellHeader() {
             </Badge>
           ) : null}
           <PlatformScopeBadge />
+          <AdminUserMenu />
         </div>
       </div>
     </header>

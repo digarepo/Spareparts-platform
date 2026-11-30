@@ -95,6 +95,29 @@ model AdminAuditSavedView {
 }
 
 /// *
+///  * Personal profile details for a platform staff account.
+///  *
+///  * Notes:
+///  * - One row per platform account; created on first profile save.
+///  * - Writable only by the owning account; readable by platform actors so
+///    staff administration can show names for attribution.
+///  * - Phone is stored canonical E.164; normalization happens at the contract
+///    boundary before persistence.
+model StaffProfile {
+  accountId  String   @id @map("account_id")
+  firstName  String?  @map("first_name")
+  middleName String?  @map("middle_name")
+  lastName   String?  @map("last_name")
+  phone      String?
+  jobTitle   String?  @map("job_title")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("staff_profiles")
+}
+
+/// *
 ///  * Append-only tenant governance transition log.
 ///  *
 ///  * Notes:
@@ -484,6 +507,7 @@ model Account {
   accountRoles          AccountRole[]
   sessions              Session[]
   staffGovernanceEvents StaffGovernanceEvent[]
+  staffProfile          StaffProfile?
 }
 
 /// *

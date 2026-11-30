@@ -6,6 +6,13 @@
 
 BEGIN;
 
+-- Personal-surface permissions; granted to every platform role so all staff
+-- accounts can read and maintain their own profile.
+INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "updatedAt") VALUES
+  ('view:profile', 'platform', 'view', 'View own staff profile', now(), now()),
+  ('act:profile', 'platform', 'act', 'Edit own staff profile', now(), now())
+ON CONFLICT (code) DO NOTHING;
+
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
   ('platform_admin', 'platform', 'Platform Admin',
    'Full platform control; assign sparingly.', now(), now()),
@@ -52,6 +59,17 @@ WITH grants(role_code, permission_code) AS (
     ('platform_operations', 'view:system-health'),
     ('platform_operations', 'act:tenants'),
     ('platform_operations', 'act:search-governance'),
+    -- Personal profile surfaces for every platform role.
+    ('platform_admin', 'view:profile'),
+    ('platform_admin', 'act:profile'),
+    ('platform_auditor', 'view:profile'),
+    ('platform_auditor', 'act:profile'),
+    ('platform_support', 'view:profile'),
+    ('platform_support', 'act:profile'),
+    ('platform_operations', 'view:profile'),
+    ('platform_operations', 'act:profile'),
+    ('platform_security_admin', 'view:profile'),
+    ('platform_security_admin', 'act:profile'),
     -- Security admin: access governance and audit export only.
     ('platform_security_admin', 'view:dashboard'),
     ('platform_security_admin', 'view:staff'),

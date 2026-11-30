@@ -125,14 +125,14 @@ Principles (fail closed, already enforced by the permission system):
 
 ## 8. Implementation order (easiest → complex)
 
-1. **Role taxonomy seed** — new Permission/Role/RolePermission rows + doc.
-2. **Sign-out / user menu** — shell header menu calling `/auth/logout`.
+1. **Role taxonomy seed** — new Permission/Role/RolePermission rows + doc. *(done: `packages/db/ops/platform-staff-roles.sql`)*
+2. **Sign-out / user menu** — shell header menu calling `/auth/logout`. *(done: `admin-user-menu.tsx`; revokes the refresh-token session server-side, then clears the local session)*
 3. **Staff profile** — `staff_profiles` table + RLS, self-service profile
-   page, display name in shell + staff directory.
+   page, display name in shell + staff directory. *(done: `/admin/profile` self-service API gated by `view:profile`/`act:profile`, `/profile` and `/settings` routes. Staff-directory display-name integration remains.)*
 4. **Password policy** — history table, expiry, must-change flag + forced
    change flow.
 5. **System settings surface** — personal settings route + admin settings
-   entry (read-only catalog of platform-level configuration).
+   entry (read-only catalog of platform-level configuration). *(personal `/settings` route landed with truthful security-status placeholders)*
 6. **MFA TOTP** — enrollment, challenge sign-in, recovery codes, admin reset.
 
 Each step: contracts → service → UI → tests → verify → commit.

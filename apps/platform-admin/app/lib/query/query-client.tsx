@@ -14,6 +14,7 @@ export const ADMIN_QUERY_STALE_TIME = {
   payments: 15_000,
   audit: 15_000,
   systemHealth: 10_000,
+  profile: 30_000,
 } as const;
 
 export function shouldRetryAdminQuery(failureCount: number, error: unknown): boolean {
