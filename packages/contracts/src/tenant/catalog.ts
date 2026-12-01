@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { TenantProductMediaEntrySchema } from './media';
+
 /**
  * Tenant catalog contracts (products list, detail, and governed edits).
  *
@@ -72,6 +74,8 @@ export const TenantProductDetailResponseSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   variants: z.array(TenantProductVariantSchema),
+  /** Ordered media associations; position 0 is the primary visual. */
+  media: z.array(TenantProductMediaEntrySchema),
 });
 export type TenantProductDetailResponse = z.infer<typeof TenantProductDetailResponseSchema>;
 

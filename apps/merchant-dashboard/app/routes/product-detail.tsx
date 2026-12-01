@@ -31,6 +31,7 @@ import {
   MerchantButton,
 } from '../components/page';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
+import { ProductMediaSection } from '../components/catalog/product-media-section';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
@@ -366,6 +367,18 @@ export default function ProductDetailRoute() {
           </MerchantSection>
 
           <MerchantSection
+            title="Media"
+            description="Product photos and videos in storefront display order. The first image is the primary visual."
+          >
+            <ProductMediaSection
+              productId={product.id}
+              media={product.media}
+              canEdit={canEdit}
+              mutationsSuppressed={mutationsSuppressed}
+            />
+          </MerchantSection>
+
+          <MerchantSection
             title="Pricing and variants"
             description="Interim pricing per variant. A missing price means the item is not currently purchasable."
           >
@@ -427,6 +440,7 @@ export default function ProductDetailRoute() {
           open
           outcome={outcome}
           pendingLabel="Saving…"
+          layout="columns"
           requiredPermission="act:catalog"
           scopeItems={[
             { label: 'Product', value: product?.name ?? '' },

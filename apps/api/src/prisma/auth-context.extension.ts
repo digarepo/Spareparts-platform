@@ -232,6 +232,9 @@ const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>
   Variant: ['findUnique', 'findFirst', 'findMany'],
   Taxonomy: ['findUnique', 'findFirst', 'findMany'],
   ProductTaxonomy: ['findUnique', 'findFirst', 'findMany'],
+  // Active media assets are public-read capability objects (Domain G2 §4.4).
+  MediaAsset: ['findUnique', 'findFirst', 'findMany'],
+  ProductMedia: ['findUnique', 'findFirst', 'findMany'],
 };
 
 function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {

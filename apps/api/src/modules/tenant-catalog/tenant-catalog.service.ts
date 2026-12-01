@@ -23,6 +23,7 @@ import {
 } from '@spareparts/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { TenantMediaService } from './media/tenant-media.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 
 /**
@@ -51,7 +52,10 @@ const TERMINAL_STATUSES = new Set(['draft', 'published', 'inactive']);
  */
 @Injectable()
 export class TenantCatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mediaService: TenantMediaService,
+  ) {}
 
   private requireTenant(auth: AuthContext): string {
     if (auth.scope !== 'tenant' || !auth.tenantId) {
@@ -131,7 +135,8 @@ export class TenantCatalogService {
     if (!product) {
       throw new NotFoundException('Product not found');
     }
-    return TenantProductDetailResponseSchema.parse(this.toDetail(product));
+    const media = await this.mediaService.listForProduct(product.id, tenantId);
+    return TenantProductDetailResponseSchema.parse({ ...this.toDetail(product), media });
   }
 
   /**
@@ -243,8 +248,9 @@ export class TenantCatalogService {
       return { detail: refreshed, statusHistoryId };
     });
 
+    const media = await this.mediaService.listForProduct(result.detail.id, tenantId);
     return TenantProductUpdateResponseSchema.parse({
-      product: this.toDetail(result.detail),
+      product: { ...this.toDetail(result.detail), media },
       auditReference: result.statusHistoryId ?? correlationId,
       correlationReference: correlationId,
     });
@@ -342,7 +348,7 @@ export class TenantCatalogService {
     });
 
     return TenantProductCreateResponseSchema.parse({
-      product: this.toDetail(detail.product),
+      product: { ...this.toDetail(detail.product), media: [] },
       auditReference: detail.auditId,
       correlationReference: correlationId,
     });

@@ -319,6 +319,7 @@ model Product {
   statusRelation ProductStatus          @relation(fields: [status], references: [code])
   tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statusHistory  ProductStatusHistory[]
+  media          ProductMedia[]
   taxonomy       ProductTaxonomy[]
   variants       Variant[]
 
@@ -1803,4 +1804,61 @@ model OrderStatusHistory {
   @@index([tenantId, changedAt]) // For tenant analytics
   @@index([orderId, changedAt]) // For order timeline
   @@map("order_status_history")
+}
+
+/// *
+///  * Tenant-owned binary media artifact (image or video).
+///  *
+///  * Notes:
+///  * - Binary objects live in object storage, never in Postgres
+///  * - Objects are immutable; replacing a visual means a new asset
+///  * - Lifecycle: pending_upload -> active -> deleted (soft)
+model MediaAsset {
+  id          String    @id
+  tenantId    String    @map("tenant_id")
+  kind        String
+  status      String    @default("pending_upload")
+  contentType String    @map("content_type")
+  byteSize    BigInt    @map("byte_size")
+  objectKey   String    @unique @map("object_key")
+  altText     String?   @map("alt_text")
+  widthPx     Int?      @map("width_px")
+  heightPx    Int?      @map("height_px")
+  durationMs  Int?      @map("duration_ms")
+  createdBy   String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  productMedia ProductMedia[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("media_assets")
+}
+
+/// *
+///  * Association linking one media asset to one product with display ordering.
+///  *
+///  * Notes:
+///  * - position 0 is the primary visual; no separate isPrimary flag
+///  * - variantId is reserved for future variant-level media, unused in v1
+model ProductMedia {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  productId    String   @map("product_id")
+  mediaAssetId String   @map("media_asset_id")
+  variantId    String?  @map("variant_id")
+  position     Int
+  altText      String?  @map("alt_text")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, mediaAssetId])
+  @@unique([productId, position])
+  @@index([tenantId, productId])
+  @@map("product_media")
 }

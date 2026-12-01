@@ -282,6 +282,7 @@ export default function ProductsRoute() {
           open
           outcome={createOutcome}
           pendingLabel="Creating product…"
+          layout="columns"
           requiredPermission="act:catalog"
           scopeItems={[
             { label: 'Product', value: nameInput.trim() || 'Not provided' },

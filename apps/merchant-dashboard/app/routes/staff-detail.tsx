@@ -9,7 +9,7 @@
  */
 
 import { useState } from 'react';
-import { ArrowLeft, KeyRound, ShieldMinus, ShieldPlus, UserX, UserCheck } from 'lucide-react';
+import { ArrowLeft, KeyRound, ShieldCheck, ShieldMinus, ShieldPlus, UserRound, UserX, UserCheck } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
 import { Badge, Checkbox, FieldDescription, Textarea } from '@spareparts/ui';
@@ -22,6 +22,8 @@ import {
 } from '../components/governance/governance-action-dialog';
 import {
   CopyableId,
+  DetailItem,
+  MerchantCard,
   MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
@@ -192,38 +194,31 @@ export default function StaffDetailRoute() {
       {member ? (
         <>
           <MerchantSection title="Identity" description="Account identity and activity.">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs text-muted-foreground">Email</dt>
-                <dd className="break-all">{member.email}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Account ID</dt>
-                <dd><CopyableId value={member.id} label="account ID" /></dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Joined</dt>
-                <dd><ActivityTimestamp value={member.createdAt} /></dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Last login</dt>
-                <dd><ActivityTimestamp value={member.lastLoginAt} /></dd>
-              </div>
-            </dl>
+            <MerchantCard icon={<UserRound aria-hidden="true" />} title="Staff account">
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <DetailItem label="Email" value={<span className="break-all">{member.email}</span>} />
+                <DetailItem
+                  label="Name"
+                  value={member.displayName ?? <span className="text-muted-foreground">Not set</span>}
+                />
+                <DetailItem label="Account ID" value={<CopyableId value={member.id} label="account ID" />} />
+                <DetailItem
+                  label="Status"
+                  value={
+                    <Badge variant={statusVariant(member.status)}>{formatStatusLabel(member.status)}</Badge>
+                  }
+                />
+                <DetailItem label="Joined" value={<ActivityTimestamp value={member.createdAt} />} />
+                <DetailItem label="Last login" value={<ActivityTimestamp value={member.lastLoginAt} />} />
+              </dl>
+            </MerchantCard>
           </MerchantSection>
 
           <MerchantSection
             title="Roles"
             description="Permissions are the union of all assigned roles. Changes take effect immediately."
-            actions={
-              canAct && unheldRoles.length > 0 ? (
-                <MerchantButton type="button" variant="outline" size="sm" onClick={() => openAction({ kind: 'assign-role' })}>
-                  <ShieldPlus aria-hidden="true" />
-                  Assign role
-                </MerchantButton>
-              ) : undefined
-            }
           >
+            <MerchantCard icon={<ShieldCheck aria-hidden="true" />} title="Assigned roles">
             {member.roles.length > 0 ? (
               <ul className="grid gap-2">
                 {member.roles.map((role) => (
@@ -254,16 +249,31 @@ export default function StaffDetailRoute() {
                 No roles assigned. This account has no store permissions beyond sign-in.
               </p>
             )}
+            {canAct && unheldRoles.length > 0 ? (
+              <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
+                <MerchantButton
+                  className="w-full sm:w-auto"
+                  type="button"
+                  variant="outline"
+                  onClick={() => openAction({ kind: 'assign-role' })}
+                >
+                  <ShieldPlus aria-hidden="true" /> Assign role
+                </MerchantButton>
+              </div>
+            ) : null}
+            </MerchantCard>
           </MerchantSection>
 
           <MerchantSection
             title="Account access"
             description="Disabling suspends the account immediately and revokes every session."
           >
+            <MerchantCard icon={<KeyRound aria-hidden="true" />} title="Access control">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {member.status === 'suspended' ? (
               <MerchantButton
+                className="w-full sm:w-auto"
                 type="button"
-                variant="outline"
                 disabled={!canAct}
                 onClick={() => openAction({ kind: 'reactivate' })}
               >
@@ -272,6 +282,7 @@ export default function StaffDetailRoute() {
               </MerchantButton>
             ) : (
               <MerchantButton
+                className="w-full sm:w-auto"
                 type="button"
                 variant="destructive"
                 disabled={!canAct}
@@ -281,6 +292,8 @@ export default function StaffDetailRoute() {
                 Disable account
               </MerchantButton>
             )}
+            </div>
+            </MerchantCard>
           </MerchantSection>
         </>
       ) : null}
