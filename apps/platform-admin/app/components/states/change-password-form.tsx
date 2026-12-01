@@ -1,0 +1,195 @@
+/**
+ * Change-password form for platform staff.
+ *
+ * @remarks
+ * Requires the current password (step-up), validates client-side, and calls
+ * `POST /auth/password/change`. On success the server revokes every session
+ * on the account, so the caller signs the user out locally.
+ */
+
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { z } from 'zod';
+import { FieldDescription, Input, Label } from '@spareparts/ui';
+import { apiClient } from '../../lib/api';
+import { usePlatformAuth } from '../../lib/auth/platform-auth-context';
+import { AdminButton } from '@/components/page';
+
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password'),
+    newPassword: z.string().min(8, 'Use at least 8 characters').max(128),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords do not match',
+  });
+
+/**
+ * Renders the authenticated password-change form.
+ *
+ * @param onSuccess - Called after the server accepts the change and revokes sessions.
+ * @param description - Optional lead-in shown above the fields.
+ */
+export function ChangePasswordForm({
+  onSuccess,
+  description,
+}: {
+  onSuccess?: () => void;
+  description?: string;
+}) {
+  const { clearLocalSession } = usePlatformAuth();
+  const formId = useId();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<{
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+  }>({});
+  const currentRef = useRef<HTMLInputElement>(null);
+  const newRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const parsed = changePasswordSchema.safeParse({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    if (!parsed.success) {
+      const errors = z.flattenError(parsed.error).fieldErrors;
+      setFieldErrors({
+        currentPassword: errors.currentPassword?.[0],
+        newPassword: errors.newPassword?.[0],
+        confirmPassword: errors.confirmPassword?.[0],
+      });
+      const firstInvalid = errors.currentPassword
+        ? currentRef
+        : errors.newPassword
+          ? newRef
+          : confirmRef;
+      firstInvalid.current?.focus();
+      return;
+    }
+    setFieldErrors({});
+    setPending(true);
+    setErrorMessage(undefined);
+    try {
+      await apiClient.post(
+        '/auth/password/change',
+        {
+          currentPassword: parsed.data.currentPassword,
+          newPassword: parsed.data.newPassword,
+        },
+        { auth: 'required', schema: z.object({ success: z.literal(true) }) },
+      );
+      // The server revoked every session for this account; drop local tokens
+      // so the auth provider transitions to the signed-out state.
+      clearLocalSession();
+      onSuccess?.();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Password change failed';
+      setErrorMessage(
+        /incorrect|reused|previously/i.test(message)
+          ? message
+          : 'The password could not be changed. Check your current password and try again.',
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={onSubmit} className="grid max-w-md gap-4">
+      {description ? (
+        <p className="text-sm text-muted-foreground">{description}</p>
+      ) : null}
+      <div className="grid gap-2">
+        <Label htmlFor={`${formId}-current`}>Current password</Label>
+        <Input
+          id={`${formId}-current`}
+          ref={currentRef}
+          type="password"
+          autoComplete="current-password"
+          aria-required="true"
+          aria-invalid={Boolean(fieldErrors.currentPassword)}
+          aria-describedby={
+            fieldErrors.currentPassword ? `${formId}-current-error` : undefined
+          }
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+        />
+        {fieldErrors.currentPassword ? (
+          <p id={`${formId}-current-error`} className="text-sm text-destructive">
+            {fieldErrors.currentPassword}
+          </p>
+        ) : null}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${formId}-new`}>New password</Label>
+        <Input
+          id={`${formId}-new`}
+          ref={newRef}
+          type="password"
+          autoComplete="new-password"
+          aria-required="true"
+          aria-invalid={Boolean(fieldErrors.newPassword)}
+          aria-describedby={
+            fieldErrors.newPassword ? `${formId}-new-error` : `${formId}-new-hint`
+          }
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+        />
+        {fieldErrors.newPassword ? (
+          <p id={`${formId}-new-error`} className="text-sm text-destructive">
+            {fieldErrors.newPassword}
+          </p>
+        ) : (
+          <FieldDescription id={`${formId}-new-hint`}>
+            At least 8 characters; previous passwords cannot be reused.
+          </FieldDescription>
+        )}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${formId}-confirm`}>Confirm new password</Label>
+        <Input
+          id={`${formId}-confirm`}
+          ref={confirmRef}
+          type="password"
+          autoComplete="new-password"
+          aria-required="true"
+          aria-invalid={Boolean(fieldErrors.confirmPassword)}
+          aria-describedby={
+            fieldErrors.confirmPassword ? `${formId}-confirm-error` : undefined
+          }
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+        />
+        {fieldErrors.confirmPassword ? (
+          <p id={`${formId}-confirm-error`} className="text-sm text-destructive">
+            {fieldErrors.confirmPassword}
+          </p>
+        ) : null}
+      </div>
+      {errorMessage ? (
+        <p className="text-sm text-destructive" role="alert">
+          {errorMessage}
+        </p>
+      ) : null}
+      <div>
+        <AdminButton disabled={pending} type="submit">
+          {pending ? 'Changing password…' : 'Change password'}
+        </AdminButton>
+      </div>
+      <FieldDescription>
+        Changing your password signs out every session on this account.
+      </FieldDescription>
+    </form>
+  );
+}

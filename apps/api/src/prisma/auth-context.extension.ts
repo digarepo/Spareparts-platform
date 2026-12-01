@@ -114,6 +114,16 @@ const PRE_AUTH_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> =
   // findFirst/findMany would permit arbitrary `where` enumeration.
   Identity: ['findUnique'],
   AuthEvent: ['create'],
+  // MFA challenge completion: the identity comes from a verified signed
+  // ticket, so lookups are keyed by the unique identityId, not arbitrary
+  // caller input. findMany on recovery codes is bounded to that identity.
+  MfaEnrollment: ['findUnique', 'update'],
+  MfaRecoveryCode: ['findMany', 'update'],
+  // Staff invitation acceptance: the token row is resolved by its unique
+  // SHA-256 hash (the bearer secret itself), then consumed via update.
+  // Credential creation is bounded to the verified token's identityId.
+  StaffInvitationToken: ['findUnique', 'update'],
+  PasswordCredential: ['create'],
   // Raw operations are NOT a general escape hatch: they are only permitted
   // when the statement exclusively invokes whitelisted bootstrap functions
   // (see isPreAuthRawAllowed).

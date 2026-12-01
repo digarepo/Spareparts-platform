@@ -9,7 +9,7 @@ import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Spareparts — Find the right part' },
+    { title: 'Spareparts | Find the right part' },
     {
       name: 'description',
       content: 'Genuine and aftermarket automotive parts from verified sellers.',

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Form, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Input } from '@spareparts/ui/components/ui/input';
 
 import { api } from '../lib/api';
 import { ProductListViewSchema, type ProductListView } from '../lib/contracts';
@@ -65,7 +66,7 @@ export function SearchBox() {
         <label htmlFor="header-search" className="sr-only">
           Search parts
         </label>
-        <input
+        <Input
           id="header-search"
           name="q"
           type="search"
@@ -97,7 +98,7 @@ export function SearchBox() {
               goToProduct(items[activeIndex].id);
             }
           }}
-          className="h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="h-9 w-full max-w-md bg-transparent px-3 text-sm"
         />
       </Form>
 

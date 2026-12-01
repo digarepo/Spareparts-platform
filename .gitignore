@@ -53,3 +53,6 @@ apps/*/.react-router/types/
 # --- OS/Temp ---
 .DS_Store
 *.log
+
+# Generated browser compatibility assets
+apps/platform-admin/public/web-streams-polyfill.js

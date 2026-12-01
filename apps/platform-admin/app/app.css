@@ -28,7 +28,7 @@ body {
   --popover-foreground: oklch(0.145 0.02 242);
 
   /* Primary Brand Blue */
-  --primary: oklch(0.59 0.14 242);
+  --primary: oklch(0.52 0.14 242);
   --primary-foreground: oklch(0.98 0.01 237);
 
   --secondary: oklch(0.96 0.015 242);
@@ -36,18 +36,22 @@ body {
 
   /* Hover highlights and subtle backgrounds - Now Blue-tinted */
   --muted: oklch(0.97 0.015 242);
-  --muted-foreground: oklch(0.55 0.06 242);
+  --muted-foreground: oklch(0.53 0.06 242);
   --accent: oklch(0.94 0.03 242); /* Brand blue tint for hover */
   --accent-foreground: oklch(0.25 0.08 242);
 
   --destructive: oklch(0.58 0.22 27);
 
+  --warning: oklch(0.96 0.045 92);
+  --warning-foreground: oklch(0.36 0.085 68);
+  --warning-border: oklch(0.72 0.12 82 / 45%);
+
   /* Borders & Inputs - Now Blue-tinted stone */
   --border: oklch(0.92 0.02 242);
   --input: oklch(0.92 0.02 242);
-  --ring: oklch(0.59 0.14 242);
+  --ring: oklch(0.52 0.14 242);
 
-  --chart-1: oklch(0.59 0.14 242);
+  --chart-1: oklch(0.52 0.14 242);
   --chart-2: oklch(0.68 0.15 237);
   --chart-3: oklch(0.75 0.14 233);
   --chart-4: oklch(0.83 0.1 230);
@@ -58,12 +62,12 @@ body {
   /* Sidebar - Clean cool blue tint */
   --sidebar: oklch(0.985 0.01 242);
   --sidebar-foreground: oklch(0.145 0.02 242);
-  --sidebar-primary: oklch(0.59 0.14 242);
+  --sidebar-primary: oklch(0.52 0.14 242);
   --sidebar-primary-foreground: oklch(0.98 0.01 237);
   --sidebar-accent: oklch(0.94 0.03 242);
   --sidebar-accent-foreground: oklch(0.25 0.08 242);
   --sidebar-border: oklch(0.92 0.02 242);
-  --sidebar-ring: oklch(0.59 0.14 242);
+  --sidebar-ring: oklch(0.52 0.14 242);
 }
 
 .dark {
@@ -88,6 +92,10 @@ body {
 
   --destructive: oklch(0.5 0.15 25);
 
+  --warning: oklch(0.25 0.055 82);
+  --warning-foreground: oklch(0.9 0.07 94);
+  --warning-border: oklch(0.62 0.1 82 / 50%);
+
   /* Transparent blue-tinted borders for dark mode */
   --border: oklch(1 0.05 242 / 12%);
   --input: oklch(1 0.05 242 / 18%);
@@ -101,6 +109,17 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0.01 242);
   --sidebar-border: oklch(1 0.05 242 / 12%);
   --sidebar-ring: oklch(0.68 0.15 237);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @theme inline {
@@ -119,6 +138,9 @@ body {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-border: var(--warning-border);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -1,4 +1,6 @@
-import { Input, Label } from '@spareparts/ui';
+import { useState } from 'react';
+import { FieldDescription, Input, Label } from '@spareparts/ui';
+import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
 
 /**
  * Contact step (STOREUI12-034).
@@ -21,6 +23,10 @@ export function CheckoutContactForm({
   values: ContactFields;
   onChange: (patch: Partial<ContactFields>) => void;
 }) {
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneResult = EthiopianPhoneSchema.safeParse(values.phone);
+  const phoneError =
+    phoneTouched && !phoneResult.success ? phoneResult.error.issues[0]?.message : undefined;
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="text-sm font-semibold text-foreground">Contact</legend>
@@ -43,9 +49,19 @@ export function CheckoutContactForm({
             required
             type="tel"
             autoComplete="tel"
+            aria-invalid={Boolean(phoneError)}
+            aria-describedby={phoneError ? 'phone-error' : 'phone-hint'}
+            onBlur={() => setPhoneTouched(true)}
             value={values.phone}
             onChange={(e) => onChange({ phone: e.target.value })}
           />
+          {phoneError ? (
+            <p id="phone-error" role="alert" className="text-xs text-destructive">
+              {phoneError}
+            </p>
+          ) : (
+            <FieldDescription id="phone-hint">E.g. 0911223344 or +251911223344.</FieldDescription>
+          )}
         </div>
       </div>
       <div className="flex flex-col gap-1.5">

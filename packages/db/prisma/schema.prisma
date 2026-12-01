@@ -13,13 +13,231 @@ datasource db {
 ///  * - Most tenant-scoped tables reference `tenantId`.
 ///  * - This model itself is platform-scoped (not filtered by tenant RLS).
 model Tenant {
-  id          String             @id
-  name        String
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  products    Product[]
-  memberships TenantMembership[]
+  id                     String                  @id
+  name                   String
+  /// *
+  ///    * Platform-governed tenant lifecycle status.
+  ///    *
+  ///    * Notes:
+  ///    * - String codes remain explicit and additive.
+  ///    * - Existing tenants are active unless platform governance suspends them.
+  status                 String                  @default("active")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  products               Product[]
+  memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
+  governanceEvents       TenantGovernanceEvent[]
+  governanceFlags        TenantGovernanceFlag[]
+
+  @@index([status, createdAt])
+}
+
+model PolicyDeploymentSnapshot {
+  id            String   @id
+  policyId      String   @map("policy_id")
+  deploymentRef String   @map("deployment_ref")
+  actor         String
+  reason        String
+  correlationId String   @map("correlation_id")
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+  snapshot      Json
+
+  @@unique([deploymentRef, policyId])
+  @@index([policyId, recordedAt, id])
+  @@map("policy_deployment_snapshots")
+}
+
+/// *
+///  * Append-only platform audit records for governance-adjacent actions that
+///  * do not have a dedicated audit table (for example audit exports).
+///  *
+///  * Notes:
+///  * - Written only by server-side platform-scoped actions.
+///  * - Append-only at the database layer via an immutability trigger.
+///  * - `detail` holds a redacted, bounded JSON summary; never raw payloads
+///    or customer/tenant data.
+model PlatformAuditEvent {
+  id             String   @id
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  outcome        String   @default("succeeded")
+  entityType     String?  @map("entity_type")
+  entityId       String?  @map("entity_id")
+  detail         Json?
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("platform_audit_events")
+}
+
+/// *
+///  * Per-staff saved filter sets for the platform audit explorer.
+///  *
+///  * Notes:
+///  * - Rows are readable and writable only by the owning platform account.
+///  * - `filters` must validate against the bounded audit query contract
+///    before persistence; unsafe queries are rejected at the API boundary.
+model AdminAuditSavedView {
+  id        String   @id
+  accountId String   @map("account_id")
+  name      String
+  filters   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([accountId, name])
+  @@index([accountId, createdAt])
+  @@map("admin_audit_saved_views")
+}
+
+/// *
+///  * Personal profile details for a platform staff account.
+///  *
+///  * Notes:
+///  * - One row per platform account; created on first profile save.
+///  * - Writable only by the owning account; readable by platform actors so
+///    staff administration can show names for attribution.
+///  * - Phone is stored canonical E.164; normalization happens at the contract
+///    boundary before persistence.
+model MfaEnrollment {
+  id            String   @id @db.VarChar(26)
+  identityId    String   @unique @map("identity_id") @db.VarChar(26)
+  secret        String   @db.VarChar(64)
+  status        String   @db.VarChar(16)
+  enrolledAt    DateTime @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
+  identity      Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_enrollments")
+}
+
+model MfaRecoveryCode {
+  id         String    @id @db.VarChar(26)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  codeHash   String    @map("code_hash") @db.VarChar(255)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+  @@map("mfa_recovery_codes")
+}
+
+model StaffInvitationToken {
+  id                 String    @id @db.VarChar(26)
+  tokenHash          String    @unique @map("token_hash") @db.VarChar(64)
+  identityId         String    @map("identity_id") @db.VarChar(26)
+  accountId          String    @map("account_id") @db.VarChar(26)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt             DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByAccountId String    @map("created_by_account_id") @db.VarChar(26)
+  identity           Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("staff_invitation_tokens")
+}
+
+model NotificationEvent {
+  id                String   @id @db.VarChar(26)
+  channel           String   @db.VarChar(16)
+  template          String   @db.VarChar(64)
+  recipient         String   @db.VarChar(255)
+  status            String   @db.VarChar(16)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(128)
+  failureReason     String?  @map("failure_reason") @db.VarChar(255)
+  correlationId     String?  @map("correlation_id") @db.VarChar(64)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([template, createdAt])
+  @@map("notification_events")
+}
+
+model StaffProfile {
+  accountId  String   @id @map("account_id")
+  firstName  String?  @map("first_name")
+  middleName String?  @map("middle_name")
+  lastName   String?  @map("last_name")
+  phone      String?
+  jobTitle   String?  @map("job_title")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("staff_profiles")
+}
+
+/// *
+///  * Append-only tenant governance transition log.
+///  *
+///  * Notes:
+///  * - Platform-scoped audit record for lifecycle and flag changes.
+///  * - Stores the acting platform account and request correlation reference.
+///  * - Rows must never be updated or deleted.
+model TenantGovernanceEvent {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  flag           String?  @map("flag_code")
+  previousStatus String   @map("previous_status")
+  nextStatus     String   @map("next_status")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("tenant_governance_events")
+}
+
+/// *
+///  * Current platform-owned governance/compliance flags for a tenant.
+///  *
+///  * Notes:
+///  * - One active row per tenant/flag combination.
+///  * - Removal deletes the active flag; history remains in TenantGovernanceEvent.
+///  * - Flags are governance metadata only; they do not modify tenant business data.
+model TenantGovernanceFlag {
+  tenantId           String   @map("tenant_id")
+  flag               String
+  note               String?
+  createdByAccountId String   @map("created_by_account_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, flag])
+  @@index([createdByAccountId, createdAt])
+  @@map("tenant_governance_flags")
+}
+
+/// *
+///  * Append-only governance audit events for platform staff accounts.
+///  *
+///  * Notes:
+///  * - Records platform role assignment and removal actions only.
+///  * - Append-only at the database layer via RLS policies and an immutability trigger.
+///  * - No credentials or session material are stored; correlation IDs link to request traces.
+model StaffGovernanceEvent {
+  id             String   @id
+  accountId      String   @map("account_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  roleCode       String?  @map("role_code")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("staff_governance_events")
 }
 
 /// *
@@ -320,7 +538,11 @@ model Identity {
   lifecycleStatusCode String               @default("active")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
-  passwordCredentials PasswordCredential[]
+  passwordCredentials    PasswordCredential[]
+  passwordHistories      PasswordHistory[]
+  mfaEnrollments         MfaEnrollment[]
+  mfaRecoveryCodes       MfaRecoveryCode[]
+  staffInvitationTokens  StaffInvitationToken[]
   accounts            Account[]
   sessions            Session[]
 }
@@ -333,16 +555,18 @@ model Identity {
 ///  * - Tenant-scoped accounts require tenantId
 ///  * - Platform-scoped accounts forbid tenantId
 model Account {
-  id                String        @id
-  identityId        String
-  scopeCode         String
-  tenantId          String?
-  accountStatusCode String        @default("active")
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-  identity          Identity      @relation(fields: [identityId], references: [id])
-  accountRoles      AccountRole[]
-  sessions          Session[]
+  id                    String                 @id
+  identityId            String
+  scopeCode             String
+  tenantId              String?
+  accountStatusCode     String                 @default("active")
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  identity              Identity               @relation(fields: [identityId], references: [id])
+  accountRoles          AccountRole[]
+  sessions              Session[]
+  staffGovernanceEvents StaffGovernanceEvent[]
+  staffProfile          StaffProfile?
 }
 
 /// *
@@ -357,9 +581,27 @@ model PasswordCredential {
   passwordHash    String
   algorithm       String
   algorithmParams Json?
+  /// True when the credential was issued administratively (invite or reset)
+  /// and must be replaced before normal use.
+  mustChange      Boolean  @default(false) @map("must_change")
+  lastChangedAt   DateTime @default(now()) @map("last_changed_at")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   identity        Identity @relation(fields: [identityId], references: [id])
+}
+
+/// *
+///  * Historical password hashes used to prevent credential reuse.
+///  * Stores hashes only, never plaintext; retained per identity.
+model PasswordHistory {
+  id           String   @id
+  identityId   String   @map("identity_id")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  identity     Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_histories")
 }
 
 /// *
@@ -1416,7 +1658,6 @@ model PaymentEscrowControl {
   @@map("payment_escrow_controls")
 }
 
-
 /// *
 ///  * Authoritative metadata for logical search index versions and rebuild state.
 model SearchIndexMetadata {
@@ -1463,17 +1704,17 @@ model SearchRelevanceConfig {
 /// *
 ///  * Immutable audit log for search relevance, ranking, and index lifecycle changes.
 model SearchAuditLog {
-  id             String   @id
-  actorId        String   @map("actor_id")
-  actorScope     String   @map("actor_scope")
-  changeType     String   @map("change_type")
-  entityType     String   @map("entity_type")
-  entityId       String?  @map("entity_id")
-  beforeState    Json?    @map("before_state")
-  afterState     Json?    @map("after_state")
-  reason         String
-  correlationId  String?  @map("correlation_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id            String   @id
+  actorId       String   @map("actor_id")
+  actorScope    String   @map("actor_scope")
+  changeType    String   @map("change_type")
+  entityType    String   @map("entity_type")
+  entityId      String?  @map("entity_id")
+  beforeState   Json?    @map("before_state")
+  afterState    Json?    @map("after_state")
+  reason        String
+  correlationId String?  @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([actorScope, createdAt])
   @@index([changeType, createdAt])

@@ -5,7 +5,7 @@ import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 import { cn } from '@spareparts/ui/lib/utils';
 
 const buttonVariants = cva(
-  'group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
   {
     variants: {
       variant: {
@@ -50,10 +50,18 @@ const buttonVariants = cva(
       { uiStyle: 'maia', size: 'default', class: 'h-9 px-3' },
       { uiStyle: 'maia', size: 'lg', class: 'h-10 px-4' },
       // Mira Scale (Smallest)
-      { uiStyle: 'mira', size: 'default', class: 'h-7 px-2 text-xs/relaxed' },
-      { uiStyle: 'mira', size: 'xs', class: 'h-5 text-[0.625rem]' },
-      { uiStyle: 'mira', size: 'sm', class: 'h-6 px-2' },
-      { uiStyle: 'mira', size: 'lg', class: 'h-8 px-2.5' },
+      {
+        uiStyle: 'mira',
+        size: 'default',
+        class: 'h-7 px-2 text-xs/relaxed [&_svg:not([class*=size-])]:size-3.5',
+      },
+      {
+        uiStyle: 'mira',
+        size: 'xs',
+        class: 'h-5 text-[0.625rem] [&_svg:not([class*=size-])]:size-3',
+      },
+      { uiStyle: 'mira', size: 'sm', class: 'h-6 px-2 [&_svg:not([class*=size-])]:size-3.5' },
+      { uiStyle: 'mira', size: 'lg', class: 'h-8 px-2.5 [&_svg:not([class*=size-])]:size-4' },
     ],
   },
 );

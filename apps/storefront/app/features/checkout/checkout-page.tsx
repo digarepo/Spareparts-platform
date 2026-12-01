@@ -20,7 +20,7 @@ import { CheckoutReview } from './components/checkout-review';
 import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
 import { CheckoutStepper, type CheckoutStep } from './components/checkout-stepper';
 
-const PHONE_PATTERN = /^\+251[79][0-9]{8}$/;
+import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
 
 /**
  * Checkout route (STOREUI12-034): contact, shipping, per-seller review,
@@ -62,7 +62,7 @@ export function CheckoutPage() {
   const contactValid =
     contact.fullName.trim().length > 0 &&
     contact.email.trim().length > 0 &&
-    PHONE_PATTERN.test(contact.phone.trim());
+    EthiopianPhoneSchema.safeParse(contact.phone).success;
   const shippingValid =
     shipping.street.trim().length > 0 &&
     shipping.city.trim().length > 0 &&
@@ -97,12 +97,13 @@ export function CheckoutPage() {
         );
       }
 
+      const phoneNumber = EthiopianPhoneSchema.parse(contact.phone);
       const address = {
         street: shipping.street.trim(),
         city: shipping.city.trim(),
         state: shipping.state.trim(),
         country: 'ET',
-        phoneNumber: contact.phone.trim(),
+        phoneNumber,
         ...(shipping.subCity.trim() ? { subCity: shipping.subCity.trim() } : {}),
         ...(shipping.woreda.trim() ? { woreda: shipping.woreda.trim() } : {}),
       };
@@ -115,7 +116,7 @@ export function CheckoutPage() {
           paymentMethod,
           contactEmail: contact.email.trim(),
           contactName: contact.fullName.trim(),
-          contactPhone: contact.phone.trim(),
+          contactPhone: phoneNumber,
           ...(shipping.deliveryNotes.trim()
             ? { deliveryNotes: shipping.deliveryNotes.trim() }
             : {}),
@@ -211,11 +212,6 @@ export function CheckoutPage() {
                 values={contact}
                 onChange={(patch) => setContact((prev) => ({ ...prev, ...patch }))}
               />
-              {!contactValid && contact.phone.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  Use Ethiopian format +2519XXXXXXXX or +2517XXXXXXXX.
-                </p>
-              )}
               <div className="flex justify-end">
                 <Button disabled={!contactValid} onClick={() => setStep('shipping')}>
                   Continue to shipping

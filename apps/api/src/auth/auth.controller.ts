@@ -6,6 +6,7 @@ import {
   Request,
   HttpCode,
   HttpStatus,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
@@ -16,8 +17,12 @@ import {
   PasswordAuthRequestSchema,
   RefreshTokenRequestSchema,
   LogoutRequestSchema,
+  ChangePasswordRequestSchema,
+  MfaVerifyRequestSchema,
+  InviteAcceptRequestSchema,
   AuthResponseSchema,
   type AuthResponse,
+  type MfaChallengeResponse,
   type PasswordAuthRequest,
   type RefreshTokenRequest,
   type LogoutRequest,
@@ -114,7 +119,7 @@ export class AuthController {
   async login(
     @Body() body: PasswordAuthRequest,
     @Request() req: AuthRequest,
-  ): Promise<AuthResponse> {
+  ): Promise<AuthResponse | MfaChallengeResponse> {
     // Validate request using contract schema
     const validatedBody = PasswordAuthRequestSchema.parse(body);
 
@@ -123,6 +128,74 @@ export class AuthController {
       password: validatedBody.password,
       scope: validatedBody.scopeCode,
       tenantId: validatedBody.tenantId,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
+  }
+
+  /**
+   * Completes an MFA-challenged sign-in.
+   *
+   * @param body - Challenge ticket plus authenticator or recovery code
+   * @param req - Express request for IP and user agent
+   * @returns Authentication response with tokens and session
+   *
+   * @remarks
+   * - Accepts a 6-digit TOTP code or a single-use recovery code
+   * - The challenge ticket expires after 5 minutes
+   * - Recovery codes are consumed on use
+   */
+  @Post('mfa/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify an MFA challenge and receive tokens' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Verification successful',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid or expired challenge or code',
+  })
+  async verifyMfa(
+    @Body() body: unknown,
+    @Request() req: AuthRequest,
+  ): Promise<AuthResponse> {
+    const validatedBody = MfaVerifyRequestSchema.parse(body);
+
+    return await this.authService.verifyMfa({
+      mfaTicket: validatedBody.mfaTicket,
+      code: validatedBody.code,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
+  }
+
+  /**
+   * Completes a staff invitation acceptance.
+   *
+   * @param body - Bearer token and chosen password
+   * @param req - Express request for IP and user agent
+   * @returns Acceptance confirmation
+   *
+   * @remarks
+   * - Pre-auth endpoint: the invitation token itself is the credential
+   * - Tokens are single-use and expire after 7 days
+   * - The invitee sets their own password; no temporary credential exists
+   */
+  @Post('invite/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Accept a staff invitation and set a password' })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Invitation accepted' })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Invalid, expired, or already-used invitation token',
+  })
+  async acceptInvite(@Body() body: unknown, @Request() req: AuthRequest) {
+    const validatedBody = InviteAcceptRequestSchema.parse(body);
+
+    return await this.authService.acceptInvite({
+      token: validatedBody.token,
+      password: validatedBody.password,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
     });
@@ -205,6 +278,40 @@ export class AuthController {
   }
 
   /**
+   * Changes the authenticated identity's password.
+   *
+   * @remarks
+   * - Requires the current password as a step-up check
+   * - Rejects reuse of previous password hashes
+   * - Revokes all sessions for the account; clients must sign in again
+   */
+  @Post('password/change')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change password for the authenticated identity' })
+  @ApiResponse({ status: HttpStatus.OK, description: 'Password changed' })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Invalid current password' })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Password reused or invalid' })
+  async changePassword(
+    @Body() body: unknown,
+    @Request() req: AuthRequest,
+  ): Promise<{ success: true }> {
+    if (!req.auth) throw new UnauthorizedException('Authentication required');
+    const validated = ChangePasswordRequestSchema.parse(body);
+    return await this.authService.changePassword({
+      auth: {
+        accountId: req.auth.accountId,
+        identityId: req.auth.identityId,
+        scope: req.auth.scope,
+      },
+      currentPassword: validated.currentPassword,
+      newPassword: validated.newPassword,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
+  }
+
+  /**
    * Validates current authentication token.
    *
    * @param req - Express request with authentication context
@@ -226,11 +333,38 @@ export class AuthController {
   })
   async validate(@Request() req: AuthRequest): Promise<{
     valid: boolean;
-    user?: AuthContext;
+    user?: AuthContext & {
+      roles: string[];
+      permissions: string[];
+      mustChangePassword?: boolean;
+      mustEnrollMfa?: boolean;
+      mustCompleteProfile?: boolean;
+    };
   }> {
+    if (!req.auth) return { valid: false };
+
+    const [authorization, mustChangePassword] = await Promise.all([
+      this.authService.getAuthorizationContext(req.auth.accountId),
+      this.authService.getMustChangePassword(req.auth.identityId),
+    ]);
+    // Staff-onboarding gates are platform-only concepts; customer and tenant
+    // contexts may not read MFA enrollment or staff profile models at all.
+    const [mustEnrollMfa, mustCompleteProfile] =
+      req.auth.scope === 'platform'
+        ? await Promise.all([
+            this.authService.getMustEnrollMfa(req.auth.identityId, authorization.permissions),
+            this.authService.getMustCompleteProfile(req.auth.accountId),
+          ])
+        : [false, false];
     return {
-      valid: !!req.auth,
-      user: req.auth || undefined,
+      valid: true,
+      user: {
+        ...req.auth,
+        ...authorization,
+        mustChangePassword,
+        mustEnrollMfa,
+        mustCompleteProfile,
+      },
     };
   }
 }

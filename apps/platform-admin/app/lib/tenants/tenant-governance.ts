@@ -1,0 +1,94 @@
+/**
+ * Defines platform tenant-governance mutation access.
+ *
+ * @remarks
+ * - **Scope:** platform-admin tenant lifecycle transitions.
+ * - **Authority:** validated tenant-status mutation responses.
+ * - **Invariants:** mutations are explicit, permission-gated by the backend, and response data is contract-validated.
+ */
+
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  AdminTenantGovernanceFlagCodeSchema,
+  AdminTenantGovernanceFlagUpdateRequestSchema,
+  AdminTenantGovernanceFlagUpdateResponseSchema,
+  AdminTenantStatusUpdateRequestSchema,
+  AdminTenantStatusUpdateResponseSchema,
+} from '@spareparts/contracts/admin';
+
+import { apiClient } from '../api';
+import { adminQueryKeys } from '../query/keys';
+
+export type {
+  AdminTenantGovernanceFlagCode,
+  AdminTenantGovernanceFlagUpdateRequest,
+  AdminTenantGovernanceFlagUpdateResponse,
+  AdminTenantStatusUpdateRequest,
+  AdminTenantStatusUpdateResponse,
+} from '@spareparts/contracts/admin';
+
+/** Validated tenant lifecycle mutation request body. */
+export const adminTenantStatusUpdateRequestSchema = AdminTenantStatusUpdateRequestSchema;
+
+/** Validated tenant lifecycle mutation response envelope. */
+export const adminTenantStatusUpdateResponseSchema = AdminTenantStatusUpdateResponseSchema;
+
+/** Bounded governance/compliance flag codes available to platform administrators. */
+export const adminTenantGovernanceFlagOptions = AdminTenantGovernanceFlagCodeSchema.options;
+
+/** Validated tenant governance flag mutation request body. */
+export const adminTenantGovernanceFlagUpdateRequestSchema =
+  AdminTenantGovernanceFlagUpdateRequestSchema;
+
+/** Validated tenant governance flag mutation response envelope. */
+export const adminTenantGovernanceFlagUpdateResponseSchema =
+  AdminTenantGovernanceFlagUpdateResponseSchema;
+
+/**
+ * Subscribes to the tenant lifecycle mutation for one tenant.
+ *
+ * @param tenantId - Tenant identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated lifecycle transition.
+ */
+export function useAdminTenantStatusMutation(tenantId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminTenantStatusUpdateRequestSchema.parse(input);
+      return apiClient.post(`/admin/tenants/${encodeURIComponent(tenantId)}/status`, body, {
+        schema: AdminTenantStatusUpdateResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.tenant(tenantId) });
+      await queryClient.invalidateQueries({
+        queryKey: [...adminQueryKeys.all, 'tenants', 'list'],
+      });
+    },
+  });
+}
+
+/**
+ * Subscribes to the bounded tenant governance flag mutation for one tenant.
+ *
+ * @param tenantId - Tenant identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated flag transition.
+ */
+export function useAdminTenantGovernanceFlagMutation(tenantId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminTenantGovernanceFlagUpdateRequestSchema.parse(input);
+      return apiClient.post(`/admin/tenants/${encodeURIComponent(tenantId)}/flags`, body, {
+        schema: AdminTenantGovernanceFlagUpdateResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.tenant(tenantId) });
+    },
+  });
+}

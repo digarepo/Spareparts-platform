@@ -5,7 +5,7 @@ import { CheckoutFailurePage } from '../features/checkout/checkout-failure-page'
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Checkout failed — Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return [{ title: 'Checkout failed | Spareparts' }, { name: 'robots', content: 'noindex' }];
 }
 
 export default function CheckoutFailure() {

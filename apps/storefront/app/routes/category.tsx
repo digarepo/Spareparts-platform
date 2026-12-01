@@ -13,7 +13,7 @@ const PAGE_SIZE = 24;
 
 export function meta({ params }: Route.MetaArgs) {
   return [
-    { title: 'Category — Spareparts' },
+    { title: 'Category | Spareparts' },
     {
       tagName: 'link',
       rel: 'canonical',

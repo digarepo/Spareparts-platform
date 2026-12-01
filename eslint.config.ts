@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/.react-router/**',
       '**/*.config.js',
       '**/*.config.ts',
+      'apps/platform-admin/public/web-streams-polyfill.js',
     ],
   },
   {

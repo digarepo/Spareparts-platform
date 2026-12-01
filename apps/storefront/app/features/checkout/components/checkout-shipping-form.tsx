@@ -1,4 +1,4 @@
-import { Input, Label } from '@spareparts/ui';
+import { Input, Label, Textarea } from '@spareparts/ui';
 
 /**
  * Shipping step (STOREUI12-034).
@@ -76,13 +76,13 @@ export function CheckoutShippingForm({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="deliveryNotes">Delivery notes (optional)</Label>
-        <textarea
+        <Textarea
           id="deliveryNotes"
           rows={2}
           maxLength={500}
           value={values.deliveryNotes}
           onChange={(e) => onChange({ deliveryNotes: e.target.value })}
-          className="rounded-md border border-input bg-transparent px-2.5 py-2 text-sm"
+          className="bg-transparent text-sm"
         />
       </div>
     </fieldset>

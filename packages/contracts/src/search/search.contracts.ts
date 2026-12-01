@@ -70,10 +70,19 @@ export const SearchWeightMutationSchema = z
   });
 export type SearchWeightMutation = z.infer<typeof SearchWeightMutationSchema>;
 
-export const SearchReindexRequestSchema = z.object({
-  ...governanceBase,
-  entityType: z.literal('product').optional().default('product'),
-});
+export const SearchReindexRequestSchema = z
+  .object({
+    ...governanceBase,
+    entityType: z.literal('product').optional().default('product'),
+    expectedIndexName: z.string().min(1).max(200),
+    expectedVersion: z.number().int().min(1),
+    confirmation: z.string().min(1).max(250),
+  })
+  .refine(
+    (value) =>
+      value.confirmation === `REINDEX ${value.expectedIndexName} v${value.expectedVersion}`,
+    { path: ['confirmation'], message: 'Type the exact reindex confirmation' },
+  );
 export type SearchReindexRequest = z.infer<typeof SearchReindexRequestSchema>;
 
 export const SearchConfigMutationResponseSchema = z.object({
@@ -84,6 +93,8 @@ export const SearchConfigMutationResponseSchema = z.object({
   key: z.string(),
   version: z.number().int().min(1),
   status: z.literal('active'),
+  auditReference: ULIDSchema,
+  correlationId: z.string().min(1),
 });
 export type SearchConfigMutationResponse = z.infer<typeof SearchConfigMutationResponseSchema>;
 
@@ -102,6 +113,12 @@ export const SearchIndexStatusSchema = z.object({
     }),
   ),
   warnings: z.array(z.string()),
+  reindexTarget: z.object({
+    indexName: z.string().min(1),
+    version: z.number().int().min(1),
+    physicalIndexName: z.string().min(1),
+    building: z.boolean(),
+  }),
 });
 export type SearchIndexStatus = z.infer<typeof SearchIndexStatusSchema>;
 
@@ -111,5 +128,49 @@ export const SearchReindexResponseSchema = z.object({
   indexedDocuments: z.number().int().min(0),
   sourceDocuments: z.number().int().min(0),
   state: z.enum(['ready', 'failed']),
+  auditReference: ULIDSchema,
+  correlationId: z.string().min(1),
 });
 export type SearchReindexResponse = z.infer<typeof SearchReindexResponseSchema>;
+
+export const SearchConfigurationQuerySchema = z
+  .object({
+    scope: SearchGovernanceScopeSchema.default('global'),
+    tenantId: TenantIdSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.scope === 'tenant') !== Boolean(value.tenantId))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tenantId'],
+        message: 'Choose a tenant only for tenant scope',
+      });
+  });
+const configurationBase = {
+  id: ULIDSchema,
+  scope: SearchGovernanceScopeSchema,
+  tenantId: TenantIdSchema.nullable(),
+  key: z.string().min(1),
+  version: z.number().int().min(1),
+  createdAt: z.iso.datetime(),
+};
+export const SearchConfigurationListSchema = z.object({
+  configurations: z
+    .array(
+      z.discriminatedUnion('configType', [
+        z.object({
+          ...configurationBase,
+          configType: z.literal('synonym'),
+          terms: z.array(z.string()).min(2).max(10),
+        }),
+        z.object({
+          ...configurationBase,
+          configType: z.literal('weight'),
+          weights: SearchWeightMutationSchema.shape.weights,
+        }),
+      ]),
+    )
+    .max(100),
+  hasMore: z.boolean(),
+});
+export type SearchConfigurationList = z.infer<typeof SearchConfigurationListSchema>;

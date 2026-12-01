@@ -12,8 +12,8 @@ import { useSearchParams } from 'react-router';
  */
 const OPTIONS = [
   { value: 'relevance', label: 'Relevance' },
-  { value: 'name-asc', label: 'Name A–Z' },
-  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'name-asc', label: 'Name A to Z' },
+  { value: 'name-desc', label: 'Name Z to A' },
 ] as const;
 
 export type SearchSortValue = (typeof OPTIONS)[number]['value'];

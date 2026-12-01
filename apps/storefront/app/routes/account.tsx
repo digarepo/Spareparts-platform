@@ -4,7 +4,7 @@ import { AccountPage } from '../features/account/account-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Account — Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return [{ title: 'Account | Spareparts' }, { name: 'robots', content: 'noindex' }];
 }
 
 export default function Account() {

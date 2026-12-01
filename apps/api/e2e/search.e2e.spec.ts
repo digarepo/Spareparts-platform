@@ -6,6 +6,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { AppModule } from '../src/app.module';
+import { AuthService } from '../src/auth/auth.service';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
 import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
@@ -88,6 +89,10 @@ describe('Search API boundary E2E', () => {
       .overrideProvider(ElasticsearchSearchAdapter)
       .useValue(adapter)
       .compile();
+    vi.spyOn(moduleFixture.get(AuthService), 'getAuthorizationContext').mockResolvedValue({
+      roles: ['test-platform'],
+      permissions: ['view:search-governance', 'act:search-governance'],
+    });
     app = moduleFixture.createNestApplication();
     app.useGlobalFilters(new ApiExceptionFilter());
     await app.init();
@@ -222,7 +227,13 @@ describe('Search API boundary E2E', () => {
     const response = await request(server)
       .post('/admin/search/reindex')
       .set('authorization', `Bearer ${platformToken}`)
-      .send({ entityType: 'product', reason: 'phase nine rebuild audit test' })
+      .send({
+        entityType: 'product',
+        reason: 'phase nine rebuild audit test',
+        expectedIndexName: 'spareparts-products',
+        expectedVersion: 1,
+        confirmation: 'REINDEX spareparts-products v1',
+      })
       .expect(201);
     expect(response.body).toMatchObject({ state: 'ready', indexedDocuments: 0, version: 1 });
     expect(adapter.createProductIndex).toHaveBeenCalledWith('spareparts-products-v1');

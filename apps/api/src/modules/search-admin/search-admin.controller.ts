@@ -1,4 +1,13 @@
-import { Body, Controller, ForbiddenException, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import type { RequestContext } from '@spareparts/contracts';
 import { AuthGuard } from '../../auth/guards/auth.guard';
@@ -45,8 +54,14 @@ export class SearchAdminController {
 
   @Get('index-status')
   @Scopes('platform')
-  async indexStatus() {
-    return await this.service.indexStatus();
+  async indexStatus(@Req() request: Request & { auth?: AuthContext }) {
+    return await this.service.indexStatus(requirePlatformAuth(request));
+  }
+
+  @Get('configuration')
+  @Scopes('platform')
+  async configuration(@Query() query: unknown, @Req() request: Request & { auth?: AuthContext }) {
+    return await this.service.listConfiguration(query, requirePlatformAuth(request));
   }
 }
 

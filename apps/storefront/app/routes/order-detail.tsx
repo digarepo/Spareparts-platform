@@ -5,7 +5,7 @@ import { NotFoundState } from '../shared/components/not-found-state';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Order — Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return [{ title: 'Order | Spareparts' }, { name: 'robots', content: 'noindex' }];
 }
 
 export default function OrderDetail({ params }: Route.ComponentProps) {

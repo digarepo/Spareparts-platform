@@ -11,7 +11,7 @@ import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 const PAGE_SIZE = 24;
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Search — Spareparts' }];
+  return [{ title: 'Search | Spareparts' }];
 }
 
 /**

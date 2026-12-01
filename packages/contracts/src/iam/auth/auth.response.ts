@@ -32,6 +32,10 @@ export const AuthResponseSchema = z.object({
     sessionId: SessionIdSchema,
     scopeCode: ScopeSchema,
     tenantId: z.string().optional(),
+    /** True when the credential must be replaced before normal use. */
+    mustChangePassword: z.boolean().optional(),
+    /** True when an action-capable account has not enrolled in MFA yet. */
+    mustEnrollMfa: z.boolean().optional(),
   }),
 });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
@@ -48,6 +52,25 @@ export const RefreshTokenResponseSchema = AuthResponseSchema;
 export type RefreshTokenResponse = z.infer<typeof RefreshTokenResponseSchema>;
 
 /**
+ * MFA challenge response returned by login when a second factor is required.
+ *
+ * @remarks
+ *  - The password was verified; no session tokens are issued yet
+ *  - `mfaTicket` is a short-lived signed challenge bound to this attempt
+ *  - The client completes sign-in via POST /auth/mfa/verify
+ */
+export const MfaChallengeResponseSchema = z.object({
+  mfaRequired: z.literal(true),
+  mfaTicket: z.string().min(32).max(2048),
+  expiresIn: z.number().positive(),
+});
+export type MfaChallengeResponse = z.infer<typeof MfaChallengeResponseSchema>;
+
+/** Login resolves to either a full session or an MFA challenge. */
+export const LoginResponseSchema = z.union([AuthResponseSchema, MfaChallengeResponseSchema]);
+export type LoginResponse = z.infer<typeof LoginResponseSchema>;
+
+/**
  * Logout response.
  *
  * @remarks
@@ -59,3 +82,15 @@ export const LogoutResponseSchema = z.object({
   message: z.string(),
 });
 export type LogoutResponse = z.infer<typeof LogoutResponseSchema>;
+
+/**
+ * Invitation acceptance response.
+ *
+ * @remarks
+ * Confirms the invitee's credential was set; the client then signs in
+ * normally. Never echoes the token or any credential material.
+ */
+export const InviteAcceptResponseSchema = z.object({
+  accepted: z.literal(true),
+});
+export type InviteAcceptResponse = z.infer<typeof InviteAcceptResponseSchema>;

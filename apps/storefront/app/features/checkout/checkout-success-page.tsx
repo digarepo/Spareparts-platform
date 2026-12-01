@@ -28,7 +28,7 @@ export function CheckoutSuccessPage({
     >
       <StatusPill status="confirmed" label="Order placed" />
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
-        Thank you — your order{ids.length === 1 ? ' is' : 's are'} in
+        Thank you. Your order{ids.length === 1 ? ' is' : 's are'} in
       </h1>
       {ids.length > 0 && (
         <div className="flex flex-col gap-1">

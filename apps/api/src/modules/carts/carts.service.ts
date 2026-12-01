@@ -2,6 +2,7 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { generateULID } from '@spareparts/contracts';
 import { Decimal } from 'decimal.js';
+import { CART_LIFETIME_DAYS, CART_MAX_LINE_QUANTITY } from '../../policy/operational-policies';
 
 /**
  * Server cart service for the storefront.
@@ -23,8 +24,8 @@ import { Decimal } from 'decimal.js';
 export class CartsService {
   private readonly logger = new Logger(CartsService.name);
 
-  private static readonly CART_TTL_DAYS = 30;
-  private static readonly MAX_QUANTITY = 999;
+  private static readonly CART_TTL_DAYS = CART_LIFETIME_DAYS;
+  private static readonly MAX_QUANTITY = CART_MAX_LINE_QUANTITY;
 
   constructor(private readonly prisma: PrismaService) {}
 
