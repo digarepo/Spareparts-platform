@@ -1,5 +1,5 @@
 # Blueprint Domain G2 — Product Media Model
-**(Authoritative Source of Truth — Draft for Review)**
+**(Authoritative Source of Truth — Implemented v1)**
 
 ---
 
@@ -226,3 +226,28 @@ does not need a second round trip for the common case.
    remove) following the same card/section standard as the rest of the page
 6. Storefront read-path consumption (separate storefront task, not phase 11)
 
+
+---
+
+## 11. As-Built Notes (v1 implementation)
+
+- **Registry reality**: MinIO withdrew prebuilt images from public registries
+  in 2025, so the dev environment uses the filesystem adapter exactly as
+  §4.1 anticipated. No MinIO container exists; none is needed.
+- **Filesystem adapter mechanics**: upload URLs are HMAC-signed
+  (key + size + expiry, constant-time verified) and point at the API's own
+  token-authorized `PUT /tenant/catalog/media-upload/<key>` endpoint;
+  binaries stream to `.data/media/` with size-cap enforcement. Reads serve
+  through `GET /tenant/catalog/media-files/<key>` with immutable caching.
+- **Public-read boundary**: `MediaAsset` and `ProductMedia` were added to
+  the Prisma extension's public-read model whitelist — a deliberate security
+  architecture decision implementing §4.4. RLS policy
+  `076-public-read-active-media.sql` exposes only `status = 'active'` assets
+  to `actor_kind = 'public'`, mirroring published products.
+- **Schema note**: slug/SKU tenant-uniqueness remains application-enforced;
+  composite DB unique constraints are a migration follow-up.
+- **Dimension extraction deferred**: `width_px`/`height_px`/`duration_ms`
+  columns exist but are not yet populated at confirm time (needs a decode
+  step; honestly nullable in v1).
+- **Reorder UX**: clients move entries earlier/later; the server computes
+  position swaps transactionally. Raw position numbers are never user-facing.
