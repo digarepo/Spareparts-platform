@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AdminProfileResponseSchema, type AdminProfileUpdate } from '@spareparts/contracts/admin';
+import {
+  AdminProfileResponseSchema,
+  MfaEnrollmentConfirmResponseSchema,
+  MfaEnrollmentStartResponseSchema,
+  type AdminProfileUpdate,
+} from '@spareparts/contracts/admin';
+import { z } from 'zod';
 import { apiClient } from './api';
 import { adminQueryKeys } from './query/keys';
 import { ADMIN_QUERY_STALE_TIME } from './query/query-client';
@@ -27,6 +33,42 @@ export function useAdminProfileUpdateMutation() {
     mutationFn: (input: AdminProfileUpdate) =>
       apiClient.patch('/admin/profile', input, {
         schema: AdminProfileResponseSchema,
+        auth: 'required',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...adminQueryKeys.all, 'profile'] });
+    },
+  });
+}
+
+const MfaSuccessSchema = z.object({ success: z.literal(true) });
+
+export function useMfaEnrollmentStartMutation() {
+  return useMutation({
+    mutationFn: () =>
+      apiClient.post('/admin/profile/mfa/start', {}, {
+        schema: MfaEnrollmentStartResponseSchema,
+        auth: 'required',
+      }),
+  });
+}
+
+export function useMfaEnrollmentConfirmMutation() {
+  return useMutation({
+    mutationFn: (code: string) =>
+      apiClient.post('/admin/profile/mfa/confirm', { code }, {
+        schema: MfaEnrollmentConfirmResponseSchema,
+        auth: 'required',
+      }),
+  });
+}
+
+export function useMfaDisableMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) =>
+      apiClient.post('/admin/profile/mfa/disable', { code }, {
+        schema: MfaSuccessSchema,
         auth: 'required',
       }),
     onSuccess: () => {

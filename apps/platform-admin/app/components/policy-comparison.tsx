@@ -7,7 +7,6 @@ import {
 import {
   ActivityTimestamp,
   Badge,
-  Button,
   Label,
   Select,
   SelectContent,
@@ -20,6 +19,8 @@ import { AdminDataDegradedBanner } from './states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
 import { useAdminPolicyDiffQuery } from '../lib/policies';
+import { AdminButton } from '@/components/page';
+import { CopyableId } from './page';
 
 export function PolicyComparison({
   policyId,
@@ -125,12 +126,12 @@ export function PolicyComparison({
           <p className="font-medium">{error.title}</p>
           <p className="text-sm text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
-            <p className="break-all text-xs">Reference: {error.correlationId}</p>
+            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
           ) : null}
           {error.retryable ? (
-            <Button className="mt-3" variant="outline" onClick={() => void query.refetch()}>
+            <AdminButton className="mt-3" variant="outline" onClick={() => void query.refetch()}>
               Retry comparison
-            </Button>
+            </AdminButton>
           ) : null}
         </div>
       ) : null}
@@ -197,13 +198,10 @@ export function PolicyComparison({
               ))}
             </ul>
           )}
-          <Button
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
+          <AdminButton variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}
           >
             {query.isFetching ? 'Refreshing…' : 'Refresh comparison'}
-          </Button>
+          </AdminButton>
         </>
       ) : null}
     </section>

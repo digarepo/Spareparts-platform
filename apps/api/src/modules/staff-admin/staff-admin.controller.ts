@@ -167,6 +167,56 @@ export class StaffAdminController {
       context,
     );
   }
+
+  /**
+   * Resets one staff account's password and revokes its sessions.
+   *
+   * @param staffId - Staff account identifier path parameter.
+   * @param body - Raw JSON mutation body carrying the required reason.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns The one-time temporary password plus a durable audit reference.
+   */
+  @Post(':staffId/password/reset')
+  @Scopes('platform')
+  async resetStaffPassword(
+    @Param('staffId') staffId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.resetStaffPassword(
+      staffId,
+      body,
+      requirePlatformAuth(request),
+      context,
+    );
+  }
+
+  /**
+   * Resets a staff member's MFA enrollment after lost-authenticator recovery.
+   *
+   * @param staffId - Staff account identifier supplied in the route.
+   * @param body - Raw JSON body carrying typed email confirmation and reason.
+   * @param request - HTTP request carrying the verified auth context.
+   * @param context - Request trust-boundary context carrying the correlation ID.
+   * @returns Whether MFA was active plus a durable audit reference.
+   */
+  @Post(':staffId/mfa/reset')
+  @Scopes('platform')
+  async resetStaffMfa(
+    @Param('staffId') staffId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.resetStaffMfa(
+      staffId,
+      body,
+      requirePlatformAuth(request),
+      context,
+    );
+  }
 }
 
 function requirePlatformAuth(request: Request & { auth?: AuthContext }): AuthContext {

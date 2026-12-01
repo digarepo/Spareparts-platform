@@ -41,6 +41,20 @@ export const RefreshTokenRequestSchema = z.object({
 export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequestSchema>;
 
 /**
+ * Completes a password-authenticated sign-in protected by MFA.
+ *
+ * @remarks
+ *  - `mfaTicket` is the short-lived challenge token returned by login
+ *  - `code` is a 6-digit authenticator code or a single-use recovery code
+ *  - The ticket binds the code to an already password-verified attempt
+ */
+export const MfaVerifyRequestSchema = z.object({
+  mfaTicket: z.string().min(32).max(2048),
+  code: z.string().min(6).max(32),
+});
+export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequestSchema>;
+
+/**
  * Validates a logout request.
  *
  * @remarks
@@ -54,3 +68,41 @@ export const LogoutRequestSchema = z.object({
   logoutAll: z.boolean().default(false),
 });
 export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;
+
+/**
+ * Validates an authenticated password-change request.
+ *
+ * @remarks
+ *  - Requires the current password for re-authentication (step-up)
+ *  - New password must satisfy the same length policy as sign-in
+ *  - Server-side checks reject reuse of previous password hashes
+ */
+export const ChangePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z.string().min(8).max(128),
+  })
+  .strict();
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+
+/**
+ * Minimal response confirming a password change.
+ */
+export const ChangePasswordResponseSchema = z.object({
+  success: z.literal(true),
+});
+export type ChangePasswordResponse = z.infer<typeof ChangePasswordResponseSchema>;
+
+/**
+ * Validates a staff invitation acceptance.
+ *
+ * @remarks
+ * The raw token is the bearer secret issued to the invitee; the server stores
+ * only its SHA-256 hash. The password is the invitee's chosen credential and
+ * satisfies the same length policy as sign-in.
+ */
+export const InviteAcceptRequestSchema = z.object({
+  token: z.string().trim().min(32).max(512),
+  password: z.string().min(8).max(128),
+});
+export type InviteAcceptRequest = z.infer<typeof InviteAcceptRequestSchema>;

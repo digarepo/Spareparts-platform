@@ -2,29 +2,34 @@
  * Defines the guarded `settings` admin route module.
  *
  * @remarks
- * Personal account and security settings. Password and MFA controls land in
- * later security increments; this surface reports truthful status rather than
- * presenting inert controls.
+ * Personal account and security settings. Password changes are live;
+ * multi-factor enrollment and session management land in later security
+ * increments and are shown with truthful status, not inert controls.
  */
 
 import type { Route } from './+types/settings';
 
 import { Link } from 'react-router';
-import { Badge, Button, Skeleton } from '@spareparts/ui';
+import {
+  ActivityTimestamp,
+  Badge,
+  Skeleton,
+} from '@spareparts/ui';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton } from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
+import { ChangePasswordForm } from '../components/states/change-password-form';
+import { MfaSettings } from '../components/states/mfa-settings';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
+import { formatPhone } from '../lib/format';
 import { getAdminRouteMeta } from '../lib/navigation';
 import { PROFILE_VIEW_PERMISSION, useAdminProfileQuery } from '../lib/profile';
-import { ActivityTimestamp } from '@spareparts/ui';
 
 export function meta(_: Route.MetaArgs) {
   return getAdminRouteMeta('settings');
@@ -67,81 +72,98 @@ export default function SettingsRoute() {
       {error ? (
         <AdminCard title={error.title} description={error.description}>
           {error.retryable ? (
-            <Button className="mt-4" variant="outline" onClick={refresh}>
+            <AdminButton className="mt-4" variant="outline" onClick={refresh}>
               Retry
-            </Button>
+            </AdminButton>
           ) : null}
         </AdminCard>
       ) : null}
       {profile ? (
-        <AdminSection title="Account">
-          <AdminCard title="Account" description={profile.email}>
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Name</dt>
-                <dd className="mt-1 text-sm">{profile.displayName}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Phone</dt>
-                <dd className="mt-1 text-sm">{profile.phone ?? 'Not set'}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Roles</dt>
-                <dd className="mt-1 flex flex-wrap gap-1">
-                  {profile.roles.length ? (
-                    profile.roles.map((role) => (
-                      <Badge key={role.code} variant="neutral">
-                        {role.name}
-                      </Badge>
-                    ))
-                  ) : (
-                    <span className="text-sm text-muted-foreground">No roles assigned</span>
-                  )}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Last sign-in</dt>
-                <dd className="mt-1 text-sm">
-                  {profile.lastLoginAt ? (
-                    <ActivityTimestamp value={profile.lastLoginAt} />
-                  ) : (
-                    'Not recorded'
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-6">
-              <Button variant="outline" asChild>
-                <Link to="/profile">Edit personal details</Link>
-              </Button>
-            </div>
-          </AdminCard>
-        </AdminSection>
-      ) : null}
-      {profile ? (
-        <AdminSection title="Security">
-          <AdminCard
-            title="Sign-in and security"
-            description="Password, session, and multi-factor settings."
+        <>
+          <AdminSection title="Account" description="Your identity on the platform.">
+            <AdminCard
+              title="Account details"
+              action={
+                <AdminButton variant="outline" asChild>
+                  <Link to="/profile">Edit profile</Link>
+                </AdminButton>
+              }
+            >
+              <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Name</dt>
+                  <dd className="mt-1 text-sm">{profile.displayName}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Email</dt>
+                  <dd className="mt-1 truncate text-sm">{profile.email}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Phone</dt>
+                  <dd className="mt-1 text-sm">
+                    {formatPhone(profile.phone) ?? (
+                      <span className="text-muted-foreground">Not set</span>
+                    )}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Job title</dt>
+                  <dd className="mt-1 text-sm">
+                    {profile.jobTitle ?? (
+                      <span className="text-muted-foreground">Not set</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </AdminCard>
+          </AdminSection>
+          <AdminSection
+            title="Security"
+            description="Protect access to your account."
           >
-            <ul className="grid gap-3">
-              <li className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">Password</span>
-                <Badge variant="neutral">Managed by policy</Badge>
-              </li>
-              <li className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">Multi-factor authentication</span>
-                <Badge variant="neutral">Not enabled</Badge>
-              </li>
-              <li className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm">Active sessions</span>
-                <span className="text-sm text-muted-foreground">
-                  Sign out from the account menu to end this session
-                </span>
-              </li>
-            </ul>
-          </AdminCard>
-        </AdminSection>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <AdminCard
+                title="Password"
+                description="Changing your password signs out every session on this account."
+              >
+                <ChangePasswordForm />
+              </AdminCard>
+              <div className="grid gap-4 content-start">
+                <AdminCard
+                  title="Multi-factor authentication"
+                  description="An additional verification step at sign-in."
+                >
+                  <MfaSettings mfa={profile.mfa} />
+                </AdminCard>
+                <AdminCard
+                  title="Sessions"
+                  description="Where your account is signed in."
+                >
+                  <dl className="grid gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-sm">This session</dt>
+                      <dd className="text-sm text-muted-foreground">Current device</dd>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-sm">Last sign-in</dt>
+                      <dd className="text-sm">
+                        {profile.lastLoginAt ? (
+                          <ActivityTimestamp value={profile.lastLoginAt} />
+                        ) : (
+                          'Not recorded'
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-4 text-xs text-muted-foreground">
+                    Sign out from the account menu to end this session. An administrator can
+                    revoke all sessions from the staff directory.
+                  </p>
+                </AdminCard>
+              </div>
+            </div>
+          </AdminSection>
+        </>
       ) : null}
     </AdminPage>
   );

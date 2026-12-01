@@ -16,10 +16,16 @@ const payload = {
   staff: {
     id: '01M8JBT2VY64A0HG40AY1SN3NF',
     email: 'platform.admin@spareparts.local',
+    displayName: 'Platform Admin',
     roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
     status: 'active',
     createdAt: '2026-11-20T10:20:30.000Z',
     lastLoginAt: '2026-11-29T10:20:30.000Z',
+  },
+  profile: {
+    phone: '+251911223344',
+    jobTitle: 'Platform administrator',
+    updatedAt: '2026-11-29T10:20:30.000Z',
   },
   roles: [
     {
@@ -184,6 +190,21 @@ describe('StaffDetailRoute', () => {
     expect(container.textContent).not.toContain('Revoke sessions');
   });
 
+  it('offers bounded assist actions under act:support-tools without governance actions', async () => {
+    const { container } = await renderRoute(payload, 200, [
+      'view:staff',
+      'act:support-tools',
+    ]);
+
+    expect(container.textContent).toContain('Revoke sessions');
+    expect(container.textContent).toContain('Reset password');
+    expect(container.textContent).toContain('Reset MFA');
+    expect(container.textContent).not.toContain('Suspend staff account');
+    expect(container.textContent).not.toContain('Reactivate staff account');
+    expect(container.textContent).not.toContain('Assign role');
+    expect(container.textContent).not.toContain('Remove role');
+  });
+
   it('does not offer suspension for the signed-in staff account', async () => {
     const { container } = await renderRoute(
       payload,
@@ -238,6 +259,7 @@ describe('StaffDetailRoute', () => {
           staff: {
             id: '01M8JBT2VY64A0HG40AY1SN3NF',
             email: 'platform.admin@spareparts.local',
+    displayName: 'Platform Admin',
             roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
             status: 'suspended',
             createdAt: '2026-11-20T10:20:30.000Z',

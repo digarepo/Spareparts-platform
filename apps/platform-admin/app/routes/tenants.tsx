@@ -11,12 +11,12 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge, Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui';
 
 import type { Route } from './+types/tenants';
 
 import { AdminFilterBar } from '../components/filter-bar';
-import { AdminLastRefreshed, AdminPage, AdminPageHeader, AdminSection } from '../components/page';
+import { AdminLastRefreshed, AdminPage, AdminPageHeader, AdminSection, AdminButton } from '../components/page';
 import { AdminTenantListTable } from '../components/tenants';
 import { getAdminRouteMeta } from '../lib/navigation';
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
@@ -103,9 +103,7 @@ export default function TenantsRoute() {
           </>
         }
         actions={
-          <Button
-            disabled={tenantsQuery.isFetching}
-            onClick={() => void tenantsQuery.refetch()}
+          <AdminButton disabled={tenantsQuery.isFetching} onClick={() => void tenantsQuery.refetch()}
             type="button"
             variant="outline"
           >
@@ -114,7 +112,7 @@ export default function TenantsRoute() {
               className={tenantsQuery.isFetching ? 'animate-spin' : undefined}
             />
             {tenantsQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          </AdminButton>
         }
       />
 

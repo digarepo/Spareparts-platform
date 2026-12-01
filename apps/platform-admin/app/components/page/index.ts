@@ -5,3 +5,5 @@ export * from './admin-section';
 export * from './admin-route-placeholder-page';
 export * from './admin-breadcrumbs';
 export * from './admin-last-refreshed';
+export * from './admin-button';
+export * from './copyable-id';

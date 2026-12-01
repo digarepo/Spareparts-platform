@@ -32,8 +32,20 @@ function makeService(options: { permissions?: string[]; tx?: object } = {}) {
   vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation(
     async (_db, callback) => await callback(options.tx as never),
   );
-  const prisma = { db: {} };
-  return new ProfileAdminService(authService as never, prisma as never);
+  const prisma = {
+    db: {
+      mfaEnrollment: { findFirst: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
+      mfaRecoveryCode: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
+    },
+  };
+  const auditService = { recordAuthSuccess: vi.fn(), recordAuthFailure: vi.fn() };
+  const passwordService = { hashPassword: vi.fn(), verifyPassword: vi.fn() };
+  return new ProfileAdminService(
+    authService as never,
+    auditService as never,
+    passwordService as never,
+    prisma as never,
+  );
 }
 
 describe('ProfileAdminService', () => {

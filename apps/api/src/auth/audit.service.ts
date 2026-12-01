@@ -29,7 +29,16 @@ export class AuditService {
   async recordAuthSuccess(params: {
     identityId: string;
     accountId?: string;
-    eventType: 'login_success' | 'register_success' | 'refresh_success';
+    eventType:
+      | 'login_success'
+      | 'register_success'
+      | 'refresh_success'
+      | 'password_change'
+      | 'mfa_challenge'
+      | 'mfa_verify'
+      | 'mfa_enroll'
+      | 'mfa_disable'
+      | 'invite_accept';
     scope: string;
     tenantId?: string;
     ipAddress?: string;
@@ -71,7 +80,7 @@ export class AuditService {
    */
   async recordAuthFailure(params: {
     identityId?: string;
-    eventType: 'login_failure' | 'register_failure' | 'refresh_failure';
+    eventType: 'login_failure' | 'register_failure' | 'refresh_failure' | 'mfa_failure';
     scope?: string;
     tenantId?: string;
     failureReason: string;

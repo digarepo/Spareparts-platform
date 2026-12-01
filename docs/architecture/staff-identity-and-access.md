@@ -7,14 +7,22 @@ separate concern and is intentionally out of scope here.
 
 - A platform admin invites staff from `/staff` (`inviteStaff` in
   `apps/api/src/modules/staff-admin`).
-- The API creates an `Identity` (email), a `PasswordCredential` (argon2id),
-  a platform `Account`, role assignments, and a `StaffGovernanceEvent`.
-- The generated **temporary password is returned once** in the response; the
-  inviting admin conveys it out of band.
-- The invitee signs in with email + temporary password.
+- The API creates an `Identity` (email), a platform `Account`, role
+  assignments, a `staff_invitation_tokens` row, and a
+  `StaffGovernanceEvent`. **No credential exists yet.**
+- The invitation email is sent through `MailService` (provider-selected via
+  `MAIL_PROVIDER`; `resend` delivers, anything else logs for local dev). The
+  acceptance link is built from `PLATFORM_ADMIN_URL`. Every send lands in
+  `notification_events`, the append-only delivery ledger; a mail failure
+  never rolls back the committed invite.
+- The raw token is returned once for manual relay as a fallback; the admin
+  dialog states plainly whether the email was queued.
+- The invitee opens `/invite/accept?token=...`, sets their own password
+  (`POST /auth/invite/accept`), and signs in normally. Successful link
+  redemption is the email-verification proof — the link could only reach
+  the right mailbox.
 
-**Gaps vs. practice:** no forced password change on first login, no expiry on
-the temporary password, no profile fields, no MFA.
+**Remaining gap:** email change remains a governed action, not self-service.
 
 ## 2. Do we need Google sign-in (SSO)?
 
@@ -86,15 +94,28 @@ Baseline aligned with NIST 800-63B and common enterprise admin practice:
 
 - **TOTP (authenticator app)** is the industry default for staff consoles —
   hardware-key/WebAuthn is the stronger upgrade path, deferred.
-- Enrollment: `POST /auth/mfa/enroll` returns a secret + otpauth URI (shown as
-  QR code); `POST /auth/mfa/confirm` verifies one code and activates, issuing
-  **8 one-time recovery codes** (stored hashed).
-- Sign-in: password-first, then TOTP challenge issues a short-lived mfa token;
-  full session minted only after second factor.
-- **Required for privileged roles** (`platform_admin`, operations roles);
-  optional for support/auditor initially, flagged in UI.
-- Admin reset: `act:staff` "Reset MFA" (already listed as a staff feature)
-  clears enrollment and forces re-enrollment at next sign-in; audited.
+- Enrollment (implemented): `POST /admin/profile/mfa/start` returns the base32
+  secret + otpauth URI once; `POST /admin/profile/mfa/confirm` verifies one
+  TOTP code, activates the enrollment, and returns **8 one-time recovery
+  codes** once (server stores hashes only); `POST /admin/profile/mfa/disable`
+  requires a current authenticator or recovery code. TOTP is RFC 6238 via a
+  local HMAC-SHA1 implementation (`infrastructure/totp.ts`), no dependency.
+- Sign-in (implemented): password-first; when the identity has an enabled
+  enrollment, `/auth/login` returns an `mfaRequired` challenge with a
+  5-minute signed ticket (`type: mfa_challenge`) instead of tokens.
+  `POST /auth/mfa/verify` accepts a TOTP code or an unused recovery code,
+  then mints the real session. `mfa_challenge`, `mfa_verify`, `mfa_failure`,
+  `mfa_enroll`, and `mfa_disable` are recorded as auth events.
+- Storage (implemented): `mfa_enrollments` (one row per identity, status
+  pending/enabled/disabled) and `mfa_recovery_codes` (hash-only, consumed
+  via `used_at`, never returned after issuance). Applied in both databases;
+  the application role holds DML on both tables (`rls/072`).
+- Admin reset (implemented): `POST /admin/staff/:id/mfa/reset` under
+  `act:staff` requires typed email confirmation plus a reason, disables the
+  enrollment, destroys recovery codes, revokes all sessions, and records a
+  `reset_staff_mfa` governance event.
+- Role enforcement: MFA remains opt-in until enrollment adoption is
+  confirmed; mandatory enforcement for privileged roles is the next step.
 
 ## 7. Role taxonomy
 
@@ -106,7 +127,7 @@ one full-admin, one or two least-privilege read roles, functional action roles.
 |---|---|---|
 | `platform_admin` | Full platform control (existing) | all `view:*` + all `act:*` |
 | `platform_auditor` | Compliance review (existing) | `view:dashboard,audit,payments,payment-events,payment-event-detail,policies,system-health` + `act:audit` (export) |
-| `platform_support` | Tenant/user support: inspect state, answer questions, unblock stuck flows. Read-only + bounded assist actions. | `view:dashboard,tenants,staff,payments,payment-events,system-health` (no audit, no event detail, no act) |
+| `platform_support` | Tenant/user support: inspect state, answer questions, unblock stuck flows. Read-only + bounded assist actions. | `view:dashboard,tenants,staff,payments,payment-events,system-health` + `act:support-tools` (assist only: session revoke, password reset, MFA reset) |
 | `platform_operations` | Day-to-day ops: tenant lifecycle, catalog/search governance | `view:dashboard,tenants,staff,policies,search-governance,system-health` + `act:tenants,act:search-governance` |
 | `platform_security_admin` | Access governance only: staff lifecycle, roles, audit export | `view:dashboard,staff,roles,audit` + `act:staff,act:audit` |
 
@@ -115,12 +136,12 @@ Principles (fail closed, already enforced by the permission system):
 - Permissions are assigned to roles; roles are assigned to accounts. Nothing
   is inferred from names — the durable check is the permission set.
 - Support deliberately gets **no** `view:payment-event-detail`, no
-  `view:audit`, no `act:*` — read-only diagnostic access, no PII envelope,
-  no export.
-- "Help resolve stuck issues" for support is observability + escalation
-  today; a dedicated bounded-assist permission (e.g. `act:support-tools`)
-  is the extension point when a real assist action exists — do not widen
-  support to tenant governance mutations.
+  `view:audit` — read-only diagnostic access, no PII envelope, no export.
+- "Help resolve stuck issues" runs through `act:support-tools`, accepted
+  alongside `act:staff` on exactly three bounded endpoints
+  (`/admin/staff/:id/sessions/revoke`, `/password/reset`, `/mfa/reset`).
+  Each writes its normal audited governance event. Invite, role changes,
+  and suspend/reactivate remain `act:staff` only.
 - New roles are seeded; assignments stay per-account and audited.
 
 ## 8. Implementation order (easiest → complex)
@@ -128,11 +149,29 @@ Principles (fail closed, already enforced by the permission system):
 1. **Role taxonomy seed** — new Permission/Role/RolePermission rows + doc. *(done: `packages/db/ops/platform-staff-roles.sql`)*
 2. **Sign-out / user menu** — shell header menu calling `/auth/logout`. *(done: `admin-user-menu.tsx`; revokes the refresh-token session server-side, then clears the local session)*
 3. **Staff profile** — `staff_profiles` table + RLS, self-service profile
-   page, display name in shell + staff directory. *(done: `/admin/profile` self-service API gated by `view:profile`/`act:profile`, `/profile` and `/settings` routes. Staff-directory display-name integration remains.)*
+   page, display name in shell + staff directory. *(done: `/admin/profile` self-service API gated by `view:profile`/`act:profile`, `/profile` and `/settings` routes; `displayName` flows into the staff directory and detail surfaces.)*
 4. **Password policy** — history table, expiry, must-change flag + forced
-   change flow.
+   change flow. *(done: `password_histories` (hash-only, append-only, last 12 compared), `PasswordCredential.must_change`/`last_changed_at`, `POST /auth/password/change` revoking all sessions, invited/reset credentials flagged `mustChange` with a forced-change guard in the shell, staff-admin `POST /admin/staff/:id/password/reset` under `act:staff`. Calendar expiry is intentionally not implemented per NIST 800-63B.)*
 5. **System settings surface** — personal settings route + admin settings
-   entry (read-only catalog of platform-level configuration). *(personal `/settings` route landed with truthful security-status placeholders)*
-6. **MFA TOTP** — enrollment, challenge sign-in, recovery codes, admin reset.
+   entry (read-only catalog of platform-level configuration). *(done: `/settings` carries account details, the change-password form, the MFA lifecycle card, and session status)*
+6. **MFA TOTP** — enrollment, challenge sign-in, recovery codes, admin reset. *(done: see §6; `mfa_enrollments` + `mfa_recovery_codes`, `/auth/mfa/verify`, `/admin/profile/mfa/*`, `/admin/staff/:id/mfa/reset`, sign-in challenge step, settings enrollment UI, staff-detail reset dialog)*
+
+Delivered extensions since the base rollout:
+
+- **Audited support assistance** — `act:support-tools` granted to `platform_support` and `platform_admin`, accepted beside `act:staff` on the three bounded staff-assist endpoints (session revoke, password reset, MFA reset); invite/role/status remain `act:staff` only.
+- **Mandatory MFA for action-capable accounts** — `/auth/validate` returns `mustEnrollMfa` when the account holds any `act:*` permission without an enabled enrollment; the guarded shell blocks all routes behind the enrollment screen until `Done` re-validates. Read-only accounts are exempt.
+- **Invitation-link onboarding** — invites no longer issue temporary passwords. `inviteStaff` creates a `staff_invitation_tokens` row (SHA-256 hash of a 256-bit bearer token, 7-day expiry, single use) and returns the raw token once; the administrator relays the acceptance link (`/invite/accept?token=...`). `POST /auth/invite/accept` is a bounded pre-auth endpoint that resolves the hash, creates the invitee's chosen credential (`mustChange=false`), consumes the token, and records an `invite_accept` auth event. Expired, used, or unknown tokens fail closed. Acceptance links are delivered via `MailService` (`apps/api/src/mail`): a provider-agnostic `send()` boundary recording every attempt in `notification_events`; `MAIL_PROVIDER=resend` selects the Resend HTTP provider, any other value falls back to a log provider so local dev needs no secrets. SES plugs in later as another `MailProvider` implementation.
+
+## Deferred work (recorded, not scheduled)
+
+- **Trusted-device MFA deferral** — skip the TOTP challenge on a previously
+  verified device for a bounded window (typically 30 days). Design notes for
+  when we build it: a signed device cookie issued after a successful MFA
+  verify, bound to the identity, with `trusted_devices` persistence (hashed
+  device secret, last-seen, expiry) plus a settings surface to list/revoke
+  devices and an audit event per trust/revoke. Must degrade safely — lost or
+  mismatched cookie just falls back to the normal challenge. It is a real
+  feature with its own threat model (device theft, cookie exfiltration), not
+  a flag on the existing flow.
 
 Each step: contracts → service → UI → tests → verify → commit.

@@ -52,6 +52,9 @@ async function validateAccessToken(
       tenantId: payload.user.tenantId,
       roles: payload.user.roles ?? [],
       permissions: payload.user.permissions ?? [],
+      mustChangePassword: payload.user.mustChangePassword ?? false,
+      mustEnrollMfa: payload.user.mustEnrollMfa ?? false,
+      mustCompleteProfile: payload.user.mustCompleteProfile ?? false,
     },
   };
 }

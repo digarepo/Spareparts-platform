@@ -1,11 +1,13 @@
 import { PolicyComparison } from './policy-comparison';
 import { Link } from 'react-router';
-import { ActivityTimestamp, Button, Skeleton } from '@spareparts/ui';
+import { ActivityTimestamp, Skeleton } from '@spareparts/ui';
 import { AdminCard } from './page';
 import { AdminDataDegradedBanner } from './states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
 import { useAdminPolicyHistoryQuery } from '../lib/policies';
+import { AdminButton } from '@/components/page';
+import { CopyableId } from './page';
 
 export function PolicyHistory({ policyId }: { policyId: string }) {
   const query = useAdminPolicyHistoryQuery(policyId);
@@ -41,12 +43,12 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
           <p className="font-medium">{error.title}</p>
           <p className="text-sm text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
-            <p className="break-all text-xs">Reference: {error.correlationId}</p>
+            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
           ) : null}
           {error.retryable ? (
-            <Button variant="outline" className="mt-3" onClick={retry}>
+            <AdminButton variant="outline" className="mt-3" onClick={retry}>
               Retry history
-            </Button>
+            </AdminButton>
           ) : null}
         </div>
       ) : null}
@@ -81,37 +83,30 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
                       </div>
                     ))}
                   </dl>
-                  <p className="break-all text-xs text-muted-foreground">
-                    Reference: {entry.correlationId}
+                  <p className="text-xs text-muted-foreground">
+                    Reference: <CopyableId value={entry.correlationId} label="correlation ID" />
                   </p>
-                  <Button
-                    asChild
-                    variant="link"
-                    className="h-auto min-h-11 max-w-full justify-start whitespace-normal px-0"
-                  >
+                  <AdminButton asChild variant="link" className="h-auto max-w-full justify-start whitespace-normal px-0">
                     <Link
                       to={`/audit/${entry.id}`}
                       aria-label={`View audit record for ${entry.deploymentRef}`}
                     >
                       View audit record
                     </Link>
-                  </Button>
+                  </AdminButton>
                 </li>
               ))}
             </ol>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="outline" disabled={query.isFetching} onClick={retry}>
+            <AdminButton variant="outline" disabled={query.isFetching} onClick={retry}>
               {query.isFetching && !query.isFetchingNextPage ? 'Refreshing…' : 'Refresh history'}
-            </Button>
+            </AdminButton>
             {query.hasNextPage ? (
-              <Button
-                variant="outline"
-                disabled={query.isFetching}
-                onClick={() => void query.fetchNextPage()}
+              <AdminButton variant="outline" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}
               >
                 {query.isFetchingNextPage ? 'Loading…' : 'Load older snapshots'}
-              </Button>
+              </AdminButton>
             ) : null}
           </div>
         </>

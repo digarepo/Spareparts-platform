@@ -3,7 +3,10 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   Patch,
+  Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -32,6 +35,33 @@ export class ProfileAdminController {
     @Req() request: Request & { auth?: AuthContext },
   ) {
     return await this.service.updateProfile(body, requirePlatformAuth(request));
+  }
+
+  @Post('mfa/start')
+  @HttpCode(HttpStatus.OK)
+  @Scopes('platform')
+  async startMfa(@Req() request: Request & { auth?: AuthContext }) {
+    return await this.service.startMfaEnrollment(requirePlatformAuth(request));
+  }
+
+  @Post('mfa/confirm')
+  @HttpCode(HttpStatus.OK)
+  @Scopes('platform')
+  async confirmMfa(
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+  ) {
+    return await this.service.confirmMfaEnrollment(body, requirePlatformAuth(request));
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(HttpStatus.OK)
+  @Scopes('platform')
+  async disableMfa(
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+  ) {
+    return await this.service.disableMfa(body, requirePlatformAuth(request));
   }
 }
 

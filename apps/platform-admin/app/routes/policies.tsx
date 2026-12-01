@@ -8,15 +8,15 @@
 
 import { useSearchParams } from 'react-router';
 import { RefreshCw } from 'lucide-react';
-import { Badge, Button, Skeleton } from '@spareparts/ui';
+import { Badge, Skeleton } from '@spareparts/ui';
 import type { Route } from './+types/policies';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import { PolicyHistory } from '../components/policy-history';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -72,13 +72,13 @@ export default function PoliciesRoute() {
         }
         actions={
           !errorView && degradation.mode !== 'stale' ? (
-            <Button disabled={query.isFetching} onClick={refresh} type="button" variant="outline">
+            <AdminButton disabled={query.isFetching} onClick={refresh} type="button" variant="outline">
               <RefreshCw
                 aria-hidden="true"
                 className={query.isFetching ? 'animate-spin' : undefined}
               />
               {query.isFetching ? 'Refreshing…' : 'Refresh'}
-            </Button>
+            </AdminButton>
           ) : undefined
         }
       />
@@ -100,12 +100,12 @@ export default function PoliciesRoute() {
         <AdminSection title="Policies unavailable">
           <AdminCard title={errorView.title} description={errorView.description}>
             {errorView.correlationId ? (
-              <p className="break-all font-mono text-xs">Reference: {errorView.correlationId}</p>
+              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
             ) : null}
             {errorView.retryable ? (
-              <Button className="mt-4" variant="outline" onClick={refresh}>
+              <AdminButton className="mt-4" variant="outline" onClick={refresh}>
                 Retry
-              </Button>
+              </AdminButton>
             ) : null}
           </AdminCard>
         </AdminSection>
@@ -123,12 +123,7 @@ export default function PoliciesRoute() {
               <ul className="space-y-2" aria-label="Current policies">
                 {policies.map((policy) => (
                   <li key={policy.id}>
-                    <Button
-                      className="min-h-11 w-full justify-start whitespace-normal text-left"
-                      variant={selected?.id === policy.id ? 'secondary' : 'outline'}
-                      aria-pressed={selected?.id === policy.id}
-                      aria-label={`View ${policy.name}`}
-                      onClick={() => {
+                    <AdminButton className="w-full justify-start whitespace-normal text-left" variant={selected?.id === policy.id ? 'secondary' : 'outline'} aria-pressed={selected?.id === policy.id} aria-label={`View ${policy.name}`} onClick={() => {
                         const next = new URLSearchParams(params);
                         next.set('policy', policy.id);
                         next.delete('from');
@@ -137,7 +132,7 @@ export default function PoliciesRoute() {
                       }}
                     >
                       {policy.name}
-                    </Button>
+                    </AdminButton>
                   </li>
                 ))}
               </ul>

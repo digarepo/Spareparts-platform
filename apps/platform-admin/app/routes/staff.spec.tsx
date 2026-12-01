@@ -20,6 +20,7 @@ const staffPayload = {
     {
       id: '01M8JBT2VY64A0HG40AY1SN3NF',
       email: 'platform.admin@spareparts.local',
+      displayName: 'Platform Admin',
       roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
       status: 'active',
       createdAt: '2026-11-20T10:20:30.000Z',
@@ -40,12 +41,15 @@ const invitePayload = {
   staff: {
     id: '01M8P192GT8Q9VYCGXPSRP0GDP',
     email: 'invited.staff@spareparts-platform.test',
+    displayName: null,
     roles: [{ code: 'platform_auditor', name: 'Platform Auditor' }],
     status: 'active',
     createdAt: '2026-11-30T10:51:13.307Z',
     lastLoginAt: null,
   },
-  temporaryPassword: 'temporary-one-time-password-24',
+  inviteToken: 'invite-token-32chars-0000000000000000000000',
+  inviteExpiresAt: '2026-12-07T10:51:13.313Z',
+  inviteEmailQueued: true,
   audit: {
     id: '01M8P192H0A6P7WBPJY89GMQS7',
     action: 'invite_staff_account',
@@ -191,7 +195,7 @@ describe('StaffRoute', () => {
     expect(container.textContent).not.toContain('Invite staff');
   });
 
-  it('invites staff through the governance dialog and reveals the one-time password', async () => {
+  it('invites staff through the governance dialog and reveals the invitation link', async () => {
     const { container, fetchMock } = await renderRoute('/staff', ['view:staff', 'act:staff']);
 
     const inviteButton = [...container.querySelectorAll('button')].find((button) =>
@@ -245,10 +249,12 @@ describe('StaffRoute', () => {
       reason: 'Browser-spec invite flow verification',
     });
 
-    const tempPasswordInput = document.body.querySelector(
-      '#staff-invite-temp-password',
+    const linkInput = document.body.querySelector(
+      '#staff-invite-accept-link',
     ) as HTMLInputElement | null;
-    expect(tempPasswordInput?.value).toBe('temporary-one-time-password-24');
+    expect(linkInput?.value).toBe(
+      'http://localhost:3000/invite/accept?token=invite-token-32chars-0000000000000000000000',
+    );
     expect(document.body.textContent).toContain('01M8P192H0A6P7WBPJY89GMQS7');
   });
 });

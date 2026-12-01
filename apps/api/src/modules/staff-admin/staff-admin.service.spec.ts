@@ -4,6 +4,7 @@ import type { AuthService } from '../../auth/auth.service';
 import type { PasswordService } from '../../infrastructure/password.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { MailService } from '../../mail/mail.service';
 import { StaffAdminService } from './staff-admin.service';
 
 const platformAuth = {
@@ -39,6 +40,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
     } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
     { hashPassword: vi.fn() } as unknown as PasswordService,
+    { send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt' }) } as unknown as MailService,
   );
   return { service, findMany, count, findManyRoles, groupBy, getAuthorizationContext };
 }
@@ -63,6 +65,7 @@ describe('StaffAdminService', () => {
         {
           id: '01M8JBT2VY64A0HG40AY1SN3NF',
           email: 'platform.admin@spareparts.local',
+          displayName: null,
           roles: [
             { code: 'platform_admin', name: 'Platform administrator' },
             { code: 'support_operator', name: 'Support operator' },
@@ -207,6 +210,7 @@ function detailService() {
     createdAt: new Date('2026-11-30T10:20:31.000Z'),
   });
   const createPasswordCredential = vi.fn().mockResolvedValue({});
+  const createInvitationToken = vi.fn().mockResolvedValue({});
   const createManyAccountRoles = vi.fn().mockResolvedValue({ count: 1 });
   const hashPassword = vi.fn().mockResolvedValue({
     hash: '$argon2id$hashed-temporary-password',
@@ -218,6 +222,7 @@ function detailService() {
     session: { updateMany: updateManySessions },
     identity: { findUnique: findUniqueIdentity, create: createIdentity },
     passwordCredential: { create: createPasswordCredential },
+    staffInvitationToken: { create: createInvitationToken },
     accountRole: {
       findFirst: findFirstAccountRole,
       findUnique: findUniqueAccountRole,
@@ -240,13 +245,16 @@ function detailService() {
     .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
       operation({ ...modelDelegates, $executeRaw: executeRaw }),
     );
+  const sendMail = vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt' });
   const service = new StaffAdminService(
     { db: { ...modelDelegates, $transaction: transaction } } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
     { hashPassword } as unknown as PasswordService,
+    { send: sendMail } as unknown as MailService,
   );
   return {
     service,
+    sendMail,
     findFirstAccount,
     findFirstRole,
     findFirstAccountRole,
@@ -263,6 +271,7 @@ function detailService() {
     findUniqueIdentity,
     createIdentity,
     createPasswordCredential,
+    createInvitationToken,
     hashPassword,
     findManyAuthEvents,
     countAuthEvents,
@@ -364,11 +373,13 @@ describe('StaffAdminService detail and role governance', () => {
       staff: {
         id: '01M8JBT2VY64A0HG40AY1SN3NF',
         email: 'platform.admin@spareparts.local',
+        displayName: null,
         roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
         status: 'active',
         createdAt: '2026-11-20T10:20:30.000Z',
         lastLoginAt: '2026-11-29T10:20:30.000Z',
       },
+      profile: null,
       roles: [
         {
           role: { code: 'platform_admin', name: 'Platform administrator' },
@@ -675,6 +686,61 @@ describe('StaffAdminService detail and role governance', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it('accepts act:staff or act:support-tools for session revocation', async () => {
+    const { service, findFirstAccountRole, createGovernanceEvent } = detailService();
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'revoke_staff_sessions',
+      createdAt: new Date('2026-11-30T10:20:31.000Z'),
+    });
+
+    await revokeSessionsInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+      reason: 'Revoking sessions during access review',
+    });
+
+    expect(findFirstAccountRole).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: expect.objectContaining({
+            rolePermissions: expect.objectContaining({
+              some: expect.objectContaining({
+                permission: expect.objectContaining({
+                  code: { in: ['act:staff', 'act:support-tools'] },
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('keeps staff role changes restricted to act:staff only', async () => {
+    const { service, findFirstAccountRole } = detailService();
+    findFirstAccountRole.mockResolvedValue(null);
+
+    await expect(
+      updateRoleInPlatformContext(service, '01M8JBT2VY64A0HG40AY1SN3NF', {
+        action: 'add',
+        roleCode: 'platform_auditor',
+        reason: 'Support grant must not unlock role changes',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(findFirstAccountRole).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: expect.objectContaining({
+            rolePermissions: expect.objectContaining({
+              some: expect.objectContaining({
+                permission: expect.objectContaining({ code: 'act:staff' }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('invites a staff account atomically with credential, roles, and audit event', async () => {
     const {
       service,
@@ -685,6 +751,8 @@ describe('StaffAdminService detail and role governance', () => {
       createManyAccountRoles,
       createGovernanceEvent,
       findManyRoles,
+      createInvitationToken,
+      sendMail,
     } = detailService();
     findManyRoles.mockResolvedValue([{ code: 'platform_auditor', name: 'Platform Auditor' }]);
     createGovernanceEvent.mockResolvedValue({
@@ -704,17 +772,31 @@ describe('StaffAdminService detail and role governance', () => {
       status: 'active',
       lastLoginAt: null,
     });
-    expect(result.temporaryPassword.length).toBeGreaterThanOrEqual(12);
+    expect(result.inviteToken.length).toBeGreaterThanOrEqual(32);
+    expect(result.inviteExpiresAt).toBeTruthy();
+    expect(result.inviteEmailQueued).toBe(true);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: 'staff_invite',
+        message: expect.objectContaining({
+          to: 'invited.staff@spareparts-platform.test',
+          text: expect.stringContaining('/invite/accept?token='),
+        }),
+      }),
+    );
     expect(result.audit).toMatchObject({
       action: 'invite_staff_account',
       correlationId: 'corr-123456',
     });
-    expect(hashPassword).toHaveBeenCalledWith(result.temporaryPassword);
-    expect(createPasswordCredential).toHaveBeenCalledWith(
+    // Invitation links replace issued credentials: no password is created and
+    // only the token's SHA-256 hash is persisted.
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(createPasswordCredential).not.toHaveBeenCalled();
+    expect(createInvitationToken).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          passwordHash: '$argon2id$hashed-temporary-password',
-          algorithm: 'argon2id',
+          tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          createdByAccountId: 'platform-account',
         }),
       }),
     );
@@ -772,7 +854,7 @@ describe('StaffAdminService detail and role governance', () => {
       }),
     ).rejects.toMatchObject({
       status: 409,
-      message: 'The invitation could not be completed for the provided details',
+      message: 'This email is already registered. Check the staff directory or use a different address.',
     });
     expect(createIdentity).not.toHaveBeenCalled();
     expect(createGovernanceEvent).not.toHaveBeenCalled();

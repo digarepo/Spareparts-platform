@@ -10,7 +10,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 
-import { Badge, Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui';
 
 import type { Route } from './+types/dashboard';
 
@@ -23,7 +23,7 @@ import {
   TenantStatusWidget,
   useDashboardIncidents,
 } from '../components/dashboard';
-import { AdminPage, AdminPageHeader, AdminSection } from '../components/page';
+import { AdminPage, AdminPageHeader, AdminSection, AdminButton } from '../components/page';
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
 import {
   paymentsReliabilityQueryOptions,
@@ -94,16 +94,13 @@ export default function DashboardRoute() {
           </>
         }
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
+          <AdminButton type="button" variant="outline" onClick={() =>
               void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() })
             }
           >
             <RefreshCw aria-hidden="true" />
             Refresh
-          </Button>
+          </AdminButton>
         }
       />
 

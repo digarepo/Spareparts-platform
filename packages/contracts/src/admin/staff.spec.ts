@@ -47,6 +47,7 @@ describe('admin staff contracts', () => {
           {
             id: '01M8JBT2VY64A0HG40AY1SN3NF',
             email: 'platform.admin@spareparts.local',
+            displayName: 'Platform Admin',
             roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
             status: 'active',
             createdAt: '2026-11-20T10:20:30.000Z',
@@ -68,6 +69,7 @@ describe('admin staff contracts', () => {
         {
           id: '01M8JBT2VY64A0HG40AY1SN3NF',
           email: 'platform.admin@spareparts.local',
+          displayName: null,
           passwordHash: 'must-not-appear',
           roles: [],
           status: 'active',
@@ -91,10 +93,16 @@ describe('admin staff contracts', () => {
         staff: {
           id: '01M8JBT2VY64A0HG40AY1SN3NF',
           email: 'platform.admin@spareparts.local',
+          displayName: 'Platform Admin',
           roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
           status: 'active',
           createdAt: '2026-11-20T10:20:30.000Z',
           lastLoginAt: '2026-11-29T10:20:30.000Z',
+        },
+        profile: {
+          phone: '+251911223344',
+          jobTitle: 'Platform administrator',
+          updatedAt: '2026-11-29T10:20:30.000Z',
         },
         roles: [
           {
@@ -183,6 +191,7 @@ describe('admin staff contracts', () => {
         staff: {
           id: '01M8JBT2VY64A0HG40AY1SN3NF',
           email: 'platform.admin@spareparts.local',
+          displayName: 'Platform Admin',
           roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
           status: 'suspended',
           createdAt: '2026-11-20T10:20:30.000Z',
@@ -273,12 +282,15 @@ describe('admin staff contracts', () => {
         staff: {
           id: '01M8P192GT8Q9VYCGXPSRP0GDP',
           email: 'invited.staff@spareparts-platform.test',
+          displayName: null,
           roles: [{ code: 'platform_auditor', name: 'Platform Auditor' }],
           status: 'active',
           createdAt: '2026-11-30T10:20:31.000Z',
           lastLoginAt: null,
         },
-        temporaryPassword: 'temporary-one-time-password-24',
+        inviteToken: 'inv-token-32chars-000000000000000000000000',
+        inviteExpiresAt: '2026-12-07T10:20:31.000Z',
+        inviteEmailQueued: false,
         audit: {
           id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
           action: 'invite_staff_account',
@@ -292,12 +304,15 @@ describe('admin staff contracts', () => {
         staff: {
           id: '01M8P192GT8Q9VYCGXPSRP0GDP',
           email: 'invited.staff@spareparts-platform.test',
+          displayName: null,
           roles: [],
           status: 'active',
           createdAt: '2026-11-30T10:20:31.000Z',
           lastLoginAt: null,
         },
-        temporaryPassword: '',
+        inviteToken: 'short',
+        inviteExpiresAt: '2026-12-07T10:20:31.000Z',
+        inviteEmailQueued: false,
         audit: {
           id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
           action: 'invite_staff_account',

@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { Button } from '@spareparts/ui/components/ui/button';
+
 
 import {
   describeAdminError,
@@ -18,6 +18,7 @@ import {
   type SafeAdminErrorView,
 } from '@/lib/errors/error-view';
 import { OperationalState, type OperationalStateTone } from './operational-state';
+import { AdminButton } from '@/components/page';
 
 const iconByKind: Record<AdminErrorKind, LucideIcon> = {
   unauthenticated: LockKeyhole,
@@ -74,13 +75,9 @@ export function AppErrorState({
   const Icon = iconByKind[view.kind];
   const retryAction =
     view.retryable && onRetry ? (
-      <Button
-        type="button"
-        onClick={onRetry}
-        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
-      >
+      <AdminButton type="button" onClick={onRetry} className="w-full px-4 whitespace-normal sm:w-auto">
         {retryLabel}
-      </Button>
+      </AdminButton>
     ) : null;
 
   return (

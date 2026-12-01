@@ -10,14 +10,14 @@
 import type { Route } from './+types/audit-detail';
 
 import { Link, useParams } from 'react-router';
-import { Badge, Button, Skeleton } from '@spareparts/ui';
+import { Badge, Skeleton } from '@spareparts/ui';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -63,9 +63,9 @@ export default function AuditDetailRoute() {
         }
         metadata={data ? <AdminLastRefreshed refreshedAt={query.dataUpdatedAt} /> : undefined}
         actions={
-          <Button asChild variant="outline">
+          <AdminButton asChild variant="outline">
             <Link to="/audit">Back to audit explorer</Link>
-          </Button>
+          </AdminButton>
         }
       />
       {query.isPending && !data ? (
@@ -84,12 +84,12 @@ export default function AuditDetailRoute() {
       {error ? (
         <AdminCard title={error.title} description={error.description}>
           {error.correlationId ? (
-            <p className="break-all font-mono text-xs">Reference: {error.correlationId}</p>
+            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
           ) : null}
           {error.retryable ? (
-            <Button className="mt-4" variant="outline" onClick={refresh}>
+            <AdminButton className="mt-4" variant="outline" onClick={refresh}>
               Retry
-            </Button>
+            </AdminButton>
           ) : null}
         </AdminCard>
       ) : null}
@@ -111,7 +111,7 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Actor</dt>
-                <dd className="mt-1 break-all font-mono text-sm">{event.actor}</dd>
+                <dd className="mt-1"><CopyableId value={event.actor} label="actor reference" /></dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Occurred at</dt>
@@ -121,8 +121,12 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Correlation reference</dt>
-                <dd className="mt-1 break-all font-mono text-sm">
-                  {event.correlationId ?? 'Not recorded'}
+                <dd className="mt-1">
+                  {event.correlationId ? (
+                    <CopyableId value={event.correlationId} label="correlation ID" />
+                  ) : (
+                    'Not recorded'
+                  )}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -138,7 +142,7 @@ export default function AuditDetailRoute() {
               {event.entityReference ? (
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Entity reference</dt>
-                  <dd className="mt-1 break-all font-mono text-sm">{event.entityReference}</dd>
+                  <dd className="mt-1"><CopyableId value={event.entityReference} label="entity reference" /></dd>
                 </div>
               ) : null}
               {data?.fields.map((field) => (
@@ -149,9 +153,9 @@ export default function AuditDetailRoute() {
               ))}
             </dl>
             <div className="mt-5 border-t pt-4">
-              <Button disabled={query.isFetching} variant="outline" onClick={refresh}>
+              <AdminButton disabled={query.isFetching} variant="outline" onClick={refresh}>
                 {query.isFetching ? 'Refreshing…' : 'Refresh record'}
-              </Button>
+              </AdminButton>
             </div>
           </AdminCard>
         </AdminSection>

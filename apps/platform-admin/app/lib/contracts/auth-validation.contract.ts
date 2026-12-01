@@ -13,6 +13,9 @@ export const PlatformAuthValidationResponseSchema = z
         tenantId: z.string().optional(),
         roles: z.array(z.string().min(1)).optional(),
         permissions: z.array(z.string().min(1)).optional(),
+        mustChangePassword: z.boolean().optional(),
+        mustEnrollMfa: z.boolean().optional(),
+        mustCompleteProfile: z.boolean().optional(),
       })
       .optional(),
   })

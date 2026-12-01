@@ -5,7 +5,7 @@ import { addApiUnauthorizedHandler } from '../api';
 import { scheduleAdminQueryCacheClear } from '../query/query-client';
 import { PlatformAuthContext } from './platform-auth-context';
 import { resolvePlatformAuth } from './resolve-platform-auth';
-import { clearStoredAuthTokens } from './session-storage';
+import { clearStoredAuthTokens, storedAccessTokenExpiryMs } from './session-storage';
 import type { AdminAuthContextValue, AdminAuthState } from './types';
 
 export function PlatformAuthProvider({ children }: { children: ReactNode }) {
@@ -54,6 +54,21 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
     });
     return () => controller.abort();
   }, [applyAuthState]);
+
+  // Proactive session expiry: rather than waiting for the next request to
+  // hit a 401, schedule re-validation at the access token's expiry. A live
+  // refresh token silently renews; a dead one resolves to unauthenticated
+  // and the guarded layout redirects to sign-in without user interaction.
+  useEffect(() => {
+    if (state.status !== 'authenticated') return;
+    const expiryMs = storedAccessTokenExpiryMs();
+    if (expiryMs === null) return;
+    const delay = Math.max(0, expiryMs - Date.now() - 5000);
+    const timer = window.setTimeout(() => {
+      void refreshAuth();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [state, refreshAuth]);
 
   const value = useMemo<AdminAuthContextValue>(
     () => ({ state, refreshAuth, clearLocalSession }),

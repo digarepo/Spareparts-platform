@@ -34,6 +34,8 @@ export type AdminStaffRole = z.infer<typeof AdminStaffRoleSchema>;
 export const AdminStaffListItemSchema = z.object({
   id: AccountIdSchema,
   email: z.email().max(255),
+  /** Profile names joined when set; null until the staff member completes their profile. */
+  displayName: z.string().max(200).nullable(),
   roles: z.array(AdminStaffRoleSchema),
   status: AdminStaffAccountStatusSchema,
   createdAt: z.iso.datetime(),
@@ -84,6 +86,14 @@ export type AdminStaffAccessEvent = z.infer<typeof AdminStaffAccessEventSchema>;
 /** Platform-safe staff detail response with assignment metadata and bounded access history. */
 export const AdminStaffDetailResponseSchema = z.object({
   staff: AdminStaffListItemSchema,
+  /** Self-maintained profile fields for support/admin attribution. */
+  profile: z
+    .object({
+      phone: z.string().max(32).nullable(),
+      jobTitle: z.string().max(80).nullable(),
+      updatedAt: z.iso.datetime().nullable(),
+    })
+    .nullable(),
   roles: z.array(AdminStaffRoleAssignmentSchema),
   availableRoles: z.array(AdminStaffRoleSchema),
   accessEvents: z.array(AdminStaffAccessEventSchema).max(10),
@@ -161,12 +171,18 @@ export type AdminStaffInviteRequest = z.infer<typeof AdminStaffInviteRequestSche
 /**
  * Result of one staff invitation plus its durable audit reference.
  *
- * @remarks `temporaryPassword` is returned exactly once; the inviting
- * administrator must convey it to the staff member out of band.
+ * @remarks `inviteToken` is returned exactly once; the inviting administrator
+ * relays the acceptance link ({origin}/invite/accept?token=...) to the staff
+ * member when email delivery is unavailable or fails. The account holds no
+ * credential until the link is accepted. `inviteEmailQueued` reports whether
+ * the invite email was handed to the configured mail provider — false means
+ * the link must be relayed manually.
  */
 export const AdminStaffInviteResponseSchema = z.object({
   staff: AdminStaffListItemSchema,
-  temporaryPassword: z.string().min(1),
+  inviteToken: z.string().min(32).max(512),
+  inviteExpiresAt: z.iso.datetime(),
+  inviteEmailQueued: z.boolean(),
   audit: z.object({
     id: ULIDSchema,
     action: z.literal('invite_staff_account'),
@@ -226,3 +242,61 @@ export const AdminStaffAccessEventsResponseSchema = z.object({
   }),
 });
 export type AdminStaffAccessEventsResponse = z.infer<typeof AdminStaffAccessEventsResponseSchema>;
+
+/** Platform governance request for resetting one staff account password. */
+export const AdminStaffPasswordResetRequestSchema = z.object({
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffPasswordResetRequest = z.infer<
+  typeof AdminStaffPasswordResetRequestSchema
+>;
+
+/**
+ * Result of one staff password-reset action plus its durable audit reference.
+ *
+ * @remarks
+ * The temporary password is returned exactly once for out-of-band delivery;
+ * the credential is flagged `mustChange` and every active session is revoked.
+ */
+export const AdminStaffPasswordResetResponseSchema = z.object({
+  temporaryPassword: z.string().min(1),
+  revokedSessionCount: z.number().int().nonnegative(),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.literal('reset_staff_password'),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffPasswordResetResponse = z.infer<
+  typeof AdminStaffPasswordResetResponseSchema
+>;
+
+/**
+ * Request to reset a staff member's MFA enrollment.
+ *
+ * @remarks
+ * Used when a member loses their authenticator. The member's MFA is
+ * disabled and every session is revoked; they re-enroll after signing in.
+ * The action requires typed email confirmation plus an explicit reason.
+ */
+export const AdminStaffMfaResetRequestSchema = z.object({
+  confirmEmail: z.email(),
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminStaffMfaResetRequest = z.infer<typeof AdminStaffMfaResetRequestSchema>;
+
+/**
+ * Result of one staff MFA-reset action plus its durable audit reference.
+ */
+export const AdminStaffMfaResetResponseSchema = z.object({
+  mfaWasEnabled: z.boolean(),
+  revokedSessionCount: z.number().int().nonnegative(),
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.literal('reset_staff_mfa'),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminStaffMfaResetResponse = z.infer<typeof AdminStaffMfaResetResponseSchema>;

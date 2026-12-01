@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { RefreshCw, ShieldCheck, Users } from 'lucide-react';
 
-import { Badge, Button, Skeleton } from '@spareparts/ui';
+import { Badge, Skeleton } from '@spareparts/ui';
 
 import type { Route } from './+types/roles';
 
@@ -19,8 +19,8 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -76,9 +76,7 @@ export default function RolesRoute() {
         }
         actions={
           showHeaderRefresh ? (
-            <Button
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
+            <AdminButton disabled={query.isFetching} onClick={() => void query.refetch()}
               type="button"
               variant="outline"
             >
@@ -87,7 +85,7 @@ export default function RolesRoute() {
                 className={query.isFetching ? 'animate-spin' : undefined}
               />
               {query.isFetching ? 'Refreshing…' : 'Refresh'}
-            </Button>
+            </AdminButton>
           ) : undefined
         }
       />
@@ -121,17 +119,15 @@ export default function RolesRoute() {
             icon={<ShieldCheck aria-hidden="true" />}
           >
             {errorView.correlationId ? (
-              <p className="font-mono text-xs break-all">Reference: {errorView.correlationId}</p>
+              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
             ) : null}
             {errorView.retryable ? (
-              <Button
-                className="mt-4 min-h-11 sm:min-h-7"
-                onClick={() => void query.refetch()}
+              <AdminButton className="mt-4" onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
               >
                 Retry
-              </Button>
+              </AdminButton>
             ) : null}
           </AdminCard>
         </AdminSection>

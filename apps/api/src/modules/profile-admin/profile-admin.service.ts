@@ -7,11 +7,27 @@ import {
 import {
   AdminProfileResponseSchema,
   AdminProfileUpdateSchema,
+  MfaDisableSchema,
+  MfaEnrollmentConfirmSchema,
+  MfaEnrollmentConfirmResponseSchema,
+  MfaEnrollmentStartResponseSchema,
   type AdminProfileResponse,
+  type MfaEnrollmentConfirmResponse,
+  type MfaEnrollmentStartResponse,
+  type MfaStatus,
 } from '@spareparts/contracts/admin';
+import { generateULID } from '@spareparts/contracts';
 import { AuthService } from '../../auth/auth.service';
+import { AuditService } from '../../auth/audit.service';
+import { PasswordService } from '../../infrastructure/password.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
+import {
+  generateRecoveryCodes,
+  generateTotpSecret,
+  otpauthUri,
+  verifyTotp,
+} from '../../infrastructure/totp';
 import type { Prisma } from '@prisma/client';
 
 /**
@@ -27,6 +43,8 @@ import type { Prisma } from '@prisma/client';
 export class ProfileAdminService {
   constructor(
     private readonly authService: AuthService,
+    private readonly auditService: AuditService,
+    private readonly passwordService: PasswordService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -45,11 +63,12 @@ export class ProfileAdminService {
       });
       if (!account) throw new NotFoundException('Profile not found');
       const lastLogin = await tx.authEvent.findFirst({
-        where: { accountId: account.id, success: true, eventType: { contains: 'sign_in' } },
+        where: { accountId: account.id, success: true, eventType: 'login_success' },
         orderBy: { timestamp: 'desc' },
         select: { timestamp: true },
       });
-      return this.toResponse(account, lastLogin?.timestamp ?? null);
+      const mfa = await this.loadMfaStatus(auth.identityId);
+      return this.toResponse(account, lastLogin?.timestamp ?? null, mfa);
     });
   }
 
@@ -92,11 +111,16 @@ export class ProfileAdminService {
         },
       });
       const lastLogin = await tx.authEvent.findFirst({
-        where: { accountId: account.id, success: true, eventType: { contains: 'sign_in' } },
+        where: { accountId: account.id, success: true, eventType: 'login_success' },
         orderBy: { timestamp: 'desc' },
         select: { timestamp: true },
       });
-      return this.toResponse({ ...account, staffProfile: profile }, lastLogin?.timestamp ?? null);
+      const mfa = await this.loadMfaStatus(auth.identityId);
+      return this.toResponse(
+        { ...account, staffProfile: profile },
+        lastLogin?.timestamp ?? null,
+        mfa,
+      );
     });
   }
 
@@ -115,6 +139,7 @@ export class ProfileAdminService {
       accountRoles: { role: { code: string; name: string } }[];
     },
     lastLoginAt: Date | null,
+    mfa: MfaStatus,
   ): AdminProfileResponse {
     const profile = account.staffProfile;
     const displayName =
@@ -133,9 +158,152 @@ export class ProfileAdminService {
         displayName,
         roles: account.accountRoles.map((entry) => entry.role),
         lastLoginAt: lastLoginAt?.toISOString() ?? null,
+        mfa,
         updatedAt: profile?.updatedAt.toISOString() ?? null,
       },
     });
+  }
+
+  /**
+   * Starts MFA enrollment: issues a fresh TOTP secret in `pending` state.
+   *
+   * @remarks
+   * Re-starting replaces any unconfirmed secret; an already enabled
+   * enrollment is left untouched until it is disabled with a valid code.
+   */
+  async startMfaEnrollment(auth: AuthContext): Promise<MfaEnrollmentStartResponse> {
+    await this.requirePermission(auth, 'act:profile');
+    const account = await this.prisma.db.account.findUnique({
+      where: { id: auth.accountId },
+      select: { scopeCode: true, identity: { select: { email: true } } },
+    });
+    if (!account || account.scopeCode !== 'platform') {
+      throw new NotFoundException('Profile not found');
+    }
+
+    const secret = generateTotpSecret();
+    await this.prisma.db.mfaEnrollment.upsert({
+      where: { identityId: auth.identityId },
+      create: { id: generateULID(), identityId: auth.identityId, secret, status: 'pending' },
+      update: { secret, status: 'pending', confirmedAt: null, disabledAt: null },
+    });
+
+    return MfaEnrollmentStartResponseSchema.parse({
+      secret,
+      otpauthUri: otpauthUri({
+        issuer: 'Spareparts Platform',
+        account: account.identity.email,
+        secret,
+      }),
+    });
+  }
+
+  /**
+   * Confirms enrollment: activates MFA after the owner proves control of
+   * the authenticator, then returns single-use recovery codes once.
+   */
+  async confirmMfaEnrollment(
+    input: unknown,
+    auth: AuthContext,
+  ): Promise<MfaEnrollmentConfirmResponse> {
+    await this.requirePermission(auth, 'act:profile');
+    const parsed = MfaEnrollmentConfirmSchema.safeParse(input);
+    if (!parsed.success) throw new BadRequestException('Invalid verification code');
+
+    const enrollment = await this.prisma.db.mfaEnrollment.findFirst({
+      where: { identityId: auth.identityId, status: 'pending' },
+    });
+    if (!enrollment || !verifyTotp(parsed.data.code, enrollment.secret)) {
+      throw new BadRequestException('Invalid verification code');
+    }
+
+    const codes = generateRecoveryCodes();
+    const hashes = await Promise.all(
+      codes.map((code) => this.passwordService.hashPassword(code)),
+    );
+    await this.prisma.db.$transaction([
+      this.prisma.db.mfaEnrollment.update({
+        where: { id: enrollment.id },
+        data: { status: 'enabled', confirmedAt: new Date() },
+      }),
+      this.prisma.db.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } }),
+      this.prisma.db.mfaRecoveryCode.createMany({
+        data: hashes.map((credential) => ({
+          id: generateULID(),
+          identityId: auth.identityId,
+          codeHash: credential.hash,
+        })),
+      }),
+    ]);
+    await this.auditService.recordAuthSuccess({
+      identityId: auth.identityId,
+      accountId: auth.accountId,
+      eventType: 'mfa_enroll',
+      scope: 'platform',
+    });
+
+    return MfaEnrollmentConfirmResponseSchema.parse({ enabled: true, recoveryCodes: codes });
+  }
+
+  /**
+   * Disables MFA after the owner supplies a current authenticator or
+   * recovery code. Recovery codes are destroyed with the enrollment.
+   */
+  async disableMfa(input: unknown, auth: AuthContext): Promise<{ success: true }> {
+    await this.requirePermission(auth, 'act:profile');
+    const parsed = MfaDisableSchema.safeParse(input);
+    if (!parsed.success) throw new BadRequestException('Invalid verification code');
+
+    const enrollment = await this.prisma.db.mfaEnrollment.findFirst({
+      where: { identityId: auth.identityId, status: 'enabled' },
+    });
+    if (!enrollment) throw new NotFoundException('MFA is not enabled');
+
+    let verified = verifyTotp(parsed.data.code, enrollment.secret);
+    if (!verified) {
+      const codes = await this.prisma.db.mfaRecoveryCode.findMany({
+        where: { identityId: auth.identityId, usedAt: null },
+      });
+      for (const code of codes) {
+        if (await this.passwordService.verifyPassword(parsed.data.code, code.codeHash)) {
+          verified = true;
+          break;
+        }
+      }
+    }
+    if (!verified) throw new BadRequestException('Invalid verification code');
+
+    await this.prisma.db.$transaction([
+      this.prisma.db.mfaEnrollment.update({
+        where: { id: enrollment.id },
+        data: { status: 'disabled', disabledAt: new Date() },
+      }),
+      this.prisma.db.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } }),
+    ]);
+    await this.auditService.recordAuthSuccess({
+      identityId: auth.identityId,
+      accountId: auth.accountId,
+      eventType: 'mfa_disable',
+      scope: 'platform',
+    });
+    return { success: true };
+  }
+
+  private async loadMfaStatus(identityId: string): Promise<MfaStatus> {
+    const enrollment = await this.prisma.db.mfaEnrollment.findFirst({
+      where: { identityId, status: 'enabled' },
+      select: { confirmedAt: true },
+    });
+    const recoveryCodesRemaining = enrollment
+      ? await this.prisma.db.mfaRecoveryCode.count({
+          where: { identityId, usedAt: null },
+        })
+      : 0;
+    return {
+      enabled: enrollment !== null,
+      confirmedAt: enrollment?.confirmedAt?.toISOString() ?? null,
+      recoveryCodesRemaining,
+    };
   }
 
   private async requirePermission(auth: AuthContext, permission: string): Promise<void> {

@@ -23,6 +23,7 @@ import {
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminDataTable } from '../data-table/admin-data-table';
 import { AdminDataDegradedBanner } from '../states/admin-data-degraded-banner';
+import { CopyableId } from '../page';
 
 const columnHelper = createAdminDataTableColumnHelper<AdminStaffListItem>();
 
@@ -33,6 +34,16 @@ function formatStatusLabel(status: string) {
 
 /** Read-only staff directory columns required by the route contract. */
 export const adminStaffListColumns = columnHelper.columns([
+  columnHelper.accessor('displayName', {
+    header: 'Name',
+    cell: ({ getValue }) =>
+      getValue() ? (
+        <span className="font-medium">{getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground">Not set</span>
+      ),
+    meta: { label: 'Name', mobilePriority: 'primary', minWidth: '12rem' },
+  }),
   columnHelper.accessor('email', {
     header: 'Email',
     cell: ({ getValue }) => <span className="font-medium break-all">{getValue()}</span>,
@@ -120,7 +131,7 @@ function StaffTableEmptyState({
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="font-mono text-xs break-all">Reference: {view.correlationId}</p>
+          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
         ) : null}
       </div>
     );

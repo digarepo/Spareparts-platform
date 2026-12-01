@@ -7,6 +7,9 @@ export interface PlatformAuthUser {
   tenantId?: string;
   roles: readonly string[];
   permissions: readonly string[];
+  mustChangePassword?: boolean;
+  mustEnrollMfa?: boolean;
+  mustCompleteProfile?: boolean;
 }
 
 export type AdminAuthState =

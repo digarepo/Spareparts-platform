@@ -4,7 +4,6 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { RequestContextMiddleware } from './http/request-context.middleware';
-import { AuthContextInterceptor } from './auth/interceptors/auth-context.interceptor';
 import { RateLimitInterceptor } from './http/rate-limit/rate-limit.interceptor';
 import { ObservabilityInterceptor } from './http/observability.interceptor';
 import { MetricsHooks } from './infrastructure/observability';
@@ -71,7 +70,6 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
     // route guards have established verified identity.
     { provide: APP_INTERCEPTOR, useClass: ObservabilityInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RateLimitInterceptor },
-    { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
   ],
 })
 export class AppModule implements NestModule {

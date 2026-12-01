@@ -10,14 +10,14 @@
 import type { Route } from './+types/system-health';
 
 import { RefreshCw } from 'lucide-react';
-import { ActivityTimestamp, Badge, Button, Skeleton } from '@spareparts/ui';
+import { ActivityTimestamp, Badge, Skeleton } from '@spareparts/ui';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -83,18 +83,13 @@ export default function SystemHealthRoute() {
         }
         actions={
           degradation.mode !== 'hidden' ? (
-            <Button
-              disabled={query.isFetching}
-              onClick={refresh}
-              type="button"
-              variant="outline"
-            >
+            <AdminButton disabled={query.isFetching} onClick={refresh} type="button" variant="outline">
               <RefreshCw
                 aria-hidden="true"
                 className={query.isFetching ? 'animate-spin' : undefined}
               />
               {query.isFetching ? 'Checking…' : 'Check again'}
-            </Button>
+            </AdminButton>
           ) : undefined
         }
       />
@@ -120,12 +115,12 @@ export default function SystemHealthRoute() {
         {error ? (
           <AdminCard title={error.title} description={error.description}>
             {error.correlationId ? (
-              <p className="break-all font-mono text-xs">Reference: {error.correlationId}</p>
+              <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
             ) : null}
             {error.retryable ? (
-              <Button className="mt-4" variant="outline" onClick={refresh}>
+              <AdminButton className="mt-4" variant="outline" onClick={refresh}>
                 Retry
-              </Button>
+              </AdminButton>
             ) : null}
           </AdminCard>
         ) : null}

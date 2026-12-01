@@ -3,6 +3,8 @@ import { AlertTriangle, CircleCheck } from 'lucide-react';
 
 import { cn } from '@spareparts/ui/lib/utils';
 
+import { CopyableId } from '../page';
+
 interface AuditReferenceConfirmationProps {
   auditReference?: string | null;
   correlationId?: string | null;
@@ -55,7 +57,9 @@ export function AuditReferenceConfirmation({
                 {references.map(([label, value]) => (
                   <div key={label} className="min-w-0 text-xs leading-5">
                     <dt className="inline font-medium">{label}: </dt>
-                    <dd className="inline font-mono break-all opacity-90">{value}</dd>
+                    <dd className="inline opacity-90">
+                      <CopyableId value={value} label={label} />
+                    </dd>
                   </div>
                 ))}
               </dl>

@@ -10,6 +10,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AdminStaffDetailResponseSchema,
+  AdminStaffMfaResetRequestSchema,
+  AdminStaffMfaResetResponseSchema,
+  AdminStaffPasswordResetRequestSchema,
+  AdminStaffPasswordResetResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
   AdminStaffSessionsRevokeRequestSchema,
@@ -124,6 +128,69 @@ export function useAdminStaffSessionsRevokeMutation(staffId: string) {
         schema: AdminStaffSessionsRevokeResponseSchema,
         auth: 'required',
       });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });
+    },
+  });
+}
+
+/**
+ * Subscribes to the password-reset mutation for one staff account.
+ *
+ * @param staffId - Staff account identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated reset action.
+ *
+ * @remarks
+ * The response carries a one-time temporary password; callers must present it
+ * once and never persist it.
+ */
+export function useAdminStaffPasswordResetMutation(staffId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminStaffPasswordResetRequestSchema.parse(input);
+      return apiClient.post(
+        `/admin/staff/${encodeURIComponent(staffId)}/password/reset`,
+        body,
+        {
+          schema: AdminStaffPasswordResetResponseSchema,
+          auth: 'required',
+        },
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });
+    },
+  });
+}
+
+/**
+ * Subscribes to the MFA-reset mutation for one staff account.
+ *
+ * @param staffId - Staff account identifier supplied by the route.
+ * @returns TanStack mutation for the contract-validated reset action.
+ *
+ * @remarks
+ * The request requires typed email confirmation plus a reason; the action
+ * disables the member's enrollment, destroys recovery codes, revokes every
+ * active session, and records a `reset_staff_mfa` governance event.
+ */
+export function useAdminStaffMfaResetMutation(staffId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminStaffMfaResetRequestSchema.parse(input);
+      return apiClient.post(
+        `/admin/staff/${encodeURIComponent(staffId)}/mfa/reset`,
+        body,
+        {
+          schema: AdminStaffMfaResetResponseSchema,
+          auth: 'required',
+        },
+      );
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });

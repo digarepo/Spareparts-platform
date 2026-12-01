@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from '../prisma/prisma.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { AuthController } from './auth.controller';
@@ -30,6 +31,14 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
     AuthGuard,
     OptionalAuthGuard,
     AuthContextInterceptor,
+    // Registered here — not only in AppModule — because AuthGuard's
+    // enterWith cannot propagate through the lazy Observable pipeline on
+    // its own. Any composition that uses the guard (including test harnesses
+    // that boot feature modules without AppModule) must bind request.auth
+    // into the ALS scope, or every authenticated query fails closed with
+    // AUTH_CONTEXT_REQUIRED. APP_INTERCEPTOR registration is global once
+    // the module joins the graph, so production behavior is unchanged.
+    { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
   ],
   exports: [
     AuthService,

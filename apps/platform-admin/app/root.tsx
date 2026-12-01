@@ -3,6 +3,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
+import { Toaster } from '@spareparts/ui';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { PlatformAuthProvider } from './lib/auth';
 import { AdminQueryProvider } from './lib/query';
@@ -63,6 +64,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <AdminQueryProvider>
               <PlatformAuthProvider>{children}</PlatformAuthProvider>
             </AdminQueryProvider>
+            <Toaster position="bottom-right" />
           </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />

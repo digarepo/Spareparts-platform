@@ -20,7 +20,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Badge,
-  Button,
   DateTimeRangePicker,
   Input,
   Label,
@@ -39,8 +38,8 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { GovernanceActionDialog } from '../components/governance/governance-action-dialog';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
@@ -94,12 +93,12 @@ function errorView(error: unknown, retry: () => void) {
       <p className="text-sm font-medium">{view.title}</p>
       <p className="text-sm text-muted-foreground">{view.description}</p>
       {view.correlationId ? (
-        <p className="mt-2 break-all font-mono text-xs">Reference: {view.correlationId}</p>
+        <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
       ) : null}
       {view.retryable ? (
-        <Button className="mt-3" variant="outline" onClick={retry}>
+        <AdminButton className="mt-3" variant="outline" onClick={retry}>
           Retry
-        </Button>
+        </AdminButton>
       ) : null}
     </div>
   );
@@ -201,23 +200,18 @@ export default function AuditRoute() {
         actions={
           !denied ? (
             <>
-              <Button
-                disabled={events.isFetching}
-                onClick={refresh}
-                type="button"
-                variant="outline"
-              >
+              <AdminButton disabled={events.isFetching} onClick={refresh} type="button" variant="outline">
                 <RefreshCw
                   aria-hidden="true"
                   className={events.isFetching ? 'animate-spin' : undefined}
                 />
                 {events.isFetching ? 'Refreshing…' : 'Refresh'}
-              </Button>
+              </AdminButton>
               {canAct ? (
-                <Button variant="outline" onClick={() => setExportOpen(true)} type="button">
+                <AdminButton variant="outline" onClick={() => setExportOpen(true)} type="button">
                   <Download aria-hidden="true" />
                   Export
-                </Button>
+                </AdminButton>
               ) : null}
             </>
           ) : undefined
@@ -359,27 +353,18 @@ export default function AuditRoute() {
               />
             </div>
             <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-auto xl:ml-auto">
-              <Button className="h-11 sm:h-7" type="submit">
+              <AdminButton type="submit">
                 Apply filters
-              </Button>
-              <Button
-                className="h-11 sm:h-7"
-                type="button"
-                variant="ghost"
-                onClick={clearFilters}
-              >
+              </AdminButton>
+              <AdminButton type="button" variant="ghost" onClick={clearFilters}>
                 Clear
-              </Button>
+              </AdminButton>
               {canAct ? (
-                <Button
-                  className="h-11 sm:h-7"
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSaveOpen(true)}
+                <AdminButton type="button" variant="outline" onClick={() => setSaveOpen(true)}
                 >
                   <Save aria-hidden="true" />
                   Save view
-                </Button>
+                </AdminButton>
               ) : null}
             </div>
           </form>
@@ -389,23 +374,16 @@ export default function AuditRoute() {
             <ul className="flex flex-wrap gap-2" aria-label="Saved views">
               {views.data.views.map((view) => (
                 <li key={view.id} className="flex items-center gap-1">
-                  <Button
-                    variant="secondary"
-                    onClick={() => applyView(view.filters)}
+                  <AdminButton variant="secondary" onClick={() => applyView(view.filters)}
                     type="button"
                   >
                     {view.name}
-                  </Button>
+                  </AdminButton>
                   {canAct ? (
-                    <Button
-                      aria-label={`Delete saved view ${view.name}`}
-                      size="icon"
-                      type="button"
-                      variant="ghost"
-                      onClick={() => void removeView(view.id)}
+                    <AdminButton aria-label={`Delete saved view ${view.name}`} size="icon" type="button" variant="ghost" onClick={() => void removeView(view.id)}
                     >
                       <Trash2 aria-hidden="true" />
-                    </Button>
+                    </AdminButton>
                   ) : null}
                 </li>
               ))}
@@ -461,14 +439,10 @@ export default function AuditRoute() {
           )
         ) : null}
         {events.hasNextPage ? (
-          <Button
-            className="mt-3"
-            disabled={events.isFetchingNextPage}
-            variant="outline"
-            onClick={() => void events.fetchNextPage()}
+          <AdminButton className="mt-3" disabled={events.isFetchingNextPage} variant="outline" onClick={() => void events.fetchNextPage()}
           >
             {events.isFetchingNextPage ? 'Loading…' : 'Load more events'}
-          </Button>
+          </AdminButton>
         ) : null}
       </AdminSection>
 
@@ -497,9 +471,9 @@ export default function AuditRoute() {
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-            <Button disabled={!viewName.trim()} onClick={() => void saveView()} type="button">
+            <AdminButton disabled={!viewName.trim()} onClick={() => void saveView()} type="button">
               Save view
-            </Button>
+            </AdminButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

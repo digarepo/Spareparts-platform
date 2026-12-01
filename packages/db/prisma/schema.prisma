@@ -103,6 +103,61 @@ model AdminAuditSavedView {
 ///    staff administration can show names for attribution.
 ///  * - Phone is stored canonical E.164; normalization happens at the contract
 ///    boundary before persistence.
+model MfaEnrollment {
+  id            String   @id @db.VarChar(26)
+  identityId    String   @unique @map("identity_id") @db.VarChar(26)
+  secret        String   @db.VarChar(64)
+  status        String   @db.VarChar(16)
+  enrolledAt    DateTime @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
+  identity      Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_enrollments")
+}
+
+model MfaRecoveryCode {
+  id         String    @id @db.VarChar(26)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  codeHash   String    @map("code_hash") @db.VarChar(255)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+  @@map("mfa_recovery_codes")
+}
+
+model StaffInvitationToken {
+  id                 String    @id @db.VarChar(26)
+  tokenHash          String    @unique @map("token_hash") @db.VarChar(64)
+  identityId         String    @map("identity_id") @db.VarChar(26)
+  accountId          String    @map("account_id") @db.VarChar(26)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt             DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByAccountId String    @map("created_by_account_id") @db.VarChar(26)
+  identity           Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("staff_invitation_tokens")
+}
+
+model NotificationEvent {
+  id                String   @id @db.VarChar(26)
+  channel           String   @db.VarChar(16)
+  template          String   @db.VarChar(64)
+  recipient         String   @db.VarChar(255)
+  status            String   @db.VarChar(16)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(128)
+  failureReason     String?  @map("failure_reason") @db.VarChar(255)
+  correlationId     String?  @map("correlation_id") @db.VarChar(64)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([template, createdAt])
+  @@map("notification_events")
+}
+
 model StaffProfile {
   accountId  String   @id @map("account_id")
   firstName  String?  @map("first_name")
@@ -483,7 +538,11 @@ model Identity {
   lifecycleStatusCode String               @default("active")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
-  passwordCredentials PasswordCredential[]
+  passwordCredentials    PasswordCredential[]
+  passwordHistories      PasswordHistory[]
+  mfaEnrollments         MfaEnrollment[]
+  mfaRecoveryCodes       MfaRecoveryCode[]
+  staffInvitationTokens  StaffInvitationToken[]
   accounts            Account[]
   sessions            Session[]
 }
@@ -522,9 +581,27 @@ model PasswordCredential {
   passwordHash    String
   algorithm       String
   algorithmParams Json?
+  /// True when the credential was issued administratively (invite or reset)
+  /// and must be replaced before normal use.
+  mustChange      Boolean  @default(false) @map("must_change")
+  lastChangedAt   DateTime @default(now()) @map("last_changed_at")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   identity        Identity @relation(fields: [identityId], references: [id])
+}
+
+/// *
+///  * Historical password hashes used to prevent credential reuse.
+///  * Stores hashes only, never plaintext; retained per identity.
+model PasswordHistory {
+  id           String   @id
+  identityId   String   @map("identity_id")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  identity     Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_histories")
 }
 
 /// *

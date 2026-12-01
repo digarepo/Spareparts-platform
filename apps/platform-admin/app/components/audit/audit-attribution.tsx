@@ -4,6 +4,7 @@ import { cn } from '@spareparts/ui/lib/utils';
 
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '@/lib/audit';
 
+import { CopyableId } from '../page';
 import { AuditOutcomeBadge } from './audit-outcome-badge';
 
 interface AuditAttributionProps {
@@ -55,9 +56,11 @@ export function AuditAttribution({
             <div className="min-w-0">
               <p className="break-words text-xs leading-5 font-medium">{actorDisplay}</p>
               {actorName?.trim() && actorId?.trim() ? (
-                <p className="font-mono text-xs leading-5 break-all text-muted-foreground">
-                  {actorId}
-                </p>
+                <CopyableId
+                  value={actorId}
+                  label="actor ID"
+                  className="text-muted-foreground"
+                />
               ) : null}
             </div>
           </div>
@@ -132,14 +135,16 @@ function AuditAttributionField({
       <dt className="text-xs leading-5 font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </dt>
-      <dd
-        className={cn(
-          'mt-1 text-xs leading-5 break-all',
-          mono && 'font-mono',
-          !displayValue && 'text-muted-foreground',
+      <dd className={cn('mt-1 text-xs leading-5 break-all', !displayValue && 'text-muted-foreground')}>
+        {displayValue ? (
+          mono ? (
+            <CopyableId value={displayValue} label={label} />
+          ) : (
+            displayValue
+          )
+        ) : (
+          missing
         )}
-      >
-        {displayValue || missing}
       </dd>
     </div>
   );

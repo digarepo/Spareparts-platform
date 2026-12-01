@@ -32,7 +32,6 @@ import {
 } from '@tanstack/react-table';
 
 import {
-  Button,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -56,6 +55,7 @@ import {
   cn,
 } from '@spareparts/ui';
 
+import { AdminButton } from '@/components/page';
 import {
   adminDataTableFeatures,
   type AdminDataTableColumnMeta,
@@ -497,10 +497,10 @@ export function AdminDataTable<TData extends object>({
           {columnVisibility !== false ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="h-11 sm:h-7" type="button" variant="outline">
+                <AdminButton type="button" variant="outline">
                   <Columns3 aria-hidden="true" />
                   Columns
-                </Button>
+                </AdminButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
@@ -807,50 +807,34 @@ export function AdminDataTable<TData extends object>({
               {pageCount > 0 ? `Page ${currentPage} of ${pageCount}` : `Page ${currentPage}`}
             </p>
             <div className="flex items-center gap-1">
-              <Button
-                aria-label="Go to first page"
-                className="size-11 sm:size-8"
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.firstPage()}
+              <AdminButton aria-label="Go to first page" className="size-11 sm:size-8" disabled={!table.getCanPreviousPage()} onClick={() => table.firstPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronsLeft aria-hidden="true" />
-              </Button>
-              <Button
-                aria-label="Go to previous page"
-                className="size-11 sm:size-8"
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.previousPage()}
+              </AdminButton>
+              <AdminButton aria-label="Go to previous page" className="size-11 sm:size-8" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronLeft aria-hidden="true" />
-              </Button>
-              <Button
-                aria-label="Go to next page"
-                className="size-11 sm:size-8"
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.nextPage()}
+              </AdminButton>
+              <AdminButton aria-label="Go to next page" className="size-11 sm:size-8" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronRight aria-hidden="true" />
-              </Button>
-              <Button
-                aria-label="Go to last page"
-                className="size-11 sm:size-8"
-                disabled={!table.getCanLastPage()}
-                onClick={() => table.lastPage()}
+              </AdminButton>
+              <AdminButton aria-label="Go to last page" className="size-11 sm:size-8" disabled={!table.getCanLastPage()} onClick={() => table.lastPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronsRight aria-hidden="true" />
-              </Button>
+              </AdminButton>
             </div>
           </div>
         </div>

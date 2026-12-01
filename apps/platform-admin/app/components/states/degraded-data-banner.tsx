@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, Clock3, CloudOff, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@spareparts/ui/lib/utils';
+import { CopyableId } from '../page';
 
 export type DegradedDataKind = 'partial' | 'stale' | 'unavailable';
 
@@ -92,8 +93,8 @@ export function DegradedDataBanner({
               </p>
             ) : null}
             {correlationId ? (
-              <p className="font-mono text-xs leading-5 break-all text-warning-foreground/80">
-                Reference: {correlationId}
+              <p className="text-xs leading-5 text-warning-foreground/80">
+                Reference: <CopyableId value={correlationId} label="correlation ID" />
               </p>
             ) : null}
           </div>

@@ -10,12 +10,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
-import { Button } from '@spareparts/ui/components/ui/button';
+
 
 import { AuthLoadingState, ForbiddenState, OperationalState } from '@/components/states';
 import { logAdminTelemetry } from '../telemetry';
 import { usePlatformAuth } from './platform-auth-context';
 import { evaluateRouteAccess, type AdminAccessRequirement } from './route-access';
+import { AdminButton } from '@/components/page';
 
 interface RequirePlatformAccessProps {
   children: ReactNode;
@@ -102,13 +103,11 @@ export function RequirePlatformAccess({ children, requirement }: RequirePlatform
             : `Diagnostic: ${decision.reason}`
         }
         action={
-          <Button
-            type="button"
-            onClick={() => void refreshAuth()}
+          <AdminButton type="button" onClick={() => void refreshAuth()}
             className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
           >
             Try again
-          </Button>
+          </AdminButton>
         }
       />
     );

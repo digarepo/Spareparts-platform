@@ -24,6 +24,7 @@ import {
 } from '../../lib/tenants';
 import { AdminDataTable } from '../data-table/admin-data-table';
 import { AdminDataDegradedBanner } from '../states/admin-data-degraded-banner';
+import { CopyableId } from '../page';
 
 const columnHelper = createAdminDataTableColumnHelper<AdminTenantListItem>();
 
@@ -112,7 +113,7 @@ function TenantTableEmptyState({
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="font-mono text-xs break-all">Reference: {view.correlationId}</p>
+          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
         ) : null}
       </div>
     );

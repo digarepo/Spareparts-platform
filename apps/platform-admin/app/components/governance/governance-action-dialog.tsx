@@ -10,6 +10,7 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import { AlertTriangle, CircleCheck, Loader2, ShieldAlert } from 'lucide-react';
 
+import { AdminButton, CopyableId } from '@/components/page';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,7 +20,6 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
-  Button,
   FieldDescription,
   Input,
   cn,
@@ -176,7 +176,9 @@ export function GovernanceActionOutcomeNotice({
                   <dt className="text-xs font-medium tracking-wide uppercase opacity-80">
                     {label}
                   </dt>
-                  <dd className="font-mono break-all opacity-90">{value}</dd>
+                  <dd className="opacity-90">
+                    <CopyableId value={value} label={label} />
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -389,16 +391,10 @@ export function GovernanceActionDialog({
             {completed ? closeLabel : cancelLabel}
           </AlertDialogCancel>
           {!completed ? (
-            <Button
-              className="min-h-11 sm:min-h-7"
-              disabled={actionUnavailable}
-              onClick={onConfirm}
-              type="button"
-              variant={destructive ? 'destructive' : 'default'}
-            >
+            <AdminButton disabled={actionUnavailable} onClick={onConfirm} type="button" variant={destructive ? 'destructive' : 'default'}>
               {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
               {isSubmitting ? pendingLabel : actionLabel}
-            </Button>
+            </AdminButton>
           ) : null}
         </AlertDialogFooter>
       </AlertDialogContent>

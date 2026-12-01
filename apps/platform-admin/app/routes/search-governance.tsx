@@ -13,7 +13,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ActivityTimestamp,
   Badge,
-  Button,
   Input,
   Label,
   Select,
@@ -24,7 +23,8 @@ import {
   Skeleton,
 } from '@spareparts/ui';
 import { SearchConfigurationQuerySchema } from '@spareparts/contracts/search';
-import { AdminCard, AdminLastRefreshed, AdminPage, AdminPageHeader } from '../components/page';
+import { AdminCard, AdminLastRefreshed, AdminPage, AdminPageHeader, AdminButton,
+  CopyableId,} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { SearchGovernanceAction, type SearchAction } from '../components/search-governance-actions';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
@@ -88,12 +88,12 @@ export default function SearchGovernanceRoute() {
         <p className="text-sm font-medium">{view.title}</p>
         <p className="text-sm text-muted-foreground">{view.description}</p>
         {view.correlationId ? (
-          <p className="mt-2 break-all text-xs">Reference: {view.correlationId}</p>
+          <p className="mt-2 text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
         ) : null}
         {view.retryable ? (
-          <Button className="mt-3" variant="outline" onClick={retry}>
+          <AdminButton className="mt-3" variant="outline" onClick={retry}>
             Retry
-          </Button>
+          </AdminButton>
         ) : null}
       </div>
     );
@@ -108,16 +108,13 @@ export default function SearchGovernanceRoute() {
           healthData ? <AdminLastRefreshed refreshedAt={health.dataUpdatedAt} /> : undefined
         }
         actions={
-          <Button
-            variant="outline"
-            disabled={health.isFetching || configuration.isFetching}
-            onClick={() => {
+          <AdminButton variant="outline" disabled={health.isFetching || configuration.isFetching} onClick={() => {
               void health.refetch();
               if (validScope) void configuration.refetch();
             }}
           >
             {health.isFetching || configuration.isFetching ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          </AdminButton>
         }
       />
       <AdminCard
@@ -203,13 +200,7 @@ export default function SearchGovernanceRoute() {
                 </p>
               ) : null}
               {canAct ? (
-                <Button
-                  variant="outline"
-                  disabled={
-                    !canChange ||
-                    healthDegradation.mode !== 'none' ||
-                    healthData.reindexTarget.building ||
-                    healthData.warnings.length > 0 ||
+                <AdminButton variant="outline" disabled={ !canChange || healthDegradation.mode !== 'none' || healthData.reindexTarget.building || healthData.warnings.length> 0 ||
                     health.isFetching
                   }
                   onClick={() =>
@@ -217,7 +208,7 @@ export default function SearchGovernanceRoute() {
                   }
                 >
                   Reindex product search
-                </Button>
+                </AdminButton>
               ) : null}
             </div>
           </div>
@@ -280,10 +271,7 @@ export default function SearchGovernanceRoute() {
             <AdminLastRefreshed refreshedAt={configuration.dataUpdatedAt} />
             {canAct ? (
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  disabled={!canChange || configDegradation.mode !== 'none'}
-                  onClick={() =>
+                <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
                     setAction({
                       kind: 'synonym',
                       scope,
@@ -292,11 +280,8 @@ export default function SearchGovernanceRoute() {
                   }
                 >
                   Add synonym group
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={!canChange || configDegradation.mode !== 'none'}
-                  onClick={() =>
+                </AdminButton>
+                <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
                     setAction({
                       kind: 'weight',
                       scope,
@@ -308,7 +293,7 @@ export default function SearchGovernanceRoute() {
                   }
                 >
                   Set relevance weights
-                </Button>
+                </AdminButton>
               </div>
             ) : null}
             {!configData.configurations.length ? (
@@ -337,10 +322,7 @@ export default function SearchGovernanceRoute() {
                       Saved <ActivityTimestamp value={item.createdAt} />
                     </p>
                     {canAct ? (
-                      <Button
-                        variant="outline"
-                        disabled={!canChange || configDegradation.mode !== 'none'}
-                        onClick={() =>
+                      <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
                           setAction({
                             kind: item.configType,
                             scope,
@@ -350,7 +332,7 @@ export default function SearchGovernanceRoute() {
                         }
                       >
                         Edit {item.configType === 'synonym' ? 'synonyms' : 'weights'}
-                      </Button>
+                      </AdminButton>
                     ) : null}
                   </li>
                 ))}

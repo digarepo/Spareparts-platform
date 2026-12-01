@@ -20,7 +20,7 @@ function collectConfiguredPaths(entries: readonly RouteConfigEntryShape[]): stri
   });
 }
 
-const NON_INVENTORY_PATHS = ['/sign-in'];
+const NON_INVENTORY_PATHS = ['/sign-in', '/invite/accept'];
 
 describe('platform-admin route configuration', () => {
   it('configures every authoritative inventory route exactly once', () => {
@@ -40,6 +40,14 @@ describe('platform-admin route configuration', () => {
 
     expect(configuredPaths).toContain('/sign-in');
     expect(inventoryPaths).not.toContain('/sign-in');
+  });
+
+  it('configures the public invitation-acceptance route outside the inventory', () => {
+    const configuredPaths = collectConfiguredPaths(appRoutes as RouteConfigEntryShape[]);
+    const inventoryPaths = ADMIN_ROUTES.map((route) => route.path);
+
+    expect(configuredPaths).toContain('/invite/accept');
+    expect(inventoryPaths).not.toContain('/invite/accept');
   });
 
   it('adds a guarded catch-all route after the inventory routes', () => {

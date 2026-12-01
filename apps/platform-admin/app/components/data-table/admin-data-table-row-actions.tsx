@@ -11,7 +11,6 @@ import type { ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,6 +18,7 @@ import {
 } from '@spareparts/ui';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
+import { AdminButton } from '@/components/page';
 
 /** One route-owned action available for a row. */
 export interface AdminDataTableRowAction<TData extends object> {
@@ -76,15 +76,9 @@ export function AdminDataTableRowActions<TData extends object>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          aria-label={triggerLabel}
-          className="size-11 sm:size-8"
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
+        <AdminButton aria-label={triggerLabel} className="size-11 sm:size-8" size="icon" type="button" variant="ghost">
           <MoreHorizontal aria-hidden="true" />
-        </Button>
+        </AdminButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         {visibleActions.map((action) => (

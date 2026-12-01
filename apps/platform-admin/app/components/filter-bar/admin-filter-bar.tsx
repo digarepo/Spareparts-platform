@@ -11,8 +11,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Search, X } from 'lucide-react';
 
+import { AdminButton } from '@/components/page';
 import {
-  Button,
   DateRangePicker,
   Input,
   Select,
@@ -285,16 +285,10 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
         })}
 
         {hasActiveFilters ? (
-          <Button
-            className="h-11 sm:col-span-2 sm:h-7 sm:justify-self-end xl:col-span-auto xl:ml-auto"
-            data-slot="admin-filter-bar-reset"
-            onClick={resetFilters}
-            type="button"
-            variant="ghost"
-          >
+          <AdminButton className="sm:col-span-2 sm:justify-self-end xl:col-span-auto xl:ml-auto" data-slot="admin-filter-bar-reset" onClick={resetFilters} type="button" variant="ghost">
             <X aria-hidden="true" />
             Reset
-          </Button>
+          </AdminButton>
         ) : null}
       </div>
     </section>

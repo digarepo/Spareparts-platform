@@ -23,7 +23,6 @@ import { Link, useParams } from 'react-router';
 
 import {
   Badge,
-  Button,
   FieldDescription,
   Select,
   SelectContent,
@@ -42,8 +41,8 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection,
-} from '../components/page';
+  AdminSection, AdminButton,
+  CopyableId,} from '../components/page';
 import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
@@ -349,9 +348,7 @@ export default function TenantDetailRoute() {
         }
         actions={
           showHeaderRefresh ? (
-            <Button
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
+            <AdminButton disabled={query.isFetching} onClick={() => void query.refetch()}
               type="button"
               variant="outline"
             >
@@ -360,7 +357,7 @@ export default function TenantDetailRoute() {
                 className={query.isFetching ? 'animate-spin' : undefined}
               />
               {query.isFetching ? 'Refreshing…' : 'Refresh'}
-            </Button>
+            </AdminButton>
           ) : undefined
         }
       />
@@ -400,17 +397,15 @@ export default function TenantDetailRoute() {
             icon={<Building2 aria-hidden="true" />}
           >
             {errorView.correlationId ? (
-              <p className="font-mono text-xs break-all">Reference: {errorView.correlationId}</p>
+              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
             ) : null}
             {errorView.retryable ? (
-              <Button
-                className="mt-4 min-h-11 sm:min-h-7"
-                onClick={() => void query.refetch()}
+              <AdminButton className="mt-4" onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
               >
                 Retry
-              </Button>
+              </AdminButton>
             ) : null}
           </AdminCard>
         </AdminSection>
@@ -431,7 +426,7 @@ export default function TenantDetailRoute() {
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <DetailItem
                     label="Tenant ID"
-                    value={<code className="font-mono text-xs">{detail.tenant.id}</code>}
+                    value={<CopyableId value={detail.tenant.id} label="tenant ID" />}
                   />
                   <DetailItem
                     label="Lifecycle status"
@@ -478,16 +473,13 @@ export default function TenantDetailRoute() {
                             </p>
                           </div>
                           {canGovernTenants ? (
-                            <Button
-                              aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`}
-                              className="min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 shrink-0"
-                              onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
+                            <AdminButton aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`} className="min-w-11 sm:min-w-7 shrink-0" onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
                               size="icon"
                               type="button"
                               variant="ghost"
                             >
                               <X aria-hidden="true" />
-                            </Button>
+                            </AdminButton>
                           ) : null}
                         </div>
                       ))}
@@ -500,32 +492,26 @@ export default function TenantDetailRoute() {
                   {canGovernTenants ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       {availableFlagOptions.length ? (
-                        <Button
-                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
-                          onClick={() => openFlagAction({ mode: 'add' })}
+                        <AdminButton className="w-full sm:w-auto" onClick={() => openFlagAction({ mode: 'add' })}
                           type="button"
                           variant="outline"
                         >
                           <Flag aria-hidden="true" /> Add governance flag
-                        </Button>
+                        </AdminButton>
                       ) : null}
                       {detail.tenant.status === 'active' ? (
-                        <Button
-                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
-                          onClick={() => openGovernanceAction('suspend')}
+                        <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('suspend')}
                           type="button"
                           variant="destructive"
                         >
                           <ShieldAlert aria-hidden="true" /> Suspend tenant
-                        </Button>
+                        </AdminButton>
                       ) : (
-                        <Button
-                          className="min-h-11 sm:min-h-7 w-full sm:w-auto"
-                          onClick={() => openGovernanceAction('reinstate')}
+                        <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reinstate')}
                           type="button"
                         >
                           <CircleCheck aria-hidden="true" /> Reinstate tenant
-                        </Button>
+                        </AdminButton>
                       )}
                     </div>
                   ) : null}
@@ -564,14 +550,14 @@ export default function TenantDetailRoute() {
                           </p>
                           <p className="text-xs break-all text-muted-foreground">
                             <TimestampValue value={event.occurredAt} /> · Correlation{' '}
-                            <code className="font-mono">{event.correlationId}</code>
+                            <CopyableId value={event.correlationId} label="correlation ID" className="inline-flex" />
                           </p>
                         </div>
-                        <Button asChild className="min-h-11 sm:min-h-7 shrink-0" variant="outline">
+                        <AdminButton asChild className="shrink-0" variant="outline">
                           <Link to={`/audit/${encodeURIComponent(event.id)}`}>
                             View audit event
                           </Link>
-                        </Button>
+                        </AdminButton>
                       </div>
                     </li>
                   ))}
@@ -603,15 +589,12 @@ export default function TenantDetailRoute() {
                   }
                   action={
                     degradation.mode === 'stale' ? undefined : (
-                      <Button
-                        className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
-                        disabled={query.isFetching}
-                        onClick={() => void query.refetch()}
+                      <AdminButton className="w-full px-4 whitespace-normal sm:w-auto" disabled={query.isFetching} onClick={() => void query.refetch()}
                         type="button"
                         variant="outline"
                       >
                         Retry stats
-                      </Button>
+                      </AdminButton>
                     )
                   }
                 />
@@ -637,11 +620,11 @@ export default function TenantDetailRoute() {
               title="Tenant audit trail"
               description="Audit visibility remains read-only and permission-gated."
             >
-              <Button asChild className="min-h-11 sm:min-h-7 w-full sm:w-auto" variant="outline">
+              <AdminButton asChild className="w-full sm:w-auto" variant="outline">
                 <Link to={`/audit?tenant_id=${encodeURIComponent(detail.tenant.id)}`}>
                   <Search aria-hidden="true" /> Open filtered audit explorer
                 </Link>
-              </Button>
+              </AdminButton>
             </AdminCard>
           </AdminSection>
         </>

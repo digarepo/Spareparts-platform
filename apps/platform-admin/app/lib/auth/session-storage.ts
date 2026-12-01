@@ -39,3 +39,26 @@ export function clearStoredAuthTokens(): void {
     return;
   }
 }
+
+/**
+ * Expiry instant of the stored access token in epoch milliseconds.
+ *
+ * @returns The expiry instant in epoch milliseconds, or null.
+ *
+ * @remarks Returns null when the token is absent or malformed — callers
+ * must then rely on the lazy 401 path rather than a scheduled expiry.
+ */
+export function storedAccessTokenExpiryMs(): number | null {
+  const token = getStoredAccessToken();
+  if (!token) return null;
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const decoded = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as {
+      exp?: number;
+    };
+    return typeof decoded.exp === 'number' ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}

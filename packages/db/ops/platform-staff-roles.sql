@@ -10,7 +10,9 @@ BEGIN;
 -- accounts can read and maintain their own profile.
 INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "updatedAt") VALUES
   ('view:profile', 'platform', 'view', 'View own staff profile', now(), now()),
-  ('act:profile', 'platform', 'act', 'Edit own staff profile', now(), now())
+  ('act:profile', 'platform', 'act', 'Edit own staff profile', now(), now()),
+  ('act:support-tools', 'platform', 'act',
+   'Bounded staff assist actions: revoke sessions, reset password, reset MFA', now(), now())
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
@@ -43,13 +45,15 @@ WITH grants(role_code, permission_code) AS (
     ('platform_auditor', 'view:search-governance'),
     ('platform_auditor', 'view:system-health'),
     ('platform_auditor', 'act:audit'),
-    -- Support: observability only, deliberately no audit, no detail, no act.
+    -- Support: observability plus bounded assist actions (session revoke,
+    -- password reset, MFA reset). No audit, no event detail, no governance.
     ('platform_support', 'view:dashboard'),
     ('platform_support', 'view:tenants'),
     ('platform_support', 'view:staff'),
     ('platform_support', 'view:payments'),
     ('platform_support', 'view:payment-events'),
     ('platform_support', 'view:system-health'),
+    ('platform_support', 'act:support-tools'),
     -- Operations: tenant lifecycle and search governance, not staff or audit.
     ('platform_operations', 'view:dashboard'),
     ('platform_operations', 'view:tenants'),
@@ -59,6 +63,7 @@ WITH grants(role_code, permission_code) AS (
     ('platform_operations', 'view:system-health'),
     ('platform_operations', 'act:tenants'),
     ('platform_operations', 'act:search-governance'),
+    ('platform_admin', 'act:support-tools'),
     -- Personal profile surfaces for every platform role.
     ('platform_admin', 'view:profile'),
     ('platform_admin', 'act:profile'),

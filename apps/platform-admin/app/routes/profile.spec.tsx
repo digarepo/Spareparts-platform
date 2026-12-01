@@ -23,6 +23,7 @@ const profile = {
     displayName: 'Abebe Bekele Chala',
     roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
     lastLoginAt: '2026-11-30T08:00:00.000Z',
+    mfa: { enabled: false, confirmedAt: null, recoveryCodesRemaining: 0 },
     updatedAt: '2026-11-30T08:30:00.000Z',
   },
 };

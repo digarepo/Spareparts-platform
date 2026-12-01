@@ -116,6 +116,9 @@ describe('resolvePlatformAuth', () => {
         tenantId: undefined,
         roles: ['platform_admin'],
         permissions: ['view:tenants'],
+        mustChangePassword: false,
+        mustEnrollMfa: false,
+        mustCompleteProfile: false,
       },
     });
     expect(storeAuthTokens).toHaveBeenCalledWith({

@@ -2,14 +2,15 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { AuthResponseSchema } from '@spareparts/contracts/iam';
-import { Button } from '@spareparts/ui/components/ui/button';
+import { AuthResponseSchema, LoginResponseSchema } from '@spareparts/contracts/iam';
+
 import { Input } from '@spareparts/ui/components/ui/input';
 import { Label } from '@spareparts/ui/components/ui/label';
 
 import { apiClient, ApiError, ContractValidationError } from '../../lib/api';
 import { usePlatformAuth } from '../../lib/auth/platform-auth-context';
 import { storeAuthTokens } from '../../lib/auth/session-storage';
+import { AdminButton } from '@/components/page';
 
 const signInSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
@@ -28,6 +29,16 @@ function signInErrorMessage(error: unknown): string {
   return 'Sign-in failed. Try again.';
 }
 
+function mfaErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401)
+      return 'That code did not work. Check your authenticator and try again.';
+    if (error.code === 'NETWORK_ERROR')
+      return 'We couldn’t connect. Check your connection and try again.';
+  }
+  return 'Verification failed. Try again.';
+}
+
 /** Authenticates a real platform account through the backend IAM boundary. */
 export function PlatformSignInForm({ developmentAction }: { developmentAction?: ReactNode }) {
   const { refreshAuth } = usePlatformAuth();
@@ -38,8 +49,11 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
   const [errorMessage, setErrorMessage] = useState<string>();
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [mfaTicket, setMfaTicket] = useState<string>();
+  const [mfaCode, setMfaCode] = useState('');
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const mfaCodeRef = useRef<HTMLInputElement>(null);
 
   function validateField(field: 'email' | 'password', value: string) {
     const result = signInSchema.shape[field].safeParse(value);
@@ -67,8 +81,14 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
       const response = await apiClient.post(
         '/auth/login',
         { ...parsed.data, scopeCode: 'platform' },
-        { auth: 'none', schema: AuthResponseSchema },
+        { auth: 'none', schema: LoginResponseSchema },
       );
+      if (!('accessToken' in response)) {
+        setMfaTicket(response.mfaTicket);
+        setErrorMessage(undefined);
+        setTimeout(() => mfaCodeRef.current?.focus(), 0);
+        return;
+      }
       storeAuthTokens({
         accessToken: response.accessToken,
         refreshToken: response.refreshToken,
@@ -79,6 +99,88 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
     } finally {
       setPending(false);
     }
+  }
+
+  async function onMfaSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !mfaTicket) return;
+    if (!/^\d{6}$/.test(mfaCode.replace(/\s+/g, '')) && mfaCode.trim().length < 8) {
+      setErrorMessage('Enter the 6-digit code from your authenticator app.');
+      mfaCodeRef.current?.focus();
+      return;
+    }
+    setPending(true);
+    setErrorMessage(undefined);
+
+    try {
+      const response = await apiClient.post(
+        '/auth/mfa/verify',
+        { mfaTicket, code: mfaCode.trim() },
+        { auth: 'none', schema: AuthResponseSchema },
+      );
+      storeAuthTokens({
+        accessToken: response.accessToken,
+        refreshToken: response.refreshToken,
+      });
+      await refreshAuth();
+    } catch (error) {
+      setErrorMessage(mfaErrorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (mfaTicket) {
+    return (
+      <form noValidate onSubmit={onMfaSubmit} className="w-full space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor={`${formId}-mfa`}>Verification code</Label>
+          <Input
+            ref={mfaCodeRef}
+            id={`${formId}-mfa`}
+            name="mfa-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-required="true"
+            disabled={pending}
+            value={mfaCode}
+            onChange={(event) => {
+              setMfaCode(event.target.value);
+              setErrorMessage(undefined);
+            }}
+            className="min-h-11 text-base tracking-[0.35em] sm:text-sm"
+            placeholder="000000"
+          />
+          <p className="text-xs leading-5 text-muted-foreground">
+            Enter the 6-digit code from your authenticator app, or a recovery code.
+          </p>
+        </div>
+        {errorMessage ? (
+          <p role="alert" className="text-xs leading-5 text-destructive">
+            {errorMessage}
+          </p>
+        ) : null}
+        <div className="flex flex-col gap-3">
+          <AdminButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
+            {pending ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+            ) : null}
+            <span role="status">{pending ? 'Verifying…' : 'Verify and sign in'}</span>
+          </AdminButton>
+          <AdminButton type="button" variant="ghost" disabled={pending} onClick={() => {
+              setMfaTicket(undefined);
+              setMfaCode('');
+              setErrorMessage(undefined);
+            }}
+            className="min-h-11 w-full"
+          >
+            Back to sign in
+          </AdminButton>
+        </div>
+      </form>
+    );
   }
 
   return (
@@ -137,17 +239,11 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
               }}
               className="min-h-11 pr-12 text-base sm:text-sm"
             />
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
-              aria-controls={`${formId}-password`}
-              onClick={() => setShowPassword((previous) => !previous)}
+            <AdminButton type="button" variant="ghost" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} aria-controls={`${formId}-password`} onClick={() => setShowPassword((previous) => !previous)}
               className="absolute inset-y-0 right-0 h-11 w-11"
             >
               {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            </Button>
+            </AdminButton>
           </div>
           {fieldErrors.password ? (
             <p id={`${formId}-password-error`} role="alert" className="text-xs text-destructive">
@@ -164,12 +260,12 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
       ) : null}
 
       <div className="flex flex-col gap-3">
-        <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11 w-full">
+        <AdminButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
           {pending ? (
             <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
           ) : null}
           <span role="status">{pending ? 'Signing in…' : 'Sign in'}</span>
-        </Button>
+        </AdminButton>
         {developmentAction}
       </div>
     </form>

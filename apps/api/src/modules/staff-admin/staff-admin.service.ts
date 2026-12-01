@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -20,6 +20,10 @@ import {
   AdminStaffListResponseSchema,
   AdminStaffRoleUpdateRequestSchema,
   AdminStaffRoleUpdateResponseSchema,
+  AdminStaffPasswordResetRequestSchema,
+  AdminStaffPasswordResetResponseSchema,
+  AdminStaffMfaResetRequestSchema,
+  AdminStaffMfaResetResponseSchema,
   AdminStaffSessionsRevokeRequestSchema,
   AdminStaffSessionsRevokeResponseSchema,
   AdminStaffStatusUpdateRequestSchema,
@@ -28,6 +32,8 @@ import {
   type AdminStaffDetailResponse,
   type AdminStaffInviteResponse,
   type AdminStaffListResponse,
+  type AdminStaffPasswordResetResponse,
+  type AdminStaffMfaResetResponse,
   type AdminStaffRoleUpdateResponse,
   type AdminStaffSessionsRevokeResponse,
   type AdminStaffStatusUpdateResponse,
@@ -36,8 +42,20 @@ import { generateULID, type RequestContext } from '@spareparts/contracts';
 
 import { AuthService } from '../../auth/auth.service';
 import { PasswordService } from '../../infrastructure/password.service';
+import { MailService } from '../../mail/mail.service';
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 import { PrismaService } from '../../prisma/prisma.service';
+
+/** Joins profile name parts; null until the staff member completes a profile. */
+function joinStaffName(
+  profile: { firstName: string | null; middleName: string | null; lastName: string | null } | null,
+): string | null {
+  if (!profile) return null;
+  const joined = [profile.firstName, profile.middleName, profile.lastName]
+    .filter((part): part is string => Boolean(part))
+    .join(' ');
+  return joined || null;
+}
 
 function firstQueryValue(value: unknown): unknown {
   return Array.isArray(value) ? value[0] : value;
@@ -66,6 +84,7 @@ export class StaffAdminService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly passwordService: PasswordService,
+    private readonly mailService: MailService,
   ) {}
 
   /**
@@ -110,6 +129,9 @@ export class StaffAdminService {
           accountStatusCode: true,
           createdAt: true,
           identity: { select: { email: true } },
+          staffProfile: {
+            select: { firstName: true, middleName: true, lastName: true },
+          },
           accountRoles: {
             orderBy: { assignedAt: 'asc' },
             select: { role: { select: { code: true, name: true } } },
@@ -145,6 +167,7 @@ export class StaffAdminService {
       staff: rows.map((account) => ({
         id: account.id,
         email: account.identity.email,
+        displayName: joinStaffName(account.staffProfile),
         roles: account.accountRoles
           .map((assignment) => ({
             code: assignment.role.code,
@@ -186,6 +209,16 @@ export class StaffAdminService {
         accountStatusCode: true,
         createdAt: true,
         identity: { select: { email: true } },
+        staffProfile: {
+          select: {
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            phone: true,
+            jobTitle: true,
+            updatedAt: true,
+          },
+        },
         accountRoles: {
           orderBy: { assignedAt: 'asc' },
           select: {
@@ -229,6 +262,7 @@ export class StaffAdminService {
       staff: {
         id: account.id,
         email: account.identity.email,
+        displayName: joinStaffName(account.staffProfile),
         roles: account.accountRoles
           .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
           .sort((left, right) => left.name.localeCompare(right.name)),
@@ -236,6 +270,13 @@ export class StaffAdminService {
         createdAt: account.createdAt.toISOString(),
         lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
       },
+      profile: account.staffProfile
+        ? {
+            phone: account.staffProfile.phone,
+            jobTitle: account.staffProfile.jobTitle,
+            updatedAt: account.staffProfile.updatedAt?.toISOString() ?? null,
+          }
+        : null,
       roles: account.accountRoles.map((assignment) => ({
         role: { code: assignment.role.code, name: assignment.role.name },
         assignedAt: assignment.assignedAt.toISOString(),
@@ -468,6 +509,9 @@ export class StaffAdminService {
           accountStatusCode: true,
           createdAt: true,
           identity: { select: { email: true } },
+          staffProfile: {
+            select: { firstName: true, middleName: true, lastName: true },
+          },
         },
       });
       if (!account) throw new NotFoundException('Staff account not found');
@@ -512,6 +556,7 @@ export class StaffAdminService {
         staff: {
           id: account.id,
           email: account.identity.email,
+          displayName: joinStaffName(account.staffProfile),
           roles: roles
             .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
             .sort((left, right) => left.name.localeCompare(right.name)),
@@ -546,7 +591,7 @@ export class StaffAdminService {
   ): Promise<AdminStaffSessionsRevokeResponse> {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffSessionsRevokeRequestSchema.parse(input);
-    await this.requireStaffActionPermission(auth.accountId);
+    await this.requireStaffAssistPermission(auth.accountId);
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
@@ -609,10 +654,14 @@ export class StaffAdminService {
     const request = AdminStaffInviteRequestSchema.parse(input);
     await this.requireStaffActionPermission(auth.accountId);
 
-    const temporaryPassword = randomBytes(18).toString('base64url');
-    const credential = await this.passwordService.hashPassword(temporaryPassword);
+    // The invitee sets their own password through the acceptance link, so no
+    // credential is issued here: the raw bearer token is returned once and only
+    // its SHA-256 hash is stored.
+    const inviteToken = randomBytes(32).toString('base64url');
+    const inviteTokenHash = createHash('sha256').update(inviteToken).digest('hex');
+    const inviteExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const created = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
 
       const roles = await tx.role.findMany({
@@ -629,20 +678,13 @@ export class StaffAdminService {
       });
       if (registered) {
         throw new ConflictException(
-          'The invitation could not be completed for the provided details',
+          'This email is already registered. Check the staff directory or use a different address.',
         );
       }
 
       const identity = await tx.identity.create({
         data: { id: generateULID(), email: request.email },
         select: { id: true, createdAt: true },
-      });
-      await tx.passwordCredential.create({
-        data: {
-          identityId: identity.id,
-          passwordHash: credential.hash,
-          algorithm: 'argon2id',
-        },
       });
       const account = await tx.account.create({
         data: {
@@ -653,6 +695,16 @@ export class StaffAdminService {
           accountStatusCode: 'active',
         },
         select: { id: true, accountStatusCode: true, createdAt: true },
+      });
+      await tx.staffInvitationToken.create({
+        data: {
+          id: generateULID(),
+          tokenHash: inviteTokenHash,
+          identityId: identity.id,
+          accountId: account.id,
+          expiresAt: inviteExpiresAt,
+          createdByAccountId: auth.accountId,
+        },
       });
       await tx.accountRole.createMany({
         data: roles.map((role) => ({
@@ -675,16 +727,219 @@ export class StaffAdminService {
         select: { id: true, action: true, createdAt: true },
       });
 
-      return AdminStaffInviteResponseSchema.parse({
+      return {
         staff: {
           id: account.id,
           email: request.email,
+          displayName: null,
           roles: roles.map((role) => ({ code: role.code, name: role.name })),
           status: AdminStaffAccountStatusSchema.parse(account.accountStatusCode),
           createdAt: account.createdAt.toISOString(),
           lastLoginAt: null,
         },
+        inviteToken,
+        inviteExpiresAt: inviteExpiresAt.toISOString(),
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      };
+    });
+
+    // Deliver the acceptance link after the account commits; a mail outage
+    // must not roll back the invite. The admin still receives the raw token
+    // so the link can be relayed manually when delivery fails or is not
+    // configured.
+    const adminBaseUrl = (process.env.PLATFORM_ADMIN_URL ?? 'http://localhost:3003').replace(
+      /\/+$/,
+      '',
+    );
+    const acceptUrl = `${adminBaseUrl}/invite/accept?token=${encodeURIComponent(inviteToken)}`;
+    const delivery = await this.mailService.send({
+      template: 'staff_invite',
+      correlationId: requestContext.correlationId,
+      message: {
+        to: request.email,
+        subject: 'You have been invited to Spareparts platform administration',
+        text: [
+          'You have been invited to Spareparts platform administration.',
+          '',
+          `Open this link to set your password and activate your account: ${acceptUrl}`,
+          '',
+          'The link works once and expires in 7 days. If you did not expect this invitation, ignore this message.',
+        ].join('\n'),
+      },
+    });
+
+    return AdminStaffInviteResponseSchema.parse({
+      ...created,
+      inviteEmailQueued: delivery.status === 'queued',
+    });
+  }
+
+  /**
+   * Issues a new temporary password for one staff account.
+   *
+   * @remarks
+   * Generates a credential exactly as invitations do, flags it `mustChange`,
+   * revokes every active session, and records a governance event. The
+   * temporary password is returned once for out-of-band delivery and is
+   * never persisted in plaintext.
+   */
+  async resetStaffPassword(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffPasswordResetResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const request = AdminStaffPasswordResetRequestSchema.parse(input);
+    await this.requireStaffAssistPermission(auth.accountId);
+
+    const temporaryPassword = randomBytes(18).toString('base64url');
+    const credential = await this.passwordService.hashPassword(temporaryPassword);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const account = await tx.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true, identityId: true },
+      });
+      if (!account) throw new NotFoundException('Staff account not found');
+
+      const existing = await tx.passwordCredential.findUnique({
+        where: { identityId: account.identityId },
+        select: { passwordHash: true },
+      });
+      await tx.passwordCredential.upsert({
+        where: { identityId: account.identityId },
+        create: {
+          identityId: account.identityId,
+          passwordHash: credential.hash,
+          algorithm: 'argon2id',
+          mustChange: true,
+        },
+        update: {
+          passwordHash: credential.hash,
+          algorithm: 'argon2id',
+          mustChange: true,
+          lastChangedAt: new Date(),
+        },
+      });
+      if (existing) {
+        await tx.passwordHistory.create({
+          data: {
+            id: generateULID(),
+            identityId: account.identityId,
+            passwordHash: existing.passwordHash,
+          },
+        });
+      }
+
+      const revoked = await tx.session.updateMany({
+        where: {
+          accountId: safeStaffId,
+          scopeCode: 'platform',
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { revokedAt: new Date(), revokedReasonCode: 'password_reset' },
+      });
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: safeStaffId,
+          actorAccountId: auth.accountId,
+          action: 'reset_staff_password',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminStaffPasswordResetResponseSchema.parse({
         temporaryPassword,
+        revokedSessionCount: revoked.count,
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
+  /**
+   * Resets a staff member's MFA enrollment (lost-authenticator recovery).
+   *
+   * @remarks
+   * Disables the enrollment, destroys remaining recovery codes, and revokes
+   * every active platform session. The member re-enrolls after signing in
+   * with their password. Requires typed email confirmation plus a reason
+   * and records a `reset_staff_mfa` governance event.
+   */
+  async resetStaffMfa(
+    staffId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminStaffMfaResetResponse> {
+    const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
+    const request = AdminStaffMfaResetRequestSchema.parse(input);
+    await this.requireStaffAssistPermission(auth.accountId);
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const account = await tx.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true, identityId: true, identity: { select: { email: true } } },
+      });
+      if (!account) throw new NotFoundException('Staff account not found');
+      if (account.identity.email !== request.confirmEmail) {
+        throw new BadRequestException('Confirmation email does not match');
+      }
+
+      const enrollment = await tx.mfaEnrollment.findFirst({
+        where: { identityId: account.identityId, status: 'enabled' },
+        select: { id: true },
+      });
+
+      const revoked = await tx.session.updateMany({
+        where: {
+          accountId: safeStaffId,
+          scopeCode: 'platform',
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: { revokedAt: new Date(), revokedReasonCode: 'mfa_reset' },
+      });
+      if (enrollment) {
+        await tx.$transaction([
+          tx.mfaEnrollment.update({
+            where: { id: enrollment.id },
+            data: { status: 'disabled', disabledAt: new Date() },
+          }),
+          tx.mfaRecoveryCode.deleteMany({ where: { identityId: account.identityId } }),
+        ]);
+      }
+      const event = await tx.staffGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          accountId: safeStaffId,
+          actorAccountId: auth.accountId,
+          action: 'reset_staff_mfa',
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminStaffMfaResetResponseSchema.parse({
+        mfaWasEnabled: enrollment !== null,
+        revokedSessionCount: revoked.count,
         audit: {
           id: event.id,
           action: event.action,
@@ -729,6 +984,43 @@ export class StaffAdminService {
     });
     if (!grant) {
       throw new ForbiddenException('The act:staff permission is required');
+    }
+  }
+
+  /**
+   * Enforces the permission required for bounded support-assist actions
+   * (session revoke, password reset, MFA reset).
+   *
+   * @remarks
+   * Accepts `act:staff` (full staff governance) or `act:support-tools`
+   * (bounded help desk). Assist actions remain audited governance events;
+   * `act:support-tools` deliberately does not unlock invite, role, or status
+   * changes.
+   *
+   * @param accountId - Verified platform account identifier from the JWT auth context.
+   */
+  private async requireStaffAssistPermission(accountId: string): Promise<void> {
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId,
+        role: {
+          scopeCode: 'platform',
+          rolePermissions: {
+            some: {
+              permission: {
+                code: { in: ['act:staff', 'act:support-tools'] },
+                scopeCode: 'platform',
+              },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!grant) {
+      throw new ForbiddenException(
+        'The act:staff or act:support-tools permission is required',
+      );
     }
   }
 }

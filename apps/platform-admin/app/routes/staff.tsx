@@ -12,7 +12,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw, UserPlus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge, Button, Checkbox, FieldDescription, Input, Textarea } from '@spareparts/ui';
+import { Badge, Checkbox, FieldDescription, Input, Textarea } from '@spareparts/ui';
 
 import type { Route } from './+types/staff';
 
@@ -21,7 +21,7 @@ import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
-import { AdminLastRefreshed, AdminPage, AdminPageHeader, AdminSection } from '../components/page';
+import { AdminLastRefreshed, AdminPage, AdminPageHeader, AdminSection, AdminButton } from '../components/page';
 import { AdminStaffListTable } from '../components/staff';
 import { ApiError } from '../lib/api';
 import { can, usePlatformAuth } from '../lib/auth';
@@ -74,7 +74,7 @@ function inviteFailureOutcome(error: unknown): GovernanceActionOutcome {
       error.status === 403
         ? 'Your platform account does not have the required staff action permission.'
         : error.status === 409
-          ? 'The invitation could not be completed for the provided details. No account was created.'
+          ? `${error.message} No account was created.`
           : 'The staff invitation could not be completed. No account was created.';
     return {
       status: 'error',
@@ -117,7 +117,7 @@ export default function StaffRoute() {
   const [inviteRoleCodes, setInviteRoleCodes] = useState<string[]>([]);
   const [inviteReason, setInviteReason] = useState('');
   const [inviteOutcome, setInviteOutcome] = useState<GovernanceActionOutcome | null>(null);
-  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
+  const [invitationLink, setInvitationLink] = useState<string | null>(null);
   const hasActiveFilters = Boolean(listState.query || listState.role || listState.status);
   const roleOptions = [...(staffQuery.data?.filters.roles ?? [])];
   const canInvite =
@@ -158,7 +158,7 @@ export default function StaffRoute() {
     setInviteRoleCodes([]);
     setInviteReason('');
     setInviteOutcome(null);
-    setTemporaryPassword(null);
+    setInvitationLink(null);
     inviteMutation.reset();
   }
 
@@ -169,24 +169,26 @@ export default function StaffRoute() {
     setInviteRoleCodes([]);
     setInviteReason('');
     setInviteOutcome(null);
-    setTemporaryPassword(null);
+    setInvitationLink(null);
     inviteMutation.reset();
   }
 
   function confirmInvite() {
     if (!inviteValid) return;
     setInviteOutcome(null);
-    setTemporaryPassword(null);
+    setInvitationLink(null);
     inviteMutation.mutate(
       { email: inviteEmail.trim(), roleCodes: inviteRoleCodes, reason: inviteReason.trim() },
       {
         onSuccess: (result) => {
-          setTemporaryPassword(result.temporaryPassword);
+          const link = `${window.location.origin}/invite/accept?token=${encodeURIComponent(result.inviteToken)}`;
+          setInvitationLink(link);
           setInviteOutcome({
             status: 'success',
             title: 'Staff invited',
-            description:
-              'The platform staff account was created with a generated temporary password. Convey it to the staff member out of band; it is shown only once here.',
+            description: result.inviteEmailQueued
+              ? `An invitation email was sent to the staff member. The link below is a one-time fallback if the email does not arrive; it expires ${result.inviteExpiresAt} and is shown only once here.`
+              : `The platform staff account was created but the invitation email could not be queued. Share the link with the staff member through a secure channel; it expires ${result.inviteExpiresAt} and is shown only once here.`,
             auditReference: result.audit.id,
             correlationId: result.audit.correlationId,
           });
@@ -211,14 +213,12 @@ export default function StaffRoute() {
         actions={
           <>
             {canInvite ? (
-              <Button onClick={openInvite} type="button">
+              <AdminButton onClick={openInvite} type="button">
                 <UserPlus aria-hidden="true" />
                 Invite staff
-              </Button>
+              </AdminButton>
             ) : null}
-            <Button
-              disabled={staffQuery.isFetching}
-              onClick={() => void staffQuery.refetch()}
+            <AdminButton disabled={staffQuery.isFetching} onClick={() => void staffQuery.refetch()}
               type="button"
               variant="outline"
             >
@@ -227,7 +227,7 @@ export default function StaffRoute() {
                 className={staffQuery.isFetching ? 'animate-spin' : undefined}
               />
               {staffQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-            </Button>
+            </AdminButton>
           </>
         }
       />
@@ -286,7 +286,7 @@ export default function StaffRoute() {
         <GovernanceActionDialog
           actionLabel="Invite staff"
           confirmDisabled={!inviteValid}
-          description="Choose roles for the new staff member. You’ll receive a temporary password once. Share it with them securely."
+          description="Choose roles for the new staff member. You’ll receive an invitation link once. Share it with them securely."
           isSubmitting={inviteMutation.isPending}
           onConfirm={confirmInvite}
           onOpenChange={closeInvite}
@@ -308,30 +308,30 @@ export default function StaffRoute() {
             },
             {
               label: 'Result',
-              value: 'Staff account becomes active immediately with a temporary password',
+              value: 'Staff account becomes active with a 7-day invitation link',
             },
             {
               label: 'Data effect',
-              value: 'A new identity, account, credential, and role assignments are created',
+              value: 'A new identity, account, invitation token, and role assignments are created; no credential exists until the link is accepted',
             },
           ]}
           layout="columns"
           title="Invite platform staff"
         >
-          {inviteOutcome?.status === 'success' && temporaryPassword ? (
+          {inviteOutcome?.status === 'success' && invitationLink ? (
             <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-invite-temp-password">
-                Temporary password
+              <label className="text-xs font-medium" htmlFor="staff-invite-accept-link">
+                Invitation link
               </label>
               <Input
                 className="font-mono text-xs"
-                id="staff-invite-temp-password"
+                id="staff-invite-accept-link"
                 readOnly
-                value={temporaryPassword}
+                value={invitationLink}
               />
               <p className="text-xs text-muted-foreground">
-                Copy this password now and share it with the staff member through a secure channel.
-                It cannot be retrieved again after this dialog closes.
+                Copy this link now and share it with the staff member through a secure channel.
+                The link expires in 7 days and cannot be retrieved again after this dialog closes.
               </p>
             </div>
           ) : (
