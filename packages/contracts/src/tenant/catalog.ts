@@ -111,3 +111,30 @@ export const TenantProductUpdateResponseSchema = z.object({
   correlationReference: z.string().min(1),
 });
 export type TenantProductUpdateResponse = z.infer<typeof TenantProductUpdateResponseSchema>;
+
+/** Product creation input: core identity plus the initial variant. */
+export const TenantProductCreateInputSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(5000).nullable().optional(),
+  reason: z.string().trim().min(10).max(500),
+  initialVariant: z.object({
+    name: z.string().trim().min(1).max(200),
+    sku: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'SKU must be alphanumeric with dashes, dots, or underscores'),
+    price: z.number().nonnegative().max(100_000_000).nullable().optional(),
+    stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  }),
+});
+export type TenantProductCreateInput = z.infer<typeof TenantProductCreateInputSchema>;
+
+/** Product creation outcome with audit references. */
+export const TenantProductCreateResponseSchema = z.object({
+  product: TenantProductDetailResponseSchema,
+  auditReference: z.string().min(1),
+  correlationReference: z.string().min(1),
+});
+export type TenantProductCreateResponse = z.infer<typeof TenantProductCreateResponseSchema>;

@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -21,6 +22,7 @@ import type { AuthContext } from '../../prisma/auth-context.extension';
 
 import { TenantCatalogService } from './tenant-catalog.service';
 import {
+  TenantProductCreateInputSchema,
   TenantProductListQuerySchema,
   TenantProductUpdateInputSchema,
 } from './tenant-catalog.validation';
@@ -50,6 +52,21 @@ export class TenantCatalogController {
     return await this.service.listProducts(
       TenantProductListQuerySchema.parse(query),
       requireAuth(request),
+    );
+  }
+
+  @Post('products')
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
+  async createProduct(
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() requestContext: RequestContext,
+  ) {
+    return await this.service.createProduct(
+      TenantProductCreateInputSchema.parse(body),
+      requireAuth(request),
+      requestContext.correlationId,
     );
   }
 

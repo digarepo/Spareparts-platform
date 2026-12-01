@@ -7,3 +7,4 @@ export * from './merchant-breadcrumbs';
 export * from './merchant-last-refreshed';
 export * from './merchant-button';
 export * from './copyable-id';
+export * from './detail-item';

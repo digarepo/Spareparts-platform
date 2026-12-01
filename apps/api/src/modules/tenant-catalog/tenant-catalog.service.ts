@@ -7,6 +7,8 @@ import { Prisma } from '@prisma/client';
 
 import { generateULID } from '@spareparts/contracts';
 import type {
+  TenantProductCreateInput,
+  TenantProductCreateResponse,
   TenantProductDetailResponse,
   TenantProductListQuery,
   TenantProductListResponse,
@@ -14,6 +16,7 @@ import type {
   TenantProductUpdateResponse,
 } from '@spareparts/contracts';
 import {
+  TenantProductCreateResponseSchema,
   TenantProductDetailResponseSchema,
   TenantProductListResponseSchema,
   TenantProductUpdateResponseSchema,
@@ -243,6 +246,104 @@ export class TenantCatalogService {
     return TenantProductUpdateResponseSchema.parse({
       product: this.toDetail(result.detail),
       auditReference: result.statusHistoryId ?? correlationId,
+      correlationReference: correlationId,
+    });
+  }
+
+
+  /**
+   * Creates a product with its initial variant inside one transaction.
+   *
+   * @remarks
+   * Products start as drafts per the catalog lifecycle; publication is a
+   * separate governed transition. Slug derives from the product name and is
+   * made unique within the tenant by a numeric suffix; SKU uniqueness per
+   * tenant is enforced here in application logic (the composite DB
+   * constraints are tracked as a migration follow-up).
+   */
+  async createProduct(
+    input: TenantProductCreateInput,
+    auth: AuthContext,
+    correlationId: string,
+  ): Promise<TenantProductCreateResponse> {
+    const tenantId = this.requireTenant(auth);
+
+    const detail = await this.prisma.db.$transaction(async (tx) => {
+      const slugBase = input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80) || 'product';
+
+      let slug = slugBase;
+      for (let suffix = 2; ; suffix += 1) {
+        const clash = await tx.product.findFirst({ where: { tenantId, slug }, select: { id: true } });
+        if (!clash) break;
+        slug = `${slugBase}-${suffix}`.slice(0, 90);
+        if (suffix > 1000) {
+          throw new UnprocessableEntityException('Could not derive a unique product slug');
+        }
+      }
+
+      const skuClash = await tx.variant.findFirst({
+        where: { tenantId, sku: input.initialVariant.sku },
+        select: { id: true },
+      });
+      if (skuClash) {
+        throw new UnprocessableEntityException(
+          `SKU ${input.initialVariant.sku} is already used by another product in your store`,
+        );
+      }
+
+      const attributes: Record<string, unknown> = {};
+      if (input.initialVariant.price !== undefined && input.initialVariant.price !== null) {
+        attributes['price'] = input.initialVariant.price;
+      }
+      if (input.initialVariant.stock !== undefined && input.initialVariant.stock !== null) {
+        attributes['stock'] = input.initialVariant.stock;
+      }
+
+      const product = await tx.product.create({
+        data: {
+          id: generateULID(),
+          tenantId,
+          name: input.name,
+          slug,
+          description: input.description ?? null,
+          status: 'draft',
+          variants: {
+            create: {
+              id: generateULID(),
+              tenantId,
+              sku: input.initialVariant.sku,
+              name: input.initialVariant.name,
+              attributes: attributes as Prisma.InputJsonValue,
+            },
+          },
+        },
+        include: { variants: { orderBy: { sku: 'asc' } } },
+      });
+
+      const history = await tx.productStatusHistory.create({
+        data: {
+          id: generateULID(),
+          productId: product.id,
+          tenantId,
+          previousStatus: null,
+          newStatus: 'draft',
+          changedBy: auth.accountId,
+          actorType: 'user',
+          reason: input.reason,
+        },
+        select: { id: true },
+      });
+
+      return { product, auditId: history.id };
+    });
+
+    return TenantProductCreateResponseSchema.parse({
+      product: this.toDetail(detail.product),
+      auditReference: detail.auditId,
       correlationReference: correlationId,
     });
   }

@@ -10,7 +10,7 @@
 
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { RefreshCw } from 'lucide-react';
+import { CircleCheck, CircleOff, Package, Pencil, RefreshCw, Tags } from 'lucide-react';
 
 import { ActivityTimestamp, Badge, FieldDescription, Input, Textarea } from '@spareparts/ui';
 
@@ -22,6 +22,8 @@ import {
 } from '../components/governance/governance-action-dialog';
 import {
   CopyableId,
+  DetailItem,
+  MerchantCard,
   MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
@@ -61,6 +63,10 @@ type EditTarget =
   | { kind: 'details' }
   | { kind: 'variant'; variantId: string; sku: string }
   | { kind: 'status'; nextStatus: 'draft' | 'published' | 'inactive' };
+
+function formatStatusLabel(status: string) {
+  return status.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
 function mutationFailureOutcome(error: unknown): GovernanceActionOutcome {
   if (error instanceof ApiError) {
@@ -277,132 +283,136 @@ export default function ProductDetailRoute() {
           <MerchantSection
             title="Product details"
             description="Core catalog identity for this product."
-            actions={
-              canEdit && !mutationsSuppressed ? (
-                <MerchantButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openEdit({ kind: 'details' }, product)}
-                >
-                  Edit details
-                </MerchantButton>
-              ) : undefined
-            }
           >
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs text-muted-foreground">Name</dt>
-                <dd className="font-medium">{product.name}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Slug</dt>
-                <dd>
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{product.slug}</code>
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-muted-foreground">Description</dt>
-                <dd>{product.description ?? <span className="text-muted-foreground">No description</span>}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Product ID</dt>
-                <dd>
-                  <CopyableId value={product.id} label="product ID" />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">First published</dt>
-                <dd>
-                  {product.publishedAt ? (
-                    <ActivityTimestamp value={product.publishedAt} />
+            <MerchantCard icon={<Package aria-hidden="true" />} title="Catalog identity">
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <DetailItem label="Name" value={product.name} />
+                <DetailItem
+                  label="Slug"
+                  value={
+                    <code className="font-mono">{product.slug}</code>
+                  }
+                />
+                <DetailItem
+                  label="Description"
+                  value={
+                    product.description ?? (
+                      <span className="text-muted-foreground">No description</span>
+                    )
+                  }
+                />
+                <DetailItem
+                  label="Status"
+                  value={
+                    <Badge variant={statusVariant(product.status)}>
+                      {formatStatusLabel(product.status)}
+                    </Badge>
+                  }
+                />
+                <DetailItem
+                  label="Product ID"
+                  value={<CopyableId value={product.id} label="product ID" />}
+                />
+                <DetailItem
+                  label="Created"
+                  value={<ActivityTimestamp value={product.createdAt} />}
+                />
+                <DetailItem
+                  label="First published"
+                  value={
+                    product.publishedAt ? (
+                      <ActivityTimestamp value={product.publishedAt} />
+                    ) : (
+                      <span className="text-muted-foreground">Not published yet</span>
+                    )
+                  }
+                />
+                <DetailItem
+                  label="Last updated"
+                  value={<ActivityTimestamp value={product.updatedAt} />}
+                />
+              </dl>
+              {canEdit && !mutationsSuppressed ? (
+                <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
+                  <MerchantButton
+                    className="w-full sm:w-auto"
+                    type="button"
+                    variant="outline"
+                    onClick={() => openEdit({ kind: 'details' }, product)}
+                  >
+                    <Pencil aria-hidden="true" /> Edit details
+                  </MerchantButton>
+                  {product.status !== 'published' ? (
+                    <MerchantButton
+                      className="w-full sm:w-auto"
+                      type="button"
+                      onClick={() => openEdit({ kind: 'status', nextStatus: 'published' }, product)}
+                    >
+                      <CircleCheck aria-hidden="true" /> Publish product
+                    </MerchantButton>
                   ) : (
-                    <span className="text-muted-foreground">Not published yet</span>
+                    <MerchantButton
+                      className="w-full sm:w-auto"
+                      type="button"
+                      variant="destructive"
+                      onClick={() => openEdit({ kind: 'status', nextStatus: 'inactive' }, product)}
+                    >
+                      <CircleOff aria-hidden="true" /> Deactivate product
+                    </MerchantButton>
                   )}
-                </dd>
-              </div>
-            </dl>
+                </div>
+              ) : null}
+            </MerchantCard>
           </MerchantSection>
 
           <MerchantSection
             title="Pricing and variants"
             description="Interim pricing per variant. A missing price means the item is not currently purchasable."
           >
-            <ul className="grid gap-2">
-              {product.variants.map((variant) => (
-                <li
-                  key={variant.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">{variant.name}</p>
-                    <code className="text-xs text-muted-foreground">{variant.sku}</code>
-                  </div>
-                  <div className="flex items-center gap-4 text-sm">
-                    <span className="tabular-nums">
-                      {variant.price !== null
-                        ? formatMoney(variant.price.toFixed(2), 'ETB')
-                        : 'Not priced'}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">
-                      {variant.stock !== null ? `${variant.stock} in stock` : 'Stock not tracked'}
-                    </span>
-                    {canEdit && !mutationsSuppressed ? (
-                      <MerchantButton
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          openEdit({ kind: 'variant', variantId: variant.id, sku: variant.sku }, product)
-                        }
-                      >
-                        Edit pricing
-                      </MerchantButton>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-              {product.variants.length === 0 ? (
-                <li className="text-sm text-muted-foreground">
-                  This product has no variants yet.
-                </li>
-              ) : null}
-            </ul>
+            <MerchantCard icon={<Tags aria-hidden="true" />} title="Variants">
+              <ul className="grid gap-2">
+                {product.variants.map((variant) => (
+                  <li
+                    key={variant.id}
+                    className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium">{variant.name}</p>
+                      <code className="font-mono text-xs text-muted-foreground">{variant.sku}</code>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span className="font-medium tabular-nums">
+                        {variant.price !== null
+                          ? formatMoney(variant.price.toFixed(2), 'ETB')
+                          : 'Not priced'}
+                      </span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {variant.stock !== null ? `${variant.stock} in stock` : 'Stock not tracked'}
+                      </span>
+                      {canEdit && !mutationsSuppressed ? (
+                        <MerchantButton
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            openEdit({ kind: 'variant', variantId: variant.id, sku: variant.sku }, product)
+                          }
+                        >
+                          <Pencil aria-hidden="true" /> Edit pricing
+                        </MerchantButton>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+                {product.variants.length === 0 ? (
+                  <li className="text-xs text-muted-foreground">
+                    This product has no variants yet.
+                  </li>
+                ) : null}
+              </ul>
+            </MerchantCard>
           </MerchantSection>
 
-          <MerchantSection
-            title="Listing status"
-            description="Published products are visible in the storefront. Draft and inactive products are hidden."
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge variant={statusVariant(product.status)}>
-                {product.status.replace(/\b\w/g, (letter) => letter.toUpperCase())}
-              </Badge>
-              {canEdit && !mutationsSuppressed ? (
-                <>
-                  {product.status !== 'published' ? (
-                    <MerchantButton
-                      type="button"
-                      size="sm"
-                      onClick={() => openEdit({ kind: 'status', nextStatus: 'published' }, product)}
-                    >
-                      Publish
-                    </MerchantButton>
-                  ) : null}
-                  {product.status === 'published' ? (
-                    <MerchantButton
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEdit({ kind: 'status', nextStatus: 'inactive' }, product)}
-                    >
-                      Deactivate
-                    </MerchantButton>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          </MerchantSection>
         </div>
       ) : null}
 
