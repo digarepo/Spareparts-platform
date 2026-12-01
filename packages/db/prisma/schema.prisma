@@ -655,13 +655,15 @@ model Role {
 ///  * - Action:resource format for clarity
 ///  * - Descriptive for audit and management
 model Permission {
-  code            String           @id
+  code            String
   scopeCode       String
   action          String
   description     String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   rolePermissions RolePermission[]
+
+  @@id([code, scopeCode])
 }
 
 /// *
@@ -692,15 +694,16 @@ model AccountRole {
 ///  * - Tracks grant metadata for audit
 ///  * - Supports many-to-many relationships
 model RolePermission {
-  id             String     @id
-  roleCode       String
-  permissionCode String
-  grantedAt      DateTime   @default(now())
-  reason         String?
-  role           Role       @relation(fields: [roleCode], references: [code])
-  permission     Permission @relation(fields: [permissionCode], references: [code])
+  id                  String     @id
+  roleCode            String
+  permissionCode      String
+  permissionScopeCode String
+  grantedAt           DateTime   @default(now())
+  reason              String?
+  role                Role       @relation(fields: [roleCode], references: [code])
+  permission          Permission @relation(fields: [permissionCode, permissionScopeCode], references: [code, scopeCode])
 
-  @@unique([roleCode, permissionCode])
+  @@unique([roleCode, permissionCode, permissionScopeCode])
 }
 
 /// *

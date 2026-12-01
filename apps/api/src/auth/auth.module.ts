@@ -10,6 +10,7 @@ import { AuthGuard } from './guards/auth.guard';
 import { OptionalAuthGuard } from './guards/optional-auth.guard';
 import { AuditService } from './audit.service';
 import { AuthContextInterceptor } from './interceptors/auth-context.interceptor';
+import { PermissionsGuard } from './guards/permissions.guard';
 
 /**
  * Authentication module for IAM functionality.
@@ -31,6 +32,7 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
     AuthGuard,
     OptionalAuthGuard,
     AuthContextInterceptor,
+    PermissionsGuard,
     // Registered here — not only in AppModule — because AuthGuard's
     // enterWith cannot propagate through the lazy Observable pipeline on
     // its own. Any composition that uses the guard (including test harnesses
@@ -48,6 +50,7 @@ import { AuthContextInterceptor } from './interceptors/auth-context.interceptor'
     AuthGuard,
     OptionalAuthGuard,
     AuthContextInterceptor,
+    PermissionsGuard,
   ],
 })
 export class AuthModule {}

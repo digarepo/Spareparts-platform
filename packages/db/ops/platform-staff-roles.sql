@@ -13,7 +13,7 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('act:profile', 'platform', 'act', 'Edit own staff profile', now(), now()),
   ('act:support-tools', 'platform', 'act',
    'Bounded staff assist actions: revoke sessions, reset password, reset MFA', now(), now())
-ON CONFLICT (code) DO NOTHING;
+ON CONFLICT (code, "scopeCode") DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
   ('platform_admin', 'platform', 'Platform Admin',
@@ -83,15 +83,16 @@ WITH grants(role_code, permission_code) AS (
     ('platform_security_admin', 'act:staff'),
     ('platform_security_admin', 'act:audit')
 )
-INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", reason)
+INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode", reason)
 SELECT
   'rp_' || substr(md5(g.role_code || ':' || g.permission_code), 1, 24),
   g.role_code,
   g.permission_code,
+  r."scopeCode",
   'Role taxonomy provisioning (staff-identity-and-access.md)'
 FROM grants g
 JOIN "Role" r ON r.code = g.role_code
 JOIN "Permission" p ON p.code = g.permission_code
-ON CONFLICT ("roleCode", "permissionCode") DO NOTHING;
+ON CONFLICT ("roleCode", "permissionCode", "permissionScopeCode") DO NOTHING;
 
 COMMIT;

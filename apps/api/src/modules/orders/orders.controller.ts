@@ -12,6 +12,8 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { CurrentRequest } from '../../http/decorators/tenant-context.decorator';
 import { OrderService } from './services/order.service';
 import { OrderResponseDto } from './dto/responses/order-response.dto';
@@ -38,7 +40,7 @@ import type { AuthenticatedRequest } from '../../types/request.types';
  */
 @ApiTags('orders')
 @Controller('orders')
-@UseGuards(AuthGuard, ScopesGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
 export class OrdersController {
   private readonly logger = new Logger(OrdersController.name);
 
@@ -189,6 +191,7 @@ export class OrdersController {
    */
   @Get('tenant/orders/:id')
   @Scopes('tenant')
+  @RequiresPermission('view:orders')
   @ApiOperation({
     summary: 'Get tenant order',
     description: 'Retrieve a specific order for tenant staff with tenant-scoped view',
@@ -242,6 +245,7 @@ export class OrdersController {
    */
   @Get('tenant/orders')
   @Scopes('tenant')
+  @RequiresPermission('view:orders')
   @ApiOperation({
     summary: 'List tenant orders',
     description: 'Retrieve paginated list of orders for tenant staff',

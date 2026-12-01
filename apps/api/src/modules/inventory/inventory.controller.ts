@@ -18,6 +18,8 @@ import type { StockAdjustmentResponse } from '@spareparts/contracts';
 import type { RequestContext } from '@spareparts/contracts';
 import { getRequestContext } from '../../infrastructure/request-context';
 import { AuthGuard } from '../../auth/guards/auth.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 
 /**
  * Inventory controller with Zero-Trust security and atomic integrity.
@@ -30,7 +32,7 @@ import { AuthGuard } from '../../auth/guards/auth.guard';
  */
 @ApiTags('inventory')
 @Controller('inventory')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class InventoryController {
   private readonly logger = new Logger(InventoryController.name);
@@ -49,6 +51,7 @@ export class InventoryController {
    * @throws ConflictException - If business rules are violated
    */
   @Post('adjust')
+  @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Adjust inventory quantities',

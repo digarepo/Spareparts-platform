@@ -13,6 +13,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { LogisticsActorContextGuard } from './logistics-actor-context.guard';
 import { FulfillmentService } from './fulfillment.service';
 import { ReceiptConfirmationService } from './receipt-confirmation.service';
@@ -34,7 +36,8 @@ export class FulfillmentController {
   ) {}
 
   @Post('fulfillments')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   createFulfillment(@Body() body: unknown, @Request() request: AuthenticatedRequest) {
     return this.fulfillment.createFulfillment({
@@ -45,21 +48,22 @@ export class FulfillmentController {
   }
 
   @Get('fulfillments')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   listTenantFulfillments() {
     return this.fulfillment.listFulfillments();
   }
 
   @Get('fulfillments/:id')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   getTenantFulfillment(@Param('id') id: string) {
     return this.fulfillment.getFulfillment(id);
   }
 
   @Patch('fulfillments/:id/status')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   transitionFulfillment(
     @Param('id') id: string,
@@ -70,7 +74,8 @@ export class FulfillmentController {
   }
 
   @Post('shipments')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   createShipment(@Body() body: unknown, @Request() request: AuthenticatedRequest) {
     return this.fulfillment.createShipment({
@@ -81,21 +86,22 @@ export class FulfillmentController {
   }
 
   @Get('shipments')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   listTenantShipments() {
     return this.fulfillment.listShipments();
   }
 
   @Get('shipments/:id')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   getTenantShipment(@Param('id') id: string) {
     return this.fulfillment.getShipment(id);
   }
 
   @Patch('shipments/:id/status')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   transitionShipment(
     @Param('id') id: string,
@@ -106,7 +112,8 @@ export class FulfillmentController {
   }
 
   @Post('shipments/:id/tracking-events')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   appendTrackingEvent(
     @Param('id') id: string,
@@ -128,7 +135,8 @@ export class FulfillmentController {
   }
 
   @Post('shipments/:id/delivery-confirmation')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   recordDeliveryConfirmation(
     @Param('id') id: string,

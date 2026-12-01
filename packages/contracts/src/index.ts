@@ -40,3 +40,5 @@ export {
 // Re-export CatalogVariantId from checkout to avoid conflicts
 export type { CatalogVariantId as CheckoutCatalogVariantId } from './checkout';
 export { CatalogVariantIdSchema as CheckoutCatalogVariantIdSchema } from './checkout';
+
+export * from './tenant';
