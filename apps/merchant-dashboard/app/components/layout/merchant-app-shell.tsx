@@ -1,0 +1,136 @@
+/**
+ * Composes the responsive platform-admin application shell.
+ *
+ * @remarks
+ * - **Scope:** platform
+ * - **Authority:** navigation visibility comes from backend-resolved permissions and the authoritative route inventory.
+ * - **Invariants:** the scope indicator is always visible, navigation fails closed, and shell composition never fabricates access.
+ */
+
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import { Store } from 'lucide-react';
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarProvider,
+  useSidebar,
+} from '@spareparts/ui/components/ui/sidebar';
+
+import { useMerchantAuth, type MerchantAuthState } from '../../lib/auth';
+import { MerchantShellHeader } from './merchant-shell-header';
+import { MerchantSidebarNav } from './merchant-sidebar-nav';
+import { TenantScopeBadge } from './tenant-scope-badge';
+
+/**
+ * Properties for the platform-admin application shell.
+ */
+export interface MerchantAppShellProps {
+  /** Route content rendered inside the shell's semantic main area. */
+  children: ReactNode;
+}
+
+function permissionsForShell(state: MerchantAuthState) {
+  return state.status === 'authenticated' && state.user.scope === 'tenant'
+    ? state.user.permissions
+    : undefined;
+}
+
+function emptyNavigationMessageFor(state: MerchantAuthState): string {
+  if (state.status === 'unauthenticated') {
+    return 'Sign in to view accessible store areas.';
+  }
+  if (state.status === 'unavailable') {
+    return 'Navigation is unavailable while access cannot be verified.';
+  }
+  if (state.status === 'authenticated' && state.user.scope !== 'tenant') {
+    return 'The store workspace is not available for this account scope.';
+  }
+  return 'No accessible store areas.';
+}
+
+function MerchantSidebarBrand() {
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  return (
+    <Link
+      to="/"
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+      }}
+      className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+        <Store aria-hidden="true" className="size-4" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-semibold">Spareparts</span>
+        <span className="block truncate text-[0.625rem] text-muted-foreground">Merchant workspace</span>
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * Renders the shared shadcn sidebar, sticky header, and semantic content outlet for admin routes.
+ *
+ * @param props - Component props.
+ * @param props.children - Route content rendered inside the shell's main area.
+ * @returns The responsive platform-admin application shell.
+ *
+ * @remarks
+ * Below the large breakpoint the shared sidebar primitive renders navigation in an accessible
+ * modal sheet. From the large breakpoint upward it renders the standard collapsible desktop
+ * sidebar while the header remains sticky.
+ */
+export function MerchantAppShell({ children }: MerchantAppShellProps) {
+  const { state } = useMerchantAuth();
+  const permissions = permissionsForShell(state);
+  const isNavigationLoading = state.status === 'loading';
+  const navigationEmptyMessage = emptyNavigationMessageFor(state);
+
+  return (
+    <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
+      <a
+        href="#merchant-main-content"
+        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-1 focus:ring-ring focus:outline-none"
+      >
+        Skip to main content
+      </a>
+      <Sidebar
+        collapsible="offcanvas"
+        mobileTitle="Platform administration navigation"
+        mobileDescription="Navigate platform-scope operational areas."
+        className="border-r border-sidebar-border"
+      >
+        <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
+          <MerchantSidebarBrand />
+          <div className="space-y-2 pt-2 lg:hidden">
+            <p className="text-xs text-muted-foreground">
+              Navigate platform-scope operational areas.
+            </p>
+            <TenantScopeBadge />
+          </div>
+        </SidebarHeader>
+        <SidebarContent className="px-2 py-4">
+          <MerchantSidebarNav
+            permissions={permissions}
+            isLoading={isNavigationLoading}
+            emptyMessage={navigationEmptyMessage}
+          />
+        </SidebarContent>
+      </Sidebar>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <MerchantShellHeader />
+        <SidebarInset id="merchant-main-content" tabIndex={-1} className="min-w-0 outline-none">
+          {children}
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
+  );
+}

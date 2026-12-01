@@ -1,6 +1,6 @@
 import { describeAdminError, type SafeAdminErrorView } from './error-view';
 
-export type AdminDataDegradation =
+export type MerchantDataDegradation =
   | { mode: 'none' }
   | { mode: 'hidden'; view: SafeAdminErrorView }
   | { mode: 'stale'; view: SafeAdminErrorView }
@@ -11,7 +11,7 @@ const staleCapableKinds = new Set(['network', 'server', 'rate-limited']);
 export function evaluateAdminDataDegradation(
   error: unknown,
   hasPreviouslyVerifiedData: boolean,
-): AdminDataDegradation {
+): MerchantDataDegradation {
   if (!error) return { mode: 'none' };
 
   const view = describeAdminError(error);
@@ -23,7 +23,7 @@ export function evaluateAdminDataDegradation(
   };
 }
 
-export function degradedBannerDescription(degradation: AdminDataDegradation): string {
+export function degradedBannerDescription(degradation: MerchantDataDegradation): string {
   if (degradation.mode === 'stale') {
     return 'The latest refresh failed. Previously verified information remains visible only with this explicit stale-data warning.';
   }

@@ -4,32 +4,32 @@ import type { ClientLoaderFunctionArgs } from 'react-router';
 import { ApiError, ContractValidationError } from '../api';
 import { getAdminQueryClient } from './query-client';
 
-export type AdminPrefetchQuery = QueryExecuteOptions;
+export type MerchantPrefetchQuery = QueryExecuteOptions;
 
-export interface AdminRoutePrefetchPlan {
-  blocking?: readonly AdminPrefetchQuery[];
-  warmup?: readonly AdminPrefetchQuery[];
+export interface MerchantRoutePrefetchPlan {
+  blocking?: readonly MerchantPrefetchQuery[];
+  warmup?: readonly MerchantPrefetchQuery[];
 }
 
-export class AdminRouteLoadError extends Error {
+export class MerchantRouteLoadError extends Error {
   readonly status?: number;
   readonly code: string;
   readonly correlationId?: string;
 
   constructor(init: { status?: number; code: string; correlationId?: string }) {
     super('Administrative data could not be loaded safely.');
-    this.name = 'AdminRouteLoadError';
+    this.name = 'MerchantRouteLoadError';
     this.status = init.status;
     this.code = init.code;
     this.correlationId = init.correlationId;
   }
 }
 
-export function toAdminRouteLoadError(error: unknown): AdminRouteLoadError {
-  if (error instanceof AdminRouteLoadError) return error;
+export function toAdminRouteLoadError(error: unknown): MerchantRouteLoadError {
+  if (error instanceof MerchantRouteLoadError) return error;
 
   if (error instanceof ApiError) {
-    return new AdminRouteLoadError({
+    return new MerchantRouteLoadError({
       status: error.status,
       code: error.code,
       correlationId: error.correlationId,
@@ -37,17 +37,17 @@ export function toAdminRouteLoadError(error: unknown): AdminRouteLoadError {
   }
 
   if (error instanceof ContractValidationError) {
-    return new AdminRouteLoadError({
+    return new MerchantRouteLoadError({
       code: 'CONTRACT_VALIDATION_FAILED',
       correlationId: error.correlationId,
     });
   }
 
-  return new AdminRouteLoadError({ code: 'UNKNOWN_ROUTE_LOAD_FAILURE' });
+  return new MerchantRouteLoadError({ code: 'UNKNOWN_ROUTE_LOAD_FAILURE' });
 }
 
 export async function runAdminRoutePrefetch(
-  plan: AdminRoutePrefetchPlan,
+  plan: MerchantRoutePrefetchPlan,
   client: QueryClient = getAdminQueryClient(),
 ): Promise<void> {
   const warmupRequests = (plan.warmup ?? []).map((query) =>
@@ -67,8 +67,8 @@ export async function runAdminRoutePrefetch(
   }
 }
 
-export function createAdminPrefetchLoader(
-  createPlan: (args: ClientLoaderFunctionArgs) => AdminRoutePrefetchPlan,
+export function createMerchantPrefetchLoader(
+  createPlan: (args: ClientLoaderFunctionArgs) => MerchantRoutePrefetchPlan,
   client: QueryClient = getAdminQueryClient(),
 ): (args: ClientLoaderFunctionArgs) => Promise<null> {
   return async (args) => {

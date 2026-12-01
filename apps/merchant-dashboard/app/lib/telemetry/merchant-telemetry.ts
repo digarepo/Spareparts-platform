@@ -1,4 +1,4 @@
-export interface AdminTelemetryEvent {
+export interface MerchantTelemetryEvent {
   feature: string;
   action: string;
   route?: string;
@@ -7,15 +7,15 @@ export interface AdminTelemetryEvent {
   permissionId?: string;
 }
 
-export type AdminTelemetryReporter = (event: AdminTelemetryEvent) => void;
+export type MerchantTelemetryReporter = (event: MerchantTelemetryEvent) => void;
 
-const consoleTelemetryReporter: AdminTelemetryReporter = (event) => {
+const consoleTelemetryReporter: MerchantTelemetryReporter = (event) => {
   console.warn('Admin client diagnostic', event);
 };
 
 let activeTelemetryReporter = consoleTelemetryReporter;
 
-export function setAdminTelemetryReporter(reporter?: AdminTelemetryReporter): () => void {
+export function setAdminTelemetryReporter(reporter?: MerchantTelemetryReporter): () => void {
   const previousReporter = activeTelemetryReporter;
   activeTelemetryReporter = reporter ?? consoleTelemetryReporter;
 
@@ -24,12 +24,12 @@ export function setAdminTelemetryReporter(reporter?: AdminTelemetryReporter): ()
   };
 }
 
-export function logMerchantTelemetry(input: AdminTelemetryEvent): void {
+export function logAdminTelemetry(input: MerchantTelemetryEvent): void {
   const feature = sanitizeTelemetryToken(input.feature, 120);
   const action = sanitizeTelemetryToken(input.action, 120);
   if (!feature || !action) return;
 
-  const event: AdminTelemetryEvent = { feature, action };
+  const event: MerchantTelemetryEvent = { feature, action };
   const route = input.route ? sanitizeAdminRoute(input.route) : undefined;
   const correlationId = input.correlationId
     ? sanitizeTelemetryToken(input.correlationId, 160)

@@ -14,10 +14,12 @@ import {
   TenantStaffInviteRequestSchema,
   TenantStaffInviteResponseSchema,
   TenantStaffListQuerySchema,
+  TenantStaffDetailResponseSchema,
   TenantStaffListResponseSchema,
   TenantStaffMutationResponseSchema,
   TenantStaffRoleMutationRequestSchema,
   TenantStaffStatusMutationRequestSchema,
+  type TenantStaffDetailResponse,
   type TenantStaffInviteResponse,
   type TenantStaffListResponse,
   type TenantStaffMutationResponse,
@@ -227,6 +229,68 @@ export class TenantStaffService {
         roles: roleOptions,
         statuses: ['active', 'suspended', 'closed'],
       },
+    });
+  }
+
+  /**
+   * Reads one tenant staff account with the roles available for assignment.
+   *
+   * @remarks The detail is projected identically to the directory rows so
+   * list and detail never disagree; unknown or cross-tenant ids fail closed
+   * as not found rather than revealing existence.
+   */
+  async getStaffDetail(staffId: string, auth: AuthContext): Promise<TenantStaffDetailResponse> {
+    const tenantId = await this.resolveTenantBoundary(auth);
+
+    const account = await this.prisma.db.account.findFirst({
+      where: { id: staffId, scopeCode: 'tenant', tenantId },
+      select: {
+        id: true,
+        accountStatusCode: true,
+        createdAt: true,
+        identity: { select: { email: true } },
+        staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+        accountRoles: {
+          orderBy: { assignedAt: 'asc' },
+          select: { role: { select: { code: true, name: true } } },
+        },
+      },
+    });
+    if (!account) {
+      throw new NotFoundException('Staff member not found');
+    }
+
+    const [lastLogin, availableRoles] = await Promise.all([
+      this.prisma.db.authEvent.findFirst({
+        where: {
+          accountId: account.id,
+          eventType: 'login_success',
+          scope: 'tenant',
+          success: true,
+        },
+        orderBy: { timestamp: 'desc' },
+        select: { timestamp: true },
+      }),
+      this.prisma.db.role.findMany({
+        where: { scopeCode: 'tenant' },
+        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        select: { code: true, name: true },
+      }),
+    ]);
+
+    return TenantStaffDetailResponseSchema.parse({
+      staff: {
+        id: account.id,
+        email: account.identity.email,
+        displayName: joinStaffName(account.staffProfile),
+        roles: account.accountRoles
+          .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
+          .sort((left, right) => left.name.localeCompare(right.name)),
+        status: account.accountStatusCode,
+        createdAt: account.createdAt.toISOString(),
+        lastLoginAt: lastLogin?.timestamp.toISOString() ?? null,
+      },
+      availableRoles,
     });
   }
 

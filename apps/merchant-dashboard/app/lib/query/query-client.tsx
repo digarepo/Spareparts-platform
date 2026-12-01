@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { addApiUnauthorizedHandler, ApiError, ContractValidationError } from '../api';
 import { clearStoredAuthTokens } from '../auth/session-storage';
 
-export const ADMIN_QUERY_STALE_TIME = {
+export const MERCHANT_QUERY_STALE_TIME = {
   authSession: 30_000,
   dashboard: 30_000,
   tenants: 30_000,
@@ -56,7 +56,7 @@ export function scheduleAdminQueryCacheClear(client: QueryClient = getAdminQuery
   setTimeout(() => client.clear(), 0);
 }
 
-export function AdminQueryProvider({ children }: { children: ReactNode }) {
+export function MerchantQueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => getAdminQueryClient());
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

@@ -39,6 +39,13 @@ export const TenantStaffListResponseSchema = z.object({
 });
 export type TenantStaffListResponse = z.infer<typeof TenantStaffListResponseSchema>;
 
+/** Tenant staff detail response: the account plus the tenant roles available for assignment. */
+export const TenantStaffDetailResponseSchema = z.object({
+  staff: AdminStaffListItemSchema,
+  availableRoles: z.array(AdminStaffRoleSchema),
+});
+export type TenantStaffDetailResponse = z.infer<typeof TenantStaffDetailResponseSchema>;
+
 /**
  * Tenant staff invitation request.
  *

@@ -271,7 +271,12 @@ export class AuthService {
   }): Promise<AuthResponse | MfaChallengeResponse> {
     try {
       const effectiveScope = params.scope;
-      this.validateScopeContext(effectiveScope, params.tenantId);
+      // Login is email-first for tenant scope: a missing tenant context is
+      // inferred from membership by app.lookup_auth_account rather than
+      // rejected. Explicit tenant context, when supplied, is still validated.
+      if (effectiveScope !== 'tenant' || params.tenantId) {
+        this.validateScopeContext(effectiveScope, params.tenantId);
+      }
 
       // Find identity with credentials
       const identity = await this.prisma.db.identity.findUnique({

@@ -1,5 +1,5 @@
-const ACCESS_TOKEN_KEY = 'md.accessToken';
-const REFRESH_TOKEN_KEY = 'md.refreshToken';
+const ACCESS_TOKEN_KEY = 'pa.accessToken';
+const REFRESH_TOKEN_KEY = 'pa.refreshToken';
 
 function storage(): Storage | null {
   if (typeof window === 'undefined') return null;

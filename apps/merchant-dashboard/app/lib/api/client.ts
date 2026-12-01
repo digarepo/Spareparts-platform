@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { isAdminDevPreviewAccessToken } from '../auth/dev-preview-auth';
 import { getStoredAccessToken } from '../auth/session-storage';
 import { validateResponseContract } from '../contracts';
-import { logMerchantTelemetry } from '../telemetry';
+import { logAdminTelemetry } from '../telemetry';
 import { API_BASE_URL } from './config';
 import { createCorrelationId } from './correlation';
 import { ApiError, normalizeApiError } from './errors';
@@ -49,7 +49,7 @@ function reportApiRequestFailure(input: {
   status: number;
   correlationId?: string;
 }): void {
-  logMerchantTelemetry({
+  logAdminTelemetry({
     feature: 'api-client',
     action: input.action,
     route: input.path,

@@ -1,21 +1,26 @@
-export const ADMIN_RESOURCES = [
+/**
+ * Tenant permission taxonomy mirrored from the backend RBAC grants.
+ *
+ * @remarks
+ * Resources match the codes provisioned in `packages/db/ops/tenant-staff-roles.sql`.
+ * The `can` helper is deny-by-default: unknown or missing permissions never grant access.
+ */
+export const TENANT_RESOURCES = [
   'dashboard',
-  'tenants',
-  'staff',
-  'roles',
-  'policies',
-  'search-governance',
+  'catalog',
+  'inventory',
+  'orders',
+  'fulfillment',
   'payments',
-  'audit',
-  'system-health',
+  'staff',
+  'settings',
   'profile',
-  'support-tools',
 ] as const;
 
-export type AdminResource = (typeof ADMIN_RESOURCES)[number];
-export type AdminAction = 'view' | 'act';
+export type MerchantResource = (typeof TENANT_RESOURCES)[number];
+export type MerchantAction = 'view' | 'act';
 
-export function permissionCodeFor(action: AdminAction, resource: AdminResource): string {
+export function permissionCodeFor(action: MerchantAction, resource: MerchantResource): string {
   return `${action}:${resource}`;
 }
 
@@ -25,8 +30,8 @@ export function createPermissionSet(permissions: readonly string[]): ReadonlySet
 
 export function can(
   permissions: readonly string[] | ReadonlySet<string> | undefined,
-  action: AdminAction,
-  resource: AdminResource,
+  action: MerchantAction,
+  resource: MerchantResource,
 ): boolean {
   if (!permissions) return false;
   if (typeof (permissions as ReadonlySet<string>).has === 'function') {
@@ -37,6 +42,6 @@ export function can(
   );
 }
 
-export function isAdminResource(value: string): value is AdminResource {
-  return (ADMIN_RESOURCES as readonly string[]).includes(value);
+export function isTenantResource(value: string): value is MerchantResource {
+  return (TENANT_RESOURCES as readonly string[]).includes(value);
 }

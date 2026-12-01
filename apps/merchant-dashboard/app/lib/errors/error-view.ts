@@ -2,19 +2,19 @@ import { isRouteErrorResponse } from 'react-router';
 
 import { ApiError, ContractValidationError } from '../api/errors';
 
-interface AdminRouteLoadErrorShape {
+interface MerchantRouteLoadErrorShape {
   status?: number;
   code: string;
   correlationId?: string;
 }
 
-function isAdminRouteLoadError(error: unknown): error is AdminRouteLoadErrorShape {
-  if (!(error instanceof Error) || error.name !== 'AdminRouteLoadError') return false;
-  const candidate = error as Partial<AdminRouteLoadErrorShape>;
+function isAdminRouteLoadError(error: unknown): error is MerchantRouteLoadErrorShape {
+  if (!(error instanceof Error) || error.name !== 'MerchantRouteLoadError') return false;
+  const candidate = error as Partial<MerchantRouteLoadErrorShape>;
   return typeof candidate.code === 'string';
 }
 
-export type AdminErrorKind =
+export type MerchantErrorKind =
   | 'unauthenticated'
   | 'forbidden'
   | 'not-found'
@@ -25,7 +25,7 @@ export type AdminErrorKind =
   | 'unknown';
 
 export interface SafeAdminErrorView {
-  kind: AdminErrorKind;
+  kind: MerchantErrorKind;
   title: string;
   description: string;
   status?: number;
@@ -34,7 +34,7 @@ export interface SafeAdminErrorView {
   retryable: boolean;
 }
 
-const copyByKind: Record<AdminErrorKind, Pick<SafeAdminErrorView, 'title' | 'description'>> = {
+const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | 'description'>> = {
   unauthenticated: {
     title: 'Sign-in required',
     description:
@@ -75,7 +75,7 @@ const copyByKind: Record<AdminErrorKind, Pick<SafeAdminErrorView, 'title' | 'des
 };
 
 function safeView(
-  kind: AdminErrorKind,
+  kind: MerchantErrorKind,
   init: Partial<Pick<SafeAdminErrorView, 'status' | 'code' | 'correlationId' | 'retryable'>> = {},
 ): SafeAdminErrorView {
   return {

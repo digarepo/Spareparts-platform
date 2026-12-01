@@ -1,4 +1,4 @@
-import { logMerchantTelemetry } from '../telemetry';
+import { logAdminTelemetry } from '../telemetry';
 
 export interface ContractValidationDiagnostic {
   route: string;
@@ -6,7 +6,7 @@ export interface ContractValidationDiagnostic {
 }
 
 export function reportContractValidationDiagnostic(diagnostic: ContractValidationDiagnostic): void {
-  logMerchantTelemetry({
+  logAdminTelemetry({
     feature: 'api-contract',
     action: 'response-validation-failed',
     route: diagnostic.route,

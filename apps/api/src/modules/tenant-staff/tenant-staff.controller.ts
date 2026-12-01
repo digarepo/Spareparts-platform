@@ -53,6 +53,16 @@ export class TenantStaffController {
     return await this.service.listStaff(query, requireAuth(request));
   }
 
+  @Get(':staffId')
+  @Scopes('tenant')
+  @RequiresPermission('view:staff')
+  async getStaffDetail(
+    @Param('staffId') staffId: string,
+    @Req() request: Request & { auth?: AuthContext },
+  ) {
+    return await this.service.getStaffDetail(staffId, requireAuth(request));
+  }
+
   @Post()
   @Scopes('tenant', 'platform')
   async inviteStaff(
