@@ -30,6 +30,7 @@ import { StaffAdminModule } from './modules/staff-admin/staff-admin.module';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 import { TenantStaffModule } from './modules/tenant-staff/tenant-staff.module';
 import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
+import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.module';
 
 /**
  * Root NestJS module for the API application.
@@ -64,6 +65,7 @@ import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboa
     TenantAdminModule,
     TenantStaffModule,
     TenantDashboardModule,
+    TenantCatalogModule,
   ],
   controllers: [HealthController],
   providers: [

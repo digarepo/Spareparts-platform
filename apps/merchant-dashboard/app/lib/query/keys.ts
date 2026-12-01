@@ -22,6 +22,10 @@ export const merchantQueryKeys = {
   all: ['merchant-dashboard'] as const,
   authSession: () => [...merchantQueryKeys.all, 'auth', 'session'] as const,
   dashboard: () => [...merchantQueryKeys.all, 'dashboard'] as const,
+  products: (filters: QueryFilters = {}) =>
+    [...merchantQueryKeys.all, 'catalog', 'products', 'list', stableFilters(filters)] as const,
+  product: (productId: string) =>
+    [...merchantQueryKeys.all, 'catalog', 'products', 'detail', productId] as const,
   staff: (filters: QueryFilters = {}) =>
     [...merchantQueryKeys.all, 'staff', 'list', stableFilters(filters)] as const,
   staffMember: (staffId: string) => [...merchantQueryKeys.all, 'staff', 'detail', staffId] as const,
