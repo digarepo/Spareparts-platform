@@ -82,7 +82,7 @@ describe('CatalogService', () => {
         const expectedProduct = {
           id: 'test-product-id',
           name: productRequest.name,
-          slug: productRequest.slug,
+          slug: productRequest.slug!,
           description: productRequest.description,
           status: 'draft' as const,
           tenantId: mockContext.tenantId!,
@@ -108,6 +108,9 @@ describe('CatalogService', () => {
           tags: expectedProduct.tags,
           taxonomyIds: expectedProduct.taxonomyIds,
           tenantId: expectedProduct.tenantId,
+          publishedAt: null,
+          variants: [],
+          media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });
@@ -212,6 +215,9 @@ describe('CatalogService', () => {
           tags: [],
           taxonomyIds: [],
           tenantId: 'test-tenant-id',
+          publishedAt: null,
+          variants: [],
+          media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });
@@ -272,6 +278,10 @@ describe('CatalogService', () => {
           tags: [],
           taxonomyIds: [],
           tenantId: 'test-tenant-id',
+          variants: [],
+          media: [],
+          publishedAt: expect.any(String),
+          tenantName: undefined,
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
         });

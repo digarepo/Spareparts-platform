@@ -3,6 +3,7 @@ import { ProductIdSchema, VariantIdSchema, type ProductId, type VariantId } from
 import { QuantitySchema, type Quantity } from './quantity';
 import { PriceSchema, type Price } from './pricing';
 import { ProductSlugSchema, ProductStatusSchema } from './product-state.schema';
+import { TenantProductMediaEntrySchema } from '../tenant/media';
 
 /**
  * Core catalog entity contracts.
@@ -26,6 +27,8 @@ export const ProductSchema = z.object({
   tags: z.array(z.string()).optional(),
   // TODO: Add taxonomy classification for catalog navigation
   taxonomyIds: z.array(z.string().ulid()).optional(),
+  /** First publication timestamp; null while unpublished. */
+  publishedAt: z.string().datetime().nullable().optional(),
   // TODO: Add audit timestamps (will be populated by database)
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
@@ -83,8 +86,29 @@ export type CreateVariantRequest = z.infer<typeof CreateVariantRequestSchema>;
 export const ProductResponseSchema = ProductSchema;
 export type ProductResponse = z.infer<typeof ProductResponseSchema>;
 
+/** Tenant/public product detail with variants and ordered media associations. */
+export const CatalogProductDetailSchema = ProductSchema.extend({
+  variants: z.array(VariantSchema),
+  media: z.array(TenantProductMediaEntrySchema),
+});
+export type CatalogProductDetail = z.infer<typeof CatalogProductDetailSchema>;
+
+/** Governed catalog mutation outcome with support/audit references. */
+export const CatalogProductMutationResponseSchema = z.object({
+  product: CatalogProductDetailSchema,
+  auditReference: z.string().min(1),
+  correlationReference: z.string().min(1),
+});
+export type CatalogProductMutationResponse = z.infer<typeof CatalogProductMutationResponseSchema>;
+
 export const ProductListResponseSchema = z.object({
   products: z.array(ProductResponseSchema),
+  pagination: z.object({
+    page: z.number().int().nonnegative(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
 });
 export type ProductListResponse = z.infer<typeof ProductListResponseSchema>;
 

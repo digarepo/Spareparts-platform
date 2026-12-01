@@ -98,7 +98,11 @@ describe('CatalogController', () => {
         const result = await controller.createProduct(productRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: 'test-correlation-id',
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.createProduct).toHaveBeenCalledWith(productRequest, mockContext);
       });
 
@@ -201,7 +205,11 @@ describe('CatalogController', () => {
         const result = await controller.updateProduct(productId, updateRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: 'test-correlation-id',
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.updateProduct).toHaveBeenCalledWith(productId, updateRequest, mockContext);
       });
     });
@@ -226,7 +234,11 @@ describe('CatalogController', () => {
         const result = await controller.publishProduct(productId, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: 'test-correlation-id',
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.publishProduct).toHaveBeenCalledWith(productId, mockContext);
       });
     });
@@ -259,7 +271,11 @@ describe('CatalogController', () => {
         const result = await controller.createVariant(variantRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: 'test-correlation-id',
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.createVariant).toHaveBeenCalledWith(variantRequest, mockContext);
       });
     });

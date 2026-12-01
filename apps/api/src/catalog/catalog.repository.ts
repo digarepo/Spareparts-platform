@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import type {
@@ -107,7 +108,7 @@ export class CatalogRepository {
     if (tenantId) {
       return fn(this.prisma.db);
     }
-    return AuthContextManager.withPublicReadContext(() => fn(this.prisma.db));
+    return AuthContextManager.withPublicReadContext(async () => await fn(this.prisma.db));
   }
 
   /**
@@ -128,16 +129,59 @@ export class CatalogRepository {
     );
 
     const prisma = this.prisma.db;
+    const { initialVariant, reason, ...productFields } = productData as ProductCreateRequest & {
+      tenantId?: string;
+    };
 
-    const product = await (prisma as any).product.create({
-      data: {
-        id: generateULID(),
-        ...productData,
-        publishedAt: productData.status === 'published' ? new Date() : null,
-      },
-      include: {
-        variants: true,
-      },
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.product.create({
+        data: {
+          id: generateULID(),
+          ...productFields,
+          publishedAt: productData.status === 'published' ? new Date() : null,
+        },
+      });
+
+      if (initialVariant) {
+        const attributes: Record<string, unknown> = {};
+        if (initialVariant.price !== undefined && initialVariant.price !== null) {
+          attributes['price'] = initialVariant.price;
+        }
+        if (initialVariant.quantity !== undefined && initialVariant.quantity !== null) {
+          attributes['stock'] = initialVariant.quantity;
+        }
+        await tx.variant.create({
+          data: {
+            id: generateULID(),
+            tenantId: ctx.tenantId,
+            productId: created.id,
+            sku: initialVariant.sku,
+            name: initialVariant.name,
+            description: initialVariant.description ?? null,
+            attributes: attributes as Prisma.InputJsonValue,
+          },
+        });
+      }
+
+      if (reason) {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId: created.id,
+            tenantId: ctx.tenantId,
+            previousStatus: null,
+            newStatus: created.status,
+            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            actorType: 'user',
+            reason,
+          },
+        });
+      }
+
+      return tx.product.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { variants: { orderBy: { sku: 'asc' } } },
+      });
     });
 
     this.logger.debug(`Product created in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -175,16 +219,35 @@ export class CatalogRepository {
       publishedAtUpdate = { publishedAt: null };
     }
 
-    const product = await (prisma as any).product.update({
-      where: { id: productId },
-      data: {
-        ...updateData,
-        ...publishedAtUpdate,
-        updatedAt: new Date(),
-      },
-      include: {
-        variants: true,
-      },
+    const { reason, ...productFields } = updateData;
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const before = await tx.product.findUnique({ where: { id: productId }, select: { status: true } });
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: {
+          ...productFields,
+          ...publishedAtUpdate,
+          updatedAt: new Date(),
+        },
+        include: {
+          variants: { orderBy: { sku: 'asc' } },
+        },
+      });
+      if (updateData.status && before && before.status !== updateData.status) {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId,
+            tenantId: ctx.tenantId,
+            previousStatus: before.status,
+            newStatus: updateData.status,
+            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            actorType: 'user',
+            reason: reason ?? null,
+          },
+        });
+      }
+      return updated;
     });
 
     this.logger.debug(`Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -265,8 +328,8 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.findUnique({
-      where: { sku },
+    const variant = await (prisma as any).variant.findFirst({
+      where: { sku, tenantId },
     });
 
     this.logger.debug(
@@ -701,10 +764,16 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
+    const { price, quantity, reason, attributes, ...variantFields } = variantData;
+    const mergedAttributes: Record<string, unknown> = { ...(attributes ?? {}) };
+    if (price !== undefined && price !== null) mergedAttributes['price'] = price;
+    if (quantity !== undefined && quantity !== null) mergedAttributes['stock'] = quantity;
+
     const variant = await (prisma as any).variant.create({
       data: {
         id: generateULID(),
-        ...variantData,
+        ...variantFields,
+        attributes: mergedAttributes as Prisma.InputJsonValue,
         tenantId: ctx.tenantId,
       },
       include: {
@@ -772,10 +841,26 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
+    const existing = await (prisma as any).variant.findUnique({ where: { id: variantId } });
+    const { price, quantity, reason, attributes, ...variantFields } = updateData;
+    const mergedAttributes: Record<string, unknown> = {
+      ...((existing?.attributes as Record<string, unknown> | null) ?? {}),
+      ...(attributes ?? {}),
+    };
+    if (price !== undefined) {
+      if (price === null) delete mergedAttributes['price'];
+      else mergedAttributes['price'] = price;
+    }
+    if (quantity !== undefined) {
+      if (quantity === null) delete mergedAttributes['stock'];
+      else mergedAttributes['stock'] = quantity;
+    }
+
     const variant = await (prisma as any).variant.update({
       where: { id: variantId },
       data: {
-        ...updateData,
+        ...variantFields,
+        attributes: mergedAttributes as Prisma.InputJsonValue,
         updatedAt: new Date(),
       },
       include: {
@@ -1023,29 +1108,29 @@ export class CatalogRepository {
   async count(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<number> {
     this.logger.debug(`Counting products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
-    const prisma = this.prisma.db;
+    const where = {
+      tenantId: ctx.tenantId ?? undefined,
+      status: criteria.status,
+      taxonomy: criteria.taxonomyIds
+        ? { some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } } }
+        : undefined,
+      OR: criteria.searchText
+        ? [
+            { name: { contains: criteria.searchText, mode: 'insensitive' } },
+            { description: { contains: criteria.searchText, mode: 'insensitive' } },
+          ]
+        : undefined,
+    };
 
-    const count = await (prisma as any).product.count({
-      where: {
-        tenantId: ctx.tenantId,
-        status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds
-          ? {
-              hasSome: Array.from(criteria.taxonomyIds),
-            }
-          : undefined,
-        OR: criteria.searchText
-          ? [
-              { name: { contains: criteria.searchText, mode: 'insensitive' } },
-              { description: { contains: criteria.searchText, mode: 'insensitive' } },
-            ]
-          : undefined,
-      },
-    });
-
-    return count;
+    // Use the whitelisted findMany read primitive in both public and tenant
+    // contexts. Prisma aggregate/count operations bypass per-operation RLS
+    // context installation in the current extension, which would fail closed
+    // to zero rows and weaken pagination truthfulness.
+    const rows = await this.readScoped(ctx.tenantId, (db) =>
+      (db as any).product.findMany({ where, select: { id: true } }),
+    );
+    return (rows as unknown[]).length;
   }
-
   /**
    * Maps database entities to product response format.
    *
@@ -1167,6 +1252,7 @@ export class CatalogRepository {
   private mapToProductListResponse(products: ProductEntity[]): ProductListResponse {
     return {
       products: products.map((product) => this.mapToProductResponse(product)),
+      pagination: { page: 0, limit: products.length || 20, total: products.length, totalPages: products.length ? 1 : 0 },
     };
   }
 

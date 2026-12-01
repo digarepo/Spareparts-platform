@@ -22,6 +22,8 @@ import type {
   ProductCreateRequest,
   ProductUpdateRequest,
   ProductResponse,
+  CatalogProductMutationResponse,
+  CatalogProductDetail,
   ProductListResponse,
   VariantListResponse,
   CatalogListQuery,
@@ -65,6 +67,17 @@ export class CatalogController {
 
   constructor(private readonly catalogService: CatalogService) {}
 
+  private mutationResponse(
+    product: ProductResponse,
+    ctx: RequestContext,
+  ): CatalogProductMutationResponse {
+    return {
+      product: product as CatalogProductDetail,
+      auditReference: ctx.correlationId,
+      correlationReference: ctx.correlationId,
+    };
+  }
+
   /**
    * Creates a new product within the current tenant.
    *
@@ -105,14 +118,14 @@ export class CatalogController {
   public async createProduct(
     @Body() request: ProductCreateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Creating product: ${request.slug} for tenant: ${ctx.tenantId}`);
 
     const product = await this.catalogService.createProduct(request, ctx);
 
     this.logger.log(`Product created successfully: ${product.id} for tenant: ${ctx.tenantId}`);
 
-    return product;
+    return this.mutationResponse(product, ctx);
   }
 
   /**
@@ -170,7 +183,7 @@ export class CatalogController {
     @Param('productId') productId: string,
     @Body() request: ProductUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Updating product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
@@ -178,7 +191,7 @@ export class CatalogController {
 
       this.logger.log(`Product updated successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to update product: ${productId} for tenant: ${ctx.tenantId}`,
@@ -342,7 +355,7 @@ export class CatalogController {
   public async publishProduct(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Publishing product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
@@ -350,7 +363,7 @@ export class CatalogController {
 
       this.logger.log(`Product published successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to publish product: ${productId} for tenant: ${ctx.tenantId}`,
@@ -486,7 +499,7 @@ export class CatalogController {
   public async createVariant(
     @Body() request: VariantCreateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(
       `Creating variant: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
     );
@@ -498,7 +511,7 @@ export class CatalogController {
         `Variant created successfully: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
       );
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to create variant: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
@@ -575,7 +588,7 @@ export class CatalogController {
     @Param('variantId') variantId: string,
     @Body() request: VariantUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Updating variant: ${variantId} in tenant: ${ctx.tenantId}`);
 
     try {
@@ -583,7 +596,7 @@ export class CatalogController {
 
       this.logger.log(`Variant updated successfully: ${variantId} in tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(`Failed to update variant: ${variantId} in tenant: ${ctx.tenantId}`, error);
 

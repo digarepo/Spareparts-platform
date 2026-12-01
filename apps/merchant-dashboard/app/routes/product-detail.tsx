@@ -3,7 +3,7 @@
  *
  * @remarks
  * - **Scope:** merchant-dashboard product detail (TENANTUI11-051).
- * - **Authority:** validated `/tenant/catalog/products/:productId` responses.
+ * - **Authority:** validated canonical `/catalog/products/:productId` responses.
  * - **Invariants:** mutations are permission-gated, input-validated, end in
  *   audit receipts, and are suppressed while the detail data is degraded.
  */

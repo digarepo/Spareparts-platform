@@ -2,7 +2,7 @@
  * Tenant product media upload and association composition (Domain G2).
  *
  * @remarks
- * - **Authority:** validated `/tenant/catalog` media endpoints only.
+ * - **Authority:** validated `/catalog` media endpoints only.
  * - **Invariants:** binaries upload direct-to-storage using single-use
  *   intents; the API never proxies file bytes. Alt text is required for
  *   images at confirm time.
@@ -59,7 +59,7 @@ export function useMerchantMediaUploadMutation(productId: string) {
 
       onPhaseChange?.('preparing');
       const intent = await apiClient.post(
-        '/tenant/catalog/media/upload-intents',
+        '/catalog/media/upload-intents',
         { kind, contentType: file.type, byteSize: file.size },
         { schema: TenantMediaUploadIntentResponseSchema, auth: 'required' },
       );
@@ -76,14 +76,14 @@ export function useMerchantMediaUploadMutation(productId: string) {
 
       onPhaseChange?.('confirming');
       await apiClient.post(
-        `/tenant/catalog/media/${encodeURIComponent(intent.assetId)}/complete`,
+        `/catalog/media/${encodeURIComponent(intent.assetId)}/complete`,
         { altText: altText || undefined },
         { auth: 'required', schema: z.object({ assetId: z.string() }) },
       );
 
       onPhaseChange?.('attaching');
       return await apiClient.post(
-        `/tenant/catalog/products/${encodeURIComponent(productId)}/media`,
+        `/catalog/products/${encodeURIComponent(productId)}/media`,
         { mediaAssetId: intent.assetId, altText: altText || undefined, reason },
         { schema: TenantMediaMutationResponseSchema, auth: 'required' },
       );
@@ -105,7 +105,7 @@ export function useMerchantMediaUpdateMutation(productId: string) {
       reason: string;
     }) =>
       apiClient.patch(
-        `/tenant/catalog/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(input.productMediaId)}`,
+        `/catalog/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(input.productMediaId)}`,
         { position: input.position, altText: input.altText, reason: input.reason },
         { schema: TenantMediaMutationResponseSchema, auth: 'required' },
       ),
@@ -121,7 +121,7 @@ export function useMerchantMediaDetachMutation(productId: string) {
   return useMutation({
     mutationFn: (input: { productMediaId: string; reason: string }) =>
       apiClient.delete(
-        `/tenant/catalog/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(input.productMediaId)}`,
+        `/catalog/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(input.productMediaId)}`,
         { auth: 'required', schema: TenantMediaMutationResponseSchema, body: { reason: input.reason } },
       ) as Promise<z.infer<typeof TenantMediaMutationResponseSchema>>,
     onSuccess: async () => {

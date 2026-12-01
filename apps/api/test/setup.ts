@@ -153,6 +153,8 @@ const CLEANUP_TABLES = [
   'RolePermission',
   'Permission',
   'Role',
+  'product_media',
+  'media_assets',
   'ProductStatusHistory',
   'ProductTaxonomyHistory',
   'ProductStatus',

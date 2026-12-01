@@ -290,8 +290,9 @@ describe('Catalog API boundary E2E', () => {
           status: 'draft',
         })
         .expect(201);
-      expect(response.body.tenantId).toBe(tenantA);
-      expect(response.body.status).toBe('draft');
+      expect(response.body.product.tenantId).toBe(tenantA);
+      expect(response.body.product.status).toBe('draft');
+      expect(response.body.auditReference).toBe(response.body.correlationReference);
     });
 
     it('does not mutate another tenant product even with act:catalog', async () => {
@@ -303,6 +304,76 @@ describe('Catalog API boundary E2E', () => {
         .expect(404);
       const after = await privileged.product.findUnique({ where: { id: productBPublished } });
       expect(after?.description).toBe(before?.description);
+    });
+
+    it('derives a slug and creates the initial variant atomically', async () => {
+      const marker = ulid().toLowerCase();
+      const response = await request(server)
+        .post('/catalog/products')
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({
+          name: `Boundary Derived Product ${marker}`,
+          description: 'created without a client supplied slug',
+          reason: 'Boundary regression product creation',
+          initialVariant: {
+            sku: `BOUNDARY-${marker.toUpperCase()}`,
+            name: 'Standard configuration',
+            price: 1250,
+            quantity: 4,
+          },
+        })
+        .expect(201);
+
+      expect(response.body.product.slug).toBe(`boundary-derived-product-${marker}`);
+      expect(response.body.product.variants).toHaveLength(1);
+      expect(response.body.product.variants[0]).toMatchObject({
+        sku: `BOUNDARY-${marker.toUpperCase()}`,
+        price: 1250,
+        quantity: 4,
+      });
+
+      const history = await privileged.productStatusHistory.findFirst({
+        where: { productId: response.body.product.id, tenantId: tenantA },
+      });
+      expect(history?.reason).toBe('Boundary regression product creation');
+    });
+
+    it('rejects a duplicate initial-variant SKU inside the tenant before creation', async () => {
+      const response = await request(server)
+        .post('/catalog/products')
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({
+          name: `Duplicate SKU Product ${ulid()}`,
+          reason: 'Boundary duplicate SKU regression',
+          initialVariant: {
+            sku: 'BOUNDARY-A-001',
+            name: 'Duplicate configuration',
+          },
+        })
+        .expect(409);
+      expect(JSON.stringify(response.body)).toContain('BOUNDARY-A-001');
+    });
+
+    it('returns canonical detail variants and media for tenant staff', async () => {
+      const response = await request(server)
+        .get(`/catalog/products/${productAPublished}`)
+        .set('authorization', `Bearer ${managerToken}`)
+        .expect(200);
+      expect(response.body.variants).toEqual([
+        expect.objectContaining({ sku: 'BOUNDARY-A-001', price: 1250, quantity: 4 }),
+      ]);
+      expect(response.body.media).toEqual([]);
+    });
+
+    it('includes draft and published products for unfiltered tenant list reads', async () => {
+      const response = await request(server)
+        .get('/catalog/products')
+        .set('authorization', `Bearer ${managerToken}`)
+        .expect(200);
+      const ids = response.body.products.map((product: { id: string }) => product.id);
+      expect(ids).toEqual(expect.arrayContaining([productAPublished, productADraft]));
+      expect(response.body.pagination).toMatchObject({ page: 0, limit: 20 });
+      expect(response.body.pagination.total).toBeGreaterThanOrEqual(2);
     });
   });
 });

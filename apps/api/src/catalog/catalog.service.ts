@@ -9,6 +9,7 @@ import {
 import type {
   RequestContext,
   ProductResponse,
+  CatalogProductDetail,
   ProductListResponse,
   TaxonomyResponse,
   TaxonomyListResponse,
@@ -60,6 +61,7 @@ interface TaxonomyEntity {
 }
 
 import { CatalogRepository } from './catalog.repository';
+import { TenantMediaService } from '../modules/tenant-catalog/media/tenant-media.service';
 import {
   applyCatalogFilters,
   validateCatalogFilters,
@@ -80,7 +82,10 @@ import { canPublishProduct } from '../../../../domains/catalog/functions/publica
 export class CatalogService {
   private readonly logger = new Logger(CatalogService.name);
 
-  constructor(private readonly catalogRepository: CatalogRepository) {}
+  constructor(
+    private readonly catalogRepository: CatalogRepository,
+    private readonly mediaService?: TenantMediaService,
+  ) {}
 
   /**
    * Validates that tenant context is available and returns the tenant ID.
@@ -117,28 +122,45 @@ export class CatalogService {
   ): Promise<ProductResponse> {
     this.logger.debug(`Creating product: ${request.slug} for tenant: ${ctx.tenantId!}`);
 
-    // Validate slug uniqueness within tenant
     const tenantId = this.requireTenantId(ctx);
-    const existingProduct = await this.catalogRepository.findBySlug(request.slug, tenantId);
-    if (existingProduct) {
-      throw new ConflictException(`Product with slug '${request.slug}' already exists in tenant`);
+
+    // Preserve an explicit merchant slug when supplied; otherwise derive a
+    // stable URL-safe slug server-side. The suffix loop is a precheck only:
+    // database uniqueness remains the final authority under concurrency.
+    const requestedSlug = request.slug?.trim();
+    const baseSlug = requestedSlug || generateProductSlug(request.name);
+    let slug = baseSlug;
+    for (let suffix = 2; await this.catalogRepository.findBySlug(slug, tenantId); suffix += 1) {
+      if (requestedSlug) {
+        throw new ConflictException(`Product with slug '${requestedSlug}' already exists in tenant`);
+      }
+      slug = `${baseSlug}-${suffix}`.slice(0, 100);
     }
 
-    // Generate and validate slug if not provided
-    const slug = generateProductSlug(request.name);
+    if (request.initialVariant) {
+      const existingSku = await this.catalogRepository.findBySku(
+        request.initialVariant.sku,
+        tenantId,
+      );
+      if (existingSku) {
+        throw new ConflictException(
+          `Variant with SKU '${request.initialVariant.sku}' already exists in tenant`,
+        );
+      }
+    }
 
     const productData = {
       ...request,
-      slug: slug,
+      slug,
       status: request.status || 'draft',
-      tenantId: tenantId,
+      tenantId,
     };
 
     const product = await this.catalogRepository.create(productData, ctx);
 
     this.logger.debug(`Product created: ${product.id} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(product);
+    return this.mapToProductDetail(product, []);
   }
 
   /**
@@ -188,7 +210,10 @@ export class CatalogService {
 
     this.logger.debug(`Product updated: ${productId} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(productId, tenantId)
+      : [];
+    return this.mapToProductDetail(updatedProduct, media);
   }
 
   /**
@@ -225,7 +250,7 @@ export class CatalogService {
         limit: Number(q.pagination?.limit ?? q.limit ?? 20) || 20,
       },
       filter: {
-        status: (q.filter?.status ?? q.status ?? 'published') as CatalogFilterCriteria['status'],
+        status: (q.filter?.status ?? q.status) as CatalogFilterCriteria['status'],
         taxonomyId: (q.filter?.taxonomyId ??
           q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
         search: q.filter?.search ?? q.search,
@@ -243,12 +268,23 @@ export class CatalogService {
       filterCriteria.status = 'published';
     }
 
+    // Keep bounded public reads sequential: each read establishes its own
+    // short-lived ALS context, and concurrent context creation can otherwise
+    // lose the lazy Prisma execution boundary.
     const products = await this.catalogRepository.list(filterCriteria, ctx);
+    const total = await this.catalogRepository.count(filterCriteria, ctx);
 
     this.logger.debug(`Found ${products.length} products for tenant: ${ctx.tenantId!}`);
 
+    const limit = filterCriteria.pagination.limit;
     return {
-      products: products.map(this.mapToProductResponse),
+      products: products.map((product: ProductEntity) => this.mapToProductResponse(product)),
+      pagination: {
+        page: Math.floor(filterCriteria.pagination.offset / limit),
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
     };
   }
 
@@ -296,7 +332,10 @@ export class CatalogService {
 
     this.logger.debug(`Product published: ${productId} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(productId, ctx.tenantId!)
+      : [];
+    return this.mapToProductDetail(updatedProduct, media);
   }
 
   /**
@@ -320,7 +359,28 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    return this.mapToProductResponse(product);
+    const media =
+      ctx.tenantId && this.mediaService
+        ? await this.mediaService.listForProduct(product.id, ctx.tenantId)
+        : [];
+    return this.mapToProductDetail(product, media);
+  }
+
+  /**
+   * Maps a product entity with its relations to the canonical detail contract.
+   */
+  private mapToProductDetail(
+    product: ProductEntity & { variants?: unknown[] },
+    media: CatalogProductDetail['media'],
+  ): CatalogProductDetail {
+    return {
+      ...this.mapToProductResponse(product),
+      publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
+      variants: (product.variants ?? []).map((variant) =>
+        this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+      ),
+      media,
+    };
   }
 
   /**
@@ -402,6 +462,7 @@ export class CatalogService {
       name: product.name,
       slug: product.slug,
       status: product.status,
+      publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
       description: product.description,
       tags: product.tags || [],
       taxonomyIds: product.taxonomyIds || [],
@@ -486,7 +547,10 @@ export class CatalogService {
 
     // Return updated product with variants
     const updatedProduct = await this.catalogRepository.findById(request.productId, ctx.tenantId!);
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(request.productId, ctx.tenantId!)
+      : [];
+    return this.mapToProductDetail(updatedProduct, media);
   }
 
   /**
@@ -532,7 +596,10 @@ export class CatalogService {
 
     // Return updated product with variants
     const product = await this.catalogRepository.findById(existingVariant.productId, ctx.tenantId!);
-    return this.mapToProductResponse(product);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(existingVariant.productId, ctx.tenantId!)
+      : [];
+    return this.mapToProductDetail(product, media);
   }
 
   /**

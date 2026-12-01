@@ -324,6 +324,7 @@ model Product {
   variants       Variant[]
 
   @@index([tenantId, status])
+  @@unique([tenantId, slug])
   @@index([tenantId, slug])
   @@index([tenantId, publishedAt])
 }
@@ -364,6 +365,7 @@ model Variant {
   updatedAt   DateTime @updatedAt
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, sku])
   @@index([tenantId, sku])
   @@index([productId])
 }

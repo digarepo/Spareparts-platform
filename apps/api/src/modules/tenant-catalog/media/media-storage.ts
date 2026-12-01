@@ -97,7 +97,7 @@ export class FilesystemMediaStorage implements MediaStorage {
     const expiresAt = new Date(Date.now() + params.expiresInSeconds * 1000);
     const token = signUploadToken(this.secret, params.key, params.byteSize, expiresAt.getTime());
     const uploadUrl =
-      `${this.apiPublicBaseUrl}/tenant/catalog/media-upload/${params.key}` +
+      `${this.apiPublicBaseUrl}/catalog/media-upload/${params.key}` +
       `?token=${encodeURIComponent(token)}` +
       `&size=${params.byteSize}` +
       `&expires=${expiresAt.getTime()}`;
@@ -119,7 +119,7 @@ export class FilesystemMediaStorage implements MediaStorage {
   }
 
   readUrl(key: string): string {
-    return `${this.apiPublicBaseUrl}/tenant/catalog/media-files/${key}`;
+    return `${this.apiPublicBaseUrl}/catalog/media-files/${key}`;
   }
 
   async deleteObject(key: string): Promise<void> {

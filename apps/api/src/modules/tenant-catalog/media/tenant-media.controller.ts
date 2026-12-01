@@ -57,7 +57,7 @@ function requireAuth(request: Request & { auth?: AuthContext }): AuthContext {
  * permission; binary transfer happens through the separate token-authorized
  * transfer controller.
  */
-@Controller('tenant/catalog')
+@Controller('catalog')
 @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
 export class TenantMediaController {
   constructor(private readonly mediaService: TenantMediaService) {}
@@ -165,7 +165,7 @@ export class TenantMediaController {
  * When the S3 adapter is active these endpoints are inert: uploads and reads
  * go direct to object storage and never appear here.
  */
-@Controller('tenant/catalog')
+@Controller('catalog')
 export class TenantMediaTransferController {
   constructor(
     private readonly mediaService: TenantMediaService,

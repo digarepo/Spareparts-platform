@@ -1,15 +1,20 @@
 /**
- * Tenant catalog query composition (products list and detail).
+ * Merchant catalog query composition backed by the canonical `/catalog` API.
  *
  * @remarks
- * - **Scope:** merchant-dashboard catalog data access.
- * - **Authority:** validated `/tenant/catalog` responses only.
+ * The functions in this file translate the canonical contract into the
+ * merchant dashboard's presentation model. They do not expose or depend on
+ * the retired duplicate tenant-catalog CRUD surface.
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import {
-  TenantProductListResponseSchema,
   TenantProductDetailResponseSchema,
+  TenantProductListResponseSchema,
+  TenantProductMediaEntrySchema,
+  type TenantProductDetailResponse,
+  type TenantProductListResponse,
 } from '@spareparts/contracts/tenant';
 
 import { apiClient } from '../api';
@@ -22,13 +27,109 @@ export type {
   TenantProductDetailResponse as MerchantProductDetail,
 } from '@spareparts/contracts/tenant';
 
+const CanonicalVariantSchema = z.object({
+  id: z.string().min(1),
+  productId: z.string().min(1),
+  sku: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().nullish(),
+  price: z.number().nonnegative().nullish(),
+  quantity: z.number().int().nonnegative().nullish(),
+});
+
+const CanonicalProductSchema = z.object({
+  id: z.string().min(1),
+  tenantId: z.string().optional(),
+  tenantName: z.string().optional(),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  status: z.enum(['draft', 'published', 'inactive']),
+  description: z.string().nullish(),
+  publishedAt: z.string().datetime().nullish(),
+  createdAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime().optional(),
+  variants: z.array(CanonicalVariantSchema).optional(),
+  media: z.array(TenantProductMediaEntrySchema).optional(),
+});
+
+const CanonicalListSchema = z.object({
+  products: z.array(CanonicalProductSchema),
+  pagination: z.object({
+    page: z.number().int().nonnegative(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+
+export const CanonicalProductDetailSchema = CanonicalProductSchema.extend({
+  variants: z.array(CanonicalVariantSchema),
+  media: z.array(TenantProductMediaEntrySchema),
+});
+
+export const CanonicalProductMutationResponseSchema = z.object({
+  product: CanonicalProductDetailSchema,
+  auditReference: z.string().min(1),
+  correlationReference: z.string().min(1),
+});
+
+type CanonicalProduct = z.infer<typeof CanonicalProductSchema>;
+type CanonicalDetail = z.infer<typeof CanonicalProductDetailSchema>;
+
+/** Converts canonical product detail into the merchant presentation model. */
+export function toMerchantProductDetail(product: CanonicalDetail): TenantProductDetailResponse {
+  return TenantProductDetailResponseSchema.parse({
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    description: product.description ?? null,
+    status: product.status,
+    publishedAt: product.publishedAt ?? null,
+    createdAt: product.createdAt ?? new Date(0).toISOString(),
+    updatedAt: product.updatedAt ?? new Date(0).toISOString(),
+    variants: product.variants.map((variant) => ({
+      id: variant.id,
+      sku: variant.sku,
+      name: variant.name,
+      description: variant.description ?? null,
+      price: variant.price ?? null,
+      stock: variant.quantity ?? null,
+    })),
+    media: product.media,
+  });
+}
+
+function toMerchantList(response: z.infer<typeof CanonicalListSchema>, pageSize: number): TenantProductListResponse {
+  return TenantProductListResponseSchema.parse({
+    items: response.products.map((product: CanonicalProduct) => {
+      const firstVariant = product.variants?.[0];
+      return {
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+        status: product.status,
+        sku: firstVariant?.sku ?? null,
+        price: firstVariant?.price ?? null,
+        variantCount: product.variants?.length ?? 0,
+        updatedAt: product.updatedAt ?? new Date(0).toISOString(),
+      };
+    }),
+    page: response.pagination.page + 1,
+    pageSize,
+    totalItems: response.pagination.total,
+    totalPages: response.pagination.totalPages,
+  });
+}
+
 function productListPath(filters: MerchantProductListFilters): string {
   const params = new URLSearchParams();
-  params.set('page', String(filters.page ?? 1));
-  params.set('pageSize', String(filters.pageSize ?? 20));
+  const page = filters.page ?? 1;
+  const pageSize = filters.pageSize ?? 20;
+  params.set('page', String(page - 1));
+  params.set('limit', String(pageSize));
   if (filters.search) params.set('search', filters.search);
   if (filters.status) params.set('status', filters.status);
-  return `/tenant/catalog/products?${params.toString()}`;
+  return `/catalog/products?${params.toString()}`;
 }
 
 export interface MerchantProductListFilters {
@@ -38,52 +139,43 @@ export interface MerchantProductListFilters {
   status?: 'draft' | 'published' | 'inactive';
 }
 
-/**
- * Creates query options for the tenant products list.
- *
- * @param filters - Search, status, and pagination filters.
- * @returns TanStack Query options for the validated list envelope.
- */
+/** Creates query options for the canonical catalog products list. */
 export function merchantProductListQueryOptions(filters: MerchantProductListFilters = {}) {
+  const pageSize = filters.pageSize ?? 20;
   return {
     queryKey: merchantQueryKeys.products(filters as Record<string, unknown>),
-    queryFn: () =>
-      apiClient.get(productListPath(filters), {
-        schema: TenantProductListResponseSchema,
+    queryFn: async () => {
+      const response = await apiClient.get(productListPath(filters), {
+        schema: CanonicalListSchema,
         auth: 'required',
-      }),
+      });
+      return toMerchantList(response, pageSize);
+    },
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
 }
 
-/**
- * Creates query options for one tenant product detail.
- *
- * @param productId - Product identifier from the list surface.
- * @returns TanStack Query options for the validated detail.
- */
+/** Creates query options for one canonical catalog product detail. */
 export function merchantProductDetailQueryOptions(productId: string) {
   return {
     queryKey: merchantQueryKeys.product(productId),
-    queryFn: () =>
-      apiClient.get(`/tenant/catalog/products/${encodeURIComponent(productId)}`, {
-        schema: TenantProductDetailResponseSchema,
+    queryFn: async () => {
+      const response = await apiClient.get(`/catalog/products/${encodeURIComponent(productId)}`, {
+        schema: CanonicalProductDetailSchema,
         auth: 'required',
-      }),
+      });
+      return toMerchantProductDetail(response);
+    },
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
 }
 
-/**
- * Subscribes to the tenant products list.
- */
+/** Subscribes to the merchant products list. */
 export function useMerchantProductListQuery(filters: MerchantProductListFilters = {}) {
   return useQuery(merchantProductListQueryOptions(filters));
 }
 
-/**
- * Subscribes to one tenant product detail.
- */
+/** Subscribes to one merchant product detail. */
 export function useMerchantProductDetailQuery(productId: string) {
   return useQuery(merchantProductDetailQueryOptions(productId));
 }
@@ -95,12 +187,7 @@ export interface MerchantProductListQueryState {
   status?: 'draft' | 'published' | 'inactive';
 }
 
-/**
- * Parses shareable products-list URL state conservatively.
- *
- * @param searchParams - Incoming URL search parameters.
- * @returns Normalized pagination and filter state.
- */
+/** Parses shareable products-list URL state conservatively. */
 export function parseMerchantProductListSearchParams(
   searchParams: URLSearchParams,
 ): MerchantProductListQueryState {

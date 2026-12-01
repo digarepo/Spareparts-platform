@@ -228,7 +228,7 @@ function isPreAuthOperationAllowed(
  * Reads only — no writes, no raw SQL, no IAM models.
  */
 const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
-  Product: ['findUnique', 'findFirst', 'findMany'],
+  Product: ['findUnique', 'findFirst', 'findMany', 'count'],
   Variant: ['findUnique', 'findFirst', 'findMany'],
   Taxonomy: ['findUnique', 'findFirst', 'findMany'],
   ProductTaxonomy: ['findUnique', 'findFirst', 'findMany'],
