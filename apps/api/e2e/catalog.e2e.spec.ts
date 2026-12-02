@@ -30,6 +30,9 @@ describe('Catalog API boundary E2E', () => {
   const productBPublished = ulid();
   const variantA = ulid();
   const variantB = ulid();
+  const platformTaxonomy = ulid();
+  const tenantATaxonomy = ulid();
+  const tenantBTaxonomy = ulid();
 
   const managerIdentity = ulid();
   const operationsIdentity = ulid();
@@ -155,6 +158,12 @@ describe('Catalog API boundary E2E', () => {
       INSERT INTO "Variant" (id, "productId", "tenantId", sku, name, attributes, "createdAt", "updatedAt") VALUES
         (${variantA}, ${productAPublished}, ${tenantA}, 'BOUNDARY-A-001', 'Boundary A standard', ${JSON.stringify({ price: '1250', stock: '4' })}::jsonb, now(), now()),
         (${variantB}, ${productBPublished}, ${tenantB}, 'BOUNDARY-B-001', 'Boundary B standard', ${JSON.stringify({ price: '1500', stock: '2' })}::jsonb, now(), now())`;
+
+    await db.$executeRaw`
+      INSERT INTO "Taxonomy" (id, label, "sortOrder", metadata, "tenantId", "isPlatformOwned", "createdAt", "updatedAt") VALUES
+        (${platformTaxonomy}, 'Boundary platform category', 1, '{}'::jsonb, null, true, now(), now()),
+        (${tenantATaxonomy}, 'Boundary tenant A category', 2, '{}'::jsonb, ${tenantA}, false, now(), now()),
+        (${tenantBTaxonomy}, 'Boundary tenant B category', 3, '{}'::jsonb, ${tenantB}, false, now(), now())`;
   }
 
   describe('public catalog reads', () => {
@@ -236,6 +245,76 @@ describe('Catalog API boundary E2E', () => {
     });
   });
 
+  describe('taxonomy ownership and classification boundaries', () => {
+    it('shows platform and own tenant taxonomy while hiding another tenant taxonomy', async () => {
+      const tenantResponse = await request(server)
+        .get('/catalog/taxonomies')
+        .set('authorization', `Bearer ${managerToken}`)
+        .expect(200);
+      const ids = tenantResponse.body.taxonomies.map((taxonomy: { id: string }) => taxonomy.id);
+      expect(ids).toEqual(expect.arrayContaining([platformTaxonomy, tenantATaxonomy]));
+      expect(ids).not.toContain(tenantBTaxonomy);
+
+      const publicResponse = await request(server).get('/catalog/taxonomies').expect(200);
+      const publicIds = publicResponse.body.taxonomies.map((taxonomy: { id: string }) => taxonomy.id);
+      expect(publicIds).toContain(platformTaxonomy);
+      expect(publicIds).not.toEqual(expect.arrayContaining([tenantATaxonomy, tenantBTaxonomy]));
+    });
+
+    it('creates tenant-owned taxonomy but rejects tenant mutation of platform-owned taxonomy', async () => {
+      const created = await request(server)
+        .post('/catalog/taxonomies')
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({ label: `Tenant internal ${ulid()}`, metadata: {}, isPlatformOwned: false })
+        .expect(201);
+      expect(created.body.isPlatformOwned).toBe(false);
+      const stored = await privileged.taxonomy.findUnique({ where: { id: created.body.id } });
+      expect(stored?.tenantId).toBe(tenantA);
+      expect(stored?.isPlatformOwned).toBe(false);
+
+      await request(server)
+        .patch(`/catalog/taxonomies/${platformTaxonomy}`)
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({ label: 'tenant attempted platform rename' })
+        .expect(403);
+    });
+
+    it('rejects classification assignment to another tenant taxonomy and writes assignment history for valid categories', async () => {
+      await request(server)
+        .post(`/catalog/products/${productADraft}/classifications`)
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({
+          productId: productADraft,
+          taxonomyId: tenantBTaxonomy,
+          reason: 'Cross tenant taxonomy assignment regression',
+        })
+        .expect(404);
+
+      const assigned = await request(server)
+        .post(`/catalog/products/${productADraft}/classifications`)
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({
+          productId: productADraft,
+          taxonomyId: tenantATaxonomy,
+          reason: 'Valid tenant taxonomy assignment regression',
+        })
+        .expect(201);
+      expect(assigned.body.auditReference).toBeTruthy();
+
+      const history = await privileged.productTaxonomyHistory.findUnique({
+        where: { id: assigned.body.auditReference },
+      });
+      expect(history).toMatchObject({
+        productId: productADraft,
+        taxonomyId: tenantATaxonomy,
+        tenantId: tenantA,
+        action: 'assign',
+        changedBy: managerAccount,
+        reason: 'Valid tenant taxonomy assignment regression',
+      });
+    });
+  });
+
   describe('mutation authorization', () => {
     const taxonomyId = ulid();
     const mutationRoutes: Array<[string, string]> = [
@@ -292,7 +371,17 @@ describe('Catalog API boundary E2E', () => {
         .expect(201);
       expect(response.body.product.tenantId).toBe(tenantA);
       expect(response.body.product.status).toBe('draft');
-      expect(response.body.auditReference).toBe(response.body.correlationReference);
+      expect(response.body.auditReference).not.toBe(response.body.correlationReference);
+      const audit = await privileged.catalogMutationAudit.findUnique({
+        where: { id: response.body.auditReference },
+      });
+      expect(audit).toMatchObject({
+        tenantId: tenantA,
+        productId: response.body.product.id,
+        action: 'product.create',
+        actorAccountId: managerAccount,
+        correlationId: response.body.correlationReference,
+      });
     });
 
     it('does not mutate another tenant product even with act:catalog', async () => {

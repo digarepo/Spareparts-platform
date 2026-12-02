@@ -160,7 +160,7 @@ export class CatalogService {
 
     this.logger.debug(`Product created: ${product.id} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductDetail(product, []);
+    return this.attachAuditReference(this.mapToProductDetail(product, []), product);
   }
 
   /**
@@ -213,7 +213,7 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, tenantId)
       : [];
-    return this.mapToProductDetail(updatedProduct, media);
+    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), updatedProduct);
   }
 
   /**
@@ -340,7 +340,7 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, ctx.tenantId!)
       : [];
-    return this.mapToProductDetail(updatedProduct, media);
+    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), updatedProduct);
   }
 
   /**
@@ -369,6 +369,16 @@ export class CatalogService {
         ? await this.mediaService.listForProduct(product.id, ctx.tenantId)
         : [];
     return this.mapToProductDetail(product, media);
+  }
+
+  private attachAuditReference(
+    detail: CatalogProductDetail,
+    entity: { auditReference?: string } | null | undefined,
+  ): CatalogProductDetail {
+    if (!entity?.auditReference) {
+      throw new Error('Catalog mutation completed without an audit reference');
+    }
+    return { ...detail, auditReference: entity.auditReference } as CatalogProductDetail;
   }
 
   /**
@@ -555,7 +565,7 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(request.productId, ctx.tenantId!)
       : [];
-    return this.mapToProductDetail(updatedProduct, media);
+    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), variant);
   }
 
   /**
@@ -595,7 +605,7 @@ export class CatalogService {
       }
     }
 
-    await this.catalogRepository.updateVariant(variantId, request, ctx);
+    const updatedVariant = await this.catalogRepository.updateVariant(variantId, request, ctx);
 
     this.logger.debug(`Variant updated: ${variantId} in tenant: ${ctx.tenantId!}`);
 
@@ -604,7 +614,7 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(existingVariant.productId, ctx.tenantId!)
       : [];
-    return this.mapToProductDetail(product, media);
+    return this.attachAuditReference(this.mapToProductDetail(product, media), updatedVariant);
   }
 
   /**
@@ -881,7 +891,13 @@ export class CatalogService {
     this.logger.debug(`Listed ${taxonomies.length} taxonomies for tenant: ${ctx.tenantId!}`);
 
     return {
-      taxonomies,
+      taxonomies: taxonomies.map((taxonomy: TaxonomyEntity) => ({
+        id: taxonomy.id,
+        parentId: taxonomy.parentId,
+        label: taxonomy.label,
+        metadata: taxonomy.metadata || {},
+        isPlatformOwned: taxonomy.isPlatformOwned === true,
+      })),
       total: taxonomies.length,
     };
   }
@@ -940,6 +956,7 @@ export class CatalogService {
       {
         productId,
         taxonomyId: request.taxonomyId,
+        reason: request.reason,
       },
       ctx,
     );
@@ -969,7 +986,8 @@ export class CatalogService {
     productId: string,
     taxonomyId: string,
     ctx: RequestContext,
-  ): Promise<void> {
+    reason?: string,
+  ): Promise<string> {
     this.logger.debug(
       `Unassigning product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
@@ -988,11 +1006,12 @@ export class CatalogService {
       );
     }
 
-    await this.catalogRepository.deleteClassificationAssignment(productId, taxonomyId, ctx);
+    const auditReference = await this.catalogRepository.deleteClassificationAssignment(productId, taxonomyId, ctx, reason);
 
     this.logger.debug(
       `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
+    return auditReference;
   }
 
   /**
@@ -1037,7 +1056,6 @@ export class CatalogService {
         tenantId: assignment.tenantId,
         assignedAt: assignment.createdAt.toISOString(),
         assignedBy: null,
-        auditReference: `${assignment.productId}:${assignment.taxonomyId}`,
       })),
       total: assignments.length,
     };

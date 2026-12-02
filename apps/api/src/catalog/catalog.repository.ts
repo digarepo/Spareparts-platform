@@ -45,6 +45,7 @@ interface ProductEntity {
   createdAt: Date;
   updatedAt: Date;
   publishedAt?: Date;
+  auditReference?: string;
   tags?: string[];
   taxonomyIds?: string[];
 }
@@ -80,6 +81,27 @@ interface VariantEntity {
   tenantId: string;
   createdAt: Date;
   updatedAt: Date;
+  auditReference?: string;
+}
+
+function catalogAuditData(
+  action: string,
+  productId: string,
+  variantId: string | null,
+  reason: string | null | undefined,
+  ctx: RequestContext,
+) {
+  return {
+    id: generateULID(),
+    tenantId: ctx.tenantId,
+    productId,
+    variantId,
+    action,
+    actorAccountId: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : null,
+    actorType: ctx.actor.kind,
+    reason: reason ?? null,
+    correlationId: ctx.correlationId,
+  };
 }
 
 /**
@@ -142,6 +164,7 @@ export class CatalogRepository {
         },
       });
 
+      let initialVariantId: string | null = null;
       if (initialVariant) {
         const attributes: Record<string, unknown> = {};
         if (initialVariant.price !== undefined && initialVariant.price !== null) {
@@ -150,9 +173,10 @@ export class CatalogRepository {
         if (initialVariant.quantity !== undefined && initialVariant.quantity !== null) {
           attributes['stock'] = initialVariant.quantity;
         }
+        initialVariantId = generateULID();
         await tx.variant.create({
           data: {
-            id: generateULID(),
+            id: initialVariantId,
             tenantId: ctx.tenantId,
             productId: created.id,
             sku: initialVariant.sku,
@@ -178,10 +202,14 @@ export class CatalogRepository {
         });
       }
 
-      return tx.product.findUniqueOrThrow({
+      const hydrated = await tx.product.findUniqueOrThrow({
         where: { id: created.id },
         include: { variants: { orderBy: { sku: 'asc' } } },
       });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.create', created.id, initialVariantId, reason, ctx),
+      });
+      return { ...hydrated, auditReference: audit.id };
     });
 
     this.logger.debug(`Product created in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -247,7 +275,10 @@ export class CatalogRepository {
           },
         });
       }
-      return updated;
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.update', productId, null, reason, ctx),
+      });
+      return { ...updated, auditReference: audit.id };
     });
 
     this.logger.debug(`Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -434,16 +465,37 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const product = await (prisma as any).product.update({
-      where: { id: productId },
-      data: {
-        status: 'published',
-        publishedAt: new Date(),
-        updatedAt: new Date(),
-      },
-      include: {
-        variants: true,
-      },
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const before = await tx.product.findUnique({ where: { id: productId }, select: { status: true } });
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: {
+          status: 'published',
+          publishedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        include: {
+          variants: true,
+        },
+      });
+      if (before && before.status !== 'published') {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId,
+            tenantId: ctx.tenantId,
+            previousStatus: before.status,
+            newStatus: 'published',
+            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            actorType: 'user',
+            reason: null,
+          },
+        });
+      }
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.publish', productId, null, null, ctx),
+      });
+      return { ...updated, auditReference: audit.id };
     });
 
     return product;
@@ -473,7 +525,8 @@ export class CatalogRepository {
       data: {
         id: generateULID(),
         ...taxonomyData,
-        tenantId: taxonomyData.isPlatformOwned ? null : ctx.tenantId,
+        isPlatformOwned: taxonomyData.isPlatformOwned === true,
+        tenantId: taxonomyData.isPlatformOwned === true ? null : ctx.tenantId,
       },
     });
 
@@ -623,7 +676,7 @@ export class CatalogRepository {
     taxonomyId: string,
     ctx: RequestContext,
     reason?: string,
-  ): Promise<void> {
+  ): Promise<string> {
     this.logger.debug(
       `Deleting classification assignment for product: ${productId} and taxonomy: ${taxonomyId}`,
     );
@@ -631,7 +684,7 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
     const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    await (prisma as any).$transaction([
+    const [, history] = await (prisma as any).$transaction([
       (prisma as any).productTaxonomy.delete({
         where: {
           productId_taxonomyId: {
@@ -653,6 +706,7 @@ export class CatalogRepository {
         },
       }),
     ]);
+    return history.id;
   }
 
   /**
@@ -808,20 +862,26 @@ export class CatalogRepository {
     if (price !== undefined && price !== null) mergedAttributes['price'] = price;
     if (quantity !== undefined && quantity !== null) mergedAttributes['stock'] = quantity;
 
-    const variant = await (prisma as any).variant.create({
-      data: {
-        id: generateULID(),
-        ...variantFields,
-        attributes: mergedAttributes as Prisma.InputJsonValue,
-        tenantId: ctx.tenantId,
-      },
-      include: {
-        product: {
-          include: {
-            variants: true,
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.variant.create({
+        data: {
+          id: generateULID(),
+          ...variantFields,
+          attributes: mergedAttributes as Prisma.InputJsonValue,
+          tenantId: ctx.tenantId,
+        },
+        include: {
+          product: {
+            include: {
+              variants: true,
+            },
           },
         },
-      },
+      });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('variant.create', created.productId, created.id, reason, ctx),
+      });
+      return { ...created, auditReference: audit.id };
     });
 
     return variant;
@@ -895,20 +955,26 @@ export class CatalogRepository {
       else mergedAttributes['stock'] = quantity;
     }
 
-    const variant = await (prisma as any).variant.update({
-      where: { id: variantId },
-      data: {
-        ...variantFields,
-        attributes: mergedAttributes as Prisma.InputJsonValue,
-        updatedAt: new Date(),
-      },
-      include: {
-        product: {
-          include: {
-            variants: true,
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.variant.update({
+        where: { id: variantId },
+        data: {
+          ...variantFields,
+          attributes: mergedAttributes as Prisma.InputJsonValue,
+          updatedAt: new Date(),
+        },
+        include: {
+          product: {
+            include: {
+              variants: true,
+            },
           },
         },
-      },
+      });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('variant.update', updated.productId, variantId, reason, ctx),
+      });
+      return { ...updated, auditReference: audit.id };
     });
 
     return variant;

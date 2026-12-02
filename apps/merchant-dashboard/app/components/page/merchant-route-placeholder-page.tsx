@@ -80,8 +80,8 @@ export function MerchantRoutePlaceholderPage({ routeId }: MerchantRoutePlacehold
         <MerchantCard
           icon={<ShieldCheck className="size-4" aria-hidden="true" />}
           tone="muted"
-          title="Protected administrative area"
-          description="This route is registered in the authoritative inventory and renders only after platform authentication and exact permission checks succeed. Operational content will be added by the leaf-route implementation task."
+          title="Protected merchant area"
+          description="This route is registered in the authoritative inventory and renders only after merchant authentication and exact permission checks succeed. Operational content will be added by the leaf-route implementation task."
           footer={`Path: ${route.path} · Required permission: ${route.access.action}:${route.access.resource}`}
         />
       </MerchantSection>

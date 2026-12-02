@@ -25,7 +25,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-function platformState(permissions: readonly string[], scope = 'platform'): MerchantAuthState {
+function platformState(permissions: readonly string[], scope = 'tenant'): MerchantAuthState {
   return {
     status: 'authenticated',
     user: {
@@ -82,23 +82,23 @@ describe('MerchantSidebarNav', () => {
 
   it('renders only exact permission-visible items and omits empty sections', () => {
     const { container } = renderNavigation(
-      <MerchantSidebarNav permissions={['view:tenants', 'view:audit']} />,
+      <MerchantSidebarNav permissions={['view:catalog', 'view:dashboard']} />,
     );
     const links = Array.from(container.querySelectorAll('a'));
 
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/tenants', '/audit']);
-    expect(container.textContent).toContain('Governance');
-    expect(container.textContent).toContain('Observability');
-    expect(container.textContent).not.toContain('Security & Access');
-    expect(container.textContent).not.toContain('Platform staff');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/dashboard', '/products']);
+    expect(container.textContent).toContain('Overview');
+    expect(container.textContent).toContain('Store');
+    expect(container.textContent).not.toContain('Operations');
+    expect(container.textContent).not.toContain('Staff');
   });
 
   it('marks the parent navigation item active on detail routes and preserves touch targets', () => {
     const { container } = renderNavigation(
-      <MerchantSidebarNav permissions={['view:tenants']} />,
-      '/tenants/tenant_123',
+      <MerchantSidebarNav permissions={['view:catalog']} />,
+      '/products/product_123',
     );
-    const link = container.querySelector('a[href="/tenants"]');
+    const link = container.querySelector('a[href="/products"]');
 
     expect(link?.getAttribute('aria-current')).toBe('page');
     expect(link?.className).toContain('min-h-11');
@@ -109,7 +109,7 @@ describe('MerchantSidebarNav', () => {
 
   it('renders navigation placeholders while access is resolving', () => {
     const { container } = renderNavigation(
-      <MerchantSidebarNav permissions={['view:tenants']} isLoading />,
+      <MerchantSidebarNav permissions={['view:catalog']} isLoading />,
     );
 
     expect(container.querySelector('[aria-label="Loading navigation"]')).not.toBeNull();
@@ -119,7 +119,7 @@ describe('MerchantSidebarNav', () => {
 
 describe('MerchantAppShell', () => {
   it('composes the shell landmark structure and always displays the platform-scope indicator', () => {
-    const { container } = renderShell(platformState(['view:tenants']));
+    const { container } = renderShell(platformState(['view:catalog']));
 
     const main = container.querySelector('main#merchant-main-content');
     expect(main?.textContent).toContain('Route content');
@@ -135,31 +135,31 @@ describe('MerchantAppShell', () => {
     expect(container.querySelector('header a[href="/"]')?.className).toContain(
       'max-[399px]:hidden',
     );
-    expect(container.textContent).toContain('Platform Scope');
+    expect(container.textContent).toContain('Store scope');
   });
 
   it('uses platform-scope permissions for navigation and hides inaccessible routes', () => {
-    const { container } = renderShell(platformState(['view:tenants', 'view:roles']));
+    const { container } = renderShell(platformState(['view:catalog', 'view:staff']));
     const hrefs = Array.from(container.querySelectorAll('nav a')).map((link) =>
       link.getAttribute('href'),
     );
 
-    expect(hrefs).toEqual(['/tenants', '/roles']);
-    expect(hrefs).not.toContain('/staff');
-    expect(hrefs).not.toContain('/tenants/tenant_123');
+    expect(hrefs).toEqual(['/products', '/staff']);
+    expect(hrefs).not.toContain('/dashboard');
+    expect(hrefs).not.toContain('/products/product_123');
   });
 
-  it('does not reveal navigation to unauthenticated or non-platform users', () => {
+  it('does not reveal navigation to unauthenticated or non-tenant users', () => {
     const unauthenticated = renderShell({ status: 'unauthenticated' });
     expect(unauthenticated.container.querySelectorAll('nav a')).toHaveLength(0);
     expect(unauthenticated.container.textContent).toContain(
-      'Sign in to view accessible administration areas.',
+      'Sign in to view accessible store areas.',
     );
 
-    const tenantScoped = renderShell(platformState(['view:tenants'], 'tenant'));
+    const tenantScoped = renderShell(platformState(['view:catalog'], 'platform'));
     expect(tenantScoped.container.querySelectorAll('nav a')).toHaveLength(0);
     expect(tenantScoped.container.textContent).toContain(
-      'Platform administration is not available for this account scope.',
+      'The store workspace is not available for this account scope.',
     );
   });
 
@@ -167,15 +167,15 @@ describe('MerchantAppShell', () => {
     const { container } = renderShell({
       status: 'authenticated',
       user: {
-        identityId: 'dev-preview-platform-identity',
-        accountId: 'dev-preview-platform-account',
-        scope: 'platform',
+        identityId: 'dev-preview-tenant-identity',
+        accountId: 'dev-preview-tenant-account',
+        scope: 'tenant',
         roles: ['dev-preview-merchant-dashboard'],
-        permissions: ['view:tenants'],
+        permissions: ['view:catalog'],
       },
     });
 
     expect(container.textContent).toContain('UI preview');
-    expect(container.textContent).toContain('Platform Scope');
+    expect(container.textContent).toContain('Store scope');
   });
 });

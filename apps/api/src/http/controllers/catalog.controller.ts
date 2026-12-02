@@ -71,9 +71,13 @@ export class CatalogController {
     product: ProductResponse,
     ctx: RequestContext,
   ): CatalogProductMutationResponse {
+    const auditReference = (product as ProductResponse & { auditReference?: string }).auditReference;
+    if (!auditReference) {
+      throw new InternalServerErrorException('Catalog mutation audit reference is unavailable');
+    }
     return {
       product: product as CatalogProductDetail,
-      auditReference: ctx.correlationId,
+      auditReference,
       correlationReference: ctx.correlationId,
     };
   }
@@ -843,7 +847,8 @@ export class CatalogController {
       if (
         error instanceof NotFoundException ||
         error instanceof ConflictException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        error instanceof ForbiddenException
       ) {
         throw error;
       }
@@ -975,6 +980,9 @@ export class CatalogController {
       `Assigning product ${productId} to taxonomy ${request.taxonomyId} in tenant: ${ctx.tenantId}`,
     );
     try {
+      if (request.productId !== productId) {
+        throw new BadRequestException('Classification productId must match the route productId');
+      }
       const assignment = await this.catalogService.assignProductToTaxonomy(productId, request, ctx);
       this.logger.log(
         `Classification assignment created: ${assignment.productId}/${assignment.taxonomyId} in tenant: ${ctx.tenantId}`,
@@ -1027,17 +1035,22 @@ export class CatalogController {
   public async unassignProductFromTaxonomy(
     @Param('productId') productId: string,
     @Param('taxonomyId') taxonomyId: string,
+    @Body() request: { reason?: string } | undefined,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; auditReference: string; correlationReference: string }> {
     this.logger.log(
       `Unassigning product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
     );
     try {
-      await this.catalogService.unassignProductFromTaxonomy(productId, taxonomyId, ctx);
+      const auditReference = await this.catalogService.unassignProductFromTaxonomy(productId, taxonomyId, ctx, request?.reason);
       this.logger.log(
         `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
       );
-      return { message: 'Classification assignment removed successfully' };
+      return {
+        message: 'Classification assignment removed successfully',
+        auditReference,
+        correlationReference: ctx.correlationId,
+      };
     } catch (error) {
       this.logger.error(
         `Failed to unassign product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,

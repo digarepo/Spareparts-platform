@@ -71,7 +71,7 @@ export const ClassificationAssignmentResponseSchema = z.object({
   tenantId: z.string(),
   assignedAt: z.iso.datetime(),
   assignedBy: z.string().nullable(),
-  auditReference: z.string().min(1),
+  auditReference: z.string().min(1).optional(),
 });
 export type ClassificationAssignmentResponse = z.infer<
   typeof ClassificationAssignmentResponseSchema

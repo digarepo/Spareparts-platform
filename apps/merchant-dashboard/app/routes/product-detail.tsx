@@ -10,9 +10,20 @@
 
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { CircleCheck, CircleOff, Package, Pencil, RefreshCw, Tags } from 'lucide-react';
+import { CircleCheck, CircleOff, ListTree, Package, Pencil, RefreshCw, Tags } from 'lucide-react';
 
-import { ActivityTimestamp, Badge, FieldDescription, Input, Textarea } from '@spareparts/ui';
+import {
+  ActivityTimestamp,
+  Badge,
+  FieldDescription,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from '@spareparts/ui';
 
 import type { Route } from './+types/product-detail';
 
@@ -43,6 +54,10 @@ import {
   useMerchantProductDetailQuery,
   useMerchantProductUpdateMutation,
   useMerchantVariantCreateMutation,
+  useMerchantTaxonomyListQuery,
+  useMerchantProductClassificationsQuery,
+  useMerchantClassificationAssignMutation,
+  useMerchantClassificationUnassignMutation,
   type MerchantProductDetail,
 } from '../lib/catalog';
 
@@ -65,6 +80,8 @@ type EditTarget =
   | { kind: 'details' }
   | { kind: 'variant'; variantId: string; sku: string }
   | { kind: 'variant-create' }
+  | { kind: 'classification-add' }
+  | { kind: 'classification-remove'; taxonomyId: string; label: string }
   | { kind: 'status'; nextStatus: 'draft' | 'published' | 'inactive' };
 
 function formatStatusLabel(status: string) {
@@ -103,6 +120,10 @@ export default function ProductDetailRoute() {
   const detailQuery = useMerchantProductDetailQuery(productId);
   const updateMutation = useMerchantProductUpdateMutation(productId);
   const createVariantMutation = useMerchantVariantCreateMutation(productId);
+  const taxonomyQuery = useMerchantTaxonomyListQuery();
+  const classificationsQuery = useMerchantProductClassificationsQuery(productId);
+  const assignClassificationMutation = useMerchantClassificationAssignMutation(productId);
+  const unassignClassificationMutation = useMerchantClassificationUnassignMutation(productId);
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [reason, setReason] = useState('');
@@ -112,6 +133,7 @@ export default function ProductDetailRoute() {
   const [skuInput, setSkuInput] = useState('');
   const [variantNameInput, setVariantNameInput] = useState('');
   const [stockInput, setStockInput] = useState('');
+  const [selectedTaxonomyId, setSelectedTaxonomyId] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
 
   const product = detailQuery.data;
@@ -123,12 +145,25 @@ export default function ProductDetailRoute() {
   const canEdit =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
   const reasonValid = reason.trim().length >= 10;
+  const taxonomies = taxonomyQuery.data?.taxonomies ?? [];
+  const classifications = classificationsQuery.data?.assignments ?? [];
+  const taxonomyById = new Map(taxonomies.map((taxonomy) => [taxonomy.id, taxonomy]));
+  const assignedTaxonomyIds = new Set(classifications.map((assignment) => assignment.taxonomyId));
+  const availableTaxonomies = taxonomies.filter((taxonomy) => !assignedTaxonomyIds.has(taxonomy.id));
+  const catalogMutationPending =
+    updateMutation.isPending ||
+    createVariantMutation.isPending ||
+    assignClassificationMutation.isPending ||
+    unassignClassificationMutation.isPending;
 
   function openEdit(target: EditTarget, current: MerchantProductDetail) {
     setEditTarget(target);
     setReason('');
     setOutcome(null);
     updateMutation.reset();
+    createVariantMutation.reset();
+    assignClassificationMutation.reset();
+    unassignClassificationMutation.reset();
     if (target.kind === 'details') {
       setNameInput(current.name);
       setDescriptionInput(current.description ?? '');
@@ -148,6 +183,9 @@ export default function ProductDetailRoute() {
     setEditTarget(null);
     setOutcome(null);
     updateMutation.reset();
+    createVariantMutation.reset();
+    assignClassificationMutation.reset();
+    unassignClassificationMutation.reset();
   }
 
   function confirmEdit() {
@@ -207,6 +245,38 @@ export default function ProductDetailRoute() {
         onError: (error) => setOutcome(mutationFailureOutcome(error)),
       });
     }
+    if (editTarget.kind === 'classification-add') {
+      if (!selectedTaxonomyId) return;
+      assignClassificationMutation.mutate(
+        { taxonomyId: selectedTaxonomyId, reason: reason.trim() },
+        {
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Classification added',
+              description: 'The product classification was saved.',
+              auditReference: result.auditReference,
+            }),
+          onError: (error) => setOutcome(mutationFailureOutcome(error)),
+        },
+      );
+    }
+    if (editTarget.kind === 'classification-remove') {
+      unassignClassificationMutation.mutate(
+        { taxonomyId: editTarget.taxonomyId, reason: reason.trim() },
+        {
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Classification removed',
+              description: 'The product classification was removed.',
+              auditReference: result.auditReference,
+              correlationId: result.correlationReference,
+            }),
+          onError: (error) => setOutcome(mutationFailureOutcome(error)),
+        },
+      );
+    }
     if (editTarget.kind === 'status') {
       updateMutation.mutate(
         { status: editTarget.nextStatus, reason: reason.trim() },
@@ -232,6 +302,10 @@ export default function ProductDetailRoute() {
         ? `Edit pricing for ${editTarget.sku}`
         : editTarget?.kind === 'variant-create'
           ? 'Add variant'
+          : editTarget?.kind === 'classification-add'
+            ? 'Add classification'
+            : editTarget?.kind === 'classification-remove'
+              ? `Remove ${editTarget.label}`
         : editTarget?.kind === 'status'
           ? `Mark product as ${editTarget.nextStatus}`
           : '';
@@ -388,6 +462,85 @@ export default function ProductDetailRoute() {
           </MerchantSection>
 
           <MerchantSection
+            title="Classification"
+            description="Optional navigation categories. Classification affects discovery only, not pricing, stock, or publication."
+          >
+            <MerchantCard icon={<ListTree aria-hidden="true" />} title="Product categories">
+              {classificationsQuery.isPending ? (
+                <p className="text-xs text-muted-foreground" role="status">Loading classifications…</p>
+              ) : null}
+              {classificationsQuery.isError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  Classifications are unavailable. Product details remain usable, but classification changes are suppressed.
+                </p>
+              ) : null}
+              {!classificationsQuery.isPending && !classificationsQuery.isError ? (
+                <ul className="grid gap-2">
+                  {classifications.map((assignment) => {
+                    const taxonomy = taxonomyById.get(assignment.taxonomyId);
+                    return (
+                      <li key={assignment.taxonomyId} className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium">{taxonomy?.label ?? 'Unavailable category'}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {taxonomy?.isPlatformOwned ? 'Platform taxonomy' : 'Store taxonomy'} · assigned <ActivityTimestamp value={assignment.assignedAt} />
+                          </p>
+                        </div>
+                        {canEdit && !mutationsSuppressed ? (
+                          <MerchantButton
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEdit({ kind: 'classification-remove', taxonomyId: assignment.taxonomyId, label: taxonomy?.label ?? 'classification' }, product)}
+                          >
+                            Remove
+                          </MerchantButton>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                  {classifications.length === 0 ? (
+                    <li className="text-xs text-muted-foreground">This product is not classified. Classification is optional.</li>
+                  ) : null}
+                </ul>
+              ) : null}
+              {canEdit && !mutationsSuppressed && !classificationsQuery.isError ? (
+                <div className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                  <div className="grid gap-2">
+                    <label className="text-xs font-medium" htmlFor="classification-select">Available category</label>
+                    <Select value={selectedTaxonomyId} onValueChange={setSelectedTaxonomyId}>
+                      <SelectTrigger id="classification-select" className="min-h-11 w-full sm:min-h-7">
+                        <SelectValue placeholder="Select a category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableTaxonomies.map((taxonomy) => (
+                          <SelectItem key={taxonomy.id} value={taxonomy.id}>
+                            {taxonomy.label}{taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {taxonomyQuery.isError ? (
+                      <p className="text-xs text-destructive" role="alert">Categories could not be loaded.</p>
+                    ) : null}
+                    {!taxonomyQuery.isError && availableTaxonomies.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Every visible category is already assigned.</p>
+                    ) : null}
+                  </div>
+                  <MerchantButton
+                    type="button"
+                    variant="outline"
+                    disabled={!selectedTaxonomyId}
+                    onClick={() => openEdit({ kind: 'classification-add' }, product)}
+                  >
+                    Add classification
+                  </MerchantButton>
+                </div>
+              ) : null}
+            </MerchantCard>
+          </MerchantSection>
+
+          <MerchantSection
             title="Media"
             description="Product photos and videos in storefront display order. The first image is the primary visual."
           >
@@ -454,9 +607,9 @@ export default function ProductDetailRoute() {
       {editTarget ? (
         <GovernanceActionDialog
           actionLabel="Save change"
-          confirmDisabled={!reasonValid}
+          confirmDisabled={!reasonValid || (editTarget.kind === 'classification-add' && !selectedTaxonomyId)}
           description="This change is recorded in the catalog audit trail with your reason."
-          isSubmitting={updateMutation.isPending || createVariantMutation.isPending}
+          isSubmitting={catalogMutationPending}
           onConfirm={confirmEdit}
           onOpenChange={closeEdit}
           open
@@ -471,8 +624,10 @@ export default function ProductDetailRoute() {
               value:
                 editTarget.kind === 'status'
                   ? `Product becomes ${editTarget.nextStatus}`
-                  : editTarget.kind === 'variant'
-                    ? 'Variant price and stock update immediately'
+                  : editTarget.kind === 'variant' || editTarget.kind === 'variant-create'
+                    ? 'Variant details update immediately'
+                    : editTarget.kind === 'classification-add' || editTarget.kind === 'classification-remove'
+                      ? 'Navigation classification updates immediately'
                     : 'Product details update immediately',
             },
           ]}
@@ -487,7 +642,7 @@ export default function ProductDetailRoute() {
                   </label>
                   <Input
                     className="min-h-11 sm:min-h-7"
-                    disabled={updateMutation.isPending}
+                    disabled={catalogMutationPending}
                     id="product-name-input"
                     onChange={(event) => setNameInput(event.target.value)}
                     value={nameInput}
@@ -499,7 +654,7 @@ export default function ProductDetailRoute() {
                   </label>
                   <Textarea
                     className="min-h-24"
-                    disabled={updateMutation.isPending}
+                    disabled={catalogMutationPending}
                     id="product-description-input"
                     onChange={(event) => setDescriptionInput(event.target.value)}
                     value={descriptionInput}
@@ -521,7 +676,7 @@ export default function ProductDetailRoute() {
                   </label>
                   <Input
                     className="min-h-11 sm:min-h-7"
-                    disabled={updateMutation.isPending}
+                    disabled={catalogMutationPending}
                     id="variant-price-input"
                     inputMode="decimal"
                     onChange={(event) => setPriceInput(event.target.value)}
@@ -535,7 +690,7 @@ export default function ProductDetailRoute() {
                   </label>
                   <Input
                     className="min-h-11 sm:min-h-7"
-                    disabled={updateMutation.isPending}
+                    disabled={catalogMutationPending}
                     id="variant-stock-input"
                     inputMode="numeric"
                     onChange={(event) => setStockInput(event.target.value)}
@@ -545,6 +700,29 @@ export default function ProductDetailRoute() {
                 </div>
               </div>
             ) : null}
+            {editTarget.kind === 'classification-add' ? (
+              <div className="grid gap-2">
+                <label className="text-xs font-medium" htmlFor="classification-dialog-select">Category</label>
+                <Select value={selectedTaxonomyId} onValueChange={setSelectedTaxonomyId} disabled={assignClassificationMutation.isPending}>
+                  <SelectTrigger id="classification-dialog-select" className="min-h-11 w-full sm:min-h-7">
+                    <SelectValue placeholder="Select a category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableTaxonomies.map((taxonomy) => (
+                      <SelectItem key={taxonomy.id} value={taxonomy.id}>
+                        {taxonomy.label}{taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>Classification changes where the product appears in navigation. It does not change identity, pricing, stock, or publication.</FieldDescription>
+              </div>
+            ) : null}
+            {editTarget.kind === 'classification-remove' ? (
+              <p className="text-xs text-muted-foreground">
+                Removing this classification changes navigation placement only. Historical classification remains reconstructable in the audit trail.
+              </p>
+            ) : null}
             <div className="grid gap-2">
               <label className="text-xs font-medium" htmlFor="product-edit-reason">
                 Governance reason
@@ -552,7 +730,7 @@ export default function ProductDetailRoute() {
               <Textarea
                 aria-describedby="product-edit-reason-help"
                 className="min-h-24"
-                disabled={updateMutation.isPending}
+                disabled={catalogMutationPending}
                 id="product-edit-reason"
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="Enter a reason"

@@ -8,7 +8,7 @@ import { MerchantPage } from './merchant-page';
 import { MerchantPageHeader } from './merchant-page-header';
 import { MerchantSection } from './merchant-section';
 
-describe('admin page primitives', () => {
+describe('merchant page primitives', () => {
   it('composes a mobile-first page container that fills the available desktop width', () => {
     const html = renderToStaticMarkup(
       <MerchantPage>
@@ -27,17 +27,17 @@ describe('admin page primitives', () => {
   it('renders an accessible page header hierarchy and touch-aware action layout', () => {
     const html = renderToStaticMarkup(
       <MerchantPageHeader
-        eyebrow="Platform administration"
-        title="Tenants"
-        description="Govern platform tenants."
-        actions={<button type="button">Create tenant</button>}
+        eyebrow="Merchant workspace"
+        title="Products"
+        description="Manage store products."
+        actions={<button type="button">Create product</button>}
       />,
     );
 
     expect(html).toContain('<h1');
-    expect(html).toContain('Tenants');
-    expect(html).toContain('Platform administration');
-    expect(html).toContain('Govern platform tenants.');
+    expect(html).toContain('Products');
+    expect(html).toContain('Merchant workspace');
+    expect(html).toContain('Manage store products.');
     expect(html).toContain('[&amp;_button]:min-h-11');
     expect(html).toContain('sm:flex-row');
   });
@@ -101,14 +101,14 @@ describe('admin page primitives', () => {
   });
 
   it('uses the primitives in guarded route placeholders without implying live operational status', () => {
-    const html = renderToStaticMarkup(<MerchantRoutePlaceholderPage routeId="tenants" />);
+    const html = renderToStaticMarkup(<MerchantRoutePlaceholderPage routeId="products" />);
 
-    expect(html).toContain('Tenants');
+    expect(html).toContain('Products');
     expect(html).toContain('Route boundary established');
-    expect(html).toContain('Protected administrative area');
+    expect(html).toContain('Protected merchant area');
     expect(html).toContain('Route guarded');
     expect(html).toContain('Implementation pending');
-    expect(html).toContain('Required permission: view:tenants');
+    expect(html).toContain('Required permission: view:catalog');
     expect(html).toContain('Last refreshed');
     expect(html).toContain('Not available');
     expect(html).not.toContain('live platform health');
@@ -117,14 +117,14 @@ describe('admin page primitives', () => {
   it('renders inventory-backed breadcrumbs on detail placeholders without exposing record identifiers', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <MerchantRoutePlaceholderPage routeId="tenant-detail" />
+        <MerchantRoutePlaceholderPage routeId="product-detail" />
       </MemoryRouter>,
     );
 
     expect(html).toContain('aria-label="Breadcrumb"');
-    expect(html).toContain('href="/tenants"');
+    expect(html).toContain('href="/products"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('Tenant detail');
-    expect(html).not.toContain('tenant_123');
+    expect(html).toContain('Product detail');
+    expect(html).not.toContain('product_123');
   });
 });

@@ -1,7 +1,4 @@
 export {
-  TenantProductCreateInputSchema,
-  TenantProductListQuerySchema,
-  TenantProductUpdateInputSchema,
   TenantMediaUploadIntentInputSchema,
   TenantMediaCompleteInputSchema,
   TenantProductMediaAttachInputSchema,

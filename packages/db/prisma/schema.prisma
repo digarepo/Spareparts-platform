@@ -507,6 +507,26 @@ model ProductTaxonomyHistory {
   @@index([tenantId, changedAt])
 }
 
+/// Append-only audit authority for governed catalog product/variant mutations.
+/// Rows are tenant-scoped and immutable; foreign keys are intentionally omitted
+/// so evidence survives future catalog lifecycle operations.
+model CatalogMutationAudit {
+  id             String   @id
+  tenantId       String
+  productId      String
+  variantId      String?
+  action         String
+  actorAccountId String?
+  actorType      String   @default("user")
+  reason         String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, productId])
+  @@index([tenantId, variantId])
+  @@index([tenantId, createdAt])
+}
+
 /// *
 ///  * Audit trail for product publication status changes.
 ///  *
