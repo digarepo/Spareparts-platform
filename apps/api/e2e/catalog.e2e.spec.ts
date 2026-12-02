@@ -334,21 +334,26 @@ describe('Catalog API boundary E2E', () => {
       ['delete', `/catalog/variants/${variantA}/hard`],
     ];
 
-    it('rejects anonymous mutation attempts before service execution', async () => {
-      for (const [method, path] of mutationRoutes) {
-        await request(server)[method as 'post' | 'patch' | 'delete'](path).send({}).expect(401);
-      }
-    });
+    for (const [method, path] of mutationRoutes) {
+      it(`rejects anonymous ${method.toUpperCase()} ${path} before service execution`, async () => {
+        const response = await request(server)[method as 'post' | 'patch' | 'delete'](path).send({});
+        expect(
+          response.status,
+          `${method.toUpperCase()} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,
+        ).toBe(401);
+      });
 
-    it('rejects tenant staff holding view:catalog but not act:catalog', async () => {
-      for (const [method, path] of mutationRoutes) {
-        await request(server)
+      it(`rejects view-only tenant staff for ${method.toUpperCase()} ${path}`, async () => {
+        const response = await request(server)
           [method as 'post' | 'patch' | 'delete'](path)
           .set('authorization', `Bearer ${operationsToken}`)
-          .send({})
-          .expect(403);
-      }
-    });
+          .send({});
+        expect(
+          response.status,
+          `${method.toUpperCase()} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,
+        ).toBe(403);
+      });
+    }
 
     it('rejects non-tenant authenticated mutation attempts', async () => {
       await request(server)
