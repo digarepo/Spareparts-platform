@@ -2,7 +2,7 @@
  * Defines the public `invite/accept` route for staff invitation onboarding.
  *
  * @remarks
- * - **Scope:** platform-admin invitation acceptance, outside the guarded shell.
+ * - **Scope:** merchant-dashboard invitation acceptance, outside the guarded shell.
  * - **Authority:** backend `/auth/invite/accept` — the bearer token from the
  *   invitation link is the credential for this one request.
  * - **Invariants:** the invitee chooses their own password; the raw token is

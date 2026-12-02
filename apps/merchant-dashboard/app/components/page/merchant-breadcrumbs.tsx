@@ -2,7 +2,7 @@
  * Renders administrative breadcrumb hierarchies using the shared shadcn primitives.
  *
  * @remarks
- * - **Scope:** platform-admin navigation presentation.
+ * - **Scope:** merchant-dashboard navigation presentation.
  * - **Authority:** breadcrumb items supplied by the authoritative route inventory or leaf-route record context.
  * - **Invariants:** the current page is never a link, hierarchy order is preserved, and record identifiers are not inferred.
  */

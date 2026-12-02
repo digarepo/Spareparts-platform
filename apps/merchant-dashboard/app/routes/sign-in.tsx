@@ -2,7 +2,7 @@
  * Defines the dedicated `sign-in` route for store staff authentication.
  *
  * @remarks
- * - **Scope:** platform-admin authentication entry point.
+ * - **Scope:** merchant-dashboard authentication entry point.
  * - **Authority:** backend-resolved platform auth state and the IAM login boundary.
  * - **Invariants:** the route renders outside the administrative shell — no sidebar, header, or footer chrome — and authenticated identities are redirected away immediately.
  */

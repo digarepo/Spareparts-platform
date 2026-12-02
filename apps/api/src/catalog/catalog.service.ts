@@ -278,7 +278,12 @@ export class CatalogService {
 
     const limit = filterCriteria.pagination.limit;
     return {
-      products: products.map((product: ProductEntity) => this.mapToProductResponse(product)),
+      products: products.map((product: ProductEntity & { variants?: unknown[] }) => ({
+        ...this.mapToProductResponse(product),
+        variants: (product.variants ?? []).map((variant) =>
+          this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+        ),
+      })),
       pagination: {
         page: Math.floor(filterCriteria.pagination.offset / limit),
         limit,
@@ -940,7 +945,7 @@ export class CatalogService {
     );
 
     this.logger.debug(
-      `Classification assignment created: ${assignment.id} in tenant: ${ctx.tenantId!}`,
+      `Classification assignment created: ${productId}/${request.taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
 
     return assignment;
@@ -1026,7 +1031,14 @@ export class CatalogService {
     );
 
     return {
-      assignments,
+      assignments: assignments.map((assignment: any) => ({
+        productId: assignment.productId,
+        taxonomyId: assignment.taxonomyId,
+        tenantId: assignment.tenantId,
+        assignedAt: assignment.createdAt.toISOString(),
+        assignedBy: null,
+        auditReference: `${assignment.productId}:${assignment.taxonomyId}`,
+      })),
       total: assignments.length,
     };
   }

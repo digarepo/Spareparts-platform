@@ -3,7 +3,7 @@
  *
  * @remarks
  * - **Scope:** tenant
- * - **Authority:** Phase 11 route inventory, adapted from the proven platform-admin model
+ * - **Authority:** Phase 11 route inventory, adapted from the proven merchant-dashboard model
  * - **Invariants:** navigation is fail-closed, detail routes are not navigation items, and no route or feature grants access by implication or wildcard matching.
  */
 
@@ -227,10 +227,10 @@ export function findMerchantRouteByPathname(pathname: string): MerchantRouteDefi
  *
  * @example
  * ```ts
- * const route = getAdminPageRouteById('tenant-detail');
+ * const route = getMerchantPageRouteById('tenant-detail');
  * ```
  */
-export function getAdminPageRouteById(
+export function getMerchantPageRouteById(
   routeId: MerchantPageRouteDefinition['id'],
 ): MerchantPageRouteDefinition | undefined {
   return MERCHANT_ROUTES.find(
@@ -259,7 +259,7 @@ export function getAdminPageRouteById(
 export function getMerchantBreadcrumbsForRoute(
   routeId: MerchantPageRouteDefinition['id'],
 ): MerchantBreadcrumbItem[] {
-  const route = getAdminPageRouteById(routeId);
+  const route = getMerchantPageRouteById(routeId);
   if (!route) return [];
 
   const chain: MerchantPageRouteDefinition[] = [];
@@ -270,7 +270,7 @@ export function getMerchantBreadcrumbsForRoute(
     chain.unshift(current);
     seen.add(current.id);
     current = current.breadcrumbParentId
-      ? getAdminPageRouteById(current.breadcrumbParentId)
+      ? getMerchantPageRouteById(current.breadcrumbParentId)
       : undefined;
   }
 
@@ -298,10 +298,10 @@ export function getMerchantBreadcrumbsForRoute(
  *
  * @example
  * ```ts
- * const sections = getAdminNavigationSections(['view:dashboard', 'view:tenants']);
+ * const sections = getMerchantNavigationSections(['view:dashboard', 'view:tenants']);
  * ```
  */
-export function getAdminNavigationSections(
+export function getMerchantNavigationSections(
   permissions: readonly string[] | ReadonlySet<string> | undefined,
 ): MerchantNavigationSectionWithItems[] {
   return MERCHANT_NAVIGATION_SECTIONS.map((section) => ({
@@ -324,11 +324,11 @@ export function getAdminNavigationSections(
  *
  * @example
  * ```ts
- * const items = getVisibleAdminNavigationItems(user.permissions);
+ * const items = getVisibleMerchantNavigationItems(user.permissions);
  * ```
  */
-export function getVisibleAdminNavigationItems(
+export function getVisibleMerchantNavigationItems(
   permissions: readonly string[] | ReadonlySet<string> | undefined,
 ): MerchantPageRouteDefinition[] {
-  return getAdminNavigationSections(permissions).flatMap((section) => section.items);
+  return getMerchantNavigationSections(permissions).flatMap((section) => section.items);
 }

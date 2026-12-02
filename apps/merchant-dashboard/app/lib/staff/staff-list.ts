@@ -2,7 +2,7 @@
  * Defines read-only staff-directory query contracts, URL parsing, and query composition.
  *
  * @remarks
- * - **Scope:** platform-admin staff directory data access.
+ * - **Scope:** merchant-dashboard staff directory data access.
  * - **Authority:** validated platform staff-list API responses and shareable browser URL state.
  * - **Invariants:** list access is read-only and permission-gated, malformed URL state is ignored, and unavailable backend data is never replaced with fabricated staff.
  */

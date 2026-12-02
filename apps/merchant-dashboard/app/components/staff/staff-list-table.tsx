@@ -2,7 +2,7 @@
  * Provides the read-only responsive platform-staff directory presentation.
  *
  * @remarks
- * - **Scope:** platform-admin staff list presentation.
+ * - **Scope:** merchant-dashboard staff list presentation.
  * - **Authority:** caller-validated staff rows and server pagination/filter state.
  * - **Invariants:** no staff mutation actions exist here, sensitive credentials are never rendered, and server-filtered rows are not locally re-filtered.
  */

@@ -1,5 +1,5 @@
 /**
- * Renders permission-filtered platform-admin navigation from the authoritative route inventory.
+ * Renders permission-filtered merchant-dashboard navigation from the authoritative route inventory.
  *
  * @remarks
  * - **Scope:** platform
@@ -35,7 +35,7 @@ import {
 } from '@spareparts/ui/components/ui/sidebar';
 import { cn } from '@spareparts/ui/lib/utils';
 
-import { getAdminNavigationSections } from '../../lib/navigation';
+import { getMerchantNavigationSections } from '../../lib/navigation';
 
 const navigationIcons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -50,7 +50,7 @@ const navigationIcons: Record<string, LucideIcon> = {
 };
 
 /**
- * Properties for the permission-aware platform-admin sidebar navigation.
+ * Properties for the permission-aware merchant-dashboard sidebar navigation.
  */
 export interface MerchantSidebarNavProps {
   /** Exact backend-provided permission identifiers for the current user. */
@@ -94,7 +94,7 @@ export function MerchantSidebarNav({
   const baseId = useId();
   const location = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
-  const sections = getAdminNavigationSections(permissions);
+  const sections = getMerchantNavigationSections(permissions);
 
   const handleNavigate = () => {
     if (isMobile) setOpenMobile(false);

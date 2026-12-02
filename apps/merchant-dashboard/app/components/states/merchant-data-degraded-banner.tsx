@@ -2,7 +2,7 @@
  * Connects normalized administrative data degradation to the shared banner presentation.
  *
  * @remarks
- * - **Scope:** platform-admin degraded-data presentation.
+ * - **Scope:** merchant-dashboard degraded-data presentation.
  * - **Authority:** caller-supplied degradation state and verified query timestamps.
  * - **Invariants:** hidden or absent degradation renders nothing; stale timestamps are never fabricated.
  */

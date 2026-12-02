@@ -61,12 +61,12 @@ interface TaxonomyEntity {
 }
 
 interface ClassificationAssignmentEntity {
-  id: string;
   productId: string;
   taxonomyId: string;
   tenantId: string;
-  assignedAt: Date;
-  assignedBy: string;
+  assignedAt: string;
+  assignedBy: string | null;
+  auditReference: string;
 }
 
 interface VariantEntity {
@@ -538,15 +538,38 @@ export class CatalogRepository {
     );
 
     const prisma = this.prisma.db;
+    const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const assignment = await (prisma as any).productTaxonomyAssignment.create({
-      data: {
-        ...assignmentData,
-        tenantId: ctx.tenantId,
-      },
-    });
+    const [assignment, history] = await (prisma as any).$transaction([
+      (prisma as any).productTaxonomy.create({
+        data: {
+          productId: assignmentData.productId,
+          taxonomyId: assignmentData.taxonomyId,
+          tenantId: ctx.tenantId,
+        },
+      }),
+      (prisma as any).productTaxonomyHistory.create({
+        data: {
+          id: generateULID(),
+          productId: assignmentData.productId,
+          taxonomyId: assignmentData.taxonomyId,
+          tenantId: ctx.tenantId,
+          action: 'assign',
+          changedBy,
+          actorType: ctx.actor.kind,
+          reason: assignmentData.reason ?? null,
+        },
+      }),
+    ]);
 
-    return assignment;
+    return {
+      productId: assignment.productId,
+      taxonomyId: assignment.taxonomyId,
+      tenantId: assignment.tenantId,
+      assignedAt: assignment.createdAt.toISOString(),
+      assignedBy: changedBy,
+      auditReference: history.id,
+    };
   }
 
   /**
@@ -572,7 +595,7 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const assignment = await (prisma as any).productTaxonomyAssignment.findFirst({
+    const assignment = await (prisma as any).productTaxonomy.findFirst({
       where: {
         productId,
         taxonomyId,
@@ -599,21 +622,37 @@ export class CatalogRepository {
     productId: string,
     taxonomyId: string,
     ctx: RequestContext,
+    reason?: string,
   ): Promise<void> {
     this.logger.debug(
       `Deleting classification assignment for product: ${productId} and taxonomy: ${taxonomyId}`,
     );
 
     const prisma = this.prisma.db;
+    const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    await (prisma as any).productTaxonomyAssignment.delete({
-      where: {
-        productId_taxonomyId: {
+    await (prisma as any).$transaction([
+      (prisma as any).productTaxonomy.delete({
+        where: {
+          productId_taxonomyId: {
+            productId,
+            taxonomyId,
+          },
+        },
+      }),
+      (prisma as any).productTaxonomyHistory.create({
+        data: {
+          id: generateULID(),
           productId,
           taxonomyId,
+          tenantId: ctx.tenantId,
+          action: 'unassign',
+          changedBy,
+          actorType: ctx.actor.kind,
+          reason: reason ?? null,
         },
-      },
-    });
+      }),
+    ]);
   }
 
   /**
@@ -632,7 +671,7 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const assignments = await (prisma as any).productTaxonomyAssignment.findMany({
+    const assignments = await (prisma as any).productTaxonomy.findMany({
       where: {
         productId,
         tenantId: ctx.tenantId,
@@ -1190,14 +1229,7 @@ export class CatalogRepository {
   private mapToClassificationAssignmentResponse(
     assignment: ClassificationAssignmentEntity,
   ): ClassificationAssignmentResponse {
-    return {
-      id: assignment.id,
-      productId: assignment.productId,
-      taxonomyId: assignment.taxonomyId,
-      tenantId: assignment.tenantId,
-      assignedAt: assignment.assignedAt,
-      assignedBy: assignment.assignedBy,
-    };
+    return assignment;
   }
 
   /**

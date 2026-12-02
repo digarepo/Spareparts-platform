@@ -101,8 +101,14 @@ export const CatalogProductMutationResponseSchema = z.object({
 });
 export type CatalogProductMutationResponse = z.infer<typeof CatalogProductMutationResponseSchema>;
 
+/** Product list row with sellable-configuration summary for merchant and storefront cards. */
+export const ProductListItemSchema = ProductSchema.extend({
+  variants: z.array(VariantSchema).optional(),
+});
+export type ProductListItem = z.infer<typeof ProductListItemSchema>;
+
 export const ProductListResponseSchema = z.object({
-  products: z.array(ProductResponseSchema),
+  products: z.array(ProductListItemSchema),
   pagination: z.object({
     page: z.number().int().nonnegative(),
     limit: z.number().int().positive(),

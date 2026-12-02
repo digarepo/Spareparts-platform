@@ -34,7 +34,7 @@ import { MerchantRouteErrorBoundary } from '../components/states/merchant-route-
 import { ActivityTimestamp } from '@spareparts/ui';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
-import { getAdminRouteMeta } from '../lib/navigation';
+import { getMerchantRouteMeta } from '../lib/navigation';
 import { statusVariant } from '../lib/status';
 import {
   useMerchantStaffActionMutation,

@@ -122,3 +122,28 @@ export function useMerchantProductUpdateMutation(productId: string) {
     },
   });
 }
+
+/** Creates one additional sellable variant for an existing product. */
+export function useMerchantVariantCreateMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { sku: string; name: string; price: number | null; stock: number | null; reason: string }) => {
+      const response = await apiClient.post(
+        '/catalog/variants',
+        {
+          productId,
+          sku: input.sku,
+          name: input.name,
+          price: input.price ?? undefined,
+          quantity: input.stock ?? undefined,
+          reason: input.reason,
+        },
+        { schema: CanonicalProductMutationResponseSchema, auth: 'required' },
+      );
+      return TenantProductUpdateResponseSchema.parse(toMerchantMutationResponse(response));
+    },
+    onSuccess: async () => {
+      await invalidateCatalogQueries(queryClient, productId);
+    },
+  });
+}

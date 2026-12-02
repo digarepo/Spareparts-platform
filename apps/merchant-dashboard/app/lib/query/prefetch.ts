@@ -2,7 +2,7 @@ import type { QueryExecuteOptions, QueryClient } from '@tanstack/react-query';
 import type { ClientLoaderFunctionArgs } from 'react-router';
 
 import { ApiError, ContractValidationError } from '../api';
-import { getAdminQueryClient } from './query-client';
+import { getMerchantQueryClient } from './query-client';
 
 export type MerchantPrefetchQuery = QueryExecuteOptions;
 
@@ -17,7 +17,7 @@ export class MerchantRouteLoadError extends Error {
   readonly correlationId?: string;
 
   constructor(init: { status?: number; code: string; correlationId?: string }) {
-    super('Administrative data could not be loaded safely.');
+    super('Merchant data could not be loaded safely.');
     this.name = 'MerchantRouteLoadError';
     this.status = init.status;
     this.code = init.code;
@@ -25,7 +25,7 @@ export class MerchantRouteLoadError extends Error {
   }
 }
 
-export function toAdminRouteLoadError(error: unknown): MerchantRouteLoadError {
+export function toMerchantRouteLoadError(error: unknown): MerchantRouteLoadError {
   if (error instanceof MerchantRouteLoadError) return error;
 
   if (error instanceof ApiError) {
@@ -46,9 +46,9 @@ export function toAdminRouteLoadError(error: unknown): MerchantRouteLoadError {
   return new MerchantRouteLoadError({ code: 'UNKNOWN_ROUTE_LOAD_FAILURE' });
 }
 
-export async function runAdminRoutePrefetch(
+export async function runMerchantRoutePrefetch(
   plan: MerchantRoutePrefetchPlan,
-  client: QueryClient = getAdminQueryClient(),
+  client: QueryClient = getMerchantQueryClient(),
 ): Promise<void> {
   const warmupRequests = (plan.warmup ?? []).map((query) =>
     client
@@ -63,16 +63,16 @@ export async function runAdminRoutePrefetch(
       ...(plan.blocking ?? []).map((query) => client.query(query).then(() => undefined)),
     ]);
   } catch (error) {
-    throw toAdminRouteLoadError(error);
+    throw toMerchantRouteLoadError(error);
   }
 }
 
 export function createMerchantPrefetchLoader(
   createPlan: (args: ClientLoaderFunctionArgs) => MerchantRoutePrefetchPlan,
-  client: QueryClient = getAdminQueryClient(),
+  client: QueryClient = getMerchantQueryClient(),
 ): (args: ClientLoaderFunctionArgs) => Promise<null> {
   return async (args) => {
-    await runAdminRoutePrefetch(createPlan(args), client);
+    await runMerchantRoutePrefetch(createPlan(args), client);
     return null;
   };
 }

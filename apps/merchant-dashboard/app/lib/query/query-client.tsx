@@ -17,7 +17,7 @@ export const MERCHANT_QUERY_STALE_TIME = {
   profile: 30_000,
 } as const;
 
-export function shouldRetryAdminQuery(failureCount: number, error: unknown): boolean {
+export function shouldRetryMerchantQuery(failureCount: number, error: unknown): boolean {
   if (error instanceof ContractValidationError) return false;
 
   if (error instanceof ApiError) {
@@ -28,13 +28,13 @@ export function shouldRetryAdminQuery(failureCount: number, error: unknown): boo
   return failureCount < 1;
 }
 
-export function createAdminQueryClient(): QueryClient {
+export function createMerchantQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 0,
         gcTime: 5 * 60_000,
-        retry: shouldRetryAdminQuery,
+        retry: shouldRetryMerchantQuery,
         refetchOnWindowFocus: false,
         refetchOnReconnect: true,
       },
@@ -47,21 +47,21 @@ export function createAdminQueryClient(): QueryClient {
 
 let browserAdminQueryClient: QueryClient | undefined;
 
-export function getAdminQueryClient(): QueryClient {
-  browserAdminQueryClient ??= createAdminQueryClient();
+export function getMerchantQueryClient(): QueryClient {
+  browserAdminQueryClient ??= createMerchantQueryClient();
   return browserAdminQueryClient;
 }
 
-export function scheduleAdminQueryCacheClear(client: QueryClient = getAdminQueryClient()): void {
+export function scheduleMerchantQueryCacheClear(client: QueryClient = getMerchantQueryClient()): void {
   setTimeout(() => client.clear(), 0);
 }
 
 export function MerchantQueryProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(() => getAdminQueryClient());
+  const [client] = useState(() => getMerchantQueryClient());
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
 addApiUnauthorizedHandler(() => {
   clearStoredAuthTokens();
-  scheduleAdminQueryCacheClear();
+  scheduleMerchantQueryCacheClear();
 });

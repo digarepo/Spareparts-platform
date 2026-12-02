@@ -977,7 +977,7 @@ export class CatalogController {
     try {
       const assignment = await this.catalogService.assignProductToTaxonomy(productId, request, ctx);
       this.logger.log(
-        `Classification assignment created: ${assignment.id} in tenant: ${ctx.tenantId}`,
+        `Classification assignment created: ${assignment.productId}/${assignment.taxonomyId} in tenant: ${ctx.tenantId}`,
       );
       return assignment;
     } catch (error) {

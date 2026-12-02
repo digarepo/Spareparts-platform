@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PlatformSignInForm } from './platform-sign-in-form';
+import { MerchantSignInForm } from './merchant-sign-in-form';
 import { MerchantAuthContext } from '../../lib/auth/merchant-auth-context';
 import { apiClient } from '../../lib/api';
 
@@ -29,7 +29,7 @@ async function renderForm() {
           clearLocalSession: vi.fn(),
         }}
       >
-        <PlatformSignInForm />
+        <MerchantSignInForm />
       </MerchantAuthContext.Provider>,
     ),
   );
@@ -52,7 +52,7 @@ async function submit(container: HTMLElement) {
   });
 }
 
-describe('platform sign-in form', () => {
+describe('merchant sign-in form', () => {
   it('uses accessible Zod errors instead of native validation and focuses the first invalid input', async () => {
     const post = vi.spyOn(apiClient, 'post');
     const container = await renderForm();
@@ -96,7 +96,7 @@ describe('platform sign-in form', () => {
     await submit(container);
     expect(post).toHaveBeenCalledWith(
       '/auth/login',
-      { email: 'admin@example.com', password: ' secret ', scopeCode: 'platform' },
+      { email: 'admin@example.com', password: ' secret ', scopeCode: 'tenant' },
       expect.anything(),
     );
     expect(container.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);

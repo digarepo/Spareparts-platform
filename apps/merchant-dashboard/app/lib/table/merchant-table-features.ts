@@ -2,7 +2,7 @@
  * Defines the shared TanStack Table feature set and column metadata contract for admin data tables.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** route-owned column definitions and data; this module never fetches or infers data.
  * - **Invariants:** features are registered explicitly, row processing is predictable, and responsive metadata is presentational only.
  */

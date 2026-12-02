@@ -2,7 +2,7 @@
  * Presents honest data-freshness metadata for administrative data sets.
  *
  * @remarks
- * - **Scope:** platform-admin operational metadata.
+ * - **Scope:** merchant-dashboard operational metadata.
  * - **Authority:** caller-supplied query or backend timestamps only.
  * - **Invariants:** missing or invalid timestamps are shown as unavailable and are never guessed.
  */

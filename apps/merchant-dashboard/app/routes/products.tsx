@@ -29,7 +29,7 @@ import {
   MerchantButton,
 } from '../components/page';
 import { MerchantProductListTable } from '../components/catalog';
-import { getAdminRouteMeta } from '../lib/navigation';
+import { getMerchantRouteMeta } from '../lib/navigation';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
   merchantProductListQueryOptions,
@@ -44,7 +44,7 @@ import { can, useMerchantAuth } from '../lib/auth';
  * Provides document metadata for the products route.
  */
 export function meta(_: Route.MetaArgs) {
-  return getAdminRouteMeta('products');
+  return getMerchantRouteMeta('products');
 }
 
 /**

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { addApiUnauthorizedHandler } from '../api';
-import { scheduleAdminQueryCacheClear } from '../query/query-client';
+import { scheduleMerchantQueryCacheClear } from '../query/query-client';
 import { MerchantAuthContext } from './merchant-auth-context';
 import { resolveMerchantAuth } from './resolve-merchant-auth';
 import { clearStoredAuthTokens, storedAccessTokenExpiryMs } from './session-storage';
@@ -15,7 +15,7 @@ export function MerchantAuthProvider({ children }: { children: ReactNode }) {
 
   const applyAuthState = useCallback(
     (nextState: MerchantAuthState) => {
-      if (nextState.status === 'unauthenticated') scheduleAdminQueryCacheClear(queryClient);
+      if (nextState.status === 'unauthenticated') scheduleMerchantQueryCacheClear(queryClient);
       setState(nextState);
     },
     [queryClient],
@@ -35,7 +35,7 @@ export function MerchantAuthProvider({ children }: { children: ReactNode }) {
 
   const clearLocalSession = useCallback(() => {
     clearStoredAuthTokens();
-    scheduleAdminQueryCacheClear(queryClient);
+    scheduleMerchantQueryCacheClear(queryClient);
     setState({ status: 'unauthenticated' });
   }, [queryClient]);
 

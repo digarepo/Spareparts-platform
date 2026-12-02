@@ -14,7 +14,7 @@ import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import {
   getMerchantBreadcrumbsForRoute,
-  getAdminPageRouteById,
+  getMerchantPageRouteById,
   type MerchantPageRouteDefinition,
 } from '../../lib/navigation';
 import { MerchantBreadcrumbs } from './merchant-breadcrumbs';
@@ -54,8 +54,8 @@ export interface MerchantRoutePlaceholderPageProps {
  * operational data and explicit degraded states.
  */
 export function MerchantRoutePlaceholderPage({ routeId }: MerchantRoutePlaceholderPageProps) {
-  const route = getAdminPageRouteById(routeId);
-  if (!route) throw new Error(`Unknown admin route identifier: ${routeId}`);
+  const route = getMerchantPageRouteById(routeId);
+  if (!route) throw new Error(`Unknown merchant route identifier: ${routeId}`);
   const breadcrumbs = getMerchantBreadcrumbsForRoute(routeId);
   const previewVariant =
     routeId === 'tenants' || routeId === 'staff' || routeId === 'audit' ? routeId : undefined;

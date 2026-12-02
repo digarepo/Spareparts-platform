@@ -2,7 +2,7 @@
  * Provides the shared presentation primitive for partial, stale, and unavailable data states.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** caller-supplied safe copy, timestamps, references, and recovery actions.
  * - **Invariants:** degradation is explicit, meaning is textual as well as visual, and silent fallback is impossible.
  */

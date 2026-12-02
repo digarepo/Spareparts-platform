@@ -4,27 +4,27 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { apiClient, ApiError, ContractValidationError } from '../api';
-import { adminQueryKeys } from './keys';
+import { merchantQueryKeys } from './keys';
 import {
   MerchantRouteLoadError,
   createMerchantPrefetchLoader,
-  runAdminRoutePrefetch,
-  toAdminRouteLoadError,
+  runMerchantRoutePrefetch,
+  toMerchantRouteLoadError,
 } from './prefetch';
-import { createAdminQueryClient, getAdminQueryClient } from './query-client';
+import { createMerchantQueryClient, getMerchantQueryClient } from './query-client';
 
-describe('getAdminQueryClient', () => {
+describe('getMerchantQueryClient', () => {
   it('reuses one browser query client for route loaders and the React provider', () => {
-    expect(getAdminQueryClient()).toBe(getAdminQueryClient());
+    expect(getMerchantQueryClient()).toBe(getMerchantQueryClient());
   });
 });
 
-describe('runAdminRoutePrefetch', () => {
+describe('runMerchantRoutePrefetch', () => {
   it('loads blocking queries into the shared cache without returning privileged data', async () => {
-    const client = createAdminQueryClient();
-    const queryKey = [...adminQueryKeys.systemHealth(), 'blocking-test'] as const;
+    const client = createMerchantQueryClient();
+    const queryKey = [...merchantQueryKeys.dashboard(), 'blocking-test'] as const;
 
-    const result = await runAdminRoutePrefetch(
+    const result = await runMerchantRoutePrefetch(
       {
         blocking: [
           {
@@ -41,17 +41,17 @@ describe('runAdminRoutePrefetch', () => {
   });
 
   it('clears the shared query cache when a blocking request cannot authenticate', async () => {
-    const client = getAdminQueryClient();
-    const cachedKey = [...adminQueryKeys.tenants(), 'prefetch-auth-loss-cache-test'] as const;
+    const client = getMerchantQueryClient();
+    const cachedKey = [...merchantQueryKeys.products(), 'prefetch-auth-loss-cache-test'] as const;
     client.setQueryData(cachedKey, { privileged: true });
 
     await expect(
-      runAdminRoutePrefetch(
+      runMerchantRoutePrefetch(
         {
           blocking: [
             {
-              queryKey: [...adminQueryKeys.tenants(), 'prefetch-auth-loss-request-test'] as const,
-              queryFn: () => apiClient.get('/tenants', { auth: 'required', schema: z.unknown() }),
+              queryKey: [...merchantQueryKeys.products(), 'prefetch-auth-loss-request-test'] as const,
+              queryFn: () => apiClient.get('/catalog/products', { auth: 'required', schema: z.unknown() }),
               retry: false,
             },
           ],
@@ -65,14 +65,14 @@ describe('runAdminRoutePrefetch', () => {
   });
 
   it('does not fail route loading for non-critical warmup query failures', async () => {
-    const client = createAdminQueryClient();
+    const client = createMerchantQueryClient();
 
     await expect(
-      runAdminRoutePrefetch(
+      runMerchantRoutePrefetch(
         {
           warmup: [
             {
-              queryKey: [...adminQueryKeys.dashboard(), 'warmup-failure-test'] as const,
+              queryKey: [...merchantQueryKeys.dashboard(), 'warmup-failure-test'] as const,
               queryFn: async () => {
                 throw new Error('warmup failed');
               },
@@ -86,7 +86,7 @@ describe('runAdminRoutePrefetch', () => {
   });
 
   it('wraps blocking API failures in a safe route load error', async () => {
-    const client = createAdminQueryClient();
+    const client = createMerchantQueryClient();
     const backendError = new ApiError({
       status: 503,
       code: 'HTTP_503',
@@ -97,11 +97,11 @@ describe('runAdminRoutePrefetch', () => {
 
     let thrown: unknown;
     try {
-      await runAdminRoutePrefetch(
+      await runMerchantRoutePrefetch(
         {
           blocking: [
             {
-              queryKey: [...adminQueryKeys.dashboard(), 'blocking-failure-test'] as const,
+              queryKey: [...merchantQueryKeys.dashboard(), 'blocking-failure-test'] as const,
               queryFn: async () => {
                 throw backendError;
               },
@@ -117,7 +117,7 @@ describe('runAdminRoutePrefetch', () => {
 
     expect(thrown).toBeInstanceOf(MerchantRouteLoadError);
     expect(thrown).toMatchObject({
-      message: 'Administrative data could not be loaded safely.',
+      message: 'Merchant data could not be loaded safely.',
       status: 503,
       code: 'HTTP_503',
       correlationId: 'corr-prefetch-1',
@@ -127,7 +127,7 @@ describe('runAdminRoutePrefetch', () => {
   });
 
   it('maps contract failures to a safe route load error code', () => {
-    const error = toAdminRouteLoadError(new ContractValidationError('bad shape', 'corr-contract'));
+    const error = toMerchantRouteLoadError(new ContractValidationError('bad shape', 'corr-contract'));
 
     expect(error).toMatchObject({
       code: 'CONTRACT_VALIDATION_FAILED',
@@ -138,8 +138,8 @@ describe('runAdminRoutePrefetch', () => {
 
 describe('createMerchantPrefetchLoader', () => {
   it('builds a client loader that returns no serialized privileged payload', async () => {
-    const client = createAdminQueryClient();
-    const queryKey = [...adminQueryKeys.systemHealth(), 'loader-test'] as const;
+    const client = createMerchantQueryClient();
+    const queryKey = [...merchantQueryKeys.dashboard(), 'loader-test'] as const;
     const loader = createMerchantPrefetchLoader(
       ({ request }) => ({
         blocking: [

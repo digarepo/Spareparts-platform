@@ -25,7 +25,7 @@ import { MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSectio
 import { MerchantStaffListTable } from '../components/staff';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
-import { getAdminRouteMeta } from '../lib/navigation';
+import { getMerchantRouteMeta } from '../lib/navigation';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
   merchantStaffInviteRequestSchema,
@@ -44,7 +44,7 @@ import {
  * @returns Inventory-backed title and description metadata.
  */
 export function meta(_: Route.MetaArgs) {
-  return getAdminRouteMeta('staff');
+  return getMerchantRouteMeta('staff');
 }
 
 /**

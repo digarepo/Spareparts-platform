@@ -341,12 +341,12 @@ describe('CatalogController', () => {
         };
 
         const expectedAssignment = {
-          id: 'assignment-id',
           productId,
           taxonomyId: 'test-taxonomy-id',
           tenantId: 'test-tenant-id',
-          assignedAt: new Date(),
+          assignedAt: new Date().toISOString(),
           assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
         };
 
         vi.spyOn(service, 'assignProductToTaxonomy').mockResolvedValue(expectedAssignment);
@@ -401,24 +401,24 @@ describe('CatalogController', () => {
               request: { productId: 'product-1', taxonomyId: 'taxonomy-1' },
               success: true,
               assignment: {
-                id: 'assignment-1',
                 productId: 'product-1',
                 taxonomyId: 'taxonomy-1',
                 tenantId: 'test-tenant-id',
-                assignedAt: new Date(),
+                assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
               },
             },
             {
               request: { productId: 'product-2', taxonomyId: 'taxonomy-2' },
               success: true,
               assignment: {
-                id: 'assignment-2',
                 productId: 'product-2',
                 taxonomyId: 'taxonomy-2',
                 tenantId: 'test-tenant-id',
-                assignedAt: new Date(),
+                assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
               },
             },
           ],

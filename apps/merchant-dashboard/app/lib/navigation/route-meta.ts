@@ -1,21 +1,21 @@
 /**
- * Builds conservative document metadata for inventory-backed platform-admin routes.
+ * Builds conservative document metadata for inventory-backed merchant-dashboard routes.
  *
  * @remarks
  * Detail-route metadata intentionally uses stable route titles rather than record identifiers,
  * avoiding unnecessary exposure of path parameters in browser history or shared screenshots.
  */
 
-import { getAdminPageRouteById, type MerchantPageRouteDefinition } from './route-inventory';
+import { getMerchantPageRouteById, type MerchantPageRouteDefinition } from './route-inventory';
 
 /**
- * Formats a page title using the consistent platform-admin document-title suffix.
+ * Formats a page title using the consistent merchant-dashboard document-title suffix.
  *
  * @param title - Inventory-backed page title without the application suffix.
  * @returns The complete document title.
  */
-export function formatAdminDocumentTitle(title: string) {
-  return `${title} | Platform Administration`;
+export function formatMerchantDocumentTitle(title: string) {
+  return `${title} | Merchant Dashboard`;
 }
 
 /**
@@ -29,16 +29,16 @@ export function formatAdminDocumentTitle(title: string) {
  * @example
  * ```ts
  * export function meta() {
- *   return getAdminRouteMeta('tenants');
+ *   return getMerchantRouteMeta('tenants');
  * }
  * ```
  */
-export function getAdminRouteMeta(routeId: MerchantPageRouteDefinition['id']) {
-  const route = getAdminPageRouteById(routeId);
-  if (!route) throw new Error(`Unknown admin route identifier: ${routeId}`);
+export function getMerchantRouteMeta(routeId: MerchantPageRouteDefinition['id']) {
+  const route = getMerchantPageRouteById(routeId);
+  if (!route) throw new Error(`Unknown merchant route identifier: ${routeId}`);
 
   return [
-    { title: formatAdminDocumentTitle(route.title) },
+    { title: formatMerchantDocumentTitle(route.title) },
     { name: 'description', content: route.description },
   ];
 }

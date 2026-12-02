@@ -6,12 +6,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ApiError, ContractValidationError } from '../api';
-import { adminQueryKeys } from './keys';
+import { merchantQueryKeys } from './keys';
 import {
-  ADMIN_QUERY_STALE_TIME,
+  MERCHANT_QUERY_STALE_TIME,
   MerchantQueryProvider,
-  createAdminQueryClient,
-  shouldRetryAdminQuery,
+  createMerchantQueryClient,
+  shouldRetryMerchantQuery,
 } from './query-client';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,16 +20,16 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('createAdminQueryClient', () => {
+describe('createMerchantQueryClient', () => {
   it('uses conservative admin query defaults', () => {
-    const client = createAdminQueryClient();
+    const client = createMerchantQueryClient();
     const options = client.getDefaultOptions();
 
     expect(options.queries?.staleTime).toBe(0);
     expect(options.queries?.gcTime).toBe(5 * 60_000);
     expect(options.queries?.refetchOnWindowFocus).toBe(false);
     expect(options.queries?.refetchOnReconnect).toBe(true);
-    expect(options.queries?.retry).toBe(shouldRetryAdminQuery);
+    expect(options.queries?.retry).toBe(shouldRetryMerchantQuery);
     expect(options.mutations?.retry).toBe(0);
   });
 
@@ -42,26 +42,26 @@ describe('createAdminQueryClient', () => {
     });
     const contractError = new ContractValidationError('Invalid shape');
 
-    expect(shouldRetryAdminQuery(0, forbidden)).toBe(false);
-    expect(shouldRetryAdminQuery(0, missingToken)).toBe(false);
-    expect(shouldRetryAdminQuery(0, contractError)).toBe(false);
+    expect(shouldRetryMerchantQuery(0, forbidden)).toBe(false);
+    expect(shouldRetryMerchantQuery(0, missingToken)).toBe(false);
+    expect(shouldRetryMerchantQuery(0, contractError)).toBe(false);
   });
 
   it('allows at most one retry for transient server or network failures', () => {
     const serverError = new ApiError({ status: 503, code: 'HTTP_503', message: 'Unavailable' });
     const networkError = new ApiError({ status: 0, code: 'NETWORK_ERROR', message: 'Offline' });
 
-    expect(shouldRetryAdminQuery(0, serverError)).toBe(true);
-    expect(shouldRetryAdminQuery(1, serverError)).toBe(false);
-    expect(shouldRetryAdminQuery(0, networkError)).toBe(true);
-    expect(shouldRetryAdminQuery(1, networkError)).toBe(false);
+    expect(shouldRetryMerchantQuery(0, serverError)).toBe(true);
+    expect(shouldRetryMerchantQuery(1, serverError)).toBe(false);
+    expect(shouldRetryMerchantQuery(0, networkError)).toBe(true);
+    expect(shouldRetryMerchantQuery(1, networkError)).toBe(false);
   });
 
   it('executes and deduplicates concurrent queries on the created client', async () => {
-    const client = createAdminQueryClient();
+    const client = createMerchantQueryClient();
     let executions = 0;
     const options = {
-      queryKey: adminQueryKeys.dashboard(),
+      queryKey: merchantQueryKeys.dashboard(),
       queryFn: async () => {
         executions += 1;
         return { status: 'ok' };
@@ -83,8 +83,8 @@ describe('MerchantQueryProvider', () => {
 
     function Probe() {
       const query = useQuery({
-        queryKey: adminQueryKeys.systemHealth(),
-        staleTime: ADMIN_QUERY_STALE_TIME.systemHealth,
+        queryKey: merchantQueryKeys.dashboard(),
+        staleTime: MERCHANT_QUERY_STALE_TIME.systemHealth,
         queryFn: () => ({ status: 'ok' }),
         initialData: { status: 'ok' },
       });

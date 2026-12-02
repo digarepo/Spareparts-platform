@@ -2,7 +2,7 @@
  * Centralizes authenticated administrative API transport, correlation, and contract validation.
  *
  * @remarks
- * - **Scope:** platform-admin client transport.
+ * - **Scope:** merchant-dashboard client transport.
  * - **Authority:** backend API responses and validated client request configuration.
  * - **Invariants:** authenticated failures are normalized safely, correlation identifiers are preserved, and response contracts cannot be bypassed.
  */

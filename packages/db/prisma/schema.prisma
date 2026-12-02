@@ -25,6 +25,7 @@ model Tenant {
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   products               Product[]
+  taxonomies             Taxonomy[]
   memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
   governanceEvents       TenantGovernanceEvent[]
@@ -396,13 +397,26 @@ model Taxonomy {
   ///    * Metadata for taxonomy node (config, rules, etc.).
   metadata  Json?
   /// *
+  ///    * Owning tenant for tenant-defined internal classifications.
+  ///    * Null means platform-owned shared taxonomy.
+  tenantId  String?
+  /// *
+  ///    * Whether this node is governed as shared platform taxonomy.
+  isPlatformOwned Boolean       @default(true)
+  /// *
+  ///    * Soft deletion preserves historical classification meaning.
+  deletedAt DateTime?
+  /// *
   ///    * Standard audit timestamps.
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
   products  ProductTaxonomy[]
   parent    Taxonomy?         @relation("TaxonomyHierarchy", fields: [parentId], references: [id])
   children  Taxonomy[]        @relation("TaxonomyHierarchy")
+  tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, parentId])
+  @@index([isPlatformOwned])
   @@index([parentId])
   @@index([sortOrder])
 }

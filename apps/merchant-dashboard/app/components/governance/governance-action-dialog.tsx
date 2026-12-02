@@ -2,7 +2,7 @@
  * Provides the standard confirmation surface for platform governance actions.
  *
  * @remarks
- * - **Scope:** platform-admin governance-action confirmation and outcome presentation.
+ * - **Scope:** merchant-dashboard governance-action confirmation and outcome presentation.
  * - **Authority:** the caller owns permission checks, mutation execution, and outcome normalization.
  * - **Invariants:** actions are explicit, scope and required permission are visible, high-risk actions can require exact typed confirmation, cancel/close remains available, and no backend error payload is rendered directly.
  */

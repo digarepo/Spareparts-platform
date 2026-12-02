@@ -31,6 +31,7 @@ import { TaxonomyIdSchema } from './taxonomy.schema';
 export const ClassificationAssignRequestSchema = z.object({
   productId: ProductIdSchema,
   taxonomyId: TaxonomyIdSchema,
+  reason: z.string().trim().min(10).max(500).optional(),
 });
 export type ClassificationAssignRequest = z.infer<typeof ClassificationAssignRequestSchema>;
 
@@ -65,12 +66,12 @@ export type ClassificationUnassignRequest = z.infer<typeof ClassificationUnassig
  * - Preserves historical context
  */
 export const ClassificationAssignmentResponseSchema = z.object({
-  id: z.string().ulid(),
   productId: ProductIdSchema,
   taxonomyId: TaxonomyIdSchema,
   tenantId: z.string(),
-  assignedAt: z.date(),
-  assignedBy: z.string(), // Actor ID
+  assignedAt: z.iso.datetime(),
+  assignedBy: z.string().nullable(),
+  auditReference: z.string().min(1),
 });
 export type ClassificationAssignmentResponse = z.infer<
   typeof ClassificationAssignmentResponseSchema

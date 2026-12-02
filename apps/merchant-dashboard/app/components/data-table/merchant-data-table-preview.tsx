@@ -2,7 +2,7 @@
  * Provides clearly labeled synthetic data-table examples for local development review.
  *
  * @remarks
- * - **Scope:** platform-admin development preview only.
+ * - **Scope:** merchant-dashboard development preview only.
  * - **Authority:** static non-sensitive fixture rows owned by this module.
  * - **Invariants:** examples are explicitly synthetic, never fetched, and never presented as live operational records.
  */

@@ -1,5 +1,5 @@
 /**
- * Renders the authenticated staff user menu in the platform-admin shell header.
+ * Renders the authenticated staff user menu in the merchant-dashboard shell header.
  *
  * @remarks
  * Sign out revokes the server session via `/auth/logout` (best effort — a failed

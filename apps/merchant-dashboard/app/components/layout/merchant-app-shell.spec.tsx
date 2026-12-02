@@ -170,7 +170,7 @@ describe('MerchantAppShell', () => {
         identityId: 'dev-preview-platform-identity',
         accountId: 'dev-preview-platform-account',
         scope: 'platform',
-        roles: ['dev-preview-platform-admin'],
+        roles: ['dev-preview-merchant-dashboard'],
         permissions: ['view:tenants'],
       },
     });

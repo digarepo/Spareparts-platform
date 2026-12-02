@@ -1,5 +1,5 @@
 /**
- * Renders the responsive platform-admin shell header.
+ * Renders the responsive merchant-dashboard shell header.
  *
  * @remarks
  * The platform-scope indicator is always visible and cannot be dismissed. Navigation opening,

@@ -2,7 +2,7 @@
  * Provides reusable row-action menus and action-column construction for admin data tables.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** route-owned action labels, availability, confirmation flows, and handlers.
  * - **Invariants:** row actions are explicit, keyboard-accessible, never fetched by the table, and destructive actions are only visual entry points to route-owned confirmation flows.
  */

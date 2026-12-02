@@ -1,8 +1,8 @@
 /**
- * Provides reusable URL-backed filter controls for platform-admin list pages.
+ * Provides reusable URL-backed filter controls for merchant-dashboard list pages.
  *
  * @remarks
- * - **Scope:** platform-admin query-state composition.
+ * - **Scope:** merchant-dashboard query-state composition.
  * - **Authority:** the browser URL is the shareable source of truth for managed filter values.
  * - **Invariants:** unrelated query parameters are preserved, empty values are removed, and page-like pagination state is reset when filters change.
  */

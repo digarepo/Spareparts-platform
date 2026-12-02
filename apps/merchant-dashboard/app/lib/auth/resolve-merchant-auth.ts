@@ -2,7 +2,7 @@
  * Resolves locally stored credentials into safe administrative authentication state.
  *
  * @remarks
- * - **Scope:** platform-admin client authentication.
+ * - **Scope:** merchant-dashboard client authentication.
  * - **Authority:** backend `/auth/validate` and `/auth/refresh` responses, except for the explicit development-only UI preview sentinel.
  * - **Invariants:** invalid, uncertain, or malformed authentication state fails closed and never fabricates access.
  */

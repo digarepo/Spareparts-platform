@@ -42,6 +42,7 @@ import {
   merchantProductDetailQueryOptions,
   useMerchantProductDetailQuery,
   useMerchantProductUpdateMutation,
+  useMerchantVariantCreateMutation,
   type MerchantProductDetail,
 } from '../lib/catalog';
 
@@ -63,6 +64,7 @@ export const clientLoader = createMerchantPrefetchLoader((args) => {
 type EditTarget =
   | { kind: 'details' }
   | { kind: 'variant'; variantId: string; sku: string }
+  | { kind: 'variant-create' }
   | { kind: 'status'; nextStatus: 'draft' | 'published' | 'inactive' };
 
 function formatStatusLabel(status: string) {
@@ -100,12 +102,15 @@ export default function ProductDetailRoute() {
   const { state: authState } = useMerchantAuth();
   const detailQuery = useMerchantProductDetailQuery(productId);
   const updateMutation = useMerchantProductUpdateMutation(productId);
+  const createVariantMutation = useMerchantVariantCreateMutation(productId);
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [reason, setReason] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [descriptionInput, setDescriptionInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
+  const [skuInput, setSkuInput] = useState('');
+  const [variantNameInput, setVariantNameInput] = useState('');
   const [stockInput, setStockInput] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
 
@@ -132,6 +137,9 @@ export default function ProductDetailRoute() {
       const variant = current.variants.find((entry) => entry.id === target.variantId);
       setPriceInput(variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '');
       setStockInput(variant?.stock !== null && variant?.stock !== undefined ? String(variant.stock) : '');
+    }
+    if (target.kind === 'variant-create') {
+      setSkuInput(''); setVariantNameInput(''); setPriceInput(''); setStockInput('');
     }
   }
 
@@ -188,6 +196,17 @@ export default function ProductDetailRoute() {
         },
       );
     }
+    if (editTarget.kind === 'variant-create') {
+      const price = priceInput.trim() === '' ? null : Number(priceInput);
+      const stock = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
+      if (!skuInput.trim() || !variantNameInput.trim()) return;
+      if (price !== null && (!Number.isFinite(price) || price < 0)) return;
+      if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return;
+      createVariantMutation.mutate({ sku: skuInput.trim(), name: variantNameInput.trim(), price, stock, reason: reason.trim() }, {
+        onSuccess: (result) => setOutcome({ status: 'success', title: 'Variant added', description: 'The sellable variant was added to the product.', auditReference: result.auditReference, correlationId: result.correlationReference }),
+        onError: (error) => setOutcome(mutationFailureOutcome(error)),
+      });
+    }
     if (editTarget.kind === 'status') {
       updateMutation.mutate(
         { status: editTarget.nextStatus, reason: reason.trim() },
@@ -211,6 +230,8 @@ export default function ProductDetailRoute() {
       ? 'Edit product details'
       : editTarget?.kind === 'variant'
         ? `Edit pricing for ${editTarget.sku}`
+        : editTarget?.kind === 'variant-create'
+          ? 'Add variant'
         : editTarget?.kind === 'status'
           ? `Mark product as ${editTarget.nextStatus}`
           : '';
@@ -418,11 +439,12 @@ export default function ProductDetailRoute() {
                   </li>
                 ))}
                 {product.variants.length === 0 ? (
-                  <li className="text-xs text-muted-foreground">
-                    This product has no variants yet.
-                  </li>
+                  <li className="text-xs text-muted-foreground">This product has no variants yet.</li>
                 ) : null}
               </ul>
+              {canEdit && !mutationsSuppressed ? (
+                <div className="mt-4 border-t pt-4"><MerchantButton type="button" variant="outline" onClick={() => openEdit({ kind: 'variant-create' }, product)}>Add variant</MerchantButton></div>
+              ) : null}
             </MerchantCard>
           </MerchantSection>
 
@@ -434,7 +456,7 @@ export default function ProductDetailRoute() {
           actionLabel="Save change"
           confirmDisabled={!reasonValid}
           description="This change is recorded in the catalog audit trail with your reason."
-          isSubmitting={updateMutation.isPending}
+          isSubmitting={updateMutation.isPending || createVariantMutation.isPending}
           onConfirm={confirmEdit}
           onOpenChange={closeEdit}
           open
@@ -485,7 +507,13 @@ export default function ProductDetailRoute() {
                 </div>
               </>
             ) : null}
-            {editTarget.kind === 'variant' ? (
+            {editTarget.kind === 'variant-create' ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="variant-sku-input">SKU</label><Input className="min-h-11 sm:min-h-7" id="variant-sku-input" onChange={(event) => setSkuInput(event.target.value)} value={skuInput} /></div>
+                <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="variant-name-input">Variant name</label><Input className="min-h-11 sm:min-h-7" id="variant-name-input" onChange={(event) => setVariantNameInput(event.target.value)} value={variantNameInput} /></div>
+              </div>
+            ) : null}
+            {editTarget.kind === 'variant' || editTarget.kind === 'variant-create' ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <label className="text-xs font-medium" htmlFor="variant-price-input">

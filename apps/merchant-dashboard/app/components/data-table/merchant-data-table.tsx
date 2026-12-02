@@ -1,8 +1,8 @@
 /**
- * Provides the reusable operational data-table composition for platform-admin routes.
+ * Provides the reusable operational data-table composition for merchant-dashboard routes.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** caller-owned data, column definitions, server state, empty copy, and recovery actions.
  * - **Invariants:** this component never fetches data, never fabricates totals, preserves semantic table markup, and adapts narrow viewports without hiding essential operational context by default.
  */
@@ -130,7 +130,7 @@ export interface MerchantDataTableColumnVisibilityConfig {
   onStateChange?: (visibility: ColumnVisibilityState) => void;
 }
 
-/** Properties for the reusable platform-admin data table. */
+/** Properties for the reusable merchant-dashboard data table. */
 export interface MerchantDataTableProps<TData extends object> {
   /** Stable strongly typed column definitions owned by the route. */
   columns: Array<ColumnDef<MerchantDataTableFeatures, TData, unknown>>;

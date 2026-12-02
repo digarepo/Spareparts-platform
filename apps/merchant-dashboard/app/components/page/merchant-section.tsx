@@ -2,7 +2,7 @@
  * Provides accessibly labelled sections for administrative page content.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** caller-supplied headings, actions, content, and operational banners.
  * - **Invariants:** sections remain presentation-only and expose headings correctly to assistive technology.
  */

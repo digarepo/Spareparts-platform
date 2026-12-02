@@ -1,5 +1,5 @@
 /**
- * Composes the responsive platform-admin application shell.
+ * Composes the responsive merchant-dashboard application shell.
  *
  * @remarks
  * - **Scope:** platform
@@ -27,7 +27,7 @@ import { MerchantSidebarNav } from './merchant-sidebar-nav';
 import { TenantScopeBadge } from './tenant-scope-badge';
 
 /**
- * Properties for the platform-admin application shell.
+ * Properties for the merchant-dashboard application shell.
  */
 export interface MerchantAppShellProps {
   /** Route content rendered inside the shell's semantic main area. */
@@ -80,7 +80,7 @@ function MerchantSidebarBrand() {
  *
  * @param props - Component props.
  * @param props.children - Route content rendered inside the shell's main area.
- * @returns The responsive platform-admin application shell.
+ * @returns The responsive merchant-dashboard application shell.
  *
  * @remarks
  * Below the large breakpoint the shared sidebar primitive renders navigation in an accessible

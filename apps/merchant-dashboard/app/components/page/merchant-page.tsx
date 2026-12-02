@@ -2,7 +2,7 @@
  * Provides the standard bounded page container for administrative routes.
  *
  * @remarks
- * - **Scope:** platform-admin presentation.
+ * - **Scope:** merchant-dashboard presentation.
  * - **Authority:** caller-composed route content only.
  * - **Invariants:** the component remains presentation-only, never creates another main landmark, and renders operational uncertainty only through caller-supplied banners.
  */

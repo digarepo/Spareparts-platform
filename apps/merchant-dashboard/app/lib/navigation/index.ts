@@ -1,5 +1,5 @@
 /**
- * Exports the platform-admin navigation inventory and permission-filtering helpers.
+ * Exports the merchant-dashboard navigation inventory and permission-filtering helpers.
  *
  * @remarks
  * Import navigation behavior through this barrel so the route inventory remains the

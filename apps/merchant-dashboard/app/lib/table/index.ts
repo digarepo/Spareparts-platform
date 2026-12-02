@@ -1,4 +1,4 @@
 /**
- * Barrel exports for platform-admin table feature configuration.
+ * Barrel exports for merchant-dashboard table feature configuration.
  */
 export * from './merchant-table-features';

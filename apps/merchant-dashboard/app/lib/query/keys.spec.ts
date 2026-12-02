@@ -1,35 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
-import { adminQueryKeys, stableQueryKeyPart } from './keys';
+import { merchantQueryKeys, stableQueryKeyPart } from './keys';
 
-describe('adminQueryKeys', () => {
+describe('merchantQueryKeys', () => {
   it('creates stable filter keys regardless of object insertion order', () => {
-    expect(adminQueryKeys.tenants({ search: 'brake', page: 2, nested: { b: 2, a: 1 } })).toEqual(
-      adminQueryKeys.tenants({ nested: { a: 1, b: 2 }, page: 2, search: 'brake' }),
+    expect(merchantQueryKeys.products({ search: 'brake', page: 2, nested: { b: 2, a: 1 } })).toEqual(
+      merchantQueryKeys.products({ nested: { a: 1, b: 2 }, page: 2, search: 'brake' }),
     );
   });
 
   it('omits empty filter values from query keys', () => {
-    expect(adminQueryKeys.auditEvents({ search: '', page: 1, tenantId: undefined })).toEqual(
-      adminQueryKeys.auditEvents({ page: 1 }),
+    expect(merchantQueryKeys.products({ search: '', page: 1, status: undefined })).toEqual(
+      merchantQueryKeys.products({ page: 1 }),
     );
-    expect(adminQueryKeys.payments({ tenantId: null, status: 'failed' })).toEqual(
-      adminQueryKeys.payments({ status: 'failed' }),
+    expect(merchantQueryKeys.staff({ search: '', page: 1, role: null })).toEqual(
+      merchantQueryKeys.staff({ page: 1 }),
     );
   });
 
-  it('uses consistent resource hierarchy segments', () => {
-    expect(adminQueryKeys.tenant('tenant-1')).toEqual([
-      'platform-admin',
-      'tenants',
+  it('uses consistent merchant resource hierarchy segments', () => {
+    expect(merchantQueryKeys.product('product-1')).toEqual([
+      'merchant-dashboard',
+      'catalog',
+      'products',
       'detail',
-      'tenant-1',
+      'product-1',
     ]);
-    expect(adminQueryKeys.auditEvent('event-1')).toEqual([
-      'platform-admin',
-      'audit',
-      'event',
-      'event-1',
+    expect(merchantQueryKeys.staffMember('staff-1')).toEqual([
+      'merchant-dashboard',
+      'staff',
+      'detail',
+      'staff-1',
     ]);
   });
 

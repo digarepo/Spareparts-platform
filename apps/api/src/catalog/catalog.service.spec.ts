@@ -471,12 +471,12 @@ describe('CatalogService', () => {
         };
 
         const expectedAssignment = {
-          id: 'assignment-id',
           productId,
           taxonomyId: 'test-taxonomy-id',
           tenantId: 'test-tenant-id',
-          assignedAt: new Date(),
+          assignedAt: new Date().toISOString(),
           assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
         };
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
