@@ -7,12 +7,18 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'processed':
     case 'ok':
     case 'healthy':
+    case 'confirmed':
+    case 'paid':
+    case 'covered':
+    case 'fulfilled':
+    case 'delivered':
       return 'success';
     case 'suspended':
     case 'failed':
     case 'blocked':
     case 'unavailable':
     case 'down':
+    case 'cancelled':
       return 'destructive';
     case 'pending':
     case 'invited':
@@ -20,8 +26,16 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'processing':
     case 'timeout':
     case 'degraded':
+    case 'in_progress':
+    case 'shipped':
       return 'warning';
     default:
       return 'neutral';
   }
+}
+
+/** Formats a snake_case or kebab status code as a readable label. */
+export function formatStatusLabel(status: string): string {
+  const normalized = status.trim().replace(/[-_]+/g, ' ');
+  return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
 }

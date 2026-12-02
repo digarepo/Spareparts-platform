@@ -59,3 +59,26 @@ export function useMerchantOrderTransitionMutation(orderId: string) {
     },
   });
 }
+
+export const defaultMerchantOrdersPageSize = 20;
+
+/** Parses the shareable orders-list URL state. */
+export function parseMerchantOrdersSearchParams(searchParams: URLSearchParams): {
+  pageIndex: number;
+  pageSize: number;
+  search?: string;
+  status?: string;
+  dateFrom?: string;
+  dateTo?: string;
+} {
+  const page = Number.parseInt(searchParams.get('page') ?? '1', 10);
+  const pageSize = Number.parseInt(searchParams.get('page_size') ?? String(defaultMerchantOrdersPageSize), 10);
+  return {
+    pageIndex: Number.isInteger(page) && page > 0 ? page - 1 : 0,
+    pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : defaultMerchantOrdersPageSize,
+    search: searchParams.get('q')?.trim() || undefined,
+    status: searchParams.get('status') ?? undefined,
+    dateFrom: searchParams.get('created_from') ?? undefined,
+    dateTo: searchParams.get('created_to') ?? undefined,
+  };
+}

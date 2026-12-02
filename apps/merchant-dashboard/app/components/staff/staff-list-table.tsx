@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@spareparts/ui/components/ui/dropdown-menu';
 import { MerchantButton } from '../page';
-import { statusVariant } from '../../lib/status';
+import { formatStatusLabel, statusVariant } from '../../lib/status';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -36,11 +36,6 @@ import { MerchantDataDegradedBanner } from '../states/merchant-data-degraded-ban
 import { CopyableId } from '../page';
 
 const columnHelper = createMerchantDataTableColumnHelper<MerchantStaffListItem>();
-
-function formatStatusLabel(status: string) {
-  const normalized = status.trim().replace(/[-_]+/g, ' ');
-  return normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown';
-}
 
 /** Read-only staff directory columns required by the route contract. */
 export const merchantStaffListColumns = columnHelper.columns([
