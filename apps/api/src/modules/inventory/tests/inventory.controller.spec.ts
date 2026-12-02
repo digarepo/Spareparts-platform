@@ -100,7 +100,11 @@ describe('InventoryController (E2E)', () => {
 
       const result = await controller.adjustStock(validAdjustmentRequest);
 
-      expect(result).toEqual(mockAdjustmentResponse);
+      expect(result).toEqual({
+        ...mockAdjustmentResponse,
+        auditReference: mockAdjustmentResponse.movementId,
+        correlationReference: 'test-correlation-id',
+      });
       expect(mockStockAdjustmentService.adjustStock).toHaveBeenCalledWith(
         {
           tenantId: 'test-tenant-id', // FORCED from authenticated context
@@ -112,7 +116,7 @@ describe('InventoryController (E2E)', () => {
             referenceId: '550e8400-e29b-41d4-a716-446655440000',
           },
           metadata: {
-            initiatedBy: 'test-user',
+            initiatedBy: 'test-user-id',
             notes: 'Test adjustment',
           },
         },

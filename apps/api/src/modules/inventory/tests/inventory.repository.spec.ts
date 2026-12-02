@@ -172,7 +172,10 @@ describe('InventoryRepository', () => {
         },
       });
 
-      expect(result).toEqual(updatedInventory);
+      expect(result).toEqual({
+        ...updatedInventory,
+        stockMovementId: expect.any(String),
+      });
     });
 
     it('should throw error when CAS condition fails', async () => {

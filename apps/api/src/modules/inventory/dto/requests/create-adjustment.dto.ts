@@ -109,11 +109,11 @@ export class CreateAdjustmentDto implements StockAdjustmentRequest {
     example: 'tenant_123456789',
     pattern: '^[a-zA-Z0-9_-]+$',
   })
+  @IsOptional()
   @IsString({ message: 'Tenant ID must be a string' })
-  @IsNotEmpty({ message: 'Tenant ID is required' })
   @Length(3, 100, { message: 'Tenant ID must be between 3 and 100 characters' })
   @Matches(/^[a-zA-Z0-9_-]+$/, { message: 'Tenant ID contains invalid characters' })
-  tenantId!: string;
+  tenantId?: string;
 
   @ApiProperty({
     description: 'Catalog variant identifier',

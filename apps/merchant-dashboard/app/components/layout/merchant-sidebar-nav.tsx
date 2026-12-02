@@ -9,6 +9,7 @@
 
 import {
   Activity,
+  Boxes,
   Building2,
   Circle,
   ClipboardList,
@@ -39,6 +40,7 @@ import { getMerchantNavigationSections } from '../../lib/navigation';
 
 const navigationIcons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
+  inventory: Boxes,
   tenants: Building2,
   policies: FileText,
   'search-governance': Search,

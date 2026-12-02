@@ -158,7 +158,7 @@ describe('Inventory Services (Unit Tests)', () => {
           allocatedQuantity: 10,
         };
 
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
+        mockInventoryRepository.updateQuantities.mockResolvedValue({ ...updatedInventory, stockMovementId: '01M8TZTESTMOVEMENT000001' });
 
         // Act
         const result = await stockAdjustmentService.adjustStock(
@@ -220,7 +220,7 @@ describe('Inventory Services (Unit Tests)', () => {
           allocatedQuantity: 30,
         };
 
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
+        mockInventoryRepository.updateQuantities.mockResolvedValue({ ...updatedInventory, stockMovementId: '01M8TZTESTMOVEMENT000001' });
 
         const decreaseRequest: CreateAdjustmentDto = {
           ...validAdjustmentRequest,
@@ -431,7 +431,7 @@ describe('Inventory Services (Unit Tests)', () => {
           allocatedQuantity: 10,
         };
 
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
+        mockInventoryRepository.updateQuantities.mockResolvedValue({ ...updatedInventory, stockMovementId: '01M8TZTESTMOVEMENT000001' });
 
         const zeroRequest: CreateAdjustmentDto = {
           ...validAdjustmentRequest,
@@ -869,7 +869,7 @@ describe('Inventory Services (Unit Tests)', () => {
         allocatedQuantity: 10,
       };
 
-      mockInventoryRepository.updateQuantities.mockResolvedValue(adjustedInventory);
+      mockInventoryRepository.updateQuantities.mockResolvedValue({ ...adjustedInventory, stockMovementId: '01M8TZTESTMOVEMENT000001' });
 
       // Act - Increase stock by 50
       const adjustmentRequest: CreateAdjustmentDto = {

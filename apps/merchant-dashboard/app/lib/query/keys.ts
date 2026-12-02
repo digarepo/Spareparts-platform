@@ -26,6 +26,8 @@ export const merchantQueryKeys = {
     [...merchantQueryKeys.all, 'catalog', 'products', 'list', stableFilters(filters)] as const,
   product: (productId: string) =>
     [...merchantQueryKeys.all, 'catalog', 'products', 'detail', productId] as const,
+  inventory: (filters: QueryFilters = {}) =>
+    [...merchantQueryKeys.all, 'inventory', 'list', stableFilters(filters)] as const,
   staff: (filters: QueryFilters = {}) =>
     [...merchantQueryKeys.all, 'staff', 'list', stableFilters(filters)] as const,
   staffMember: (staffId: string) => [...merchantQueryKeys.all, 'staff', 'detail', staffId] as const,

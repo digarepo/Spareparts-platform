@@ -85,6 +85,42 @@ export const InventoryListResponseSchema = z.object({
 });
 export type InventoryListResponse = z.infer<typeof InventoryListResponseSchema>;
 
+
+/** Operational inventory list row for tenant inventory management transport. */
+export const InventoryOperationalListItemSchema = z.object({
+  inventoryId: z.string().min(1),
+  catalogVariantId: z.string().min(1),
+  productId: z.string().min(1),
+  productName: z.string().min(1),
+  variantName: z.string().min(1),
+  sku: z.string().min(1),
+  quantities: z.object({
+    onHand: z.number().int().nonnegative(),
+    reserved: z.number().int().nonnegative(),
+    allocated: z.number().int().nonnegative(),
+    available: z.number().int(),
+  }),
+  status: z.object({
+    isActive: z.boolean(),
+    isSellable: z.boolean(),
+    lowStockThreshold: z.number().int().nonnegative().nullable(),
+  }),
+  updatedAt: z.iso.datetime(),
+});
+export type InventoryOperationalListItem = z.infer<typeof InventoryOperationalListItemSchema>;
+
+/** Paginated operational inventory list response for tenant inventory management transport. */
+export const InventoryOperationalListResponseSchema = z.object({
+  items: z.array(InventoryOperationalListItemSchema),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+export type InventoryOperationalListResponse = z.infer<typeof InventoryOperationalListResponseSchema>;
+
 /**
  * Inventory detail query request schema.
  *

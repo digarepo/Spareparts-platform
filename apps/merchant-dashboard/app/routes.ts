@@ -15,6 +15,7 @@ export default [
     route('dashboard', 'routes/dashboard.tsx'),
     route('products', 'routes/products.tsx'),
     route('products/:productId', 'routes/product-detail.tsx'),
+    route('inventory', 'routes/inventory.tsx'),
     route('staff', 'routes/staff.tsx'),
     route('staff/:staffId', 'routes/staff-detail.tsx'),
     route('*', 'routes/not-found.tsx'),

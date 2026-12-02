@@ -3,7 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import type { RequestContext } from '@spareparts/contracts';
 import type { InventoryItem, StockMovement } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import { StockMovementType } from '@spareparts/contracts';
+import { generateULID, StockMovementType } from '@spareparts/contracts';
 
 /**
  * Inventory repository with atomic transactions and strict tenant isolation.
@@ -79,7 +79,7 @@ export class InventoryRepository {
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
     context: RequestContext,
-  ): Promise<InventoryItem> {
+  ): Promise<InventoryItem & { stockMovementId?: string }> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
@@ -141,7 +141,7 @@ export class InventoryRepository {
       });
 
       // GHOST MUTATION PREVENTION: Create matching audit record in same transaction
-      const movementId = randomUUID();
+      const movementId = generateULID();
       const quantityChange = this.calculateQuantityChange(current, updatedInventory);
 
       if (quantityChange !== 0) {
@@ -165,7 +165,7 @@ export class InventoryRepository {
           `movementId=${movementId}`,
       );
 
-      return updatedInventory;
+      return { ...updatedInventory, stockMovementId: quantityChange !== 0 ? movementId : undefined };
     });
   }
 
@@ -451,6 +451,104 @@ export class InventoryRepository {
       page: options.page,
       limit: options.limit,
       totalPages: Math.ceil(total / options.limit),
+    };
+  }
+
+  /**
+   * Lists tenant inventory rows enriched with the catalog product and variant labels
+   * required by merchant inventory management. Catalog remains a loose reference;
+   * this is a read-time projection, not a foreign-key coupling or write-through.
+   */
+  async listOperationalByTenant(
+    tenantId: string,
+    context: RequestContext,
+    options: {
+      search?: string;
+      page: number;
+      limit: number;
+    },
+  ) {
+    if (!context.tenantId || context.tenantId !== tenantId) {
+      throw new Error('Tenant context mismatch or missing');
+    }
+
+    const search = options.search?.trim();
+    let searchVariantIds: string[] | undefined = undefined;
+    if (search) {
+      const matchingVariants = await (this.prisma.db as any).variant.findMany({
+        where: {
+          tenantId,
+          OR: [
+            { sku: { contains: search, mode: 'insensitive' } },
+            { name: { contains: search, mode: 'insensitive' } },
+            { product: { name: { contains: search, mode: 'insensitive' } } },
+          ],
+        },
+        select: { id: true },
+      });
+      const matchedIds = matchingVariants.map((variant: { id: string }) => variant.id);
+      if (matchedIds.length === 0) {
+        return { items: [], total: 0, page: options.page, limit: options.limit };
+      }
+      searchVariantIds = matchedIds;
+    }
+
+    const where: Record<string, unknown> = { tenantId };
+    if (searchVariantIds) where['catalogVariantId'] = { in: searchVariantIds };
+
+    const rows = await this.prisma.db.inventoryItem.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      skip: (options.page - 1) * options.limit,
+      take: options.limit,
+    });
+    // Avoid aggregate count here for the same reason as catalog list pagination:
+    // count operations bypass per-operation RLS context installation in the current extension.
+    const totalRows = await this.prisma.db.inventoryItem.findMany({
+      where,
+      select: { id: true },
+    });
+
+    const variantIds: string[] = rows.map((row) => row.catalogVariantId);
+    const variants = variantIds.length
+      ? await (this.prisma.db as any).variant.findMany({
+          where: { tenantId, id: { in: variantIds } },
+          include: { product: true },
+        })
+      : [];
+    const variantsById = new Map<string, any>(variants.map((variant: any) => [variant.id, variant]));
+
+    const items = rows.flatMap((row) => {
+      const variant = variantsById.get(row.catalogVariantId);
+      if (!variant?.product) return [];
+      const available = row.onHandQuantity - row.reservedQuantity - row.allocatedQuantity;
+      return [{
+        inventoryId: row.id,
+        catalogVariantId: row.catalogVariantId,
+        productId: variant.productId,
+        productName: variant.product.name,
+        variantName: variant.name,
+        sku: variant.sku,
+        quantities: {
+          onHand: row.onHandQuantity,
+          reserved: row.reservedQuantity,
+          allocated: row.allocatedQuantity,
+          available,
+        },
+        status: {
+          isActive: row.isActive,
+          isSellable: row.isSellable,
+          lowStockThreshold: row.lowStockThreshold ?? null,
+        },
+        updatedAt: row.updatedAt.toISOString(),
+      }];
+    });
+
+    return {
+      items,
+      total: totalRows.length,
+      page: options.page,
+      limit: options.limit,
     };
   }
 

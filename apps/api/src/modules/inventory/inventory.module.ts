@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { InventoryController } from './inventory.controller';
+import { InventoryQueryController } from './inventory-query.controller';
 import { StockAdjustmentService } from './services/commands/stock-adjustment.service';
 import { ReservationService } from './services/commands/reservation.service';
 import { InventoryRepository } from './repositories/inventory.repository';
@@ -16,7 +17,7 @@ import { AuthModule } from '../../auth/auth.module';
  */
 @Module({
   imports: [PrismaModule, AuthModule],
-  controllers: [InventoryController],
+  controllers: [InventoryController, InventoryQueryController],
   providers: [StockAdjustmentService, ReservationService, InventoryRepository],
   exports: [StockAdjustmentService, ReservationService, InventoryRepository],
 })

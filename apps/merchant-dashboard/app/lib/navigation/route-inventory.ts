@@ -144,6 +144,21 @@ export const MERCHANT_ROUTES: readonly MerchantRouteDefinition[] = [
   },
   {
     kind: 'page',
+    id: 'inventory',
+    path: '/inventory',
+    title: 'Inventory',
+    description: 'Stock quantities and governed inventory adjustments.',
+    section: 'operations',
+    resource: 'inventory',
+    access: { action: 'view', resource: 'inventory' },
+    navigation: true,
+    features: [
+      { id: 'inventory-list', label: 'Inventory list', kind: 'read' },
+      { id: 'inventory-adjustments', label: 'Inventory adjustments', kind: 'governance-action' },
+    ],
+  },
+  {
+    kind: 'page',
     id: 'staff',
     path: '/staff',
     title: 'Staff',

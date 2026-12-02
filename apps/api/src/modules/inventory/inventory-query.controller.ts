@@ -1,0 +1,56 @@
+import { Controller, Get, Query, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { InventoryOperationalListResponse, RequestContext } from '@spareparts/contracts';
+
+import { AuthGuard } from '../../auth/guards/auth.guard';
+import { ScopesGuard } from '../../auth/guards/scopes.guard';
+import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
+import { getRequestContext } from '../../infrastructure/request-context';
+import { InventoryRepository } from './repositories/inventory.repository';
+
+/** Tenant inventory read boundary for merchant stock management. */
+@ApiTags('inventory')
+@Controller('inventory')
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+@ApiBearerAuth()
+export class InventoryQueryController {
+  constructor(private readonly inventoryRepository: InventoryRepository) {}
+
+  @Get()
+  @Scopes('tenant')
+  @RequiresPermission('view:inventory')
+  @ApiOperation({
+    summary: 'List tenant inventory',
+    description: 'Returns tenant-scoped stock rows enriched with catalog product and SKU labels.',
+  })
+  async listInventory(
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string,
+    @Query('search') search?: string,
+  ): Promise<InventoryOperationalListResponse> {
+    const context: RequestContext = getRequestContext();
+    if (!context.tenantId) {
+      throw new UnauthorizedException('Tenant context is required');
+    }
+
+    const page = Math.max(1, Number.parseInt(pageParam ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(limitParam ?? '20', 10) || 20));
+    const result = await this.inventoryRepository.listOperationalByTenant(
+      context.tenantId,
+      context,
+      { page, limit, search: search?.trim() || undefined },
+    );
+
+    return {
+      items: result.items,
+      pagination: {
+        page,
+        limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / limit),
+      },
+    };
+  }
+}

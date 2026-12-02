@@ -18,6 +18,8 @@ import type { StockAdjustmentResponse } from '@spareparts/contracts';
 import type { RequestContext } from '@spareparts/contracts';
 import { getRequestContext } from '../../infrastructure/request-context';
 import { AuthGuard } from '../../auth/guards/auth.guard';
+import { ScopesGuard } from '../../auth/guards/scopes.guard';
+import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 
@@ -32,7 +34,7 @@ import { RequiresPermission } from '../../auth/decorators/requires-permission.de
  */
 @ApiTags('inventory')
 @Controller('inventory')
-@UseGuards(AuthGuard, PermissionsGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class InventoryController {
   private readonly logger = new Logger(InventoryController.name);
@@ -51,13 +53,14 @@ export class InventoryController {
    * @throws ConflictException - If business rules are violated
    */
   @Post('adjust')
+  @Scopes('tenant')
   @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Adjust inventory quantities',
     description: 'Atomically adjusts inventory with proper domain validation and audit trail',
   })
-  async adjustStock(@Body() request: CreateAdjustmentDto): Promise<StockAdjustmentResponse> {
+  async adjustStock(@Body() request: CreateAdjustmentDto): Promise<StockAdjustmentResponse & { auditReference: string; correlationReference: string }> {
     // Extract tenant context from authenticated token (ZERO TRUST - no fallbacks)
     const context: RequestContext = getRequestContext();
 
@@ -75,7 +78,10 @@ export class InventoryController {
         reason: request.adjustment.reason,
         referenceId: request.adjustment.referenceId,
       },
-      metadata: request.metadata,
+      metadata: {
+        ...request.metadata,
+        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+      },
     };
 
     this.logger.log(
@@ -91,7 +97,11 @@ export class InventoryController {
         `movementId=${result.movementId}`,
     );
 
-    return result;
+    return {
+      ...result,
+      auditReference: result.movementId,
+      correlationReference: context.correlationId,
+    };
   }
 
   /**
@@ -103,6 +113,7 @@ export class InventoryController {
    * @throws ConflictException - If insufficient stock available
    */
   @Post('reserve')
+  @Scopes('tenant')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create inventory reservation',
@@ -155,6 +166,7 @@ export class InventoryController {
    * @throws ConflictException - If reservation not found
    */
   @Post('release')
+  @Scopes('tenant')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Release inventory reservation',

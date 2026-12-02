@@ -11,12 +11,13 @@ import { InventoryQuantitySchema, QuantityAdjustmentSchema } from './quantities'
  * - Requires explicit tenant context and reason
  */
 export const StockAdjustmentRequestSchema = z.object({
-  tenantId: InventoryTenantIdSchema,
+  tenantId: InventoryTenantIdSchema.optional(),
   catalogVariantId: CatalogVariantIdSchema,
   adjustment: QuantityAdjustmentSchema,
   metadata: z.object({
     initiatedBy: z.string(),
     notes: z.string().max(1000).optional(),
+    reasonCode: z.enum(['restock', 'correction', 'damage', 'shrinkage', 'return']).optional(),
     timestamp: z.date().optional(),
   }),
 });
