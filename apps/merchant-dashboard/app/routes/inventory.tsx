@@ -112,7 +112,7 @@ export default function InventoryRoute() {
       catalogVariantId: selectedItem.catalogVariantId,
       adjustmentType,
       quantity,
-      reason: `${reasonCode}: ${reasonInput.trim()}`,
+      reason: reasonInput.trim(),
       reasonCode,
       notes: notesInput.trim() || undefined,
     }, {

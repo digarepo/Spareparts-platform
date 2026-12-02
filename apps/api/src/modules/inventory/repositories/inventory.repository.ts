@@ -1,8 +1,8 @@
 import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import type { RequestContext } from '@spareparts/contracts';
 import type { InventoryItem, StockMovement } from '@prisma/client';
-import { randomUUID } from 'crypto';
 import { generateULID, StockMovementType } from '@spareparts/contracts';
 
 /**
@@ -96,7 +96,11 @@ export class InventoryRepository {
     }
 
     // ATOMIC TRANSACTION: Ensure inventory update and stock movement creation happen together
-    return this.prisma.db.$transaction(async (tx) => {
+    const movementId = generateULID();
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      await this.installAuditContext(tx, reason, referenceId, metadata, context, movementId);
+
       // Build update data
       const updateData: any = {};
 
@@ -141,7 +145,6 @@ export class InventoryRepository {
       });
 
       // GHOST MUTATION PREVENTION: Create matching audit record in same transaction
-      const movementId = generateULID();
       const quantityChange = this.calculateQuantityChange(current, updatedInventory);
 
       if (quantityChange !== 0) {
@@ -150,9 +153,10 @@ export class InventoryRepository {
             id: movementId,
             inventoryId: updatedInventory.id,
             tenantId: tenantId,
-            movementType: this.determineMovementType(updates),
+            movementType: this.determineMovementType(updates, quantityChange),
             quantity: Math.abs(quantityChange),
             reason: reason || 'System update',
+            ...(metadata?.reasonCode ? { reasonCode: metadata.reasonCode } : {}),
             referenceId: referenceId || null,
             initiatedBy: this.extractInitiator(context),
             createdAt: new Date(),
@@ -201,8 +205,10 @@ export class InventoryRepository {
     );
 
     // ATOMIC TRANSACTION: Ensure inventory update and reservation record creation happen together
-    return this.prisma.db.$transaction(async (tx) => {
-      const reservationId = randomUUID();
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const reservationId = generateULID();
+      await this.installAuditContext(tx, reason, referenceId, metadata, context, reservationId);
 
       try {
         // SINGLE DATABASE ROUND-TRIP: Combine find and update with CAS
@@ -294,7 +300,8 @@ export class InventoryRepository {
     );
 
     // ATOMIC TRANSACTION: Ensure inventory update and release record creation happen together
-    return this.prisma.db.$transaction(async (tx) => {
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
       // Get current inventory for CAS verification
       const current = await tx.inventoryItem.findFirst({
         where: {
@@ -341,7 +348,8 @@ export class InventoryRepository {
       });
 
       // GHOST MUTATION PREVENTION: Create matching audit record in same transaction
-      const releaseId = randomUUID();
+      const releaseId = generateULID();
+      await this.installAuditContext(tx, reason, referenceId, metadata, context, releaseId);
       await tx.stockMovement.create({
         data: {
           id: releaseId,
@@ -597,19 +605,47 @@ export class InventoryRepository {
 
   // Helper methods
 
+  private async installAuditContext(
+    tx: any,
+    reason: string | undefined,
+    referenceId: string | undefined,
+    metadata: Record<string, any> | undefined,
+    context: RequestContext,
+    movementId: string,
+  ): Promise<void> {
+    const initiatedBy = this.extractInitiator(context);
+    await tx.$executeRaw`SELECT set_config('app.audit_reason', ${reason || 'Inventory mutation'}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_identity_id', ${initiatedBy}, true)`;
+
+    const auditMetadata = Object.fromEntries(
+      Object.entries({
+        correlationId: context.correlationId,
+        movementId,
+        referenceId,
+        reasonCode: metadata?.reasonCode,
+        notes: metadata?.notes,
+      }).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+    );
+    const serializedMetadata = JSON.stringify(auditMetadata);
+    await tx.$executeRaw`SELECT set_config('app.audit_metadata', ${serializedMetadata}, true)`;
+  }
+
   private calculateQuantityChange(current: InventoryItem, updated: InventoryItem): number {
     const currentTotal = current.onHandQuantity;
     const updatedTotal = updated.onHandQuantity;
     return updatedTotal - currentTotal;
   }
 
-  private determineMovementType(updates: {
-    onHandQuantity?: number;
-    reservedQuantity?: number;
-    allocatedQuantity?: number;
-  }): string {
+  private determineMovementType(
+    updates: {
+      onHandQuantity?: number;
+      reservedQuantity?: number;
+      allocatedQuantity?: number;
+    },
+    quantityChange: number,
+  ): string {
     if (updates.onHandQuantity !== undefined) {
-      return updates.onHandQuantity > 0 ? StockMovementType.INCREASE : StockMovementType.DECREASE;
+      return quantityChange >= 0 ? StockMovementType.INCREASE : StockMovementType.DECREASE;
     }
     if (updates.reservedQuantity !== undefined) {
       return updates.reservedQuantity > 0

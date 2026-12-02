@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { InventoryRepository } from '../repositories/inventory.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import { ConflictException } from '@nestjs/common';
 import { StockMovementType } from '@spareparts/contracts';
 import type { RequestContext } from '@spareparts/contracts';
@@ -48,11 +49,13 @@ describe('InventoryRepository', () => {
       stockMovement: {
         create: vi.fn(),
       },
+      $executeRaw: vi.fn().mockResolvedValue(1),
       $transaction: vi.fn().mockImplementation((callback) => {
         // Execute callback with mock transaction client
         const txClient = {
           inventoryItem: mockPrismaClient.inventoryItem,
           stockMovement: mockPrismaClient.stockMovement,
+          $executeRaw: mockPrismaClient.$executeRaw,
         };
         return callback(txClient);
       }),
@@ -61,6 +64,17 @@ describe('InventoryRepository', () => {
     mockPrismaService = {
       db: mockPrismaClient,
     };
+
+    vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation(
+      async (_client: unknown, operation: (tx: unknown) => Promise<unknown>) => {
+        const txClient = {
+          inventoryItem: mockPrismaClient.inventoryItem,
+          stockMovement: mockPrismaClient.stockMovement,
+          $executeRaw: mockPrismaClient.$executeRaw,
+        };
+        return operation(txClient);
+      },
+    );
 
     repository = new InventoryRepository(mockPrismaService);
 
@@ -558,10 +572,10 @@ describe('InventoryRepository', () => {
         },
       });
 
-      // Verify movement type is determined by onHandQuantity change
+      // Verify movement type is determined by the signed on-hand quantity change
       expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          movementType: StockMovementType.INCREASE, // Based on absolute value logic
+          movementType: StockMovementType.DECREASE,
           quantity: 20, // Absolute change in onHandQuantity
         }),
       });
@@ -652,7 +666,7 @@ describe('InventoryRepository', () => {
 
       expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          movementType: StockMovementType.INCREASE, // Based on absolute value logic
+          movementType: StockMovementType.DECREASE,
         }),
       });
     });

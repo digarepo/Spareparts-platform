@@ -8,10 +8,10 @@ import {
   Max,
   IsUppercase,
   IsObject,
-  IsUUID,
   Length,
   Matches,
   IsDateString,
+  IsIn,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -58,7 +58,7 @@ class AdjustmentDetailsDto {
   })
   @IsOptional()
   @IsString({ message: 'Reference ID must be a string' })
-  @IsUUID('4', { message: 'Reference ID must be a valid UUID v4' })
+  @Matches(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i, { message: 'Reference ID must be a valid ULID' })
   referenceId?: string;
 }
 
@@ -74,6 +74,16 @@ class AdjustmentMetadataDto {
   @Length(1, 100, { message: 'Initiated by must be between 1 and 100 characters' })
   @Matches(/^[a-zA-Z0-9_-]+$/, { message: 'Initiated by contains invalid characters' })
   initiatedBy!: string;
+
+  @ApiProperty({
+    description: 'Reason classification for the adjustment',
+    enum: ['restock', 'correction', 'damage', 'shrinkage', 'return'],
+    example: 'restock',
+  })
+  @IsIn(['restock', 'correction', 'damage', 'shrinkage', 'return'], {
+    message: 'Reason code must be a supported inventory adjustment classification',
+  })
+  reasonCode!: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
 
   @ApiPropertyOptional({
     description: 'Additional notes',

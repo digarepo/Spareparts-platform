@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { StockAdjustmentService } from '../services/commands/stock-adjustment.service';
 import { ReservationService } from '../services/commands/reservation.service';
 import { InventoryRepository } from '../repositories/inventory.repository';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { CreateAdjustmentDto } from '../dto/requests/create-adjustment.dto';
 import type { CreateReservationDto } from '../dto/requests/create-reservation.dto';
 import type { RequestContext } from '@spareparts/contracts';
@@ -97,19 +97,20 @@ describe('Inventory Services (Unit Tests)', () => {
       },
       metadata: {
         initiatedBy: 'test-user',
+        reasonCode: 'restock',
         notes: 'Test adjustment',
       },
     };
 
     describe('Validation: NotFoundException', () => {
-      it('should throw ConflictException when inventory item does not exist', async () => {
+      it('should throw NotFoundException when inventory item does not exist', async () => {
         // Arrange
         mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(null);
 
         // Act & Assert
         await expect(
           stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
+        ).rejects.toThrow(NotFoundException);
 
         await expect(
           stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
@@ -883,6 +884,7 @@ describe('Inventory Services (Unit Tests)', () => {
         },
         metadata: {
           initiatedBy: 'test-user',
+          reasonCode: 'restock',
           notes: 'Replenishment',
         },
       };

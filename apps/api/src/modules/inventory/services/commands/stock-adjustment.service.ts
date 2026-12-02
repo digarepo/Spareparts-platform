@@ -1,4 +1,4 @@
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
 import { InventoryRepository } from '../../repositories/inventory.repository';
 import type { CreateAdjustmentDto } from '../../dto/requests/create-adjustment.dto';
 import type { RequestContext } from '@spareparts/contracts';
@@ -52,7 +52,7 @@ export class StockAdjustmentService {
     );
 
     if (!inventoryEntity) {
-      throw new ConflictException(
+      throw new NotFoundException(
         `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }

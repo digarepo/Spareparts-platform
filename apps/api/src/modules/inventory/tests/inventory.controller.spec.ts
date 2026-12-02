@@ -79,6 +79,7 @@ describe('InventoryController (E2E)', () => {
       },
       metadata: {
         initiatedBy: 'test-user',
+        reasonCode: 'restock',
         notes: 'Test adjustment',
       },
     };
@@ -117,6 +118,7 @@ describe('InventoryController (E2E)', () => {
           },
           metadata: {
             initiatedBy: 'test-user-id',
+            reasonCode: 'restock',
             notes: 'Test adjustment',
           },
         },

@@ -114,6 +114,7 @@ export class InventoryController {
    */
   @Post('reserve')
   @Scopes('tenant')
+  @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create inventory reservation',
@@ -167,6 +168,7 @@ export class InventoryController {
    */
   @Post('release')
   @Scopes('tenant')
+  @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Release inventory reservation',

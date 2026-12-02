@@ -880,6 +880,7 @@ model StockMovement {
   movementType String   @map("movement_type")
   quantity     Int
   reason       String
+  reasonCode   String?  @map("reason_code")
   referenceId  String?  @map("reference_id")
   initiatedBy  String   @map("initiated_by")
   createdAt    DateTime @default(now()) @map("created_at")

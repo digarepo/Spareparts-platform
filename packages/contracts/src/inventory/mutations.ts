@@ -17,7 +17,7 @@ export const StockAdjustmentRequestSchema = z.object({
   metadata: z.object({
     initiatedBy: z.string(),
     notes: z.string().max(1000).optional(),
-    reasonCode: z.enum(['restock', 'correction', 'damage', 'shrinkage', 'return']).optional(),
+    reasonCode: z.enum(['restock', 'correction', 'damage', 'shrinkage', 'return']),
     timestamp: z.date().optional(),
   }),
 });

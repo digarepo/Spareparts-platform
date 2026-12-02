@@ -30,6 +30,24 @@ export type MerchantInventoryAdjustmentInput = {
   notes?: string;
 };
 
+
+/** Builds the canonical adjustment request body. Tenant identity is never client-supplied. */
+export function createMerchantInventoryAdjustmentRequestBody(input: MerchantInventoryAdjustmentInput) {
+  return {
+    catalogVariantId: input.catalogVariantId,
+    adjustment: {
+      adjustmentType: input.adjustmentType,
+      quantity: input.quantity,
+      reason: input.reason,
+    },
+    metadata: {
+      initiatedBy: 'merchant-dashboard',
+      notes: input.notes ?? 'Merchant inventory adjustment',
+      reasonCode: input.reasonCode,
+    },
+  };
+}
+
 /** Executes a governed stock adjustment and invalidates inventory reads. */
 export function useMerchantInventoryAdjustmentMutation() {
   const queryClient = useQueryClient();
@@ -37,19 +55,7 @@ export function useMerchantInventoryAdjustmentMutation() {
     mutationFn: async (input: MerchantInventoryAdjustmentInput) => {
       return apiClient.post(
         '/inventory/adjust',
-        {
-          catalogVariantId: input.catalogVariantId,
-          adjustment: {
-            adjustmentType: input.adjustmentType,
-            quantity: input.quantity,
-            reason: input.reason,
-          },
-          metadata: {
-            initiatedBy: 'merchant-dashboard',
-            notes: input.notes ?? 'Merchant inventory adjustment',
-            reasonCode: input.reasonCode,
-          },
-        },
+        createMerchantInventoryAdjustmentRequestBody(input),
         { schema: MerchantInventoryAdjustmentResponseSchema, auth: 'required' },
       );
     },
