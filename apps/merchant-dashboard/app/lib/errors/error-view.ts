@@ -38,16 +38,16 @@ const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | '
   unauthenticated: {
     title: 'Sign-in required',
     description:
-      'Authenticate with a platform staff account before administrative information can be shown.',
+      'Authenticate with a store staff account before store information can be shown.',
   },
   forbidden: {
     title: 'Access not permitted',
     description:
-      'This identity does not have permission to view this administrative area. No protected information is shown.',
+      'This account does not have permission to view this store area. No protected information is shown.',
   },
   'not-found': {
     title: 'Page not found',
-    description: 'The requested administrative page or record does not exist.',
+    description: 'The requested store page or record does not exist.',
   },
   'rate-limited': {
     title: 'Requests temporarily limited',
@@ -56,7 +56,7 @@ const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | '
   network: {
     title: 'Platform API unavailable',
     description:
-      'The administration service cannot be reached. Check connectivity, then try again.',
+      'The merchant service cannot be reached. Check connectivity, then try again.',
   },
   contract: {
     title: 'Data unavailable',
@@ -65,7 +65,7 @@ const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | '
   },
   server: {
     title: 'Service temporarily unavailable',
-    description: 'The administration service is degraded. Try again shortly.',
+    description: 'The merchant service is degraded. Try again shortly.',
   },
   unknown: {
     title: 'Unable to load content',

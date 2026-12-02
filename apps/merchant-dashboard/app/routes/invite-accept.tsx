@@ -134,7 +134,7 @@ export default function InviteAcceptRoute() {
           <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
             <KeyRound aria-hidden="true" className="size-5" />
           </div>
-          <h1 className="text-lg font-semibold tracking-tight">Platform administration</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Merchant administration</h1>
           <p className="text-xs text-muted-foreground">Spareparts</p>
         </div>
         <Card>

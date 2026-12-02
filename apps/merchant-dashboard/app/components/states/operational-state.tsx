@@ -27,7 +27,7 @@ const toneClasses: Record<OperationalStateTone, string> = {
 export function OperationalState({
   title,
   description,
-  eyebrow = 'Platform administration',
+  eyebrow = 'Merchant administration',
   detail,
   action,
   icon,

@@ -164,8 +164,8 @@ function StaffTableEmptyState({
       <p className="font-medium text-foreground">No staff found</p>
       <p>
         {hasActiveFilters
-          ? 'No platform staff match the current search and filters. Adjust or reset the filters.'
-          : 'No platform staff accounts are currently available from the staff directory.'}
+          ? 'No store staff match the current search and filters. Adjust or reset the filters.'
+          : 'No store staff accounts are currently available from the staff directory.'}
       </p>
     </div>
   );

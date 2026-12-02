@@ -82,7 +82,7 @@ const copyByVariant: Record<
     })),
   },
   staff: {
-    caption: 'Synthetic platform staff records for table review',
+    caption: 'Synthetic store staff records for table review',
     primary: 'Staff member',
     state: 'Access state',
     searchPlaceholder: 'Filter synthetic staff',

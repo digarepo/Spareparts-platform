@@ -103,15 +103,15 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
       </a>
       <Sidebar
         collapsible="offcanvas"
-        mobileTitle="Platform administration navigation"
-        mobileDescription="Navigate platform-scope operational areas."
+        mobileTitle="Merchant administration navigation"
+        mobileDescription="Navigate store operational areas."
         className="border-r border-sidebar-border"
       >
         <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
           <MerchantSidebarBrand />
           <div className="space-y-2 pt-2 lg:hidden">
             <p className="text-xs text-muted-foreground">
-              Navigate platform-scope operational areas.
+              Navigate store operational areas.
             </p>
             <TenantScopeBadge />
           </div>

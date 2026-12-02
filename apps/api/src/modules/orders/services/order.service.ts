@@ -6,12 +6,22 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { OrderRepository } from '../repositories/order.repository';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
+import { ulid } from 'ulid';
 import { CartRepository } from '../repositories/cart.repository';
 import { ProductCatalogService } from '../../catalog/services/product-catalog.service';
 import { CreateOrderCommand } from '../dto/commands/create-order.command';
 import { EthiopiaAddressCommand } from '../dto/commands/create-order.command';
 import { GetOrderQuery, GetCustomerOrdersQuery } from '../dto/queries/get-order.query';
 import { OrderResponseDto } from '../dto/responses/order-response.dto';
+import {
+  TenantOrderDetailResponseSchema,
+  TenantOrderListResponseSchema,
+  type TenantOrderDetailResponse,
+  type TenantOrderListResponse,
+  type TenantOrderTransitionResponse,
+} from '@spareparts/contracts/checkout';
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
@@ -41,6 +51,7 @@ export class OrderService {
     private readonly orderRepository: OrderRepository,
     private readonly cartRepository: CartRepository,
     private readonly productCatalogService: ProductCatalogService,
+    private readonly prismaService: PrismaService,
   ) {}
 
   /**
@@ -442,6 +453,165 @@ export class OrderService {
    * @returns boolean True if order can be cancelled
    * @private
    */
+  /** Lists privacy-safe tenant order projections. */
+  async getTenantOrders(
+    tenantId: string,
+    options: {
+      status?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    },
+  ): Promise<TenantOrderListResponse> {
+    const result = await this.orderRepository.findTenantOrders(tenantId, {
+      ...options,
+      dateFrom: options.dateFrom ? new Date(options.dateFrom) : undefined,
+      dateTo: options.dateTo ? new Date(options.dateTo) : undefined,
+    });
+    return TenantOrderListResponseSchema.parse({
+      orders: result.orders.map((order) => this.mapTenantOrderSummary(order)),
+      pagination: result.pagination,
+    });
+  }
+
+  /** Returns privacy-safe tenant order detail. */
+  async getTenantOrder(orderId: string, tenantId: string): Promise<TenantOrderDetailResponse> {
+    const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
+    if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
+    return TenantOrderDetailResponseSchema.parse({
+      ...this.mapTenantOrderSummary(order),
+      items: order.items.map((item: any) => ({
+        id: item.id,
+        catalogVariantId: item.catalogVariantId,
+        productName: item.productName,
+        variantName: item.variantName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        totalPrice: item.totalPrice,
+      })),
+      timeline: (order.statusHistory ?? []).map((entry: any) => ({
+        id: entry.id,
+        previousStatus: entry.previousStatus ?? null,
+        newStatus: entry.newStatus,
+        actorType: entry.actorType,
+        reason: entry.reason ?? null,
+        changedAt: entry.changedAt.toISOString(),
+      })),
+    });
+  }
+
+  /** Executes a bounded, auditable tenant order transition. */
+  async transitionTenantOrder(
+    orderId: string,
+    tenantId: string,
+    targetStatus: 'confirmed' | 'cancelled',
+    reason: string,
+    actorAccountId: string,
+    correlationReference: string,
+  ): Promise<TenantOrderTransitionResponse> {
+    try {
+      const result = await this.orderRepository.transitionTenantOrder({
+        orderId,
+        tenantId,
+        targetStatus,
+        reason,
+        changedBy: actorAccountId,
+        correlationId: correlationReference,
+      });
+      return {
+        success: true,
+        orderId,
+        previousStatus: result.previousStatus,
+        newStatus: targetStatus,
+        auditReference: result.transitionAuditId,
+        correlationReference,
+      };
+    } catch (error) {
+      await this.recordTenantTransitionFailure({
+        orderId,
+        tenantId,
+        targetStatus,
+        reason,
+        actorAccountId,
+        correlationReference,
+        error,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Records a failed tenant transition attempt as durable audit evidence.
+   *
+   * Failure rows are written outside the rolled-back mutation transaction under
+   * an internal system context. Failure detail is a sanitized classification,
+   * never raw internals.
+   */
+  private async recordTenantTransitionFailure(data: {
+    orderId: string;
+    tenantId: string;
+    targetStatus: string;
+    reason: string;
+    actorAccountId: string;
+    correlationReference: string;
+    error: unknown;
+  }): Promise<void> {
+    try {
+      const failureReason = this.classifyTransitionFailure(data.error);
+      await AuthContextManager.withInternalContext(
+        'admin',
+        data.actorAccountId,
+        'Record denied tenant order transition attempt',
+        async () => {
+          await this.prismaService.db.orderTransitionAudit.create({
+            data: {
+              id: ulid(),
+              tenantId: data.tenantId,
+              orderId: data.orderId,
+              targetStatus: data.targetStatus,
+              outcome: 'failure',
+              actorAccountId: data.actorAccountId,
+              actorScope: 'tenant',
+              actorType: 'tenant',
+              reason: data.reason,
+              failureReason,
+              correlationId: data.correlationReference,
+            },
+          });
+        },
+      );
+    } catch (auditError) {
+      this.logger.error('Failed to persist order transition failure audit', {
+        orderId: data.orderId,
+        error: auditError instanceof Error ? auditError.message : String(auditError),
+      });
+    }
+  }
+
+  private classifyTransitionFailure(error: unknown): string {
+    const status = (error as { status?: unknown })?.status;
+    if (typeof status === 'number') return `http_${status}`;
+    if (error instanceof NotFoundException) return 'http_404';
+    if (error instanceof ConflictException) return 'http_409';
+    if (error instanceof BadRequestException) return 'http_400';
+    return 'internal_error';
+  }
+
+  private mapTenantOrderSummary(order: any) {
+    return {
+      id: order.id,
+      status: order.status,
+      createdAt: order.createdAt.toISOString(),
+      totalAmount: order.totalAmount,
+      totalItems: order.totalItems,
+      paymentStatus:
+        order.paymentCoverageProjection?.coverageStatus ?? order.payments?.[0]?.status ?? 'not_recorded',
+      fulfillmentStatus: order.fulfillments?.[0]?.status ?? 'not_started',
+    };
+  }
+
   private canCancelOrder(order: Order & { items: OrderItem[] }): boolean {
     const nonCancellableStatuses = ['shipped', 'completed', 'cancelled'];
     return !nonCancellableStatuses.includes(order.status);

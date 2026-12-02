@@ -585,6 +585,186 @@ export class OrderRepository {
     return Object.assign(updatedOrder, { items: order.items });
   }
 
+  /** Finds tenant-visible orders with payment and fulfillment projections. */
+  async findTenantOrders(
+    tenantId: string,
+    options: {
+      status?: string;
+      dateFrom?: Date;
+      dateTo?: Date;
+      search?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<{ orders: any[]; pagination: { page: number; limit: number; total: number; totalPages: number } }> {
+    const page = Math.max(1, options.page ?? 1);
+    const limit = Math.min(100, Math.max(1, options.limit ?? 20));
+    const where: Prisma.OrderWhereInput = { tenantId };
+    if (options.status) where.status = options.status;
+    if (options.search) where.id = { contains: options.search, mode: 'insensitive' };
+    if (options.dateFrom || options.dateTo) {
+      where.createdAt = {};
+      if (options.dateFrom) where.createdAt.gte = options.dateFrom;
+      if (options.dateTo) where.createdAt.lte = options.dateTo;
+    }
+
+    const [orders, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        include: {
+          items: { orderBy: { createdAt: 'asc' } },
+          payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+          paymentCoverageProjection: true,
+          fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+
+    return { orders, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  }
+
+  /** Finds one tenant-visible order with operational detail and append-only timeline. */
+  async findTenantOrder(id: string, tenantId: string): Promise<any | null> {
+    return this.prisma.order.findFirst({
+      where: { id, tenantId },
+      include: {
+        items: { orderBy: { createdAt: 'asc' } },
+        payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        paymentCoverageProjection: true,
+        fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        statusHistory: { orderBy: { changedAt: 'desc' } },
+      },
+    });
+  }
+
+  /**
+   * Executes a bounded tenant order transition atomically.
+   *
+   * Cancellation releases active inventory reservations in the same transaction.
+   * The returned status-history identifier is the durable audit reference.
+   */
+  async transitionTenantOrder(data: {
+    orderId: string;
+    tenantId: string;
+    targetStatus: 'confirmed' | 'cancelled';
+    changedBy: string;
+    reason: string;
+    correlationId: string;
+  }): Promise<{
+    order: any;
+    previousStatus: string;
+    statusHistoryId: string;
+    transitionAuditId: string;
+  }> {
+    return this.prisma.$transaction(async (client) => {
+      await this.applyTransactionAuthContext(client);
+      const order = await client.order.findFirst({
+        where: { id: data.orderId, tenantId: data.tenantId },
+        include: { items: true },
+      });
+      if (!order) throw new NotFoundException(`Order not found: ${data.orderId}`);
+      this.validateStatusTransition(order.status, data.targetStatus);
+
+      const statusHistoryId = this.generateULID();
+      const updatedOrder = await client.order.update({
+        where: { id: order.id },
+        data: {
+          status: data.targetStatus,
+          updatedAt: new Date(),
+          metadata: {
+            ...((order.metadata as Record<string, unknown>) || {}),
+            lastStatusUpdate: {
+              previousStatus: order.status,
+              newStatus: data.targetStatus,
+              changedBy: data.changedBy,
+              reason: data.reason,
+              timestamp: new Date().toISOString(),
+            },
+          },
+        },
+        include: { items: true },
+      });
+
+      await client.orderStatusHistory.create({
+        data: {
+          id: statusHistoryId,
+          orderId: order.id,
+          tenantId: data.tenantId,
+          previousStatus: order.status,
+          newStatus: data.targetStatus,
+          changedBy: data.changedBy,
+          actorType: 'tenant',
+          reason: data.reason,
+        },
+      });
+
+      if (data.targetStatus === 'cancelled') {
+        for (const item of order.items) {
+          if (!item.inventoryReservationId) continue;
+          const reservation = await client.inventoryReservation.findFirst({
+            where: { id: item.inventoryReservationId, tenantId: data.tenantId, status: 'active' },
+          });
+          if (!reservation) continue;
+          const releasedRows = await client.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            UPDATE inventory_items
+            SET reserved_quantity = reserved_quantity - ${reservation.quantity},
+                updated_at = NOW()
+            WHERE id = ${reservation.inventoryId}
+              AND tenant_id = ${data.tenantId}
+              AND reserved_quantity >= ${reservation.quantity}
+            RETURNING id
+          `);
+          if (releasedRows.length !== 1) {
+            throw new ConflictException(
+              `Unable to release inventory reservation ${reservation.id} without corrupting stock`,
+            );
+          }
+          await client.inventoryReservation.update({
+            where: { id: reservation.id },
+            data: { status: 'released', releasedAt: new Date() },
+          });
+          await client.stockMovement.create({
+            data: {
+              id: this.generateULID(),
+              inventoryId: reservation.inventoryId,
+              tenantId: data.tenantId,
+              movementType: 'release',
+              quantity: reservation.quantity,
+              reason: data.reason,
+              referenceId: item.id,
+              initiatedBy: data.changedBy,
+            },
+          });
+        }
+      }
+
+      const transitionAuditId = this.generateULID();
+      await client.orderTransitionAudit.create({
+        data: {
+          id: transitionAuditId,
+          tenantId: data.tenantId,
+          orderId: order.id,
+          targetStatus: data.targetStatus,
+          previousStatus: order.status,
+          newStatus: data.targetStatus,
+          outcome: 'success',
+          actorAccountId: data.changedBy,
+          actorScope: 'tenant',
+          actorType: 'tenant',
+          reason: data.reason,
+          statusHistoryId,
+          correlationId: data.correlationId,
+        },
+      });
+
+      return { order: updatedOrder, previousStatus: order.status, statusHistoryId, transitionAuditId };
+    });
+  }
+
   /**
    * Updates shipping information with delivery provider tracking.
    *

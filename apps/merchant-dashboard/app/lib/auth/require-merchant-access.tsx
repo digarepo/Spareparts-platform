@@ -96,7 +96,7 @@ export function RequireMerchantAccess({ children, requirement }: RequireMerchant
       <OperationalState
         tone="error"
         title="Access status unavailable"
-        description="The platform could not verify access safely. No administrative information is shown while authentication state is uncertain."
+        description="The service could not verify access safely. No store information is shown while authentication state is uncertain."
         detail={
           decision.correlationId
             ? `Reference: ${decision.correlationId}`

@@ -106,7 +106,7 @@ export function UnauthenticatedState({
       icon={<LockKeyhole className="size-4" aria-hidden="true" />}
       tone="info"
       title="Sign-in required"
-      description="Authenticate with a platform staff account before administrative information can be shown."
+      description="Authenticate with a store staff account before store information can be shown."
       action={action}
       compact={compact}
     />
@@ -127,7 +127,7 @@ export function ForbiddenState({
       icon={<ShieldX className="size-4" aria-hidden="true" />}
       tone="warning"
       title="Access not permitted"
-      description="This identity does not have permission to view this administrative area. No protected information is shown."
+      description="This account does not have permission to view this store area. No protected information is shown."
       detail={requiredPermission ? `Required permission: ${requiredPermission}` : undefined}
       action={action}
       compact={compact}
