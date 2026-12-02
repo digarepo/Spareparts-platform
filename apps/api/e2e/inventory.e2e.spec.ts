@@ -21,6 +21,7 @@ describe('Inventory API boundary E2E', () => {
   const productB = ulid();
   const variantA = ulid();
   const variantB = ulid();
+  const untrackedVariantA = ulid();
   const inventoryA = ulid();
   const inventoryB = ulid();
 
@@ -126,6 +127,7 @@ describe('Inventory API boundary E2E', () => {
     await db.$executeRaw`
       INSERT INTO "Variant" (id, "productId", "tenantId", sku, name, attributes, "createdAt", "updatedAt") VALUES
         (${variantA}, ${productA}, ${tenantA}, 'INV-BOUNDARY-A-001', 'Inventory A standard', '{}'::jsonb, now(), now()),
+        (${untrackedVariantA}, ${productA}, ${tenantA}, 'INV-BOUNDARY-A-UNTRACKED', 'Inventory A untracked', '{}'::jsonb, now(), now()),
         (${variantB}, ${productB}, ${tenantB}, 'INV-BOUNDARY-B-001', 'Inventory B standard', '{}'::jsonb, now(), now())`;
     await db.$executeRaw`
       INSERT INTO inventory_items (id, tenant_id, catalog_variant_id, on_hand_quantity, reserved_quantity, allocated_quantity, is_active, is_sellable, low_stock_threshold, created_at, updated_at) VALUES
@@ -172,6 +174,21 @@ describe('Inventory API boundary E2E', () => {
       .post('/inventory/reserve')
       .set('authorization', `Bearer ${operationsToken}`)
       .send({ catalogVariantId: variantA, quantity: 1, purpose: 'cart' })
+      .expect(403);
+    await request(server)
+      .post('/inventory/sellability')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .send({ catalogVariantId: variantA, isSellable: false, reason: 'Permission regression check', metadata: { initiatedBy: 'client-supplied' } })
+      .expect(403);
+    await request(server)
+      .post('/inventory/allocate')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .send({ catalogVariantId: variantA, quantity: 1, purpose: 'order', referenceId: ulid(), metadata: { initiatedBy: 'client-supplied' } })
+      .expect(403);
+    await request(server)
+      .post('/inventory/allocations/reverse')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .send({ allocationId: ulid(), metadata: { initiatedBy: 'client-supplied', reason: 'manual' } })
       .expect(403);
   });
 
@@ -245,4 +262,261 @@ describe('Inventory API boundary E2E', () => {
     expect(movement).toMatchObject({ movementType: 'decrease', quantity: 2, reasonCode: 'damage' });
     expect(response.body.quantities).toMatchObject({ onHand: 13, reserved: 2, allocated: 1, available: 10 });
   });
+
+  it('lists only catalog variants that are not yet tracked by inventory', async () => {
+    const response = await request(server)
+      .get('/inventory/untracked-variants')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .expect(200);
+
+    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA)).toBe(true);
+    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === variantA)).toBe(false);
+    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === variantB)).toBe(false);
+  });
+
+  it('initializes inventory explicitly with opening movement and audit evidence', async () => {
+    const initializeBody = {
+      catalogVariantId: untrackedVariantA,
+      openingQuantity: 4,
+      isSellable: false,
+      lowStockThreshold: 1,
+      reason: 'Start tracking verified supplier stock',
+      metadata: { initiatedBy: 'client-supplied', reasonCode: 'restock', notes: 'Initialization regression' },
+    };
+    await request(server).post('/inventory/initialize').send(initializeBody).expect(401);
+    await request(server).post('/inventory/initialize').set('authorization', `Bearer ${operationsToken}`).send(initializeBody).expect(403);
+
+    const response = await request(server)
+      .post('/inventory/initialize')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send(initializeBody)
+      .expect(201);
+
+    expect(response.body).toMatchObject({
+      success: true,
+      catalogVariantId: untrackedVariantA,
+      quantities: { onHand: 4, reserved: 0, allocated: 0, available: 4 },
+      status: { isActive: true, isSellable: false, lowStockThreshold: 1 },
+    });
+    expect(response.body.movementId).toBeTruthy();
+    expect(response.body.auditReference).toBeTruthy();
+
+    const initialized = await privileged.inventoryItem.findUnique({ where: { id: response.body.inventoryId } });
+    expect(initialized).toMatchObject({
+      tenantId: tenantA,
+      catalogVariantId: untrackedVariantA,
+      onHandQuantity: 4,
+      isSellable: false,
+      lowStockThreshold: 1,
+    });
+    const movement = await privileged.stockMovement.findUnique({ where: { id: response.body.movementId } });
+    expect(movement).toMatchObject({ movementType: 'increase', quantity: 4, reasonCode: 'restock', initiatedBy: managerAccount });
+    const auditEvent = await privileged.inventoryAuditEvent.findUnique({ where: { id: response.body.auditReference } });
+    expect(auditEvent).toMatchObject({ eventType: 'inventory_created', initiatedBy: managerAccount });
+
+    const untrackedAfter = await request(server)
+      .get('/inventory/untracked-variants')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .expect(200);
+    expect(untrackedAfter.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA)).toBe(false);
+  });
+
+  it('rejects duplicate initialization without creating another inventory row', async () => {
+    await request(server)
+      .post('/inventory/initialize')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: untrackedVariantA,
+        openingQuantity: 0,
+        isSellable: false,
+        reason: 'Duplicate initialization regression',
+        metadata: { initiatedBy: 'client-supplied', reasonCode: 'restock' },
+      })
+      .expect(409);
+
+    const rows = await privileged.inventoryItem.findMany({ where: { tenantId: tenantA, catalogVariantId: untrackedVariantA } });
+    expect(rows).toHaveLength(1);
+  });
+
+  it('sets sellability explicitly and writes trigger audit evidence', async () => {
+    const response = await request(server)
+      .post('/inventory/sellability')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: untrackedVariantA,
+        isSellable: true,
+        reason: 'Verified stock approved for sale',
+        metadata: { initiatedBy: 'client-supplied', notes: 'Sellability regression' },
+      })
+      .expect(200);
+
+    expect(response.body).toMatchObject({ success: true, catalogVariantId: untrackedVariantA, isSellable: true });
+    expect(response.body.auditReference).toBeTruthy();
+    const updated = await privileged.inventoryItem.findFirst({ where: { tenantId: tenantA, catalogVariantId: untrackedVariantA } });
+    expect(updated?.isSellable).toBe(true);
+    const auditEvent = await privileged.inventoryAuditEvent.findUnique({ where: { id: response.body.auditReference } });
+    expect(auditEvent).toMatchObject({ eventType: 'inventory_updated', initiatedBy: managerAccount, reason: 'Verified stock approved for sale' });
+
+    await request(server)
+      .post('/inventory/sellability')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: untrackedVariantA,
+        isSellable: true,
+        reason: 'Repeated no-op sellability decision',
+        metadata: { initiatedBy: 'client-supplied' },
+      })
+      .expect(409);
+  });
+
+  it('persists and releases the exact reservation quantity through durable reservation rows', async () => {
+    const before = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
+    const referenceId = ulid();
+    const response = await request(server)
+      .post('/inventory/reserve')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: variantA,
+        quantity: 2,
+        purpose: 'manual',
+        referenceId,
+        metadata: { initiatedBy: 'client-supplied', notes: 'Durable reservation regression' },
+      })
+      .expect(201);
+
+    const reservationId = response.body.reservation.id;
+    expect(reservationId).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i);
+    expect(response.body.quantities).toMatchObject({
+      onHand: before.onHandQuantity,
+      reserved: before.reservedQuantity + 2,
+      allocated: before.allocatedQuantity,
+      available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity - 2,
+    });
+
+    const reservation = await privileged.inventoryReservation.findUnique({ where: { id: reservationId } });
+    expect(reservation).toMatchObject({
+      tenantId: tenantA,
+      inventoryId: inventoryA,
+      quantity: 2,
+      purpose: 'manual',
+      status: 'active',
+      referenceId,
+    });
+    const movement = await privileged.stockMovement.findUnique({ where: { id: reservationId } });
+    expect(movement).toMatchObject({ movementType: 'reservation', quantity: 2, referenceId, initiatedBy: managerAccount });
+
+    const release = await request(server)
+      .post('/inventory/release')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        reservationId,
+        metadata: { initiatedBy: 'client-supplied', reason: 'manual', notes: 'Release durable reservation regression' },
+      })
+      .expect(200);
+
+    expect(release.body).toMatchObject({
+      success: true,
+      reservation: { id: reservationId, catalogVariantId: variantA, quantity: 2 },
+      quantities: {
+        onHand: before.onHandQuantity,
+        reserved: before.reservedQuantity,
+        allocated: before.allocatedQuantity,
+        available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity,
+      },
+    });
+    const released = await privileged.inventoryReservation.findUnique({ where: { id: reservationId } });
+    expect(released).toMatchObject({ status: 'released' });
+    expect(released?.releasedAt).toBeTruthy();
+    const releaseMovement = await privileged.stockMovement.findFirst({
+      where: { tenantId: tenantA, inventoryId: inventoryA, movementType: 'release', referenceId: reservationId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(releaseMovement).toMatchObject({ quantity: 2, initiatedBy: managerAccount });
+
+    await request(server)
+      .post('/inventory/release')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ reservationId, metadata: { initiatedBy: 'client-supplied', reason: 'manual' } })
+      .expect(409);
+  });
+
+  it('rejects oversubscribing reservations before durable writes', async () => {
+    const current = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
+    const excessive = current.onHandQuantity - current.reservedQuantity - current.allocatedQuantity + 1;
+    await request(server)
+      .post('/inventory/reserve')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: variantA,
+        quantity: excessive,
+        purpose: 'manual',
+        metadata: { initiatedBy: 'client-supplied', notes: 'Oversubscription regression' },
+      })
+      .expect(409);
+
+    const unchanged = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
+    expect(unchanged.reservedQuantity).toBe(current.reservedQuantity);
+  });
+
+  it('persists allocations and reverses them as explicit compensating actions', async () => {
+    const before = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
+    const referenceId = ulid();
+    const response = await request(server)
+      .post('/inventory/allocate')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        catalogVariantId: variantA,
+        quantity: 1,
+        purpose: 'order',
+        referenceId,
+        metadata: { initiatedBy: 'client-supplied', notes: 'Allocation regression' },
+      })
+      .expect(201);
+
+    const allocationId = response.body.allocation.id;
+    expect(allocationId).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i);
+    expect(response.body.quantities).toMatchObject({
+      onHand: before.onHandQuantity,
+      reserved: before.reservedQuantity,
+      allocated: before.allocatedQuantity + 1,
+      available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity - 1,
+    });
+    const allocation = await privileged.inventoryAllocation.findUnique({ where: { id: allocationId } });
+    expect(allocation).toMatchObject({ tenantId: tenantA, inventoryId: inventoryA, quantity: 1, purpose: 'order', referenceId, reversedAt: null });
+    const allocationMovement = await privileged.stockMovement.findUnique({ where: { id: allocationId } });
+    expect(allocationMovement).toMatchObject({ movementType: 'allocation', quantity: 1, referenceId, initiatedBy: managerAccount });
+
+    const reversal = await request(server)
+      .post('/inventory/allocations/reverse')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({
+        allocationId,
+        metadata: { initiatedBy: 'client-supplied', reason: 'manual', notes: 'Reverse allocation regression' },
+      })
+      .expect(200);
+    expect(reversal.body).toMatchObject({
+      success: true,
+      allocation: { id: allocationId, catalogVariantId: variantA, quantity: 1 },
+      quantities: {
+        onHand: before.onHandQuantity,
+        reserved: before.reservedQuantity,
+        allocated: before.allocatedQuantity,
+        available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity,
+      },
+    });
+    const reversed = await privileged.inventoryAllocation.findUnique({ where: { id: allocationId } });
+    expect(reversed?.reversedAt).toBeTruthy();
+    const deallocation = await privileged.stockMovement.findFirst({
+      where: { tenantId: tenantA, inventoryId: inventoryA, movementType: 'deallocation', referenceId: allocationId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(deallocation).toMatchObject({ quantity: 1, initiatedBy: managerAccount });
+
+    await request(server)
+      .post('/inventory/allocations/reverse')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ allocationId, metadata: { initiatedBy: 'client-supplied', reason: 'manual' } })
+      .expect(409);
+  });
+
 });

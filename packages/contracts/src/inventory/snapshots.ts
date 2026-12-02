@@ -165,3 +165,21 @@ export const InventoryDetailResponseSchema = z.object({
   }),
 });
 export type InventoryDetailResponse = z.infer<typeof InventoryDetailResponseSchema>;
+
+/** Catalog variant that is not yet tracked by tenant inventory. */
+export const InventoryUntrackedVariantSchema = z.object({
+  catalogVariantId: z.string().min(1),
+  productId: z.string().min(1),
+  productName: z.string().min(1),
+  variantName: z.string().min(1),
+  sku: z.string().min(1),
+  createdAt: z.iso.datetime(),
+});
+export type InventoryUntrackedVariant = z.infer<typeof InventoryUntrackedVariantSchema>;
+
+/** Bounded list of variants requiring explicit inventory initialization. */
+export const InventoryUntrackedVariantsResponseSchema = z.object({
+  items: z.array(InventoryUntrackedVariantSchema),
+  truncated: z.boolean(),
+});
+export type InventoryUntrackedVariantsResponse = z.infer<typeof InventoryUntrackedVariantsResponseSchema>;

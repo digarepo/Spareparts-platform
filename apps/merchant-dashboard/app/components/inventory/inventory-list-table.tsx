@@ -101,6 +101,7 @@ export interface MerchantInventoryListTableProps {
   hasActiveFilters: boolean;
   onPaginationChange: (pagination: PaginationState) => void;
   onAdjust: (item: MerchantInventoryItem) => void;
+  onSetSellability: (item: MerchantInventoryItem) => void;
   canAdjust: boolean;
 }
 
@@ -144,16 +145,31 @@ export function MerchantInventoryListTable({
   hasActiveFilters,
   onPaginationChange,
   onAdjust,
+  onSetSellability,
   canAdjust,
 }: MerchantInventoryListTableProps) {
   const degradation = evaluateAdminDataDegradation(isError ? error : undefined, Boolean(data));
   const actionColumn = createMerchantDataTableRowActionsColumn<MerchantInventoryItem>({
-    actions: [{
-      id: 'adjust-stock',
-      label: 'Adjust stock',
-      hidden: !canAdjust,
-      onSelect: onAdjust,
-    }],
+    actions: [
+      {
+        id: 'adjust-stock',
+        label: 'Adjust stock',
+        hidden: !canAdjust,
+        onSelect: onAdjust,
+      },
+      {
+        id: 'make-sellable',
+        label: 'Make sellable',
+        hidden: !canAdjust || ((item) => item.status.isSellable),
+        onSelect: onSetSellability,
+      },
+      {
+        id: 'make-not-sellable',
+        label: 'Make not sellable',
+        hidden: !canAdjust || ((item) => !item.status.isSellable),
+        onSelect: onSetSellability,
+      },
+    ],
     triggerLabel: 'Open inventory actions',
   });
   const columns = canAdjust ? [...merchantInventoryListColumns, actionColumn] : merchantInventoryListColumns;

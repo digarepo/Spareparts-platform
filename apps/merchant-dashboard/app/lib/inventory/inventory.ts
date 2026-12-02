@@ -3,8 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   InventoryOperationalListResponseSchema,
+  InventoryUntrackedVariantsResponseSchema,
   type InventoryOperationalListItem,
   type InventoryOperationalListResponse,
+  type InventoryUntrackedVariantsResponse,
 } from '@spareparts/contracts/inventory';
 
 import { apiClient } from '../api';
@@ -66,6 +68,32 @@ export function merchantInventoryListQueryOptions(filters: MerchantInventoryList
 /** Subscribes to the tenant inventory list. */
 export function useMerchantInventoryListQuery(filters: MerchantInventoryListFilters = {}) {
   return useQuery(merchantInventoryListQueryOptions(filters));
+}
+
+
+function untrackedVariantsPath(search?: string): string {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  const suffix = params.toString();
+  return `/inventory/untracked-variants${suffix ? `?${suffix}` : ''}`;
+}
+
+/** Creates query options for variants that do not yet have inventory records. */
+export function merchantUntrackedVariantsQueryOptions(search?: string) {
+  return {
+    queryKey: merchantQueryKeys.inventory({ untracked: true, search }),
+    queryFn: async (): Promise<InventoryUntrackedVariantsResponse> =>
+      apiClient.get(untrackedVariantsPath(search), {
+        schema: InventoryUntrackedVariantsResponseSchema,
+        auth: 'required',
+      }),
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  };
+}
+
+/** Subscribes to variants awaiting explicit inventory initialization. */
+export function useMerchantUntrackedVariantsQuery(search?: string) {
+  return useQuery(merchantUntrackedVariantsQueryOptions(search));
 }
 
 export type { InventoryOperationalListItem };

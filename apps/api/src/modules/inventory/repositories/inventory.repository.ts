@@ -2,7 +2,7 @@ import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import type { RequestContext } from '@spareparts/contracts';
-import type { InventoryItem, StockMovement } from '@prisma/client';
+import type { InventoryAllocation, InventoryItem, InventoryReservation, StockMovement } from '@prisma/client';
 import { generateULID, StockMovementType } from '@spareparts/contracts';
 
 /**
@@ -194,7 +194,11 @@ export class InventoryRepository {
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
     context: RequestContext,
-  ): Promise<InventoryItem> {
+    options?: {
+      purpose?: 'cart' | 'order' | 'manual' | 'system';
+      expiresAt?: Date;
+    },
+  ): Promise<InventoryItem & { reservationId: string; stockMovementId: string; reservation: InventoryReservation }> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
@@ -204,45 +208,61 @@ export class InventoryRepository {
       `Reserving stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`,
     );
 
-    // ATOMIC TRANSACTION: Ensure inventory update and reservation record creation happen together
     return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
       const reservationId = generateULID();
-      await this.installAuditContext(tx, reason, referenceId, metadata, context, reservationId);
+      await this.installAuditContext(
+        tx,
+        reason,
+        referenceId,
+        { ...metadata, reservationId, reservationPurpose: options?.purpose },
+        context,
+        reservationId,
+      );
 
       try {
-        // SINGLE DATABASE ROUND-TRIP: Combine find and update with CAS
-        const updatedInventory = await tx.inventoryItem.update({
-          where: {
-            tenantId_catalogVariantId: {
-              tenantId,
-              catalogVariantId,
-            },
-            // CONCURRENCY SAFETY: Ensure sufficient available stock exists
-            onHandQuantity: {
-              gte: quantity, // Must have enough on-hand to cover reservation
-            },
-            // CAS: Verify current state hasn't changed for quantities that matter
-            reservedQuantity: { gte: 0 }, // Basic sanity check
-            allocatedQuantity: { gte: 0 }, // Basic sanity check
-          },
+        const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
+          UPDATE inventory_items
+          SET reserved_quantity = reserved_quantity + ${quantity},
+              updated_at = NOW()
+          WHERE tenant_id = ${tenantId}
+            AND catalog_variant_id = ${catalogVariantId}
+            AND is_active = TRUE
+            AND on_hand_quantity - reserved_quantity - allocated_quantity >= ${quantity}
+          RETURNING id
+        `;
+
+        if (updatedRows.length !== 1) {
+          throw new ConflictException(
+            `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`,
+          );
+        }
+
+        const inventoryId = updatedRows[0]!.id;
+        const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({
+          where: { id: inventoryId },
+        });
+
+        const reservation = await tx.inventoryReservation.create({
           data: {
-            // ATOMIC INCREMENT: Increase reserved quantity
-            reservedQuantity: {
-              increment: quantity,
-            },
-            updatedAt: new Date(),
+            id: reservationId,
+            tenantId,
+            inventoryId,
+            quantity,
+            purpose: options?.purpose ?? 'manual',
+            status: 'active',
+            expiresAt: options?.expiresAt ?? null,
+            referenceId: referenceId || null,
           },
         });
 
-        // GHOST MUTATION PREVENTION: Create matching audit record in same transaction
         await tx.stockMovement.create({
           data: {
             id: reservationId,
-            inventoryId: updatedInventory.id,
-            tenantId: tenantId,
+            inventoryId,
+            tenantId,
             movementType: StockMovementType.RESERVATION,
-            quantity: quantity,
+            quantity,
             reason: reason || 'Stock reservation',
             referenceId: referenceId || null,
             initiatedBy: this.extractInitiator(context),
@@ -255,15 +275,14 @@ export class InventoryRepository {
             `quantity=${quantity}, reservationId=${reservationId}`,
         );
 
-        return updatedInventory;
+        return { ...updatedInventory, reservationId, stockMovementId: reservationId, reservation };
       } catch (error: any) {
-        // Handle Prisma P2025 error (record not found) or other constraint violations
-        if (error.code === 'P2025' || error.code === 'P2002') {
+        if (error instanceof ConflictException || error.code === 'P2025' || error.code === 'P2002') {
           throw new ConflictException(
             `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`,
           );
         }
-        throw error; // Re-throw other errors
+        throw error;
       }
     });
   }
@@ -283,183 +302,480 @@ export class InventoryRepository {
    */
   async releaseReservedStock(
     tenantId: string,
-    catalogVariantId: string,
-    quantity: number,
+    reservationId: string,
     reason: string,
-    referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
     context: RequestContext,
-  ): Promise<InventoryItem> {
+  ): Promise<InventoryItem & { stockMovementId: string; reservation: InventoryReservation }> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    this.logger.log(
-      `Releasing reserved stock: tenant=${tenantId}, variant=${catalogVariantId}, quantity=${quantity}`,
-    );
+    this.logger.log(`Releasing reservation: tenant=${tenantId}, reservation=${reservationId}`);
 
-    // ATOMIC TRANSACTION: Ensure inventory update and release record creation happen together
     return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
-      // Get current inventory for CAS verification
-      const current = await tx.inventoryItem.findFirst({
+      const reservation = await tx.inventoryReservation.findFirst({
         where: {
+          id: reservationId,
           tenantId,
-          catalogVariantId,
+          status: 'active',
         },
       });
 
-      if (!current) {
+      if (!reservation) {
+        throw new ConflictException(`Active reservation not found for tenant=${tenantId}, reservation=${reservationId}`);
+      }
+
+      const releaseMovementId = generateULID();
+      await this.installAuditContext(
+        tx,
+        reason,
+        reservation.id,
+        { ...metadata, reservationId: reservation.id },
+        context,
+        releaseMovementId,
+      );
+
+      const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE inventory_items
+        SET reserved_quantity = reserved_quantity - ${reservation.quantity},
+            updated_at = NOW()
+        WHERE id = ${reservation.inventoryId}
+          AND tenant_id = ${tenantId}
+          AND reserved_quantity >= ${reservation.quantity}
+        RETURNING id
+      `;
+
+      if (updatedRows.length !== 1) {
         throw new ConflictException(
-          `Inventory not found for tenant=${tenantId}, variant=${catalogVariantId}`,
+          `Unable to release reservation ${reservation.id} without corrupting stock`,
         );
       }
 
-      // CONCURRENCY SAFETY: Ensure sufficient reserved stock exists to release
-      if (current.reservedQuantity < quantity) {
-        throw new ConflictException(
-          `Insufficient reserved stock: Reserved=${current.reservedQuantity}, Requested=${quantity}`,
-        );
-      }
-
-      // ATOMIC RELEASE with CAS: Use Prisma's atomic operations
-      const updatedInventory = await tx.inventoryItem.update({
+      const releasedCount = await tx.inventoryReservation.updateMany({
         where: {
-          tenantId_catalogVariantId: {
-            tenantId,
-            catalogVariantId,
-          },
-          // CAS: Ensure sufficient reserved stock exists to release
-          reservedQuantity: {
-            gte: quantity, // Must have enough reserved to release
-          },
-          // CAS: Verify current state hasn't changed
-          onHandQuantity: current.onHandQuantity,
-          allocatedQuantity: current.allocatedQuantity,
+          id: reservation.id,
+          tenantId,
+          status: 'active',
         },
         data: {
-          // ATOMIC DECREMENT: Decrease reserved quantity
-          reservedQuantity: {
-            decrement: quantity,
-          },
-          updatedAt: new Date(),
+          status: 'released',
+          releasedAt: new Date(),
         },
       });
 
-      // GHOST MUTATION PREVENTION: Create matching audit record in same transaction
-      const releaseId = generateULID();
-      await this.installAuditContext(tx, reason, referenceId, metadata, context, releaseId);
+      if (releasedCount.count !== 1) {
+        throw new ConflictException(`Reservation ${reservation.id} is no longer active`);
+      }
+
+      const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({
+        where: { id: reservation.inventoryId },
+      });
+      const releasedReservation = await tx.inventoryReservation.findUniqueOrThrow({
+        where: { id: reservation.id },
+      });
+
       await tx.stockMovement.create({
         data: {
-          id: releaseId,
-          inventoryId: updatedInventory.id,
-          tenantId: tenantId,
+          id: releaseMovementId,
+          inventoryId: reservation.inventoryId,
+          tenantId,
           movementType: StockMovementType.RELEASE,
-          quantity: quantity,
-          reason: reason || 'Stock release',
-          referenceId: referenceId || null,
+          quantity: reservation.quantity,
+          reason: reason || 'Reservation release',
+          referenceId: reservation.id,
           initiatedBy: this.extractInitiator(context),
           createdAt: new Date(),
         },
       });
 
       this.logger.log(
-        `Reserved stock released atomically: tenant=${tenantId}, variant=${catalogVariantId}, ` +
-          `quantity=${quantity}, releaseId=${releaseId}`,
+        `Reservation released atomically: tenant=${tenantId}, reservation=${reservationId}, ` +
+          `quantity=${reservation.quantity}, movementId=${releaseMovementId}`,
       );
 
-      return updatedInventory;
+      return { ...updatedInventory, stockMovementId: releaseMovementId, reservation: releasedReservation };
     });
   }
 
   /**
-   * Lists inventory items for a tenant with strict filtering.
-   *
-   * @param tenantId - Tenant identifier (REQUIRED)
-   * @param context - Request context for tenant verification
-   * @param options - Query options
-   * @returns Paginated inventory items
+   * Explicitly changes sellability and returns the trigger-written audit evidence.
    */
-  async listByTenant(
+  async setSellability(
     tenantId: string,
+    catalogVariantId: string,
+    isSellable: boolean,
+    reason: string,
+    metadata: Record<string, any> | undefined,
     context: RequestContext,
-    options: {
-      catalogVariantIds?: string[];
-      isActive?: boolean;
-      isSellable?: boolean;
-      lowStockOnly?: boolean;
-      search?: string;
-      sortBy?: string;
-      sortOrder?: 'asc' | 'desc';
-      page: number;
-      limit: number;
-    },
-  ) {
-    // ZERO TRUST: Verify tenant context matches request
+  ): Promise<InventoryItem & { auditEventId: string }> {
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    this.logger.log(
-      `Listing inventory: tenant=${tenantId}, page=${options.page}, limit=${options.limit}`,
-    );
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const mutationReference = generateULID();
+      await this.installAuditContext(tx, reason, undefined, metadata, context, mutationReference);
 
-    // Build where clause - ALWAYS includes tenantId
-    const where: any = {
-      tenantId, // HARD REQUIREMENT
-    };
+      try {
+        const updatedInventory = await tx.inventoryItem.update({
+          where: {
+            tenantId_catalogVariantId: { tenantId, catalogVariantId },
+            isSellable: { not: isSellable },
+          },
+          data: {
+            isSellable,
+            updatedAt: new Date(),
+          },
+        });
 
-    // Apply optional filters
-    if (options.catalogVariantIds?.length) {
-      where.catalogVariantId = { in: options.catalogVariantIds };
+        const auditEvent = await tx.inventoryAuditEvent.findFirst({
+          where: { inventoryId: updatedInventory.id, eventType: 'inventory_updated' },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!auditEvent) {
+          throw new Error('Inventory audit evidence was not written');
+        }
+
+        return { ...updatedInventory, auditEventId: auditEvent.id };
+      } catch (error: any) {
+        if (error.code === 'P2025') {
+          throw new ConflictException(
+            `Inventory not found or already has requested sellability for tenant=${tenantId}, variant=${catalogVariantId}`,
+          );
+        }
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Creates a durable allocation, quantity mutation, and movement atomically.
+   */
+  async createAllocation(
+    tenantId: string,
+    catalogVariantId: string,
+    quantity: number,
+    purpose: 'order' | 'fulfillment',
+    referenceId: string,
+    metadata: Record<string, any> | undefined,
+    context: RequestContext,
+  ): Promise<InventoryItem & { allocation: InventoryAllocation; stockMovementId: string }> {
+    if (!context.tenantId || context.tenantId !== tenantId) {
+      throw new Error('Tenant context mismatch or missing');
     }
 
-    if (options.isActive !== undefined) {
-      where.isActive = options.isActive;
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const allocationId = generateULID();
+      await this.installAuditContext(
+        tx,
+        `Allocation for ${purpose}`,
+        referenceId,
+        { ...metadata, allocationId, allocationPurpose: purpose },
+        context,
+        allocationId,
+      );
+
+      const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE inventory_items
+        SET allocated_quantity = allocated_quantity + ${quantity},
+            updated_at = NOW()
+        WHERE tenant_id = ${tenantId}
+          AND catalog_variant_id = ${catalogVariantId}
+          AND is_active = TRUE
+          AND on_hand_quantity - reserved_quantity - allocated_quantity >= ${quantity}
+        RETURNING id
+      `;
+
+      if (updatedRows.length !== 1) {
+        throw new ConflictException(
+          `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`,
+        );
+      }
+
+      const inventoryId = updatedRows[0]!.id;
+      try {
+        const allocation = await tx.inventoryAllocation.create({
+          data: {
+            id: allocationId,
+            tenantId,
+            inventoryId,
+            quantity,
+            purpose,
+            referenceId,
+          },
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            id: allocationId,
+            inventoryId,
+            tenantId,
+            movementType: StockMovementType.ALLOCATION,
+            quantity,
+            reason: `Allocation for ${purpose}`,
+            referenceId,
+            initiatedBy: this.extractInitiator(context),
+            createdAt: new Date(),
+          },
+        });
+
+        const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({ where: { id: inventoryId } });
+        return { ...updatedInventory, allocation, stockMovementId: allocationId };
+      } catch (error: any) {
+        if (error.code === 'P2002') {
+          throw new ConflictException(`Allocation reference already exists for tenant=${tenantId}, reference=${referenceId}`);
+        }
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Reverses a durable allocation as an explicit compensating action.
+   */
+  async reverseAllocation(
+    tenantId: string,
+    allocationId: string,
+    reason: string,
+    metadata: Record<string, any> | undefined,
+    context: RequestContext,
+  ): Promise<InventoryItem & { allocation: InventoryAllocation; stockMovementId: string }> {
+    if (!context.tenantId || context.tenantId !== tenantId) {
+      throw new Error('Tenant context mismatch or missing');
     }
 
-    if (options.isSellable !== undefined) {
-      where.isSellable = options.isSellable;
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const allocation = await tx.inventoryAllocation.findFirst({
+        where: { id: allocationId, tenantId, reversedAt: null },
+      });
+      if (!allocation) {
+        throw new ConflictException(`Active allocation not found for tenant=${tenantId}, allocation=${allocationId}`);
+      }
+
+      const reversalMovementId = generateULID();
+      await this.installAuditContext(
+        tx,
+        reason,
+        allocation.id,
+        { ...metadata, allocationId: allocation.id },
+        context,
+        reversalMovementId,
+      );
+
+      const updatedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE inventory_items
+        SET allocated_quantity = allocated_quantity - ${allocation.quantity},
+            updated_at = NOW()
+        WHERE id = ${allocation.inventoryId}
+          AND tenant_id = ${tenantId}
+          AND allocated_quantity >= ${allocation.quantity}
+        RETURNING id
+      `;
+      if (updatedRows.length !== 1) {
+        throw new ConflictException(`Unable to reverse allocation ${allocation.id} without corrupting stock`);
+      }
+
+      const reversedCount = await tx.inventoryAllocation.updateMany({
+        where: { id: allocation.id, tenantId, reversedAt: null },
+        data: { reversedAt: new Date() },
+      });
+      if (reversedCount.count !== 1) {
+        throw new ConflictException(`Allocation ${allocation.id} is no longer active`);
+      }
+
+      await tx.stockMovement.create({
+        data: {
+          id: reversalMovementId,
+          inventoryId: allocation.inventoryId,
+          tenantId,
+          movementType: StockMovementType.DEALLOCATION,
+          quantity: allocation.quantity,
+          reason,
+          referenceId: allocation.id,
+          initiatedBy: this.extractInitiator(context),
+          createdAt: new Date(),
+        },
+      });
+
+      const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({ where: { id: allocation.inventoryId } });
+      const reversedAllocation = await tx.inventoryAllocation.findUniqueOrThrow({ where: { id: allocation.id } });
+      return { ...updatedInventory, allocation: reversedAllocation, stockMovementId: reversalMovementId };
+    });
+  }
+
+  /**
+   * Initializes tenant-owned inventory for an existing catalog variant.
+   */
+  async initializeInventory(
+    tenantId: string,
+    catalogVariantId: string,
+    input: {
+      openingQuantity: number;
+      isSellable: boolean;
+      lowStockThreshold?: number;
+      reason: string;
+      referenceId?: string;
+      metadata?: Record<string, any>;
+    },
+    context: RequestContext,
+  ): Promise<InventoryItem & { auditEventId: string; stockMovementId?: string }> {
+    if (!context.tenantId || context.tenantId !== tenantId) {
+      throw new Error('Tenant context mismatch or missing');
     }
 
-    if (options.lowStockOnly) {
-      where.onHandQuantity = { lte: 10 }; // Example low stock threshold
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const variant = await tx.variant.findFirst({
+        where: { id: catalogVariantId, tenantId },
+        select: { id: true },
+      });
+      if (!variant) {
+        throw new ConflictException(`Catalog variant not found for tenant=${tenantId}, variant=${catalogVariantId}`);
+      }
+
+      const existing = await tx.inventoryItem.findFirst({
+        where: { tenantId, catalogVariantId },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException(`Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`);
+      }
+
+      const inventoryId = generateULID();
+      const stockMovementId = input.openingQuantity > 0 ? generateULID() : undefined;
+      await this.installAuditContext(
+        tx,
+        input.reason,
+        input.referenceId,
+        { ...input.metadata, initialization: true },
+        context,
+        stockMovementId ?? inventoryId,
+      );
+
+      let inventory;
+      try {
+        inventory = await tx.inventoryItem.create({
+          data: {
+            id: inventoryId,
+            tenantId,
+            catalogVariantId,
+            onHandQuantity: input.openingQuantity,
+            reservedQuantity: 0,
+            allocatedQuantity: 0,
+            isActive: true,
+            isSellable: input.isSellable,
+            lowStockThreshold: input.lowStockThreshold ?? null,
+          },
+        });
+      } catch (error: any) {
+        if (error.code === 'P2002') {
+          throw new ConflictException(`Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`);
+        }
+        throw error;
+      }
+
+      if (input.openingQuantity > 0 && stockMovementId) {
+        await tx.stockMovement.create({
+          data: {
+            id: stockMovementId,
+            inventoryId,
+            tenantId,
+            movementType: StockMovementType.INCREASE,
+            quantity: input.openingQuantity,
+            reason: input.reason,
+            ...(input.metadata?.reasonCode ? { reasonCode: input.metadata.reasonCode } : {}),
+            referenceId: input.referenceId || null,
+            initiatedBy: this.extractInitiator(context),
+            createdAt: new Date(),
+          },
+        });
+      }
+
+      const auditEvent = await tx.inventoryAuditEvent.findFirst({
+        where: { inventoryId, eventType: 'inventory_created' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!auditEvent) {
+        throw new Error('Inventory initialization audit evidence was not written');
+      }
+
+      return { ...inventory, auditEventId: auditEvent.id, stockMovementId };
+    });
+  }
+
+  /**
+   * Lists catalog variants owned by the tenant that do not yet have inventory records.
+   * This is a bounded operational onboarding projection, not inventory state fabrication.
+   */
+  async listUntrackedVariants(
+    tenantId: string,
+    context: RequestContext,
+    options: { search?: string; limit: number },
+  ) {
+    if (!context.tenantId || context.tenantId !== tenantId) {
+      throw new Error('Tenant context mismatch or missing');
     }
 
-    if (options.search) {
-      where.OR = [
-        { catalogVariantId: { contains: options.search, mode: 'insensitive' } },
-        { location: { contains: options.search, mode: 'insensitive' } },
-      ];
-    }
+    const search = options.search?.trim() || null;
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      const rows = await tx.$queryRaw<Array<{
+        catalogVariantId: string;
+        productId: string;
+        productName: string;
+        variantName: string;
+        sku: string;
+        createdAt: Date;
+      }>>`
+        SELECT
+          v.id AS "catalogVariantId",
+          v."productId" AS "productId",
+          p.name AS "productName",
+          v.name AS "variantName",
+          v.sku AS "sku",
+          v."createdAt" AS "createdAt"
+        FROM "Variant" v
+        INNER JOIN "Product" p ON p.id = v."productId" AND p."tenantId" = v."tenantId"
+        LEFT JOIN inventory_items ii
+          ON ii.tenant_id = v."tenantId"
+         AND ii.catalog_variant_id = v.id
+        WHERE v."tenantId" = ${tenantId}
+          AND ii.id IS NULL
+          AND (
+            ${search}::text IS NULL
+            OR v.sku ILIKE '%' || ${search} || '%'
+            OR v.name ILIKE '%' || ${search} || '%'
+            OR p.name ILIKE '%' || ${search} || '%'
+          )
+        ORDER BY v."createdAt" DESC
+        LIMIT ${options.limit + 1}
+      `;
 
-    // Build order by
-    const orderBy: any = {};
-    if (options.sortBy) {
-      orderBy[options.sortBy] = options.sortOrder || 'asc';
-    } else {
-      orderBy.createdAt = 'desc';
-    }
-
-    // Execute query with pagination
-    const [items, total] = await Promise.all([
-      this.prisma.db.inventoryItem.findMany({
-        where,
-        orderBy,
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      }),
-      this.prisma.db.inventoryItem.count({ where }),
-    ]);
-
-    return {
-      items,
-      total,
-      page: options.page,
-      limit: options.limit,
-      totalPages: Math.ceil(total / options.limit),
-    };
+      return {
+        items: rows.slice(0, options.limit).map((row: {
+          catalogVariantId: string;
+          productId: string;
+          productName: string;
+          variantName: string;
+          sku: string;
+          createdAt: Date;
+        }) => ({
+          catalogVariantId: row.catalogVariantId,
+          productId: row.productId,
+          productName: row.productName,
+          variantName: row.variantName,
+          sku: row.sku,
+          createdAt: row.createdAt.toISOString(),
+        })),
+        truncated: rows.length > options.limit,
+      };
+    });
   }
 
   /**

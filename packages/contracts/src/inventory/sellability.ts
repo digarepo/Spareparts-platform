@@ -165,3 +165,27 @@ export const SellabilityRuleConfigSchema = z.object({
     .optional(),
 });
 export type SellabilityRuleConfig = z.infer<typeof SellabilityRuleConfigSchema>;
+
+/** Request to explicitly change the persisted sellability decision. */
+export const SetInventorySellabilityRequestSchema = z.object({
+  tenantId: InventoryTenantIdSchema,
+  catalogVariantId: CatalogVariantIdSchema,
+  isSellable: z.boolean(),
+  reason: z.string().min(10).max(500),
+  metadata: z.object({
+    initiatedBy: z.string(),
+    notes: z.string().max(500).optional(),
+  }),
+});
+export type SetInventorySellabilityRequest = z.infer<typeof SetInventorySellabilityRequestSchema>;
+
+/** Result of an explicit persisted sellability mutation. */
+export const SetInventorySellabilityResponseSchema = z.object({
+  success: z.boolean(),
+  inventoryId: z.ulid(),
+  catalogVariantId: CatalogVariantIdSchema,
+  isSellable: z.boolean(),
+  quantities: InventoryQuantityBreakdownSchema,
+  auditReference: z.string().min(1),
+});
+export type SetInventorySellabilityResponse = z.infer<typeof SetInventorySellabilityResponseSchema>;

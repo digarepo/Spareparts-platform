@@ -96,3 +96,41 @@ export const BulkStockAdjustmentResponseSchema = z.object({
   completedAt: z.date(),
 });
 export type BulkStockAdjustmentResponse = z.infer<typeof BulkStockAdjustmentResponseSchema>;
+
+/** Explicit inventory initialization request for a catalog variant not yet tracked. */
+export const InventoryInitializationRequestSchema = z.object({
+  tenantId: InventoryTenantIdSchema.optional(),
+  catalogVariantId: CatalogVariantIdSchema,
+  openingQuantity: z.number().int().min(0).max(1000000),
+  isSellable: z.boolean(),
+  lowStockThreshold: z.number().int().min(0).optional(),
+  reason: z.string().min(10).max(500),
+  referenceId: z.ulid().optional(),
+  metadata: z.object({
+    initiatedBy: z.string(),
+    notes: z.string().max(1000).optional(),
+    reasonCode: z.enum(['restock', 'correction', 'damage', 'shrinkage', 'return']),
+  }),
+});
+export type InventoryInitializationRequest = z.infer<typeof InventoryInitializationRequestSchema>;
+
+/** Result of explicit inventory initialization. */
+export const InventoryInitializationResponseSchema = z.object({
+  success: z.boolean(),
+  inventoryId: z.ulid(),
+  catalogVariantId: CatalogVariantIdSchema,
+  quantities: z.object({
+    onHand: InventoryQuantitySchema,
+    reserved: InventoryQuantitySchema,
+    allocated: InventoryQuantitySchema,
+    available: InventoryQuantitySchema,
+  }),
+  status: z.object({
+    isActive: z.boolean(),
+    isSellable: z.boolean(),
+    lowStockThreshold: z.number().int().nonnegative().nullable(),
+  }),
+  movementId: z.ulid().optional(),
+  auditReference: z.string().min(1),
+});
+export type InventoryInitializationResponse = z.infer<typeof InventoryInitializationResponseSchema>;

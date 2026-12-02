@@ -32,6 +32,7 @@ function renderTable(canAdjust: boolean) {
       isError={false}
       isPending={false}
       onAdjust={vi.fn()}
+      onSetSellability={vi.fn()}
       onPaginationChange={vi.fn()}
       onRetry={vi.fn()}
       pageIndex={0}

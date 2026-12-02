@@ -1,7 +1,7 @@
 import {
   IsString,
   IsEnum,
-  IsNumber,
+  IsInt,
   IsOptional,
   IsNotEmpty,
   Min,
@@ -36,7 +36,7 @@ class AdjustmentDetailsDto {
     minimum: 1,
     maximum: 10000,
   })
-  @IsNumber({}, { message: 'Quantity must be a number' })
+  @IsInt({ message: 'Quantity must be a whole number' })
   @Min(1, { message: 'Quantity must be at least 1' })
   @Max(10000, { message: 'Quantity cannot exceed 10000' })
   quantity!: number;
