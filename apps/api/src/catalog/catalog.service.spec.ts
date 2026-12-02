@@ -93,7 +93,10 @@ describe('CatalogService', () => {
         };
 
         vi.spyOn(repository, 'findBySlug').mockResolvedValue(null);
-        vi.spyOn(repository, 'create').mockResolvedValue(expectedProduct);
+        vi.spyOn(repository, 'create').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-create',
+        });
 
         // Act
         const result = await service.createProduct(productRequest, mockContext);
@@ -113,6 +116,7 @@ describe('CatalogService', () => {
           media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-create',
         });
         expect(repository.findBySlug).toHaveBeenCalledWith(
           productRequest.slug,
@@ -200,7 +204,10 @@ describe('CatalogService', () => {
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
         vi.spyOn(repository, 'findBySku').mockResolvedValue(null);
-        vi.spyOn(repository, 'update').mockResolvedValue(updatedProduct);
+        vi.spyOn(repository, 'update').mockResolvedValue({
+          ...updatedProduct,
+          auditReference: 'audit-product-update',
+        });
 
         // Act
         const result = await service.updateProduct(productId, updateRequest, mockContext);
@@ -220,6 +227,7 @@ describe('CatalogService', () => {
           media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-update',
         });
         expect(repository.findById).toHaveBeenCalledWith(productId, 'test-tenant-id');
         expect(repository.update).toHaveBeenCalledWith(productId, updateRequest, mockContext);
@@ -263,7 +271,10 @@ describe('CatalogService', () => {
         };
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
-        vi.spyOn(repository, 'publish').mockResolvedValue(publishedProduct);
+        vi.spyOn(repository, 'publish').mockResolvedValue({
+          ...publishedProduct,
+          auditReference: 'audit-product-publish',
+        });
 
         // Act
         const result = await service.publishProduct(productId, mockContext);
@@ -284,6 +295,7 @@ describe('CatalogService', () => {
           tenantName: undefined,
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-publish',
         });
         expect(repository.publish).toHaveBeenCalledWith(productId, mockContext);
       });

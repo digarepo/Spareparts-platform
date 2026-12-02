@@ -71,12 +71,14 @@ export class CatalogController {
     product: ProductResponse,
     ctx: RequestContext,
   ): CatalogProductMutationResponse {
-    const auditReference = (product as ProductResponse & { auditReference?: string }).auditReference;
+    const { auditReference, ...productPayload } = product as ProductResponse & {
+      auditReference?: string;
+    };
     if (!auditReference) {
       throw new InternalServerErrorException('Catalog mutation audit reference is unavailable');
     }
     return {
-      product: product as CatalogProductDetail,
+      product: productPayload as CatalogProductDetail,
       auditReference,
       correlationReference: ctx.correlationId,
     };
@@ -1042,7 +1044,12 @@ export class CatalogController {
       `Unassigning product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
     );
     try {
-      const auditReference = await this.catalogService.unassignProductFromTaxonomy(productId, taxonomyId, ctx, request?.reason);
+      const auditReference = await this.catalogService.unassignProductFromTaxonomy(
+        productId,
+        taxonomyId,
+        ctx,
+        request?.reason,
+      );
       this.logger.log(
         `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
       );

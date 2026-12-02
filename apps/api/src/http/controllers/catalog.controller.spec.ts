@@ -92,7 +92,12 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'createProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'createProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-create',
+        } as any);
+
+        const auditReferenceName = 'audit-product-create';
 
         // Act
         const result = await controller.createProduct(productRequest, mockContext);
@@ -100,7 +105,7 @@ describe('CatalogController', () => {
         // Assert
         expect(result).toEqual({
           product: expectedProduct,
-          auditReference: 'test-correlation-id',
+          auditReference: auditReferenceName,
           correlationReference: 'test-correlation-id',
         });
         expect(service.createProduct).toHaveBeenCalledWith(productRequest, mockContext);
@@ -199,7 +204,12 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'updateProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'updateProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-update',
+        } as any);
+
+        const auditReferenceName = 'audit-product-update';
 
         // Act
         const result = await controller.updateProduct(productId, updateRequest, mockContext);
@@ -207,7 +217,7 @@ describe('CatalogController', () => {
         // Assert
         expect(result).toEqual({
           product: expectedProduct,
-          auditReference: 'test-correlation-id',
+          auditReference: auditReferenceName,
           correlationReference: 'test-correlation-id',
         });
         expect(service.updateProduct).toHaveBeenCalledWith(productId, updateRequest, mockContext);
@@ -228,7 +238,12 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'publishProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'publishProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-publish',
+        } as any);
+
+        const auditReferenceName = 'audit-product-publish';
 
         // Act
         const result = await controller.publishProduct(productId, mockContext);
@@ -236,7 +251,7 @@ describe('CatalogController', () => {
         // Assert
         expect(result).toEqual({
           product: expectedProduct,
-          auditReference: 'test-correlation-id',
+          auditReference: auditReferenceName,
           correlationReference: 'test-correlation-id',
         });
         expect(service.publishProduct).toHaveBeenCalledWith(productId, mockContext);
@@ -265,7 +280,12 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'createVariant').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'createVariant').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-variant-create',
+        } as any);
+
+        const auditReferenceName = 'audit-variant-create';
 
         // Act
         const result = await controller.createVariant(variantRequest, mockContext);
@@ -273,7 +293,7 @@ describe('CatalogController', () => {
         // Assert
         expect(result).toEqual({
           product: expectedProduct,
-          auditReference: 'test-correlation-id',
+          auditReference: auditReferenceName,
           correlationReference: 'test-correlation-id',
         });
         expect(service.createVariant).toHaveBeenCalledWith(variantRequest, mockContext);
@@ -406,7 +426,7 @@ describe('CatalogController', () => {
                 tenantId: 'test-tenant-id',
                 assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
-          auditReference: 'taxonomy-history-1',
+                auditReference: 'taxonomy-history-1',
               },
             },
             {
@@ -418,7 +438,7 @@ describe('CatalogController', () => {
                 tenantId: 'test-tenant-id',
                 assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
-          auditReference: 'taxonomy-history-1',
+                auditReference: 'taxonomy-history-1',
               },
             },
           ],
