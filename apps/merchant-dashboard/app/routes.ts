@@ -24,6 +24,7 @@ export default [
     route('payments', 'routes/payments.tsx'),
     route('payments/:paymentId', 'routes/payment-detail.tsx'),
     route('settings', 'routes/settings.tsx'),
+    route('profile', 'routes/profile.tsx'),
     route('audit', 'routes/audit.tsx'),
     route('audit/:eventRef', 'routes/audit-detail.tsx'),
     route('staff', 'routes/staff.tsx'),

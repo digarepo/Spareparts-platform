@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@spareparts/ui';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../lib/api';
 import { getStoredRefreshToken } from '../../lib/auth/session-storage';
 import { useMerchantAuth } from '../../lib/auth/merchant-auth-context';
@@ -77,10 +77,22 @@ function MerchantUserMenuInner() {
   const { state, clearLocalSession } = useMerchantAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
-  if (state.status !== 'authenticated') return null;
+  const authenticated = state.status === 'authenticated';
+  const profileQuery = useQuery({
+    queryKey: ['merchant-shell-profile'],
+    enabled: authenticated,
+    queryFn: async () => {
+      const { TenantProfileResponseSchema } = await import('@spareparts/contracts/tenant');
+      return apiClient.get('/tenant/profile', { schema: TenantProfileResponseSchema, auth: 'required' });
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (!authenticated) return null;
   const { user } = state;
   const primaryRole = user.roles[0]?.replace(/^tenant_/, '').replace(/_/g, ' ') ?? 'staff';
-  const displayName = `Store ${primaryRole}`;
+  const profile = profileQuery.data?.profile;
+  const displayName = profile?.displayName ?? `Store ${primaryRole}`;
 
   const signOut = async () => {
     if (signingOut) return;

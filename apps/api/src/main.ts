@@ -24,7 +24,7 @@ async function bootstrap(): Promise<void> {
   ).split(',');
   const isProduction = process.env.NODE_ENV === 'production';
   app.enableCors({
-    origin: (origin, callback) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin) {
         callback(null, true);
         return;

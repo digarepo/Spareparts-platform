@@ -126,3 +126,34 @@ export function useMerchantComplianceDeleteMutation() {
     },
   });
 }
+
+/** Personal profile hooks (signed-in staff member). */
+export function useMerchantProfileQuery() {
+  return useQuery({
+    queryKey: [...merchantQueryKeys.settings(), 'personal-profile'],
+    queryFn: async () => {
+      const { TenantProfileResponseSchema } = await import('@spareparts/contracts/tenant');
+      return apiClient.get('/tenant/profile', {
+        schema: TenantProfileResponseSchema,
+        auth: 'required',
+      });
+    },
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
+}
+
+export function useMerchantUpdateProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: Record<string, string | null | undefined>) => {
+      const { TenantProfileResponseSchema } = await import('@spareparts/contracts/tenant');
+      return apiClient.patch('/tenant/profile', input, {
+        schema: TenantProfileResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.settings() });
+    },
+  });
+}
