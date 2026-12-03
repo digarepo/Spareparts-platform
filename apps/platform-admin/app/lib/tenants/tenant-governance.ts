@@ -14,6 +14,8 @@ import {
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
   AdminTenantStatusUpdateResponseSchema,
+  AdminTenantVerificationUpdateRequestSchema,
+  AdminTenantVerificationUpdateResponseSchema,
 } from '@spareparts/contracts/admin';
 
 import { apiClient } from '../api';
@@ -90,5 +92,57 @@ export function useAdminTenantGovernanceFlagMutation(tenantId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.tenant(tenantId) });
     },
+  });
+}
+
+/** Contract-validated licensing-verification mutation for one tenant. */
+export function useAdminTenantVerificationMutation(tenantId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminTenantVerificationUpdateRequestSchema.parse(input);
+      return apiClient.post(`/admin/tenants/${encodeURIComponent(tenantId)}/verification`, body, {
+        schema: AdminTenantVerificationUpdateResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.tenant(tenantId) });
+    },
+  });
+}
+
+/** Compliance document metadata row for platform licensing review. */
+export interface AdminTenantComplianceDocument {
+  id: string;
+  documentType: string;
+  status: string;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+  createdAt: string;
+}
+
+/** Loads compliance document metadata for one tenant's licensing review. */
+export async function fetchAdminTenantComplianceDocuments(
+  tenantId: string,
+): Promise<{ documents: AdminTenantComplianceDocument[] }> {
+  const { z } = await import('zod');
+  return apiClient.get(`/admin/tenants/${encodeURIComponent(tenantId)}/documents`, {
+    schema: z.object({
+      documents: z.array(
+        z.object({
+          id: z.string(),
+          documentType: z.string(),
+          status: z.string(),
+          fileName: z.string(),
+          contentType: z.string(),
+          byteSize: z.number(),
+          createdAt: z.string(),
+        }),
+      ),
+    }),
+    auth: 'required',
   });
 }

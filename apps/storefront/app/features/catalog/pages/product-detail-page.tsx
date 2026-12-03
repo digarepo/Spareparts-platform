@@ -69,6 +69,18 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
         )}
 
+        {sellerTenantId ? (
+          <p className="text-sm text-muted-foreground">
+            Sold by{' '}
+            <Link
+              to={`/merchants/${sellerTenantId}`}
+              className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              {product.tenantName ?? 'this merchant'}
+            </Link>
+          </p>
+        ) : null}
+
         {variants.length > 1 && (
           <fieldset className="flex flex-col gap-2">
             <legend className="text-xs font-medium text-muted-foreground">Options</legend>

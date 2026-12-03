@@ -22,6 +22,8 @@ import type {
   ProductCreateRequest,
   ProductUpdateRequest,
   ProductResponse,
+  CatalogProductMutationResponse,
+  CatalogProductDetail,
   ProductListResponse,
   VariantListResponse,
   CatalogListQuery,
@@ -42,6 +44,13 @@ import type {
 import { CatalogService } from '../../catalog/catalog.service';
 import { CurrentRequest } from '../decorators/tenant-context.decorator';
 import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
+import { AuthGuard } from '../../auth/guards/auth.guard';
+import { ScopesGuard } from '../../auth/guards/scopes.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
+import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
+import { CatalogReadGuard } from '../../catalog/catalog-read.guard';
 import type { RequestContext } from '@spareparts/contracts';
 
 /**
@@ -53,12 +62,28 @@ import type { RequestContext } from '@spareparts/contracts';
  * - **Invariants:** all operations require tenant context and are RLS-enforced
  */
 @ApiTags('catalog')
-@UseGuards(OptionalAuthGuard)
 @Controller('catalog')
 export class CatalogController {
   private readonly logger = new Logger(CatalogController.name);
 
   constructor(private readonly catalogService: CatalogService) {}
+
+  private mutationResponse(
+    product: ProductResponse,
+    ctx: RequestContext,
+  ): CatalogProductMutationResponse {
+    const { auditReference, ...productPayload } = product as ProductResponse & {
+      auditReference?: string;
+    };
+    if (!auditReference) {
+      throw new InternalServerErrorException('Catalog mutation audit reference is unavailable');
+    }
+    return {
+      product: productPayload as CatalogProductDetail,
+      auditReference,
+      correlationReference: ctx.correlationId,
+    };
+  }
 
   /**
    * Creates a new product within the current tenant.
@@ -77,6 +102,9 @@ export class CatalogController {
    * - Audit trail is created automatically
    */
   @Post('products')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new product' })
   @ApiBody({ type: 'ProductCreateRequest' })
@@ -97,14 +125,14 @@ export class CatalogController {
   public async createProduct(
     @Body() request: ProductCreateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Creating product: ${request.slug} for tenant: ${ctx.tenantId}`);
 
     const product = await this.catalogService.createProduct(request, ctx);
 
     this.logger.log(`Product created successfully: ${product.id} for tenant: ${ctx.tenantId}`);
 
-    return product;
+    return this.mutationResponse(product, ctx);
   }
 
   /**
@@ -127,6 +155,9 @@ export class CatalogController {
    * - All changes are recorded in audit trail
    */
   @Patch('products/:productId')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({
     summary: 'Update an existing product',
     description:
@@ -159,7 +190,7 @@ export class CatalogController {
     @Param('productId') productId: string,
     @Body() request: ProductUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Updating product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
@@ -167,7 +198,7 @@ export class CatalogController {
 
       this.logger.log(`Product updated successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to update product: ${productId} for tenant: ${ctx.tenantId}`,
@@ -207,6 +238,8 @@ export class CatalogController {
    * - Pagination uses zero-based page indexing
    */
   @Get('products')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({
     summary: 'List products with filtering and pagination',
     description:
@@ -295,6 +328,9 @@ export class CatalogController {
    * - Records publication event in audit trail
    */
   @Post('products/:productId/publish')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Publish a product',
@@ -326,7 +362,7 @@ export class CatalogController {
   public async publishProduct(
     @Param('productId') productId: string,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Publishing product: ${productId} for tenant: ${ctx.tenantId}`);
 
     try {
@@ -334,7 +370,7 @@ export class CatalogController {
 
       this.logger.log(`Product published successfully: ${productId} for tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to publish product: ${productId} for tenant: ${ctx.tenantId}`,
@@ -372,6 +408,8 @@ export class CatalogController {
    * - Includes variants and current inventory levels
    */
   @Get('products/:productId')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({
     summary: 'Get a product by ID',
     description:
@@ -435,6 +473,9 @@ export class CatalogController {
    * - Audit trail is created automatically
    */
   @Post('variants')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create a new variant',
@@ -465,7 +506,7 @@ export class CatalogController {
   public async createVariant(
     @Body() request: VariantCreateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(
       `Creating variant: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
     );
@@ -477,7 +518,7 @@ export class CatalogController {
         `Variant created successfully: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
       );
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(
         `Failed to create variant: ${request.sku} for product: ${request.productId} in tenant: ${ctx.tenantId}`,
@@ -519,6 +560,9 @@ export class CatalogController {
    * - Product association cannot be changed
    */
   @Patch('variants/:variantId')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({
     summary: 'Update an existing variant',
     description:
@@ -551,7 +595,7 @@ export class CatalogController {
     @Param('variantId') variantId: string,
     @Body() request: VariantUpdateRequest,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<ProductResponse> {
+  ): Promise<CatalogProductMutationResponse> {
     this.logger.log(`Updating variant: ${variantId} in tenant: ${ctx.tenantId}`);
 
     try {
@@ -559,7 +603,7 @@ export class CatalogController {
 
       this.logger.log(`Variant updated successfully: ${variantId} in tenant: ${ctx.tenantId}`);
 
-      return product;
+      return this.mutationResponse(product, ctx);
     } catch (error) {
       this.logger.error(`Failed to update variant: ${variantId} in tenant: ${ctx.tenantId}`, error);
 
@@ -594,6 +638,8 @@ export class CatalogController {
    * - Includes pricing and inventory information if available
    */
   @Get('variants/:variantId')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({
     summary: 'Get a variant by ID',
     description:
@@ -655,6 +701,8 @@ export class CatalogController {
    * - Results are tenant-scoped and RLS-enforced
    */
   @Get('products/:productId/variants')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({
     summary: 'List variants for a product',
     description: 'Returns all variants for a specified product. Access is limited to tenant scope.',
@@ -715,6 +763,9 @@ export class CatalogController {
    * - Metadata is extensible for navigation facets
    */
   @Post('taxonomies')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create taxonomy node' })
   @ApiBody({ type: 'TaxonomyCreateRequest' })
@@ -766,6 +817,9 @@ export class CatalogController {
    * - Label changes validated for uniqueness within new parent scope
    */
   @Patch('taxonomies/:taxonomyId')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Update taxonomy node' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
   @ApiBody({ type: 'TaxonomyUpdateRequest' })
@@ -796,7 +850,8 @@ export class CatalogController {
       if (
         error instanceof NotFoundException ||
         error instanceof ConflictException ||
-        error instanceof BadRequestException
+        error instanceof BadRequestException ||
+        error instanceof ForbiddenException
       ) {
         throw error;
       }
@@ -819,6 +874,8 @@ export class CatalogController {
    * - Includes metadata for navigation and faceting
    */
   @Get('taxonomies/:taxonomyId')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({ summary: 'Get taxonomy node by ID' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
   @ApiResponse({
@@ -862,6 +919,8 @@ export class CatalogController {
    * - Results are tenant-scoped and RLS-enforced
    */
   @Get('taxonomies')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
   @ApiOperation({ summary: 'List all taxonomy nodes' })
   @ApiResponse({
     status: 200,
@@ -900,6 +959,9 @@ export class CatalogController {
    * - Historical audit trail preserved
    */
   @Post('products/:productId/classifications')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Assign product to taxonomy node' })
   @ApiParam({ name: 'productId', description: 'Product ID' })
@@ -921,9 +983,12 @@ export class CatalogController {
       `Assigning product ${productId} to taxonomy ${request.taxonomyId} in tenant: ${ctx.tenantId}`,
     );
     try {
+      if (request.productId !== productId) {
+        throw new BadRequestException('Classification productId must match the route productId');
+      }
       const assignment = await this.catalogService.assignProductToTaxonomy(productId, request, ctx);
       this.logger.log(
-        `Classification assignment created: ${assignment.id} in tenant: ${ctx.tenantId}`,
+        `Classification assignment created: ${assignment.productId}/${assignment.taxonomyId} in tenant: ${ctx.tenantId}`,
       );
       return assignment;
     } catch (error) {
@@ -962,6 +1027,9 @@ export class CatalogController {
    * - Cannot undo assignments affecting historical orders
    */
   @Delete('products/:productId/classifications/:taxonomyId')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Unassign product from taxonomy node' })
   @ApiParam({ name: 'productId', description: 'Product ID' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
@@ -970,17 +1038,27 @@ export class CatalogController {
   public async unassignProductFromTaxonomy(
     @Param('productId') productId: string,
     @Param('taxonomyId') taxonomyId: string,
+    @Body() request: { reason?: string } | undefined,
     @CurrentRequest() ctx: RequestContext,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; auditReference: string; correlationReference: string }> {
     this.logger.log(
       `Unassigning product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
     );
     try {
-      await this.catalogService.unassignProductFromTaxonomy(productId, taxonomyId, ctx);
+      const auditReference = await this.catalogService.unassignProductFromTaxonomy(
+        productId,
+        taxonomyId,
+        ctx,
+        request?.reason,
+      );
       this.logger.log(
         `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
       );
-      return { message: 'Classification assignment removed successfully' };
+      return {
+        message: 'Classification assignment removed successfully',
+        auditReference,
+        correlationReference: ctx.correlationId,
+      };
     } catch (error) {
       this.logger.error(
         `Failed to unassign product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId}`,
@@ -1011,6 +1089,9 @@ export class CatalogController {
    * - Includes taxonomy node details for client-side tree construction
    */
   @Get('products/:productId/classifications')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('view:catalog')
   @ApiOperation({ summary: 'List product classifications' })
   @ApiParam({ name: 'productId', description: 'Product ID' })
   @ApiResponse({
@@ -1061,6 +1142,9 @@ export class CatalogController {
    * - Used for bulk import or reclassification operations
    */
   @Post('classifications/bulk')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Bulk assign products to taxonomy nodes' })
   @ApiBody({ type: 'ClassificationBulkAssignRequest' })
@@ -1113,6 +1197,9 @@ export class CatalogController {
    * - Requires tenant operator permissions
    */
   @Delete('taxonomies/:taxonomyId/soft')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Soft delete taxonomy node' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
   @ApiResponse({
@@ -1165,6 +1252,9 @@ export class CatalogController {
    * - Use with extreme caution
    */
   @Delete('taxonomies/:taxonomyId/hard')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Hard delete taxonomy node' })
   @ApiParam({ name: 'taxonomyId', description: 'Taxonomy node ID' })
   @ApiResponse({ status: 200, description: 'Taxonomy node hard deleted successfully' })
@@ -1219,6 +1309,9 @@ export class CatalogController {
    * - Requires tenant operator permissions
    */
   @Delete('variants/:variantId/soft')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Soft delete variant' })
   @ApiParam({ name: 'variantId', description: 'Variant ID' })
   @ApiResponse({ status: 200, description: 'Variant soft deleted successfully' })
@@ -1263,6 +1356,9 @@ export class CatalogController {
    * - Use with extreme caution
    */
   @Delete('variants/:variantId/hard')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Hard delete variant' })
   @ApiParam({ name: 'variantId', description: 'Variant ID' })
   @ApiResponse({ status: 200, description: 'Variant hard deleted successfully' })

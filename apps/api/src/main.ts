@@ -18,11 +18,41 @@ async function bootstrap(): Promise<void> {
   Logger.overrideLogger(new StructuredNestLogger());
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
+  const configuredOrigins = (
+    process.env.CORS_ORIGINS ??
+    'http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3007,http://localhost:3008,http://localhost:3009,http://localhost:5173,http://localhost:5174,http://localhost:5175'
+  ).split(',');
+  const isProduction = process.env.NODE_ENV === 'production';
   app.enableCors({
-    origin: (
-      process.env.CORS_ORIGINS ??
-      'http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3007,http://localhost:3008,http://localhost:3009,http://localhost:5173,http://localhost:5174,http://localhost:5175'
-    ).split(','),
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (configuredOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      // Development LAN testing: mobile devices on the same network reach the
+      // API through private-range hostnames. Never enabled in production.
+      if (!isProduction) {
+        try {
+          const hostname = new URL(origin).hostname;
+          if (
+            hostname === 'localhost' ||
+            /^10\./.test(hostname) ||
+            /^192\.168\./.test(hostname) ||
+            /^172\.(1[6-9]|2[0-9]|3[01])\./.test(hostname)
+          ) {
+            callback(null, true);
+            return;
+          }
+        } catch {
+          // Malformed origins fall through to rejection.
+        }
+      }
+      callback(null, false);
+    },
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',

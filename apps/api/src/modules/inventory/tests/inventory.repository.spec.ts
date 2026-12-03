@@ -1,686 +1,344 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { InventoryRepository } from '../repositories/inventory.repository';
-import { PrismaService } from '../../../prisma/prisma.service';
 import { ConflictException } from '@nestjs/common';
+import { InventoryRepository } from '../repositories/inventory.repository';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import { StockMovementType } from '@spareparts/contracts';
 import type { RequestContext } from '@spareparts/contracts';
-import type { InventoryItem, StockMovement } from '@prisma/client';
 
-// Mock Prisma Client
-vi.mock('@prisma/client', () => ({
-  PrismaClient: vi.fn(),
-}));
+const context: RequestContext = {
+  correlationId: 'correlation-123',
+  tenantId: 'tenant-123',
+  actor: {
+    kind: 'tenant',
+    scope: 'tenant',
+    userId: 'user-123',
+    tenantId: 'tenant-123',
+  },
+};
+
+const inventory = {
+  id: 'inventory-123',
+  tenantId: 'tenant-123',
+  catalogVariantId: 'variant-123',
+  onHandQuantity: 10,
+  reservedQuantity: 2,
+  allocatedQuantity: 1,
+  isActive: true,
+  isSellable: true,
+  lowStockThreshold: null,
+  location: null,
+  source: null,
+  unitCost: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  updatedAt: new Date('2026-01-01T00:00:00Z'),
+};
 
 describe('InventoryRepository', () => {
+  let tx: any;
   let repository: InventoryRepository;
-  let mockPrismaService: any;
-  let mockPrismaClient: any;
-  let mockContext: RequestContext;
-
-  // Helper function to create complete InventoryItem mocks
-  const createMockInventory = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
-    id: 'inventory-123',
-    tenantId: 'test-tenant-id',
-    catalogVariantId: 'variant-123',
-    onHandQuantity: 100,
-    reservedQuantity: 0,
-    allocatedQuantity: 0,
-    isActive: true,
-    isSellable: true,
-    lowStockThreshold: null,
-    location: 'warehouse-1',
-    source: null,
-    unitCost: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    ...overrides,
-  });
 
   beforeEach(() => {
-    // Mock Prisma Service with transaction support
-    mockPrismaClient = {
+    vi.clearAllMocks();
+    tx = {
       inventoryItem: {
         findFirst: vi.fn(),
-        update: vi.fn(),
         findMany: vi.fn(),
-        count: vi.fn(),
-      },
-      stockMovement: {
         create: vi.fn(),
+        update: vi.fn(),
+        findUniqueOrThrow: vi.fn(),
       },
-      $transaction: vi.fn().mockImplementation((callback) => {
-        // Execute callback with mock transaction client
-        const txClient = {
-          inventoryItem: mockPrismaClient.inventoryItem,
-          stockMovement: mockPrismaClient.stockMovement,
-        };
-        return callback(txClient);
+      inventoryReservation: {
+        create: vi.fn(),
+        findFirst: vi.fn(),
+        updateMany: vi.fn(),
+        findUniqueOrThrow: vi.fn(),
+      },
+      inventoryAllocation: {
+        create: vi.fn(),
+        findFirst: vi.fn(),
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        findUniqueOrThrow: vi.fn(),
+      },
+      inventoryAuditEvent: { findFirst: vi.fn() },
+      variant: { findFirst: vi.fn(), findMany: vi.fn() },
+      stockMovement: { create: vi.fn() },
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      $queryRaw: vi.fn(),
+    };
+
+    vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation(
+      async (_client: unknown, operation: (txArg: unknown) => Promise<unknown>) => operation(tx),
+    );
+    repository = new InventoryRepository({ db: tx } as any);
+  });
+
+  it('writes inventory adjustment and movement in one transaction with the same movement id', async () => {
+    tx.inventoryItem.findFirst.mockResolvedValue(inventory);
+    tx.inventoryItem.update.mockResolvedValue({ ...inventory, onHandQuantity: 12 });
+    tx.inventoryAuditEvent = tx.inventoryAuditEvent ?? {};
+    tx.inventoryAuditEvent.findFirst = vi.fn().mockResolvedValue({ id: 'audit-event-123' });
+
+    const result = await repository.updateQuantities(
+      'tenant-123',
+      'variant-123',
+      { onHandQuantity: 12 },
+      'Verified restock',
+      undefined,
+      { initiatedBy: 'user-123', reasonCode: 'restock' },
+      context,
+    );
+
+    expect(result.stockMovementId).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i);
+    expect(result.auditEventId).toBe('audit-event-123');
+    expect(tx.inventoryItem.update).toHaveBeenCalled();
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        id: result.stockMovementId,
+        movementType: StockMovementType.INCREASE,
+        quantity: 2,
+        reasonCode: 'restock',
+        initiatedBy: 'user-123',
       }),
-    };
-
-    mockPrismaService = {
-      db: mockPrismaClient,
-    };
-
-    repository = new InventoryRepository(mockPrismaService);
-
-    // Mock RequestContext following the contract shape
-    mockContext = {
-      correlationId: 'test-correlation-id',
-      tenantId: 'test-tenant-id',
-      actor: {
-        kind: 'tenant',
-        scope: 'tenant',
-        userId: 'test-user-id',
-        tenantId: 'test-tenant-id',
-      },
-    };
-  });
-
-  describe('Zero-Trust Isolation', () => {
-    it('should throw error when tenant context is missing', async () => {
-      const invalidContext = {
-        correlationId: 'test-correlation-id',
-        actor: {
-          kind: 'tenant' as const,
-          scope: 'tenant' as const,
-          userId: 'test-user-id',
-          tenantId: 'test-tenant-id',
-        },
-      };
-
-      await expect(
-        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', invalidContext as any),
-      ).rejects.toThrow('Tenant context mismatch or missing');
-    });
-
-    it('should throw error when tenant context does not match request', async () => {
-      const mismatchedContext = {
-        correlationId: 'test-correlation-id',
-        tenantId: 'different-tenant-id',
-        actor: {
-          kind: 'tenant' as const,
-          scope: 'tenant' as const,
-          userId: 'test-user-id',
-          tenantId: 'different-tenant-id',
-        },
-      };
-
-      await expect(
-        repository.findByTenantAndVariant('test-tenant-id', 'variant-123', mismatchedContext),
-      ).rejects.toThrow('Tenant context mismatch or missing');
-    });
-
-    it('should always include tenantId in database queries', async () => {
-      const mockInventory = createMockInventory();
-
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(mockInventory);
-
-      await repository.findByTenantAndVariant('test-tenant-id', 'variant-123', mockContext);
-
-      expect(mockPrismaClient.inventoryItem.findFirst).toHaveBeenCalledWith({
-        where: {
-          tenantId: 'test-tenant-id', // HARD REQUIREMENT
-          catalogVariantId: 'variant-123',
-        },
-      });
     });
   });
 
-  describe('Concurrency (CAS Logic)', () => {
-    it('should prevent race conditions with Compare-and-Swap', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
+  it('creates the durable reservation row atomically with quantity and movement writes', async () => {
+    tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
+    tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, reservedQuantity: 4 });
+    tx.inventoryReservation.create.mockImplementation(({ data }: any) => Promise.resolve({
+      ...data,
+      createdAt: new Date(),
+      releasedAt: null,
+    }));
 
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 150,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
+    const result = await repository.reserveStock(
+      'tenant-123',
+      'variant-123',
+      2,
+      'Reservation for manual',
+      '01M8V37E444X1M5097FMM4ENPX',
+      { initiatedBy: 'user-123' },
+      context,
+      { purpose: 'manual', expiresAt: new Date(Date.now() + 60_000) },
+    );
 
-      // Mock findByTenantAndVariant to return current state
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-
-      // Mock update to simulate successful CAS operation
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-
-      const result = await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { onHandQuantity: 150 },
-        'Stock increase',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      // Verify CAS where clause includes current values
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalledWith({
-        where: {
-          tenantId_catalogVariantId: {
-            tenantId: 'test-tenant-id',
-            catalogVariantId: 'variant-123',
-          },
-          onHandQuantity: 100, // Current value for CAS
-        },
-        data: {
-          onHandQuantity: 150,
-          updatedAt: expect.any(Date),
-        },
-      });
-
-      expect(result).toEqual(updatedInventory);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.inventoryReservation.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        id: result.reservationId,
+        tenantId: 'tenant-123',
+        inventoryId: inventory.id,
+        quantity: 2,
+        purpose: 'manual',
+        status: 'active',
+        referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      }),
     });
-
-    it('should throw error when CAS condition fails', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      // Mock findByTenantAndVariant to return current state
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-
-      // Mock update to simulate CAS failure (Prisma P2025 error)
-      const casError = new Error('Record not found');
-      (casError as any).code = 'P2025';
-      mockPrismaClient.inventoryItem.update.mockRejectedValue(casError);
-
-      await expect(
-        repository.updateQuantities(
-          'test-tenant-id',
-          'variant-123',
-          { onHandQuantity: 150 },
-          'Stock increase',
-          'ref-123',
-          { source: 'test' },
-          mockContext,
-        ),
-      ).rejects.toThrow('Record not found');
-    });
-
-    it('should handle concurrent stock reservations atomically', async () => {
-      const inventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 20, // Increased by 10
-        allocatedQuantity: 5,
-      });
-
-      // Mock successful atomic reservation
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-
-      const result = await repository.reserveStock(
-        'test-tenant-id',
-        'variant-123',
-        10,
-        'Order reservation',
-        'order-123',
-        { orderId: 'order-123' },
-        mockContext,
-      );
-
-      // Verify atomic constraints in where clause
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalledWith({
-        where: {
-          tenantId_catalogVariantId: {
-            tenantId: 'test-tenant-id',
-            catalogVariantId: 'variant-123',
-          },
-          onHandQuantity: { gte: 10 }, // Must have sufficient stock
-          reservedQuantity: { gte: 0 }, // Basic sanity check
-          allocatedQuantity: { gte: 0 }, // Basic sanity check
-        },
-        data: {
-          reservedQuantity: { increment: 10 }, // Atomic increment
-          updatedAt: expect.any(Date),
-        },
-      });
-
-      expect(result).toEqual(updatedInventory);
-    });
-  });
-
-  describe('Atomic Integrity', () => {
-    it('should create stock movement record in same transaction as inventory update', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 150,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      // Mock findByTenantAndVariant
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-
-      // Mock successful operations
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'movement-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
-        movementType: StockMovementType.INCREASE,
-        quantity: 50,
-        reason: 'Stock increase',
-        referenceId: 'ref-123',
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { onHandQuantity: 150 },
-        'Stock increase',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      // Verify both operations were called within transaction
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalled();
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
-        data: {
-          id: expect.any(String),
-          inventoryId: 'inventory-123',
-          tenantId: 'test-tenant-id',
-          movementType: StockMovementType.INCREASE,
-          quantity: 50, // Absolute change amount
-          reason: 'Stock increase',
-          referenceId: 'ref-123',
-          initiatedBy: 'test-user-id',
-          createdAt: expect.any(Date),
-        },
-      });
-    });
-
-    it('should rollback transaction if stock movement creation fails', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      // Mock findByTenantAndVariant
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-
-      // Mock inventory update success but stock movement failure
-      mockPrismaClient.inventoryItem.update.mockResolvedValue({
-        ...currentInventory,
-        onHandQuantity: 150,
-        updatedAt: new Date(),
-      });
-      mockPrismaClient.stockMovement.create.mockRejectedValue(new Error('Database error'));
-
-      // Transaction should fail and rollback
-      await expect(
-        repository.updateQuantities(
-          'test-tenant-id',
-          'variant-123',
-          { onHandQuantity: 150 },
-          'Stock increase',
-          'ref-123',
-          { source: 'test' },
-          mockContext,
-        ),
-      ).rejects.toThrow('Database error');
-
-      // Verify both operations were attempted
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalled();
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalled();
-    });
-
-    it('should enforce atomic reservation with availability check', async () => {
-      const inventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 20, // Increased by 10
-        allocatedQuantity: 5,
-      });
-
-      // Mock successful atomic reservation
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'reservation-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        id: result.reservationId,
         movementType: StockMovementType.RESERVATION,
-        quantity: 10,
-        reason: 'Stock reservation',
-        referenceId: 'order-123',
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.reserveStock(
-        'test-tenant-id',
-        'variant-123',
-        10,
-        'Order reservation',
-        'order-123',
-        { orderId: 'order-123' },
-        mockContext,
-      );
-
-      // Verify atomic reservation with availability check
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalledWith({
-        where: {
-          tenantId_catalogVariantId: {
-            tenantId: 'test-tenant-id',
-            catalogVariantId: 'variant-123',
-          },
-          onHandQuantity: { gte: 10 }, // Availability check
-          reservedQuantity: { gte: 0 },
-          allocatedQuantity: { gte: 0 },
-        },
-        data: {
-          reservedQuantity: { increment: 10 },
-          updatedAt: expect.any(Date),
-        },
-      });
-
-      // Verify audit record created
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
-        data: {
-          id: expect.any(String),
-          inventoryId: 'inventory-123',
-          tenantId: 'test-tenant-id',
-          movementType: StockMovementType.RESERVATION,
-          quantity: 10,
-          reason: 'Order reservation',
-          referenceId: 'order-123',
-          initiatedBy: 'test-user-id',
-          createdAt: expect.any(Date),
-        },
-      });
+        quantity: 2,
+      }),
     });
+    expect(result.reservation.id).toBe(result.reservationId);
   });
 
-  describe('Snapshot Verification', () => {
-    it('should maintain consistent snapshot for release operations', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 20,
-        allocatedQuantity: 5,
-      });
+  it('rejects reservation creation when the guarded atomic availability update matches no row', async () => {
+    tx.$queryRaw.mockResolvedValue([]);
 
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10, // Released 10
-        allocatedQuantity: 5,
-      });
+    await expect(repository.reserveStock(
+      'tenant-123',
+      'variant-123',
+      2,
+      'Reservation for manual',
+      undefined,
+      undefined,
+      context,
+    )).rejects.toThrow(ConflictException);
+    expect(tx.inventoryReservation.create).not.toHaveBeenCalled();
+    expect(tx.stockMovement.create).not.toHaveBeenCalled();
+  });
 
-      // Mock transaction operations
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'release-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
+  it('releases the exact active reservation quantity and marks only that reservation released', async () => {
+    const activeReservation = {
+      id: 'reservation-123',
+      tenantId: 'tenant-123',
+      inventoryId: inventory.id,
+      quantity: 2,
+      purpose: 'manual',
+      status: 'active',
+      expiresAt: null,
+      releasedAt: null,
+      referenceId: null,
+      createdAt: new Date(),
+    };
+    tx.inventoryReservation.findFirst.mockResolvedValue(activeReservation);
+    tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
+    tx.inventoryReservation.updateMany.mockResolvedValue({ count: 1 });
+    tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, reservedQuantity: 0 });
+    tx.inventoryReservation.findUniqueOrThrow.mockResolvedValue({
+      ...activeReservation,
+      status: 'released',
+      releasedAt: new Date(),
+    });
+
+    const result = await repository.releaseReservedStock(
+      'tenant-123',
+      'reservation-123',
+      'Reservation release (manual)',
+      { initiatedBy: 'user-123', reason: 'manual' },
+      context,
+    );
+
+    expect(tx.inventoryReservation.findFirst).toHaveBeenCalledWith({
+      where: { id: 'reservation-123', tenantId: 'tenant-123', status: 'active' },
+    });
+    expect(tx.inventoryReservation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'reservation-123', tenantId: 'tenant-123', status: 'active' },
+      data: { status: 'released', releasedAt: expect.any(Date) },
+    });
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
         movementType: StockMovementType.RELEASE,
-        quantity: 10,
-        reason: 'Stock release',
-        referenceId: null,
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.releaseReservedStock(
-        'test-tenant-id',
-        'variant-123',
-        10,
-        'Order fulfillment',
-        'order-123',
-        { orderId: 'order-123' },
-        mockContext,
-      );
-
-      // Verify snapshot verification in CAS
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalledWith({
-        where: {
-          tenantId_catalogVariantId: {
-            tenantId: 'test-tenant-id',
-            catalogVariantId: 'variant-123',
-          },
-          reservedQuantity: { gte: 10 }, // Sufficient reserved stock
-          onHandQuantity: 100, // Current snapshot
-          allocatedQuantity: 5, // Current snapshot
-        },
-        data: {
-          reservedQuantity: { decrement: 10 },
-          updatedAt: expect.any(Date),
-        },
-      });
+        quantity: 2,
+        referenceId: 'reservation-123',
+      }),
     });
+    expect(result.reservation.status).toBe('released');
+  });
 
-    it('should throw error when insufficient reserved stock for release', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 5, // Only 5 reserved
-        allocatedQuantity: 5,
-      });
+  it('refuses to release a missing or inactive reservation', async () => {
+    tx.inventoryReservation.findFirst.mockResolvedValue(null);
+    await expect(repository.releaseReservedStock(
+      'tenant-123',
+      'reservation-123',
+      'Reservation release (manual)',
+      undefined,
+      context,
+    )).rejects.toThrow(ConflictException);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
 
-      // Mock transaction to find current inventory
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
+  it('creates durable allocation rows and movements atomically', async () => {
+    tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
+    tx.inventoryAllocation.create.mockImplementation(({ data }: any) => Promise.resolve({
+      ...data,
+      reversedAt: null,
+      createdAt: new Date(),
+    }));
+    tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, allocatedQuantity: 2 });
 
-      // Should fail before attempting update
-      await expect(
-        repository.releaseReservedStock(
-          'test-tenant-id',
-          'variant-123',
-          10, // Trying to release 10 but only 5 reserved
-          'Order fulfillment',
-          'order-123',
-          { orderId: 'order-123' },
-          mockContext,
-        ),
-      ).rejects.toThrow(ConflictException);
+    const result = await repository.createAllocation(
+      'tenant-123',
+      'variant-123',
+      1,
+      'order',
+      '01M8V37E444X1M5097FMM4ENPX',
+      { initiatedBy: 'user-123' },
+      context,
+    );
 
-      // Verify update was not attempted
-      expect(mockPrismaClient.inventoryItem.update).not.toHaveBeenCalled();
+    expect(tx.inventoryAllocation.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        id: result.allocation.id,
+        quantity: 1,
+        purpose: 'order',
+        referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      }),
     });
-
-    it('should handle complex quantity changes with proper movement type determination', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 80, // Decrease of 20
-        allocatedQuantity: 15, // Increase of 10
-      });
-
-      // Mock findByTenantAndVariant
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-
-      // Mock successful operations
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'movement-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
-        movementType: StockMovementType.DECREASE, // Should be DECREASE for onHandQuantity change
-        quantity: 20,
-        reason: 'Complex adjustment',
-        referenceId: 'ref-123',
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { onHandQuantity: 80, allocatedQuantity: 15 },
-        'Complex adjustment',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      // Verify CAS includes all changed fields
-      expect(mockPrismaClient.inventoryItem.update).toHaveBeenCalledWith({
-        where: {
-          tenantId_catalogVariantId: {
-            tenantId: 'test-tenant-id',
-            catalogVariantId: 'variant-123',
-          },
-          onHandQuantity: 100, // Current values
-          allocatedQuantity: 5, // Current values
-        },
-        data: {
-          onHandQuantity: 80,
-          allocatedQuantity: 15,
-          updatedAt: expect.any(Date),
-        },
-      });
-
-      // Verify movement type is determined by onHandQuantity change
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          movementType: StockMovementType.INCREASE, // Based on absolute value logic
-          quantity: 20, // Absolute change in onHandQuantity
-        }),
-      });
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ movementType: StockMovementType.ALLOCATION, quantity: 1 }),
     });
   });
 
-  describe('StockMovementType Enum Handling', () => {
-    it('should correctly determine INCREASE movement type', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
+  it('reverses only an active allocation with a compensating deallocation movement', async () => {
+    const allocation = {
+      id: 'allocation-123',
+      tenantId: 'tenant-123',
+      inventoryId: inventory.id,
+      quantity: 1,
+      purpose: 'order',
+      referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      reversedAt: null,
+      createdAt: new Date(),
+    };
+    tx.inventoryAllocation.findFirst.mockResolvedValue(allocation);
+    tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
+    tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, allocatedQuantity: 0 });
+    tx.inventoryAllocation.updateMany.mockResolvedValue({ count: 1 });
+    tx.inventoryAllocation.findUniqueOrThrow.mockResolvedValue({ ...allocation, reversedAt: new Date() });
 
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 150,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
+    const result = await repository.reverseAllocation(
+      'tenant-123',
+      'allocation-123',
+      'Allocation reversal (manual)',
+      { initiatedBy: 'user-123' },
+      context,
+    );
 
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'movement-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
+    expect(tx.inventoryAllocation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'allocation-123', tenantId: 'tenant-123', reversedAt: null },
+      data: { reversedAt: expect.any(Date) },
+    });
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ movementType: StockMovementType.DEALLOCATION, quantity: 1 }),
+    });
+    expect(result.allocation.reversedAt).toEqual(expect.any(Date));
+  });
+
+  it('initializes inventory only for a tenant-owned untracked variant', async () => {
+    tx.variant.findFirst.mockResolvedValue({ id: 'variant-123' });
+    tx.inventoryItem.findFirst.mockResolvedValue(null);
+    tx.inventoryItem.create.mockImplementation(({ data }: any) => Promise.resolve({
+      ...data,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }));
+    tx.inventoryAuditEvent.findFirst.mockResolvedValue({ id: 'audit-123' });
+
+    const result = await repository.initializeInventory(
+      'tenant-123',
+      'variant-123',
+      {
+        openingQuantity: 3,
+        isSellable: false,
+        reason: 'Start tracking verified variant',
+        metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+      },
+      context,
+    );
+
+    expect(tx.inventoryItem.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        onHandQuantity: 3,
+        isSellable: false,
+      }),
+    });
+    expect(tx.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
         movementType: StockMovementType.INCREASE,
-        quantity: 50,
-        reason: 'Stock increase',
-        referenceId: 'ref-123',
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { onHandQuantity: 150 },
-        'Stock increase',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          movementType: StockMovementType.INCREASE,
-        }),
-      });
+        quantity: 3,
+        reasonCode: 'restock',
+      }),
     });
+    expect(result.auditEventId).toBe('audit-123');
+    expect(result.stockMovementId).toBeTruthy();
+  });
 
-    it('should correctly determine DECREASE movement type', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
+  it('rejects initialization for an already tracked variant', async () => {
+    tx.variant.findFirst.mockResolvedValue({ id: 'variant-123' });
+    tx.inventoryItem.findFirst.mockResolvedValue({ id: inventory.id });
 
-      const updatedInventory = createMockInventory({
-        onHandQuantity: 75,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-      mockPrismaClient.stockMovement.create.mockResolvedValue({
-        id: 'movement-123',
-        inventoryId: 'inventory-123',
-        tenantId: 'test-tenant-id',
-        movementType: StockMovementType.DECREASE,
-        quantity: 25,
-        reason: 'Stock decrease',
-        referenceId: 'ref-123',
-        initiatedBy: 'test-user-id',
-        createdAt: new Date(),
-      });
-
-      await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { onHandQuantity: 75 },
-        'Stock decrease',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      expect(mockPrismaClient.stockMovement.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          movementType: StockMovementType.INCREASE, // Based on absolute value logic
-        }),
-      });
-    });
-
-    it('should correctly determine ALLOCATION movement type', async () => {
-      const currentInventory = createMockInventory({
-        onHandQuantity: 100,
-        reservedQuantity: 10,
-        allocatedQuantity: 5,
-      });
-
-      const updatedInventory = createMockInventory({
-        allocatedQuantity: 15,
-      });
-
-      mockPrismaClient.inventoryItem.findFirst.mockResolvedValue(currentInventory);
-      mockPrismaClient.inventoryItem.update.mockResolvedValue(updatedInventory);
-
-      await repository.updateQuantities(
-        'test-tenant-id',
-        'variant-123',
-        { allocatedQuantity: 15 },
-        'Stock allocation',
-        'ref-123',
-        { source: 'test' },
-        mockContext,
-      );
-
-      // No stock movement is created when only allocatedQuantity changes
-      // because calculateQuantityChange only considers onHandQuantity
-      expect(mockPrismaClient.stockMovement.create).not.toHaveBeenCalled();
-    });
+    await expect(repository.initializeInventory(
+      'tenant-123',
+      'variant-123',
+      { openingQuantity: 0, isSellable: false, reason: 'Start tracking verified variant' },
+      context,
+    )).rejects.toThrow(ConflictException);
+    expect(tx.inventoryItem.create).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,9 @@ import {
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
+  AdminTenantVerificationUpdateRequestSchema,
+  AdminTenantVerificationUpdateResponseSchema,
+  type AdminTenantVerificationUpdateResponse,
   AdminTenantStatusUpdateResponseSchema,
   type AdminTenantDetailResponse,
   type AdminTenantGovernanceFlagUpdateResponse,
@@ -22,6 +25,7 @@ import {
 } from '@spareparts/contracts/admin';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 
+import { MailService } from '../../mail/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 
@@ -59,7 +63,10 @@ export class TenantAdminService {
    *
    * @param prisma - Nest-managed Prisma client boundary.
    */
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   /**
    * Collects one aggregate-count group inside an RLS-scoped transaction.
@@ -157,7 +164,10 @@ export class TenantAdminService {
     const request = AdminTenantStatusUpdateRequestSchema.parse(input);
     await this.requireTenantActionPermission(auth.accountId);
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    let ownerEmails: string[] = [];
+    let transitionAction = '';
+    let tenantName = '';
+    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
       const tenant = await tx.tenant.findUnique({
         where: { id: safeTenantId },
@@ -167,6 +177,26 @@ export class TenantAdminService {
       if (tenant.status === request.status) {
         throw new ConflictException(`Tenant is already ${request.status}`);
       }
+
+      // Lifecycle transition matrix. Onboarding states (pending/rejected) are
+      // one-way decisions: a rejected tenant cannot re-enter review through
+      // this surface, and only pending tenants can be approved or rejected.
+      const TRANSITIONS: Record<string, Record<string, string>> = {
+        pending: { active: 'approve_tenant_onboarding', rejected: 'reject_tenant_onboarding' },
+        active: { suspended: 'suspend_tenant' },
+        suspended: { active: 'reinstate_tenant' },
+        rejected: {},
+      };
+      const action = TRANSITIONS[tenant.status]?.[request.status];
+      if (!action) {
+        throw new ConflictException(
+          `Tenant cannot transition from ${tenant.status} to ${request.status}`,
+        );
+      }
+
+      transitionAction = action;
+      tenantName = tenant.name;
+      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
 
       const updated = await tx.tenant.update({
         where: { id: safeTenantId },
@@ -178,7 +208,7 @@ export class TenantAdminService {
           id: generateULID(),
           tenantId: safeTenantId,
           actorAccountId: auth.accountId,
-          action: request.status === 'suspended' ? 'suspend_tenant' : 'reinstate_tenant',
+          action,
           previousStatus: tenant.status,
           nextStatus: updated.status,
           reason: request.reason,
@@ -203,6 +233,46 @@ export class TenantAdminService {
         },
       });
     });
+
+    // Notify owners after the transition commits; a mail outage must never
+    // roll back governed state. Delivery rows land in notification_events
+    // with the same correlation reference as the governance event.
+    await this.notifyOwners(
+      ownerEmails,
+      transitionAction,
+      tenantName,
+      request.reason,
+      requestContext.correlationId,
+    );
+
+    return response;
+  }
+
+  /**
+   * Delivers one lifecycle or verification notification to every owner.
+   *
+   * @remarks Sends happen after commit; a mail outage never rolls back
+   * governed state. Delivery rows share the governance correlation reference.
+   */
+  private async notifyOwners(
+    ownerEmails: string[],
+    action: string,
+    tenantName: string,
+    reason: string,
+    correlationId: string,
+  ): Promise<void> {
+    if (ownerEmails.length === 0) return;
+    const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
+    const compose = lifecycleNotification(action, tenantName, reason, merchantBaseUrl);
+    await Promise.all(
+      ownerEmails.map((to) =>
+        this.mailService.send({
+          template: 'tenant_lifecycle',
+          correlationId,
+          message: { to, subject: compose.subject, text: compose.text },
+        }),
+      ),
+    );
   }
 
   /**
@@ -311,7 +381,12 @@ export class TenantAdminService {
     const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
     const tenant = await this.prisma.db.tenant.findUnique({
       where: { id: safeTenantId },
-      select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+      select: {
+        id: true, name: true, status: true, createdAt: true, updatedAt: true,
+        legalName: true, businessForm: true, tinNumber: true,
+        commercialRegistrationNumber: true, businessLicenseNumber: true,
+        licenseRenewedUntil: true, verificationStatus: true,
+      },
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
@@ -369,6 +444,17 @@ export class TenantAdminService {
         createdAt: tenant.createdAt.toISOString(),
         updatedAt: tenant.updatedAt.toISOString(),
       },
+      compliance: {
+        legalName: tenant.legalName ?? null,
+        businessForm: tenant.businessForm ?? null,
+        tinNumber: tenant.tinNumber ?? null,
+        commercialRegistrationNumber: tenant.commercialRegistrationNumber ?? null,
+        businessLicenseNumber: tenant.businessLicenseNumber ?? null,
+        licenseRenewedUntil: tenant.licenseRenewedUntil
+          ? tenant.licenseRenewedUntil.toISOString().slice(0, 10)
+          : null,
+        verificationStatus: tenant.verificationStatus,
+      },
       governance: {
         flags: governanceSnapshot.flags.map((flag) => ({
           code: flag.flag,
@@ -400,6 +486,152 @@ export class TenantAdminService {
    *
    * @param accountId - Verified platform account identifier from the JWT auth context.
    */
+  /**
+   * Applies one platform licensing-verification decision for a tenant.
+   *
+   * @remarks Verification is strictly platform-governed: tenants declare
+   * compliance data, platform reviewers decide. Every decision writes a
+   * tenant governance event in the same transaction.
+   */
+  async updateTenantVerification(
+    tenantId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminTenantVerificationUpdateResponse> {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    const request = AdminTenantVerificationUpdateRequestSchema.parse(input);
+    await this.requireTenantActionPermission(auth.accountId);
+
+    const actionMap = {
+      verified: 'verify_tenant_license',
+      rejected: 'reject_tenant_license',
+      pending_review: 'pend_tenant_license',
+    } as const;
+
+    let ownerEmails: string[] = [];
+    let tenantName = '';
+    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const tenant = await tx.tenant.findUnique({
+        where: { id: safeTenantId },
+        select: { id: true, name: true, verificationStatus: true },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+      tenantName = tenant.name;
+      if (tenant.verificationStatus === request.status) {
+        throw new ConflictException(`Tenant verification is already ${request.status}`);
+      }
+
+      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
+      await tx.tenant.update({
+        where: { id: safeTenantId },
+        data: { verificationStatus: request.status },
+      });
+      const event = await tx.tenantGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          tenantId: safeTenantId,
+          actorAccountId: auth.accountId,
+          action: actionMap[request.status as keyof typeof actionMap],
+          previousStatus: tenant.verificationStatus,
+          nextStatus: request.status,
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminTenantVerificationUpdateResponseSchema.parse({
+        tenantId: safeTenantId,
+        verificationStatus: request.status,
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+
+    await this.notifyOwners(
+      ownerEmails,
+      actionMap[request.status as keyof typeof actionMap],
+      tenantName,
+      request.reason,
+      requestContext.correlationId,
+    );
+
+    return response;
+  }
+
+  /**
+   * Lists compliance document metadata for platform licensing review.
+   *
+   * @param tenantId - Tenant identifier supplied by the platform route.
+   * @returns Contract-shaped document metadata rows, newest first.
+   */
+  async listTenantComplianceDocuments(tenantId: string, accountId: string) {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    await this.requireTenantReadPermission(accountId);
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const rows = await tx.tenantComplianceDocument.findMany({
+        where: { tenantId: safeTenantId, deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+      });
+      return {
+        documents: rows.map((row) => ({
+          id: row.id,
+          documentType: row.documentType,
+          status: row.status,
+          fileName: row.fileName,
+          contentType: row.contentType,
+          byteSize: Number(row.byteSize),
+          createdAt: row.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Resolves one active compliance document for platform inline review.
+   *
+   * @param tenantId - Tenant identifier supplied by the platform route.
+   * @param documentId - Document identifier supplied by the platform route.
+   * @returns The document row needed to stream content, or null when absent.
+   */
+  async getTenantComplianceDocumentForReview(tenantId: string, documentId: string, accountId: string) {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    await this.requireTenantReadPermission(accountId);
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      return await tx.tenantComplianceDocument.findFirst({
+        where: { id: documentId, tenantId: safeTenantId, deletedAt: null, status: 'active' },
+      });
+    });
+  }
+
+  private async requireTenantReadPermission(accountId: string): Promise<void> {
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId,
+        role: {
+          scopeCode: 'platform',
+          rolePermissions: {
+            some: {
+              permission: { code: 'view:tenants', scopeCode: 'platform' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!grant) {
+      throw new ForbiddenException('The view:tenants permission is required');
+    }
+  }
+
   private async requireTenantActionPermission(accountId: string): Promise<void> {
     const grant = await this.prisma.db.accountRole.findFirst({
       where: {
@@ -420,3 +652,120 @@ export class TenantAdminService {
     }
   }
 }
+
+/**
+ * Resolves the active owner recipients for tenant-facing notifications.
+ *
+ * @remarks Runs inside the governance transaction so recipient resolution
+ * and the decision itself observe one consistent state.
+ */
+async function resolveOwnerEmails(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+): Promise<string[]> {
+  const ownerAssignments = await tx.accountRole.findMany({
+    where: {
+      roleCode: 'tenant_owner',
+      account: { tenantId, scopeCode: 'tenant', accountStatusCode: 'active' },
+    },
+    select: { account: { select: { identity: { select: { email: true } } } } },
+  });
+  return ownerAssignments.map((row) => row.account.identity.email);
+}
+
+/**
+ * Composes the merchant-facing lifecycle notification copy.
+ *
+ * @remarks The platform-recorded reason is shared with the merchant because
+ * it is the only explanation they receive for an adverse decision.
+ */
+function lifecycleNotification(
+  action: string,
+  tenantName: string,
+  reason: string,
+  merchantBaseUrl: string,
+): { subject: string; text: string } {
+  const signInLine = `Sign in to your merchant dashboard: ${merchantBaseUrl}`;
+  switch (action) {
+    case 'approve_tenant_onboarding':
+      return {
+        subject: `Your store ${tenantName} is approved and ready to sell`,
+        text: [
+          `Good news: the platform approved the onboarding registration for ${tenantName}.`,
+          '',
+          'Your store is now active. Catalog, inventory, order, and fulfillment operations are unlocked.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'reject_tenant_onboarding':
+      return {
+        subject: `Your store registration for ${tenantName} was not approved`,
+        text: [
+          `The platform reviewed the onboarding registration for ${tenantName} and did not approve it.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Selling operations are unavailable for this registration. Contact the platform if you believe this decision is incorrect.',
+        ].join('\n'),
+      };
+    case 'suspend_tenant':
+      return {
+        subject: `Your store ${tenantName} has been suspended`,
+        text: [
+          `The platform suspended selling operations for ${tenantName}.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Your catalog is hidden from customers and selling operations are unavailable until the store is reinstated. Contact the platform for resolution.',
+        ].join('\n'),
+      };
+    case 'verify_tenant_license':
+      return {
+        subject: `Licensing verification approved for ${tenantName}`,
+        text: [
+          `The platform verified the licensing profile for ${tenantName}.`,
+          '',
+          'Customers now see the verified merchant badge on your storefront profile.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'reject_tenant_license':
+      return {
+        subject: `Licensing verification was not approved for ${tenantName}`,
+        text: [
+          `The platform reviewed the licensing profile for ${tenantName} and did not approve verification.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Review your compliance details and license documents in settings, correct the issue, and the platform can review again.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'pend_tenant_license':
+      return {
+        subject: `Licensing verification for ${tenantName} is under review`,
+        text: [
+          `The platform placed the licensing profile for ${tenantName} into review.`,
+          '',
+          'No action is needed unless the platform contacts you. You can keep your compliance details and license documents current in settings.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    default:
+      return {
+        subject: `Your store ${tenantName} is active again`,
+        text: [
+          `The platform reinstated ${tenantName}.`,
+          '',
+          'Selling operations are available again.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+  }
+}
+

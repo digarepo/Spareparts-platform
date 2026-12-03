@@ -56,3 +56,6 @@ apps/*/.react-router/types/
 
 # Generated browser compatibility assets
 apps/platform-admin/public/web-streams-polyfill.js
+
+# Local dev object storage (Domain G2 filesystem adapter)
+apps/api/.data/

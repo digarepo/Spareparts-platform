@@ -15,6 +15,24 @@ datasource db {
 model Tenant {
   id                     String                  @id
   name                   String
+  /// Tenant-owned storefront description shown in store profile settings.
+  description            String?
+  /// Tenant-owned legal identity fields for Ethiopian merchant compliance.
+  /// Editable by the tenant with audit evidence; verification state is
+  /// platform-governed and resets when compliance fields change.
+  legalName                    String?
+  businessForm                 String?
+  tinNumber                    String?
+  commercialRegistrationNumber String?
+  businessLicenseNumber        String?
+  licenseRenewedUntil          DateTime?
+  contactEmail                 String?
+  contactPhone                 String?
+  addressLine                  String?
+  city                         String?
+  subcity                      String?
+  /// Platform-governed licensing verification state. Tenants never write it.
+  verificationStatus           String   @default("unverified")
   /// *
   ///    * Platform-governed tenant lifecycle status.
   ///    *
@@ -25,6 +43,7 @@ model Tenant {
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   products               Product[]
+  taxonomies             Taxonomy[]
   memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
   governanceEvents       TenantGovernanceEvent[]
@@ -260,6 +279,24 @@ model User {
 ///  * Notes:
 ///  * - `roleKey` is intentionally a simple string placeholder until Phase 3 IAM.
 ///  * - RLS should enforce that tenant-scoped access is filtered by tenant context.
+model TenantSettingsAudit {
+  id             String   @id
+  tenantId       String
+  intent         String   @default("tenant_settings_update")
+  changedKeys    String[]
+  beforeValues   Json?
+  afterValues    Json?
+  outcome        String
+  actorAccountId String?
+  actorType      String   @default("tenant")
+  reason         String?
+  failureReason  String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
 model TenantMembership {
   tenantId  String
   userId    String
@@ -319,10 +356,12 @@ model Product {
   statusRelation ProductStatus          @relation(fields: [status], references: [code])
   tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statusHistory  ProductStatusHistory[]
+  media          ProductMedia[]
   taxonomy       ProductTaxonomy[]
   variants       Variant[]
 
   @@index([tenantId, status])
+  @@unique([tenantId, slug])
   @@index([tenantId, slug])
   @@index([tenantId, publishedAt])
 }
@@ -363,6 +402,7 @@ model Variant {
   updatedAt   DateTime @updatedAt
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, sku])
   @@index([tenantId, sku])
   @@index([productId])
 }
@@ -393,13 +433,26 @@ model Taxonomy {
   ///    * Metadata for taxonomy node (config, rules, etc.).
   metadata  Json?
   /// *
+  ///    * Owning tenant for tenant-defined internal classifications.
+  ///    * Null means platform-owned shared taxonomy.
+  tenantId  String?
+  /// *
+  ///    * Whether this node is governed as shared platform taxonomy.
+  isPlatformOwned Boolean       @default(true)
+  /// *
+  ///    * Soft deletion preserves historical classification meaning.
+  deletedAt DateTime?
+  /// *
   ///    * Standard audit timestamps.
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
   products  ProductTaxonomy[]
   parent    Taxonomy?         @relation("TaxonomyHierarchy", fields: [parentId], references: [id])
   children  Taxonomy[]        @relation("TaxonomyHierarchy")
+  tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, parentId])
+  @@index([isPlatformOwned])
   @@index([parentId])
   @@index([sortOrder])
 }
@@ -488,6 +541,26 @@ model ProductTaxonomyHistory {
   @@index([tenantId, productId])
   @@index([tenantId, taxonomyId])
   @@index([tenantId, changedAt])
+}
+
+/// Append-only audit authority for governed catalog product/variant mutations.
+/// Rows are tenant-scoped and immutable; foreign keys are intentionally omitted
+/// so evidence survives future catalog lifecycle operations.
+model CatalogMutationAudit {
+  id             String   @id
+  tenantId       String
+  productId      String
+  variantId      String?
+  action         String
+  actorAccountId String?
+  actorType      String   @default("user")
+  reason         String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, productId])
+  @@index([tenantId, variantId])
+  @@index([tenantId, createdAt])
 }
 
 /// *
@@ -655,13 +728,15 @@ model Role {
 ///  * - Action:resource format for clarity
 ///  * - Descriptive for audit and management
 model Permission {
-  code            String           @id
+  code            String
   scopeCode       String
   action          String
   description     String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   rolePermissions RolePermission[]
+
+  @@id([code, scopeCode])
 }
 
 /// *
@@ -692,15 +767,16 @@ model AccountRole {
 ///  * - Tracks grant metadata for audit
 ///  * - Supports many-to-many relationships
 model RolePermission {
-  id             String     @id
-  roleCode       String
-  permissionCode String
-  grantedAt      DateTime   @default(now())
-  reason         String?
-  role           Role       @relation(fields: [roleCode], references: [code])
-  permission     Permission @relation(fields: [permissionCode], references: [code])
+  id                  String     @id
+  roleCode            String
+  permissionCode      String
+  permissionScopeCode String
+  grantedAt           DateTime   @default(now())
+  reason              String?
+  role                Role       @relation(fields: [roleCode], references: [code])
+  permission          Permission @relation(fields: [permissionCode, permissionScopeCode], references: [code, scopeCode])
 
-  @@unique([roleCode, permissionCode])
+  @@unique([roleCode, permissionCode, permissionScopeCode])
 }
 
 /// *
@@ -840,6 +916,7 @@ model StockMovement {
   movementType String   @map("movement_type")
   quantity     Int
   reason       String
+  reasonCode   String?  @map("reason_code")
   referenceId  String?  @map("reference_id")
   initiatedBy  String   @map("initiated_by")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -1783,6 +1860,37 @@ model CartStatusHistory {
 ///  * - Enables rollback capabilities and analytics
 ///  * - Customer-scoped for isolation and privacy
 ///  * - Critical for dispute resolution and financial compliance
+/// *
+///  * Append-only tenant order transition attempt audit.
+///  *
+///  * Notes:
+///  * - Records explicit intent, actor, scope, outcome, and before/after status evidence.
+///  * - Successful rows are written in the same transaction as the transition.
+///  * - Failed rows are written after rollback so denial and conflict evidence is durable.
+model OrderTransitionAudit {
+  id              String   @id
+  tenantId        String?
+  orderId         String
+  intent          String   @default("order_status_transition")
+  targetStatus    String
+  previousStatus  String?
+  newStatus       String?
+  outcome         String
+  actorAccountId  String?
+  actorScope      String
+  actorType       String   @default("tenant")
+  reason          String?
+  failureReason   String?
+  statusHistoryId String?
+  correlationId   String
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId, orderId])
+  @@index([tenantId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([correlationId])
+}
+
 model OrderStatusHistory {
   id             String   @id
   orderId        String   @map("order_id")
@@ -1800,4 +1908,90 @@ model OrderStatusHistory {
   @@index([tenantId, changedAt]) // For tenant analytics
   @@index([orderId, changedAt]) // For order timeline
   @@map("order_status_history")
+}
+
+/// *
+///  * Tenant-owned binary media artifact (image or video).
+///  *
+///  * Notes:
+///  * - Binary objects live in object storage, never in Postgres
+///  * - Objects are immutable; replacing a visual means a new asset
+///  * - Lifecycle: pending_upload -> active -> deleted (soft)
+model MediaAsset {
+  id          String    @id
+  tenantId    String    @map("tenant_id")
+  kind        String
+  status      String    @default("pending_upload")
+  contentType String    @map("content_type")
+  byteSize    BigInt    @map("byte_size")
+  objectKey   String    @unique @map("object_key")
+  altText     String?   @map("alt_text")
+  widthPx     Int?      @map("width_px")
+  heightPx    Int?      @map("height_px")
+  durationMs  Int?      @map("duration_ms")
+  createdBy   String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  productMedia ProductMedia[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("media_assets")
+}
+
+/// *
+///  * Merchant-uploaded Ethiopian licensing compliance evidence.
+///  *
+///  * Notes:
+///  * - Objects are private compliance evidence and are never served through
+///  *   the public product-media capability posture.
+///  * - Tenant members manage their own documents; platform reviewers read them
+///  *   for licensing verification decisions.
+///  * - document_type is a bounded code: business_license,
+///  *   commercial_registration, or tin_certificate.
+///  * - status follows the upload lifecycle: pending_upload, active, deleted.
+model TenantComplianceDocument {
+  id           String    @id
+  tenantId     String    @map("tenant_id")
+  documentType String    @map("document_type")
+  status       String    @default("pending_upload")
+  fileName     String    @map("file_name")
+  contentType  String    @map("content_type")
+  byteSize     BigInt    @map("byte_size")
+  objectKey    String    @unique @map("object_key")
+  uploadedBy   String    @map("uploaded_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@index([tenantId, createdAt])
+  @@map("tenant_compliance_documents")
+}
+
+/// *
+///  * Association linking one media asset to one product with display ordering.
+///  *
+///  * Notes:
+///  * - position 0 is the primary visual; no separate isPrimary flag
+///  * - variantId is reserved for future variant-level media, unused in v1
+model ProductMedia {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  productId    String   @map("product_id")
+  mediaAssetId String   @map("media_asset_id")
+  variantId    String?  @map("variant_id")
+  position     Int
+  altText      String?  @map("alt_text")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, mediaAssetId])
+  @@unique([productId, position])
+  @@index([tenantId, productId])
+  @@map("product_media")
 }

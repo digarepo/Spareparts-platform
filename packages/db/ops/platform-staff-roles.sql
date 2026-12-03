@@ -12,8 +12,10 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('view:profile', 'platform', 'view', 'View own staff profile', now(), now()),
   ('act:profile', 'platform', 'act', 'Edit own staff profile', now(), now()),
   ('act:support-tools', 'platform', 'act',
-   'Bounded staff assist actions: revoke sessions, reset password, reset MFA', now(), now())
-ON CONFLICT (code) DO NOTHING;
+   'Bounded staff assist actions: revoke sessions, reset password, reset MFA', now(), now()),
+  ('view:fulfillment', 'platform', 'view',
+   'Read-only cross-tenant fulfillment and shipment observability', now(), now())
+ON CONFLICT (code, "scopeCode") DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
   ('platform_admin', 'platform', 'Platform Admin',
@@ -44,6 +46,7 @@ WITH grants(role_code, permission_code) AS (
     ('platform_auditor', 'view:payment-event-detail'),
     ('platform_auditor', 'view:search-governance'),
     ('platform_auditor', 'view:system-health'),
+    ('platform_auditor', 'view:fulfillment'),
     ('platform_auditor', 'act:audit'),
     -- Support: observability plus bounded assist actions (session revoke,
     -- password reset, MFA reset). No audit, no event detail, no governance.
@@ -53,6 +56,7 @@ WITH grants(role_code, permission_code) AS (
     ('platform_support', 'view:payments'),
     ('platform_support', 'view:payment-events'),
     ('platform_support', 'view:system-health'),
+    ('platform_support', 'view:fulfillment'),
     ('platform_support', 'act:support-tools'),
     -- Operations: tenant lifecycle and search governance, not staff or audit.
     ('platform_operations', 'view:dashboard'),
@@ -83,15 +87,16 @@ WITH grants(role_code, permission_code) AS (
     ('platform_security_admin', 'act:staff'),
     ('platform_security_admin', 'act:audit')
 )
-INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", reason)
+INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode", reason)
 SELECT
   'rp_' || substr(md5(g.role_code || ':' || g.permission_code), 1, 24),
   g.role_code,
   g.permission_code,
+  r."scopeCode",
   'Role taxonomy provisioning (staff-identity-and-access.md)'
 FROM grants g
 JOIN "Role" r ON r.code = g.role_code
 JOIN "Permission" p ON p.code = g.permission_code
-ON CONFLICT ("roleCode", "permissionCode") DO NOTHING;
+ON CONFLICT ("roleCode", "permissionCode", "permissionScopeCode") DO NOTHING;
 
 COMMIT;

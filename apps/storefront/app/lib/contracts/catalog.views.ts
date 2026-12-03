@@ -44,7 +44,8 @@ export const VariantViewSchema = z.object({
   sku: z.string().min(1),
   name: z.string().min(1),
   description: z.string().nullish(),
-  attributes: z.record(z.string(), z.string()).nullish(),
+  /** Opaque merchant-defined attribute payload; the storefront does not render it, so values are not shape-constrained. */
+  attributes: z.record(z.string(), z.unknown()).nullish(),
   /** Unit price in the tenant's currency; absent when unpublished. */
   price: z.number().optional(),
   /** Available quantity when the API exposes it. */

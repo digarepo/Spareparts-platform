@@ -3,6 +3,8 @@ import {
   Get,
   Param,
   Query,
+  Body,
+  Patch,
   UseGuards,
   Request,
   HttpStatus,
@@ -12,6 +14,9 @@ import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { CurrentRequest } from '../../http/decorators/tenant-context.decorator';
 import { OrderService } from './services/order.service';
 import { OrderResponseDto } from './dto/responses/order-response.dto';
@@ -20,6 +25,8 @@ import { GetOrderQuery } from './dto/queries/get-order.query';
 import { GetCustomerOrdersQuery } from './dto/queries/get-order.query';
 import { GetTenantOrdersQuery } from './dto/queries/get-tenant-orders.query';
 import type { AuthenticatedRequest } from '../../types/request.types';
+import { TenantOrderTransitionDto } from './dto/requests/tenant-order-transition.dto';
+import { getRequestContext } from '../../infrastructure/request-context';
 
 /**
  * Orders controller with customer and tenant-scoped order endpoints.
@@ -38,7 +45,7 @@ import type { AuthenticatedRequest } from '../../types/request.types';
  */
 @ApiTags('orders')
 @Controller('orders')
-@UseGuards(AuthGuard, ScopesGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 export class OrdersController {
   private readonly logger = new Logger(OrdersController.name);
 
@@ -189,6 +196,7 @@ export class OrdersController {
    */
   @Get('tenant/orders/:id')
   @Scopes('tenant')
+  @RequiresPermission('view:orders')
   @ApiOperation({
     summary: 'Get tenant order',
     description: 'Retrieve a specific order for tenant staff with tenant-scoped view',
@@ -215,22 +223,9 @@ export class OrdersController {
     @Param('id') id: string,
     @Query() query: GetOrderQuery,
     @Request() request: AuthenticatedRequest,
-  ): Promise<OrderResponseDto> {
+  ) {
     const tenantId = request.user.tenantId as string;
-    this.logger.log(`Retrieving tenant order: ${id} in tenant: ${tenantId}`);
-
-    // For tenant access, we don't filter by customerId
-    // The repository's RLS policies will enforce tenant isolation
-    const getOrderQuery: GetOrderQuery = {
-      orderId: id,
-      tenantId,
-      customerId: '', // Required by type but empty for tenant access
-    };
-
-    const order = await this.orderService.getOrder(getOrderQuery);
-
-    this.logger.log(`Successfully retrieved tenant order: ${id}`);
-    return order;
+    return this.orderService.getTenantOrder(id, tenantId);
   }
 
   /**
@@ -242,6 +237,7 @@ export class OrdersController {
    */
   @Get('tenant/orders')
   @Scopes('tenant')
+  @RequiresPermission('view:orders')
   @ApiOperation({
     summary: 'List tenant orders',
     description: 'Retrieve paginated list of orders for tenant staff',
@@ -294,7 +290,7 @@ export class OrdersController {
   async getTenantOrders(
     @Query() query: GetTenantOrdersQuery,
     @Request() request: AuthenticatedRequest,
-  ): Promise<ListOrdersResponseDto> {
+  ) {
     const tenantId = request.user.tenantId as string;
     this.logger.log(`Listing tenant orders in tenant: ${tenantId}`, {
       page: query.page,
@@ -305,20 +301,34 @@ export class OrdersController {
       sortOrder: query.sortOrder,
     });
 
-    // Convert tenant query to customer query format for service layer
-    const getOrdersQuery: GetCustomerOrdersQuery = {
-      customerId: query.customerId || '', // Empty string for tenant-wide view
-      tenantId,
-      page: query.page,
-      limit: query.limit,
-      statuses: query.statuses,
+    return this.orderService.getTenantOrders(tenantId, {
+      status: Array.isArray(query.statuses) ? query.statuses[0] : query.statuses,
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,
-    };
+      search: query.search,
+      page: query.page,
+      limit: query.limit,
+    });
+  }
 
-    const orders = await this.orderService.getCustomerOrders(getOrdersQuery);
-
-    this.logger.log(`Successfully retrieved ${orders.orders.length} tenant orders`);
-    return orders;
+  /** Executes a bounded tenant order transition with durable status-history audit evidence. */
+  @Patch('tenant/orders/:id/status')
+  @Scopes('tenant')
+  @RequiresPermission('act:orders')
+  async transitionTenantOrder(
+    @Param('id') id: string,
+    @Body() body: TenantOrderTransitionDto,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    const tenantId = request.user.tenantId as string;
+    const context = getRequestContext();
+    return this.orderService.transitionTenantOrder(
+      id,
+      tenantId,
+      body.targetStatus,
+      body.reason,
+      String(request.user.accountId),
+      context.correlationId,
+    );
   }
 }

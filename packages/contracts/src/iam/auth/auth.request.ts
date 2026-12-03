@@ -106,3 +106,20 @@ export const InviteAcceptRequestSchema = z.object({
   password: z.string().min(8).max(128),
 });
 export type InviteAcceptRequest = z.infer<typeof InviteAcceptRequestSchema>;
+
+/**
+ * Validates a merchant tenant self-registration request.
+ *
+ * @remarks
+ *  - Creates a Tenant in `pending` lifecycle status plus the owner's
+ *    tenant-scoped account in one atomic bootstrap write
+ *  - No session is issued: access begins only after platform approval
+ *  - `tenantName` is the public store display name; legal identity is
+ *    declared later through compliance settings
+ */
+export const TenantRegistrationRequestSchema = z.object({
+  tenantName: z.string().trim().min(2).max(120),
+  email: z.email().max(255),
+  password: z.string().min(8).max(128),
+});
+export type TenantRegistrationRequest = z.infer<typeof TenantRegistrationRequestSchema>;

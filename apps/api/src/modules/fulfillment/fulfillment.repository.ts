@@ -52,6 +52,51 @@ export class FulfillmentRepository {
     });
   }
 
+  /** Paginated tenant fulfillment list with optional status and order-id filters. */
+  async listTenantFulfillmentsPaginated(
+    tenantId: string,
+    options: { status?: string; search?: string; page: number; limit: number },
+  ): Promise<{ rows: Array<{ id: string; orderId: string; fulfillmentMethod: string; status: string; itemCount: number; createdAt: Date; updatedAt: Date }>; total: number }> {
+    const where: Prisma.FulfillmentWhereInput = { tenantId };
+    if (options.status) where.status = options.status;
+    if (options.search) {
+      where.OR = [
+        { id: { contains: options.search, mode: 'insensitive' } },
+        { orderId: { contains: options.search, mode: 'insensitive' } },
+      ];
+    }
+    const [rows, total] = await Promise.all([
+      this.prisma.db.fulfillment.findMany({
+        where,
+        select: {
+          id: true,
+          orderId: true,
+          fulfillmentMethod: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: { select: { items: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (options.page - 1) * options.limit,
+        take: options.limit,
+      }),
+      this.prisma.db.fulfillment.count({ where }),
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: row.id,
+        orderId: row.orderId,
+        fulfillmentMethod: row.fulfillmentMethod,
+        status: row.status,
+        itemCount: row._count.items,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })),
+      total,
+    };
+  }
+
   async findFulfillment(id: string): Promise<StoredFulfillment | null> {
     return this.prisma.db.fulfillment.findFirst({
       where: { id },
@@ -198,9 +243,12 @@ export class FulfillmentRepository {
     return this.findFulfillment(input.id);
   }
 
-  async listShipments(tenantId?: string): Promise<StoredShipment[]> {
+  async listShipments(tenantId?: string, fulfillmentId?: string): Promise<StoredShipment[]> {
     return this.prisma.db.shipment.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      where: {
+        ...(tenantId ? { tenantId } : {}),
+        ...(fulfillmentId ? { fulfillmentId } : {}),
+      },
       include: shipmentInclude,
       orderBy: { createdAt: 'desc' },
       take: 100,

@@ -82,7 +82,7 @@ describe('CatalogService', () => {
         const expectedProduct = {
           id: 'test-product-id',
           name: productRequest.name,
-          slug: productRequest.slug,
+          slug: productRequest.slug!,
           description: productRequest.description,
           status: 'draft' as const,
           tenantId: mockContext.tenantId!,
@@ -93,7 +93,10 @@ describe('CatalogService', () => {
         };
 
         vi.spyOn(repository, 'findBySlug').mockResolvedValue(null);
-        vi.spyOn(repository, 'create').mockResolvedValue(expectedProduct);
+        vi.spyOn(repository, 'create').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-create',
+        });
 
         // Act
         const result = await service.createProduct(productRequest, mockContext);
@@ -108,8 +111,12 @@ describe('CatalogService', () => {
           tags: expectedProduct.tags,
           taxonomyIds: expectedProduct.taxonomyIds,
           tenantId: expectedProduct.tenantId,
+          publishedAt: null,
+          variants: [],
+          media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-create',
         });
         expect(repository.findBySlug).toHaveBeenCalledWith(
           productRequest.slug,
@@ -197,7 +204,10 @@ describe('CatalogService', () => {
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
         vi.spyOn(repository, 'findBySku').mockResolvedValue(null);
-        vi.spyOn(repository, 'update').mockResolvedValue(updatedProduct);
+        vi.spyOn(repository, 'update').mockResolvedValue({
+          ...updatedProduct,
+          auditReference: 'audit-product-update',
+        });
 
         // Act
         const result = await service.updateProduct(productId, updateRequest, mockContext);
@@ -212,8 +222,12 @@ describe('CatalogService', () => {
           tags: [],
           taxonomyIds: [],
           tenantId: 'test-tenant-id',
+          publishedAt: null,
+          variants: [],
+          media: [],
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-update',
         });
         expect(repository.findById).toHaveBeenCalledWith(productId, 'test-tenant-id');
         expect(repository.update).toHaveBeenCalledWith(productId, updateRequest, mockContext);
@@ -257,7 +271,10 @@ describe('CatalogService', () => {
         };
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);
-        vi.spyOn(repository, 'publish').mockResolvedValue(publishedProduct);
+        vi.spyOn(repository, 'publish').mockResolvedValue({
+          ...publishedProduct,
+          auditReference: 'audit-product-publish',
+        });
 
         // Act
         const result = await service.publishProduct(productId, mockContext);
@@ -272,8 +289,13 @@ describe('CatalogService', () => {
           tags: [],
           taxonomyIds: [],
           tenantId: 'test-tenant-id',
+          variants: [],
+          media: [],
+          publishedAt: expect.any(String),
+          tenantName: undefined,
           createdAt: expect.any(String),
           updatedAt: expect.any(String),
+          auditReference: 'audit-product-publish',
         });
         expect(repository.publish).toHaveBeenCalledWith(productId, mockContext);
       });
@@ -461,12 +483,12 @@ describe('CatalogService', () => {
         };
 
         const expectedAssignment = {
-          id: 'assignment-id',
           productId,
           taxonomyId: 'test-taxonomy-id',
           tenantId: 'test-tenant-id',
-          assignedAt: new Date(),
+          assignedAt: new Date().toISOString(),
           assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
         };
 
         vi.spyOn(repository, 'findById').mockResolvedValue(existingProduct);

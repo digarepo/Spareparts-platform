@@ -17,6 +17,7 @@ export default [
     route('search', 'routes/search.tsx'),
     route('categories/:categorySlug', 'routes/category.tsx'),
     route('products/:productId', 'routes/product.tsx'),
+    route('merchants/:tenantId', 'routes/merchant.tsx'),
     route('cart', 'routes/cart.tsx'),
     route('checkout', 'routes/checkout.tsx'),
     route('checkout/success', 'routes/checkout-success.tsx'),

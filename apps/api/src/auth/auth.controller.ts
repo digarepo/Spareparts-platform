@@ -15,6 +15,7 @@ import { AuditService } from './audit.service';
 import { AuthGuard } from './guards/auth.guard';
 import {
   PasswordAuthRequestSchema,
+  TenantRegistrationRequestSchema,
   RefreshTokenRequestSchema,
   LogoutRequestSchema,
   ChangePasswordRequestSchema,
@@ -87,6 +88,31 @@ export class AuthController {
       password: validatedBody.password,
       scope: validatedBody.scopeCode,
       tenantId: validatedBody.tenantId,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
+  }
+
+  /**
+   * Registers a prospective merchant tenant and its owner.
+   *
+   * @remarks
+   * - Pre-auth endpoint: the tenant starts `pending` and no session is
+   *   issued; access begins only after platform approval
+   * - The atomic write runs exclusively inside the SECURITY DEFINER
+   *   bootstrap function; anonymous callers hold no table INSERT grants
+   */
+  @Post('register/tenant')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Register a merchant tenant and owner (pending approval)' })
+  @ApiResponse({ status: HttpStatus.CREATED, description: 'Tenant registered, pending approval' })
+  @ApiResponse({ status: HttpStatus.CONFLICT, description: 'Email already exists' })
+  async registerTenant(@Body() body: unknown, @Request() req: AuthRequest) {
+    const validatedBody = TenantRegistrationRequestSchema.parse(body);
+    return await this.authService.registerTenant({
+      tenantName: validatedBody.tenantName,
+      email: validatedBody.email,
+      password: validatedBody.password,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
     });

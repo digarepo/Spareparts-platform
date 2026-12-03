@@ -1,945 +1,283 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { StockAdjustmentService } from '../services/commands/stock-adjustment.service';
 import { ReservationService } from '../services/commands/reservation.service';
-import { InventoryRepository } from '../repositories/inventory.repository';
-import { ConflictException } from '@nestjs/common';
-import type { CreateAdjustmentDto } from '../dto/requests/create-adjustment.dto';
-import type { CreateReservationDto } from '../dto/requests/create-reservation.dto';
+import { InventoryLifecycleService } from '../services/commands/inventory-lifecycle.service';
 import type { RequestContext } from '@spareparts/contracts';
 
-// Mock the domain imports to prevent loading actual services
-vi.mock('@spareparts/domains/inventory', () => ({
-  InventoryAggregate: vi.fn(),
-  InventoryAggregateFactory: {
-    fromPrismaEntity: vi.fn(),
-  },
-  InventoryAggregateValidator: {
-    validateInvariants: vi.fn(),
-  },
-  InventoryAdjustmentService: {
-    validateAdjustment: vi.fn(),
-    calculateNewQuantities: vi.fn(),
-  },
-  InventoryReservationService: {
-    validateReservation: vi.fn(),
-  },
-  InventoryQuantityCalculator: {
-    canReserve: vi.fn(),
-    applyReservation: vi.fn(),
-    releaseReservation: vi.fn(),
-  },
-}));
-
-// Mock the repository
-const mockInventoryRepository = {
-  findByTenantAndVariant: vi.fn(),
-  updateQuantities: vi.fn(),
-  reserveStock: vi.fn(),
-  releaseReservedStock: vi.fn(),
-  getDetailed: vi.fn(),
-};
-
-// Mock context
-const mockContext: RequestContext = {
-  correlationId: 'test-correlation-id',
-  tenantId: 'test-tenant-id',
+const context: RequestContext = {
+  correlationId: 'correlation-123',
+  tenantId: 'tenant-123',
   actor: {
     kind: 'tenant',
     scope: 'tenant',
-    userId: 'test-user-id',
-    tenantId: 'test-tenant-id',
+    userId: 'user-123',
+    tenantId: 'tenant-123',
   },
 };
 
-// Mock inventory entity
-const mockInventoryEntity = {
-  id: 'inventory-123',
-  tenantId: 'test-tenant-id',
+const inventory = {
+  id: '01M8V37E444X1M5097FMM4ENPX',
+  tenantId: 'tenant-123',
   catalogVariantId: 'variant-123',
-  onHandQuantity: 100,
-  reservedQuantity: 20,
-  allocatedQuantity: 10,
+  onHandQuantity: 10,
+  reservedQuantity: 2,
+  allocatedQuantity: 1,
   isActive: true,
   isSellable: true,
-  lowStockThreshold: 5,
-  location: 'warehouse-1',
-  source: 'manual',
-  unitCost: 10.5,
-  createdAt: new Date(),
-  updatedAt: new Date(),
+  lowStockThreshold: null,
+  location: null,
+  source: null,
+  unitCost: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
 
-describe('Inventory Services (Unit Tests)', () => {
-  let stockAdjustmentService: StockAdjustmentService;
-  let reservationService: ReservationService;
+function reservation(overrides: Record<string, unknown> = {}) {
+  return {
+    id: '01M8V37E444X1M5097FMM4ENPY',
+    tenantId: 'tenant-123',
+    inventoryId: inventory.id,
+    quantity: 2,
+    purpose: 'manual',
+    status: 'active',
+    expiresAt: new Date(Date.now() + 60_000),
+    releasedAt: null,
+    referenceId: null,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    ...overrides,
+  };
+}
+
+describe('Inventory services', () => {
+  const repository = {
+    findByTenantAndVariant: vi.fn(),
+    updateQuantities: vi.fn(),
+    reserveStock: vi.fn(),
+    releaseReservedStock: vi.fn(),
+    setSellability: vi.fn(),
+    createAllocation: vi.fn(),
+    reverseAllocation: vi.fn(),
+    initializeInventory: vi.fn(),
+  };
+  let adjustments: StockAdjustmentService;
+  let reservations: ReservationService;
+  let lifecycle: InventoryLifecycleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    stockAdjustmentService = new StockAdjustmentService(mockInventoryRepository as any);
-
-    reservationService = new ReservationService(mockInventoryRepository as any);
+    adjustments = new StockAdjustmentService(repository as any);
+    reservations = new ReservationService(repository as any);
+    lifecycle = new InventoryLifecycleService(repository as any);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  describe('StockAdjustmentService', () => {
-    const validAdjustmentRequest: CreateAdjustmentDto = {
-      tenantId: 'test-tenant-id',
+  it('rejects adjustment when inventory does not exist', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(null);
+    await expect(adjustments.adjustStock({
+      tenantId: 'tenant-123',
       catalogVariantId: 'variant-123',
-      adjustment: {
-        adjustmentType: 'increase',
-        quantity: 10,
-        reason: 'Stock increase',
-        referenceId: '550e8400-e29b-41d4-a716-446655440000',
-      },
-      metadata: {
-        initiatedBy: 'test-user',
-        notes: 'Test adjustment',
-      },
-    };
-
-    describe('Validation: NotFoundException', () => {
-      it('should throw ConflictException when inventory item does not exist', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(null);
-
-        // Act & Assert
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
-
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow('Inventory not found for tenant=test-tenant-id, variant=variant-123');
-      });
-    });
-
-    describe('Math Integrity', () => {
-      it('should correctly calculate available quantity as onHand - reserved - allocated', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 20,
-            allocated: 10,
-            available: 70, // 100 - 20 - 10
-          },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: [],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: 110,
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...mockInventoryEntity,
-          onHandQuantity: 110,
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        };
-
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
-
-        // Act
-        const result = await stockAdjustmentService.adjustStock(
-          validAdjustmentRequest,
-          mockContext,
-        );
-
-        // Assert
-        expect(result.quantities.available).toBe(80); // 110 - 20 - 10
-        expect(result.quantities.onHand).toBe(110);
-        expect(result.quantities.reserved).toBe(20);
-        expect(result.quantities.allocated).toBe(10);
-      });
-
-      it('should handle complex quantity calculations correctly', async () => {
-        // Arrange
-        const complexInventory = {
-          ...mockInventoryEntity,
-          onHandQuantity: 200,
-          reservedQuantity: 50,
-          allocatedQuantity: 30,
-        };
-
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(complexInventory);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 200,
-            reserved: 50,
-            allocated: 30,
-            available: 120, // 200 - 50 - 30
-          },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: [],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: 180, // Decrease by 20
-          reservedQuantity: 50,
-          allocatedQuantity: 30,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...complexInventory,
-          onHandQuantity: 180,
-          reservedQuantity: 50,
-          allocatedQuantity: 30,
-        };
-
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
-
-        const decreaseRequest: CreateAdjustmentDto = {
-          ...validAdjustmentRequest,
-          adjustment: {
-            ...validAdjustmentRequest.adjustment,
-            adjustmentType: 'decrease',
-            quantity: 20,
-          },
-        };
-
-        // Act
-        const result = await stockAdjustmentService.adjustStock(decreaseRequest, mockContext);
-
-        // Assert
-        expect(result.quantities.available).toBe(100); // 180 - 50 - 30
-        expect(result.quantities.onHand).toBe(180);
-      });
-    });
-
-    describe('Conflict Handling', () => {
-      it('should bubble up ConflictException from repository CAS failure', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: [],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: 110,
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const casError = new Error('CAS failure: Record was modified by another transaction');
-        mockInventoryRepository.updateQuantities.mockRejectedValue(casError);
-
-        // Act & Assert
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(casError);
-      });
-
-      it('should handle domain validation errors and convert to ConflictException', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const { InventoryAggregateFactory, InventoryAdjustmentService } =
-          await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: false,
-          errors: ['Insufficient stock for decrease', 'Negative quantity not allowed'],
-          warnings: [],
-        });
-
-        // Act & Assert
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
-
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(
-          'Validation failed: Insufficient stock for decrease, Negative quantity not allowed',
-        );
-      });
-
-      it('should handle domain invariant violations and convert to ConflictException', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: [],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: -10, // Invalid negative quantity
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        });
-
-        const invariantError = new Error('On-hand quantity cannot be negative');
-        (InventoryAggregateValidator.validateInvariants as any).mockImplementation(() => {
-          throw invariantError;
-        });
-
-        // Act & Assert
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
-
-        await expect(
-          stockAdjustmentService.adjustStock(validAdjustmentRequest, mockContext),
-        ).rejects.toThrow('Invariant violation: On-hand quantity cannot be negative');
-      });
-    });
-
-    describe('Negative Stock Prevention', () => {
-      it('should prevent adjustment that results in negative on-hand quantity', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: [],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: -50, // Negative result
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        });
-
-        const invariantError = new Error('On-hand quantity cannot be negative');
-        (InventoryAggregateValidator.validateInvariants as any).mockImplementation(() => {
-          throw invariantError;
-        });
-
-        const negativeRequest: CreateAdjustmentDto = {
-          ...validAdjustmentRequest,
-          adjustment: {
-            ...validAdjustmentRequest.adjustment,
-            adjustmentType: 'decrease',
-            quantity: 150, // More than available
-          },
-        };
-
-        // Act & Assert
-        await expect(
-          stockAdjustmentService.adjustStock(negativeRequest, mockContext),
-        ).rejects.toThrow('Invariant violation: On-hand quantity cannot be negative');
-      });
-
-      it('should allow adjustment that results in zero on-hand quantity', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryAdjustmentService,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-          isValid: true,
-          errors: [],
-          warnings: ['Stock will be depleted'],
-        });
-
-        (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-          onHandQuantity: 0, // Zero is allowed
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...mockInventoryEntity,
-          onHandQuantity: 0,
-          reservedQuantity: 20,
-          allocatedQuantity: 10,
-        };
-
-        mockInventoryRepository.updateQuantities.mockResolvedValue(updatedInventory);
-
-        const zeroRequest: CreateAdjustmentDto = {
-          ...validAdjustmentRequest,
-          adjustment: {
-            ...validAdjustmentRequest.adjustment,
-            adjustmentType: 'decrease',
-            quantity: 100, // Exactly all on-hand
-          },
-        };
-
-        // Act
-        const result = await stockAdjustmentService.adjustStock(zeroRequest, mockContext);
-
-        // Assert
-        expect(result.quantities.onHand).toBe(0);
-        expect(result.quantities.available).toBe(-30); // 0 - 20 - 10 (negative available is allowed)
-        expect(result.warnings).toEqual(['Stock will be depleted']);
-      });
-    });
+      adjustment: { adjustmentType: 'increase', quantity: 1, reason: 'Verified restock' },
+      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+    }, context)).rejects.toThrow(NotFoundException);
   });
 
-  describe('ReservationService', () => {
-    const validReservationRequest: CreateReservationDto = {
-      tenantId: 'test-tenant-id',
+  it('returns truthful quantities and the persisted movement id for adjustment', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(inventory);
+    repository.updateQuantities.mockResolvedValue({
+      ...inventory,
+      onHandQuantity: 12,
+      stockMovementId: '01M8V37E444X1M5097FMM4ENPZ',
+      auditEventId: 'audit-event-123',
+    });
+
+    const result = await adjustments.adjustStock({
+      tenantId: 'tenant-123',
       catalogVariantId: 'variant-123',
-      quantity: 20,
-      purpose: 'cart',
-      expiresAt: new Date('2024-12-31T23:59:59Z'),
-      referenceId: '550e8400-e29b-41d4-a716-446655440000',
-      metadata: {
-        initiatedBy: 'test-user',
-        notes: 'Cart reservation',
-      },
-    };
-
-    describe('Validation: NotFoundException', () => {
-      it('should throw ConflictException when inventory item does not exist', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(null);
-
-        // Act & Assert
-        await expect(
-          reservationService.createReservation(validReservationRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
-
-        await expect(
-          reservationService.createReservation(validReservationRequest, mockContext),
-        ).rejects.toThrow('Inventory not found for tenant=test-tenant-id, variant=variant-123');
-      });
-    });
-
-    describe('Math Integrity', () => {
-      it('should correctly calculate available quantity as onHand - reserved - allocated', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 20,
-            allocated: 10,
-            available: 70, // 100 - 20 - 10
-          },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 40, // 20 + 20 reserved
-          allocated: 10,
-          available: 50, // 100 - 40 - 10
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...mockInventoryEntity,
-          reservedQuantity: 40,
-        };
-
-        mockInventoryRepository.reserveStock.mockResolvedValue(updatedInventory);
-
-        // Act
-        const result = await reservationService.createReservation(
-          validReservationRequest,
-          mockContext,
-        );
-
-        // Assert
-        expect(result.quantities.available).toBe(50); // 100 - 40 - 10
-        expect(result.quantities.onHand).toBe(100);
-        expect(result.quantities.reserved).toBe(40);
-        expect(result.quantities.allocated).toBe(10);
-      });
-
-      it('should prevent reservation when available quantity is insufficient', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const { InventoryAggregateFactory, InventoryQuantityCalculator } =
-          await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 20,
-            allocated: 10,
-            available: 70, // 100 - 20 - 10
-          },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(false);
-
-        const largeReservationRequest: CreateReservationDto = {
-          ...validReservationRequest,
-          quantity: 100, // More than available (70)
-        };
-
-        // Act & Assert
-        await expect(
-          reservationService.createReservation(largeReservationRequest, mockContext),
-        ).rejects.toThrow(ConflictException);
-
-        await expect(
-          reservationService.createReservation(largeReservationRequest, mockContext),
-        ).rejects.toThrow('Insufficient available quantity. Available: 70, Requested: 100');
-      });
-    });
-
-    describe('Conflict Handling', () => {
-      it('should bubble up ConflictException from repository CAS failure', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 40,
-          allocated: 10,
-          available: 50,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const casError = new Error('CAS failure: Record was modified by another transaction');
-        mockInventoryRepository.reserveStock.mockRejectedValue(casError);
-
-        // Act & Assert
-        await expect(
-          reservationService.createReservation(validReservationRequest, mockContext),
-        ).rejects.toThrow(casError);
-      });
-
-      it('should handle domain invariant violations and convert to ConflictException', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 150, // Invalid: more reserved than on-hand
-          allocated: 10,
-          available: -60,
-        });
-
-        const invariantError = new Error('Reserved quantity cannot exceed on-hand quantity');
-        (InventoryAggregateValidator.validateInvariants as any).mockImplementation(() => {
-          throw invariantError;
-        });
-
-        // Act & Assert
-        await expect(
-          reservationService.createReservation(validReservationRequest, mockContext),
-        ).rejects.toThrow('Invariant violation: Reserved quantity cannot exceed on-hand quantity');
-      });
-    });
-
-    describe('Negative Stock Prevention', () => {
-      it('should prevent reservation that would result in negative available quantity', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const { InventoryAggregateFactory, InventoryQuantityCalculator } =
-          await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 20,
-            allocated: 10,
-            available: 70, // 100 - 20 - 10
-          },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(false);
-
-        const oversizeReservationRequest: CreateReservationDto = {
-          ...validReservationRequest,
-          quantity: 80, // More than available (70)
-        };
-
-        // Act & Assert
-        await expect(
-          reservationService.createReservation(oversizeReservationRequest, mockContext),
-        ).rejects.toThrow('Insufficient available quantity. Available: 70, Requested: 80');
-      });
-
-      it('should allow reservation that uses all available quantity', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 20,
-            allocated: 10,
-            available: 70, // 100 - 20 - 10
-          },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 90, // 20 + 70 = 90
-          allocated: 10,
-          available: 0, // 100 - 90 - 10 = 0
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...mockInventoryEntity,
-          reservedQuantity: 90,
-        };
-
-        mockInventoryRepository.reserveStock.mockResolvedValue(updatedInventory);
-
-        const maxReservationRequest: CreateReservationDto = {
-          ...validReservationRequest,
-          quantity: 70, // Exactly all available
-        };
-
-        // Act
-        const result = await reservationService.createReservation(
-          maxReservationRequest,
-          mockContext,
-        );
-
-        // Assert
-        expect(result.quantities.available).toBe(0);
-        expect(result.quantities.reserved).toBe(90);
-        expect(result.success).toBe(true);
-      });
-    });
-
-    describe('Edge Cases', () => {
-      it('should include low availability warning when available quantity is low', async () => {
-        // Arrange
-        const lowStockInventory = {
-          ...mockInventoryEntity,
-          onHandQuantity: 100,
-          reservedQuantity: 85,
-          allocatedQuantity: 10,
-        };
-
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(lowStockInventory);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: {
-            onHand: 100,
-            reserved: 85,
-            allocated: 10,
-            available: 5, // 100 - 85 - 10 = 5 (low availability)
-          },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 90, // 85 + 5
-          allocated: 10,
-          available: 0, // 100 - 90 - 10 = 0
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...lowStockInventory,
-          reservedQuantity: 90,
-        };
-
-        mockInventoryRepository.reserveStock.mockResolvedValue(updatedInventory);
-
-        const smallReservationRequest: CreateReservationDto = {
-          ...validReservationRequest,
-          quantity: 5, // Small quantity that will trigger warning
-        };
-
-        // Act
-        const result = await reservationService.createReservation(
-          smallReservationRequest,
-          mockContext,
-        );
-
-        // Assert
-        expect(result.warnings).toEqual(['Low availability warning']);
-      });
-
-      it('should handle reservation with default expiration when none provided', async () => {
-        // Arrange
-        mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
-
-        const {
-          InventoryAggregateFactory,
-          InventoryQuantityCalculator,
-          InventoryAggregateValidator,
-        } = await import('@spareparts/domains/inventory');
-
-        (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-          quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-        });
-
-        (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-        (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-          onHand: 100,
-          reserved: 40,
-          allocated: 10,
-          available: 50,
-        });
-
-        (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-        const updatedInventory = {
-          ...mockInventoryEntity,
-          reservedQuantity: 40,
-        };
-
-        mockInventoryRepository.reserveStock.mockResolvedValue(updatedInventory);
-
-        const reservationWithoutExpiration: CreateReservationDto = {
-          ...validReservationRequest,
-          expiresAt: undefined, // No expiration provided
-        };
-
-        // Act
-        const result = await reservationService.createReservation(
-          reservationWithoutExpiration,
-          mockContext,
-        );
-
-        // Assert
-        expect(result.reservation.expiresAt).toBeInstanceOf(Date);
-        // Should be approximately 1 hour from now (allowing for test execution time)
-        const oneHourFromNow = new Date(Date.now() + 60 * 60 * 1000);
-        expect(result.reservation.expiresAt.getTime()).toBeCloseTo(oneHourFromNow.getTime(), -3); // Within 1 second
-      });
-    });
+      adjustment: { adjustmentType: 'increase', quantity: 2, reason: 'Verified restock' },
+      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+    }, context);
+
+    expect(result.movementId).toBe('01M8V37E444X1M5097FMM4ENPZ');
+    expect(result.quantities).toEqual({ onHand: 12, reserved: 2, allocated: 1, available: 9 });
   });
 
-  describe('Service Integration', () => {
-    it('should demonstrate coordination between adjustment and reservation services', async () => {
-      // This test shows how the services work together to maintain inventory integrity
 
-      // Arrange - Initial state: 100 on-hand, 20 reserved, 10 allocated = 70 available
-      mockInventoryRepository.findByTenantAndVariant.mockResolvedValue(mockInventoryEntity);
+  it('rejects reservation creation when inventory does not exist', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(null);
+    await expect(reservations.createReservation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'missing-variant',
+      quantity: 1,
+      purpose: 'manual',
+      metadata: { initiatedBy: 'user-123' },
+    }, context)).rejects.toThrow(NotFoundException);
+    expect(repository.reserveStock).not.toHaveBeenCalled();
+  });
 
-      const {
-        InventoryAggregateFactory,
-        InventoryAdjustmentService,
-        InventoryQuantityCalculator,
-        InventoryAggregateValidator,
-      } = await import('@spareparts/domains/inventory');
+  it('rejects reservation before persistence when availability is insufficient', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(inventory);
+    await expect(reservations.createReservation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      quantity: 8,
+      purpose: 'manual',
+      metadata: { initiatedBy: 'user-123' },
+    }, context)).rejects.toThrow(ConflictException);
+    expect(repository.reserveStock).not.toHaveBeenCalled();
+  });
 
-      // Mock adjustment service domain calls
-      (InventoryAggregateFactory.fromPrismaEntity as any).mockReturnValue({
-        quantities: { onHand: 100, reserved: 20, allocated: 10, available: 70 },
-      });
-
-      (InventoryAdjustmentService.validateAdjustment as any).mockReturnValue({
-        isValid: true,
-        errors: [],
-        warnings: [],
-      });
-
-      (InventoryAdjustmentService.calculateNewQuantities as any).mockReturnValue({
-        onHandQuantity: 150, // Increase by 50
-        reservedQuantity: 20,
-        allocatedQuantity: 10,
-      });
-
-      (InventoryAggregateValidator.validateInvariants as any).mockReturnValue(undefined);
-
-      const adjustedInventory = {
-        ...mockInventoryEntity,
-        onHandQuantity: 150,
-        reservedQuantity: 20,
-        allocatedQuantity: 10,
-      };
-
-      mockInventoryRepository.updateQuantities.mockResolvedValue(adjustedInventory);
-
-      // Act - Increase stock by 50
-      const adjustmentRequest: CreateAdjustmentDto = {
-        tenantId: 'test-tenant-id',
-        catalogVariantId: 'variant-123',
-        adjustment: {
-          adjustmentType: 'increase',
-          quantity: 50,
-          reason: 'Stock replenishment',
-          referenceId: 'adjustment-123',
-        },
-        metadata: {
-          initiatedBy: 'test-user',
-          notes: 'Replenishment',
-        },
-      };
-
-      const adjustmentResult = await stockAdjustmentService.adjustStock(
-        adjustmentRequest,
-        mockContext,
-      );
-
-      // Assert - After adjustment: 150 on-hand, 20 reserved, 10 allocated = 120 available
-      expect(adjustmentResult.quantities.onHand).toBe(150);
-      expect(adjustmentResult.quantities.available).toBe(120); // 150 - 20 - 10
-
-      // Arrange - Now make a reservation using the increased stock
-      (InventoryQuantityCalculator.canReserve as any).mockReturnValue(true);
-      (InventoryQuantityCalculator.applyReservation as any).mockReturnValue({
-        onHand: 150,
-        reserved: 70, // 20 + 50 reserved
-        allocated: 10,
-        available: 70, // 150 - 70 - 10
-      });
-
-      const reservedInventory = {
-        ...adjustedInventory,
-        reservedQuantity: 70,
-      };
-
-      mockInventoryRepository.reserveStock.mockResolvedValue(reservedInventory);
-
-      // Act - Reserve 50 units from the newly available stock
-      const reservationRequest: CreateReservationDto = {
-        tenantId: 'test-tenant-id',
-        catalogVariantId: 'variant-123',
-        quantity: 50,
-        purpose: 'cart',
-        expiresAt: new Date('2024-12-31T23:59:59Z'),
-        referenceId: 'reservation-123',
-        metadata: {
-          initiatedBy: 'test-user',
-          notes: 'Cart reservation',
-        },
-      };
-
-      const reservationResult = await reservationService.createReservation(
-        reservationRequest,
-        mockContext,
-      );
-
-      // Assert - Final state: 150 on-hand, 70 reserved, 10 allocated = 70 available
-      expect(reservationResult.quantities.onHand).toBe(150);
-      expect(reservationResult.quantities.reserved).toBe(70);
-      expect(reservationResult.quantities.available).toBe(70); // 150 - 70 - 10
-
-      // Verify the math integrity throughout the flow
-      expect(adjustmentResult.quantities.available).toBe(120); // After adjustment
-      expect(reservationResult.quantities.available).toBe(70); // After reservation
-      expect(adjustmentResult.quantities.onHand).toBe(reservationResult.quantities.onHand); // On-hand unchanged by reservation
+  it('creates a durable reservation with purpose and expiration', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(inventory);
+    const activeReservation = reservation();
+    repository.reserveStock.mockResolvedValue({
+      ...inventory,
+      reservedQuantity: 4,
+      reservationId: activeReservation.id,
+      stockMovementId: activeReservation.id,
+      reservation: activeReservation,
     });
+
+    const result = await reservations.createReservation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      quantity: 2,
+      purpose: 'manual',
+      metadata: { initiatedBy: 'user-123' },
+    }, context);
+
+    expect(repository.reserveStock).toHaveBeenCalledWith(
+      'tenant-123',
+      'variant-123',
+      2,
+      'Reservation for manual',
+      undefined,
+      { initiatedBy: 'user-123' },
+      context,
+      expect.objectContaining({ purpose: 'manual', expiresAt: expect.any(Date) }),
+    );
+    expect(result.reservation.id).toBe(activeReservation.id);
+    expect(result.quantities.available).toBe(5);
+  });
+
+  it('releases the exact durable reservation and returns its quantity', async () => {
+    const releasedReservation = reservation({ status: 'released', releasedAt: new Date() });
+    repository.releaseReservedStock.mockResolvedValue({
+      ...inventory,
+      reservedQuantity: 0,
+      stockMovementId: '01M8V37E444X1M5097FMM4ENPQ',
+      reservation: releasedReservation,
+    });
+
+    const result = await reservations.releaseReservation({
+      tenantId: 'tenant-123',
+      reservationId: releasedReservation.id,
+      metadata: { initiatedBy: 'user-123', reason: 'manual', notes: 'Release verification hold' },
+    }, context);
+
+    expect(repository.releaseReservedStock).toHaveBeenCalledWith(
+      'tenant-123',
+      releasedReservation.id,
+      'Reservation release (manual): Release verification hold',
+      expect.objectContaining({ reason: 'manual' }),
+      context,
+    );
+    expect(result.reservation.quantity).toBe(2);
+    expect(result.quantities.available).toBe(9);
+  });
+
+  it('returns the real audit reference for sellability mutations', async () => {
+    repository.setSellability.mockResolvedValue({ ...inventory, isSellable: false, auditEventId: 'audit-123' });
+    const result = await lifecycle.setSellability({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      isSellable: false,
+      reason: 'Temporarily remove from sale',
+      metadata: { initiatedBy: 'user-123' },
+    }, context);
+    expect(result.auditReference).toBe('audit-123');
+    expect(result.isSellable).toBe(false);
+  });
+
+
+  it('rejects allocation when inventory does not exist', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(null);
+    await expect(lifecycle.createAllocation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'missing-variant',
+      quantity: 1,
+      purpose: 'order',
+      referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      metadata: { initiatedBy: 'user-123' },
+    }, context)).rejects.toThrow(NotFoundException);
+    expect(repository.createAllocation).not.toHaveBeenCalled();
+  });
+
+  it('rejects allocation before persistence when availability is insufficient', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(inventory);
+    await expect(lifecycle.createAllocation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      quantity: 8,
+      purpose: 'order',
+      referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      metadata: { initiatedBy: 'user-123' },
+    }, context)).rejects.toThrow(ConflictException);
+    expect(repository.createAllocation).not.toHaveBeenCalled();
+  });
+
+  it('returns the persisted allocation for successful allocation', async () => {
+    repository.findByTenantAndVariant.mockResolvedValue(inventory);
+    repository.createAllocation.mockResolvedValue({
+      ...inventory,
+      allocatedQuantity: 2,
+      stockMovementId: '01M8V37E444X1M5097FMM4ENPA',
+      allocation: {
+        id: '01M8V37E444X1M5097FMM4ENPA',
+        tenantId: 'tenant-123',
+        inventoryId: inventory.id,
+        quantity: 1,
+        purpose: 'order',
+        referenceId: '01M8V37E444X1M5097FMM4ENPX',
+        reversedAt: null,
+        createdAt: new Date(),
+      },
+    });
+
+    const result = await lifecycle.createAllocation({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      quantity: 1,
+      purpose: 'order',
+      referenceId: '01M8V37E444X1M5097FMM4ENPX',
+      metadata: { initiatedBy: 'user-123' },
+    }, context);
+
+    expect(result.allocation.id).toBe('01M8V37E444X1M5097FMM4ENPA');
+    expect(result.quantities.available).toBe(6);
+  });
+
+  it('returns truthful initialized inventory evidence', async () => {
+    repository.initializeInventory.mockResolvedValue({
+      ...inventory,
+      onHandQuantity: 0,
+      reservedQuantity: 0,
+      allocatedQuantity: 0,
+      isSellable: false,
+      auditEventId: 'audit-initialize-123',
+      stockMovementId: undefined,
+    });
+
+    const result = await lifecycle.initializeInventory({
+      tenantId: 'tenant-123',
+      catalogVariantId: 'variant-123',
+      openingQuantity: 0,
+      isSellable: false,
+      reason: 'Start tracking verified variant',
+      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+    }, context);
+
+    expect(result.auditReference).toBe('audit-initialize-123');
+    expect(result.quantities.available).toBe(0);
+    expect(result.movementId).toBeUndefined();
   });
 });

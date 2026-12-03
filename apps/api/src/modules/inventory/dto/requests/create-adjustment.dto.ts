@@ -1,17 +1,17 @@
 import {
   IsString,
   IsEnum,
-  IsNumber,
+  IsInt,
   IsOptional,
   IsNotEmpty,
   Min,
   Max,
   IsUppercase,
   IsObject,
-  IsUUID,
   Length,
   Matches,
   IsDateString,
+  IsIn,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -36,7 +36,7 @@ class AdjustmentDetailsDto {
     minimum: 1,
     maximum: 10000,
   })
-  @IsNumber({}, { message: 'Quantity must be a number' })
+  @IsInt({ message: 'Quantity must be a whole number' })
   @Min(1, { message: 'Quantity must be at least 1' })
   @Max(10000, { message: 'Quantity cannot exceed 10000' })
   quantity!: number;
@@ -58,7 +58,7 @@ class AdjustmentDetailsDto {
   })
   @IsOptional()
   @IsString({ message: 'Reference ID must be a string' })
-  @IsUUID('4', { message: 'Reference ID must be a valid UUID v4' })
+  @Matches(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i, { message: 'Reference ID must be a valid ULID' })
   referenceId?: string;
 }
 
@@ -74,6 +74,16 @@ class AdjustmentMetadataDto {
   @Length(1, 100, { message: 'Initiated by must be between 1 and 100 characters' })
   @Matches(/^[a-zA-Z0-9_-]+$/, { message: 'Initiated by contains invalid characters' })
   initiatedBy!: string;
+
+  @ApiProperty({
+    description: 'Reason classification for the adjustment',
+    enum: ['restock', 'correction', 'damage', 'shrinkage', 'return'],
+    example: 'restock',
+  })
+  @IsIn(['restock', 'correction', 'damage', 'shrinkage', 'return'], {
+    message: 'Reason code must be a supported inventory adjustment classification',
+  })
+  reasonCode!: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
 
   @ApiPropertyOptional({
     description: 'Additional notes',
@@ -109,11 +119,11 @@ export class CreateAdjustmentDto implements StockAdjustmentRequest {
     example: 'tenant_123456789',
     pattern: '^[a-zA-Z0-9_-]+$',
   })
+  @IsOptional()
   @IsString({ message: 'Tenant ID must be a string' })
-  @IsNotEmpty({ message: 'Tenant ID is required' })
   @Length(3, 100, { message: 'Tenant ID must be between 3 and 100 characters' })
   @Matches(/^[a-zA-Z0-9_-]+$/, { message: 'Tenant ID contains invalid characters' })
-  tenantId!: string;
+  tenantId?: string;
 
   @ApiProperty({
     description: 'Catalog variant identifier',

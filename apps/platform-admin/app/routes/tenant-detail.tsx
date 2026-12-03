@@ -7,7 +7,7 @@
  * - **Invariants:** tenant business records are never mutated, no customer PII is exposed, and unavailable data is never fabricated.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Building2,
@@ -63,6 +63,9 @@ import {
   useAdminTenantDetailQuery,
   useAdminTenantGovernanceFlagMutation,
   useAdminTenantStatusMutation,
+  useAdminTenantVerificationMutation,
+  fetchAdminTenantComplianceDocuments,
+  type AdminTenantComplianceDocument,
   type AdminTenantGovernanceFlagCode,
 } from '../lib/tenants';
 
@@ -132,7 +135,7 @@ function TimestampValue({ value }: { value: string }) {
  * @param props.value - Count value; `null` means unavailable rather than zero.
  * @returns A responsive aggregate stat card.
  */
-type TenantGovernanceAction = 'suspend' | 'reinstate';
+type TenantGovernanceAction = 'suspend' | 'reinstate' | 'approve' | 'reject';
 type TenantGovernanceFlagAction =
   | { mode: 'add' }
   | { mode: 'remove'; flag: AdminTenantGovernanceFlagCode };
@@ -218,6 +221,46 @@ export default function TenantDetailRoute() {
   const query = useAdminTenantDetailQuery(tenantId);
   const mutation = useAdminTenantStatusMutation(tenantId);
   const flagMutation = useAdminTenantGovernanceFlagMutation(tenantId);
+  const verificationMutation = useAdminTenantVerificationMutation(tenantId);
+  const [verificationAction, setVerificationAction] = useState<'verified' | 'rejected' | 'pending_review' | null>(null);
+  const [verificationReason, setVerificationReason] = useState('');
+  const [verificationOutcome, setVerificationOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [documents, setDocuments] = useState<AdminTenantComplianceDocument[]>([]);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [documentViewError, setDocumentViewError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tenantId || authState.status !== 'authenticated') return;
+    let cancelled = false;
+    fetchAdminTenantComplianceDocuments(tenantId)
+      .then((result) => {
+        if (!cancelled) setDocuments(result.documents);
+      })
+      .catch(() => {
+        if (!cancelled) setDocumentsError('Compliance documents could not be loaded.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, authState.status]);
+
+  async function viewDocument(documentId: string) {
+    setDocumentViewError(null);
+    const { getStoredAccessToken } = await import('../lib/auth/session-storage');
+    const { API_BASE_URL } = await import('../lib/api/config');
+    const token = getStoredAccessToken();
+    const response = await fetch(
+      `${API_BASE_URL}/admin/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}/content`,
+      { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    );
+    if (!response.ok) {
+      setDocumentViewError('The document could not be opened for review.');
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   const [governanceAction, setGovernanceAction] = useState<TenantGovernanceAction | null>(null);
   const [governanceReason, setGovernanceReason] = useState('');
   const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);
@@ -233,7 +276,12 @@ export default function TenantDetailRoute() {
     (code) => !activeFlagCodes.has(code),
   );
   const selectedFlagCode = flagAction?.mode === 'add' ? flagCode : flagAction?.flag;
-  const nextStatus = governanceAction === 'suspend' ? 'suspended' : 'active';
+  const nextStatus =
+    governanceAction === 'suspend'
+      ? 'suspended'
+      : governanceAction === 'reject'
+        ? 'rejected'
+        : 'active';
   const governanceReasonValid = governanceReason.trim().length >= 8;
   const flagReasonValid = flagReason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
@@ -270,7 +318,14 @@ export default function TenantDetailRoute() {
         onSuccess: (result) =>
           setGovernanceOutcome({
             status: 'success',
-            title: result.tenant.status === 'suspended' ? 'Tenant suspended' : 'Tenant reinstated',
+            title:
+              result.tenant.status === 'suspended'
+                ? 'Tenant suspended'
+                : result.tenant.status === 'rejected'
+                  ? 'Tenant onboarding rejected'
+                  : governanceAction === 'approve'
+                    ? 'Tenant onboarding approved'
+                    : 'Tenant reinstated',
             description:
               'The tenant lifecycle status was updated. Tenant catalog, order, payment, and customer records were not modified.',
             auditReference: result.audit.id,
@@ -298,6 +353,35 @@ export default function TenantDetailRoute() {
     setFlagReason('');
     setFlagOutcome(null);
     flagMutation.reset();
+  }
+
+  const verificationReasonValid = verificationReason.trim().length >= 8;
+
+  function openVerificationAction(action: 'verified' | 'rejected' | 'pending_review') {
+    setVerificationAction(action);
+    setVerificationReason('');
+    setVerificationOutcome(null);
+    verificationMutation.reset();
+  }
+
+  function confirmVerificationAction() {
+    if (!verificationAction || !verificationReasonValid) return;
+    setVerificationOutcome(null);
+    verificationMutation.mutate(
+      { status: verificationAction, reason: verificationReason.trim() },
+      {
+        onSuccess: (result) =>
+          setVerificationOutcome({
+            status: 'success',
+            title: 'Verification decision recorded',
+            description: 'The licensing verification state was updated. The merchant owners receive an email notification of this decision.',
+            auditReference: result.audit.id,
+            correlationId: result.audit.correlationId,
+            requestId: result.audit.id,
+          }),
+        onError: (error) => setVerificationOutcome(governanceFailureOutcome(error)),
+      },
+    );
   }
 
   function confirmFlagAction() {
@@ -499,6 +583,21 @@ export default function TenantDetailRoute() {
                           <Flag aria-hidden="true" /> Add governance flag
                         </AdminButton>
                       ) : null}
+                      {detail.tenant.status === 'pending' ? (
+                        <>
+                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('approve')}
+                            type="button"
+                          >
+                            <CircleCheck aria-hidden="true" /> Approve onboarding
+                          </AdminButton>
+                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reject')}
+                            type="button"
+                            variant="destructive"
+                          >
+                            <ShieldAlert aria-hidden="true" /> Reject onboarding
+                          </AdminButton>
+                        </>
+                      ) : null}
                       {detail.tenant.status === 'active' ? (
                         <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('suspend')}
                           type="button"
@@ -506,19 +605,129 @@ export default function TenantDetailRoute() {
                         >
                           <ShieldAlert aria-hidden="true" /> Suspend tenant
                         </AdminButton>
-                      ) : (
+                      ) : null}
+                      {detail.tenant.status === 'suspended' ? (
                         <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reinstate')}
                           type="button"
                         >
                           <CircleCheck aria-hidden="true" /> Reinstate tenant
                         </AdminButton>
-                      )}
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               </AdminCard>
             </AdminSection>
           </div>
+
+          <AdminSection
+            title="Licensing verification"
+            description="Merchant-declared Ethiopian compliance data and the platform-governed verification decision. Verification is decided by the platform; merchants cannot self-verify."
+          >
+            <AdminCard
+              icon={<ShieldCheck aria-hidden="true" />}
+              title="Compliance profile"
+              description="Structured licensing data declared by the merchant. The verification badge customers see reflects this decision."
+            >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={
+                      detail.compliance.verificationStatus === 'verified'
+                        ? 'success'
+                        : detail.compliance.verificationStatus === 'rejected'
+                          ? 'destructive'
+                          : detail.compliance.verificationStatus === 'pending_review'
+                            ? 'warning'
+                            : 'secondary'
+                    }
+                  >
+                    {detail.compliance.verificationStatus === 'pending_review'
+                      ? 'Pending review'
+                      : detail.compliance.verificationStatus.charAt(0).toUpperCase() +
+                        detail.compliance.verificationStatus.slice(1)}
+                  </Badge>
+                </div>
+                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <DetailItem label="Legal business name" value={detail.compliance.legalName ?? 'Not declared'} />
+                  <DetailItem label="Business form" value={detail.compliance.businessForm ?? 'Not declared'} />
+                  <DetailItem label="TIN" value={detail.compliance.tinNumber ?? 'Not declared'} />
+                  <DetailItem
+                    label="Commercial registration"
+                    value={detail.compliance.commercialRegistrationNumber ?? 'Not declared'}
+                  />
+                  <DetailItem
+                    label="Business license number"
+                    value={detail.compliance.businessLicenseNumber ?? 'Not declared'}
+                  />
+                  <DetailItem
+                    label="License renewed until"
+                    value={detail.compliance.licenseRenewedUntil ?? 'Not declared'}
+                  />
+                </dl>
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Uploaded evidence</p>
+                  {documentsError ? (
+                    <p className="text-xs text-muted-foreground">{documentsError}</p>
+                  ) : documents.length ? (
+                    <ul className="space-y-2">
+                      {documents.map((document) => (
+                        <li
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2.5"
+                          key={document.id}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium">{document.fileName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatTenantStatusLabel(document.documentType)},{' '}
+                              <TimestampValue value={document.createdAt} />
+                            </p>
+                          </div>
+                          {document.status === 'active' ? (
+                            <button
+                              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                              onClick={() => void viewDocument(document.id)}
+                              type="button"
+                            >
+                              View evidence
+                            </button>
+                          ) : (
+                            <Badge variant="warning">{formatTenantStatusLabel(document.status)}</Badge>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No licensing evidence uploaded yet. Verification decisions can reference declared data only.
+                    </p>
+                  )}
+                  {documentViewError ? (
+                    <p className="text-xs text-destructive">{documentViewError}</p>
+                  ) : null}
+                </div>
+                {canGovernTenants ? (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                    {detail.compliance.verificationStatus !== 'verified' ? (
+                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('verified')} type="button">
+                        <CircleCheck aria-hidden="true" /> Verify licensing
+                      </AdminButton>
+                    ) : null}
+                    {detail.compliance.verificationStatus !== 'rejected' ? (
+                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('rejected')} type="button" variant="destructive">
+                        <ShieldAlert aria-hidden="true" /> Reject licensing
+                      </AdminButton>
+                    ) : null}
+                    {detail.compliance.verificationStatus !== 'pending_review' ? (
+                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('pending_review')} type="button" variant="outline">
+                        <Flag aria-hidden="true" /> Mark pending review
+                      </AdminButton>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </AdminCard>
+          </AdminSection>
 
           <AdminSection
             title="Governance history"
@@ -632,20 +841,40 @@ export default function TenantDetailRoute() {
 
       {detail ? (
         <GovernanceActionDialog
-          actionLabel={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          actionLabel={
+            governanceAction === 'suspend'
+              ? 'Suspend tenant'
+              : governanceAction === 'approve'
+                ? 'Approve onboarding'
+                : governanceAction === 'reject'
+                  ? 'Reject onboarding'
+                  : 'Reinstate tenant'
+          }
           confirmDisabled={!governanceReasonValid}
           description={
             governanceAction === 'suspend'
               ? 'Set this tenant lifecycle status to suspended after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
-              : 'Set this tenant lifecycle status to active after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+              : governanceAction === 'approve'
+                ? 'Approve this merchant onboarding application. The tenant becomes active and the owner can operate the store.'
+                : governanceAction === 'reject'
+                  ? 'Reject this merchant onboarding application. The decision is final for this registration and the tenant cannot operate.'
+                  : 'Set this tenant lifecycle status to active after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
           }
-          destructive={governanceAction === 'suspend'}
+          destructive={governanceAction === 'suspend' || governanceAction === 'reject'}
           isSubmitting={mutation.isPending}
           onConfirm={confirmGovernanceAction}
           onOpenChange={closeGovernanceAction}
           open={governanceAction !== null}
           outcome={governanceOutcome}
-          pendingLabel={governanceAction === 'suspend' ? 'Suspending…' : 'Reinstating…'}
+          pendingLabel={
+            governanceAction === 'suspend'
+              ? 'Suspending…'
+              : governanceAction === 'approve'
+                ? 'Approving…'
+                : governanceAction === 'reject'
+                  ? 'Rejecting…'
+                  : 'Reinstating…'
+          }
           requiredPermission="act:tenants"
           scopeItems={[
             { label: 'Tenant ID', value: detail.tenant.id, mono: true },
@@ -662,7 +891,15 @@ export default function TenantDetailRoute() {
               value: 'Tenant business records are unchanged',
             },
           ]}
-          title={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          title={
+            governanceAction === 'suspend'
+              ? 'Suspend tenant'
+              : governanceAction === 'approve'
+                ? 'Approve onboarding'
+                : governanceAction === 'reject'
+                  ? 'Reject onboarding'
+                  : 'Reinstate tenant'
+          }
           typedConfirmation={
             governanceAction === 'suspend'
               ? {
@@ -778,6 +1015,77 @@ export default function TenantDetailRoute() {
                   At least 8 characters. Saved in the audit log.
                 </FieldDescription>
               </div>
+            </div>
+          ) : null}
+        </GovernanceActionDialog>
+      ) : null}
+
+      {detail && verificationAction ? (
+        <GovernanceActionDialog
+          actionLabel={
+            verificationAction === 'verified'
+              ? 'Verify licensing'
+              : verificationAction === 'rejected'
+                ? 'Reject licensing'
+                : 'Mark pending review'
+          }
+          confirmDisabled={!verificationReasonValid}
+          description={
+            verificationAction === 'verified'
+              ? 'Mark this merchant licensing profile as verified after reviewing the declared TIN, commercial registration, and business license. The verified badge becomes visible to customers.'
+              : verificationAction === 'rejected'
+                ? 'Reject this merchant licensing profile. The merchant must correct the declared compliance data before it can be verified.'
+                : 'Mark this merchant licensing profile as pending platform review.'
+          }
+          destructive={verificationAction === 'rejected'}
+          isSubmitting={verificationMutation.isPending}
+          onConfirm={confirmVerificationAction}
+          onOpenChange={(open) => {
+            if (!open) {
+              setVerificationAction(null);
+              setVerificationReason('');
+              setVerificationOutcome(null);
+              verificationMutation.reset();
+            }
+          }}
+          open
+          outcome={verificationOutcome}
+          pendingLabel="Recording decision…"
+          requiredPermission="act:tenants"
+          scopeItems={[
+            { label: 'Tenant ID', value: detail.tenant.id, mono: true },
+            {
+              label: 'Current verification',
+              value: detail.compliance.verificationStatus,
+            },
+            { label: 'Decision', value: verificationAction },
+            {
+              label: 'Customer effect',
+              value:
+                verificationAction === 'verified'
+                  ? 'Verified badge becomes visible on the storefront'
+                  : 'No verified badge is shown on the storefront',
+            },
+          ]}
+          title="Record licensing verification decision"
+        >
+          {verificationOutcome?.status !== 'success' ? (
+            <div className="grid gap-2">
+              <label className="text-xs font-medium" htmlFor="tenant-verification-reason">
+                Review reason
+              </label>
+              <Textarea
+                aria-describedby="tenant-verification-reason-help"
+                className="min-h-24"
+                disabled={verificationMutation.isPending}
+                id="tenant-verification-reason"
+                onChange={(event) => setVerificationReason(event.target.value)}
+                placeholder="Enter a reason"
+                value={verificationReason}
+              />
+              <FieldDescription id="tenant-verification-reason-help">
+                At least 8 characters. Saved in the audit log.
+              </FieldDescription>
             </div>
           ) : null}
         </GovernanceActionDialog>

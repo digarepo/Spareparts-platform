@@ -4,6 +4,7 @@ import { OrderService } from './order.service';
 import type { OrderRepository } from '../repositories/order.repository';
 import type { CartRepository } from '../repositories/cart.repository';
 import type { ProductCatalogService } from '../../catalog/services/product-catalog.service';
+import type { PrismaService } from '../../../prisma/prisma.service';
 import type { CreateOrderCommand } from '../dto/commands/create-order.command';
 
 function setup(phoneNumber: string) {
@@ -21,6 +22,7 @@ function setup(phoneNumber: string) {
     {
       getVariantPrice: vi.fn().mockResolvedValue({ price: '100', name: 'Part' }),
     } as unknown as ProductCatalogService,
+    {} as unknown as PrismaService,
   );
   const address = {
     street: 'Bole',

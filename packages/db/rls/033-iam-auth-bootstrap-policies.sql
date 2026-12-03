@@ -90,6 +90,22 @@ BEGIN
     RAISE EXCEPTION 'app.lookup_auth_account is only callable within the anonymous pre-auth boundary';
   END IF;
 
+  -- Tenant sign-in is email-first: when no tenant id is supplied the
+  -- identity's tenant membership is inferred. Single-store staff dominate;
+  -- deterministic oldest-account ordering keeps multi-store behavior stable
+  -- until explicit store selection exists.
+  IF p_tenant_id IS NULL AND p_scope_code = 'tenant' THEN
+    RETURN QUERY
+    SELECT a.id, a."identityId", a."scopeCode", a."tenantId",
+           a."accountStatusCode", a."createdAt", a."updatedAt"
+    FROM "Account" a
+    WHERE a."identityId" = p_identity_id
+      AND a."scopeCode" = p_scope_code
+    ORDER BY a."createdAt"
+    LIMIT 1;
+    RETURN;
+  END IF;
+
   RETURN QUERY
   SELECT a.id, a."identityId", a."scopeCode", a."tenantId",
          a."accountStatusCode", a."createdAt", a."updatedAt"

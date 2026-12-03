@@ -5,7 +5,7 @@ import { generateULID } from '@spareparts/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAIL_PROVIDER, type MailMessage, type MailProvider } from './mail.provider';
 
-export type MailTemplate = 'staff_invite';
+export type MailTemplate = 'staff_invite' | 'tenant_lifecycle';
 
 export interface SendMailResult {
   status: 'queued' | 'failed';

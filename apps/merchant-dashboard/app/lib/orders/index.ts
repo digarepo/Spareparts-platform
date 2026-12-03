@@ -1,0 +1,84 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  TenantOrderDetailResponseSchema,
+  TenantOrderListResponseSchema,
+  TenantOrderTransitionResponseSchema,
+  type TenantOrderTransitionRequest,
+} from '@spareparts/contracts/checkout';
+import { apiClient } from '../api';
+import { merchantQueryKeys } from '../query/keys';
+import { MERCHANT_QUERY_STALE_TIME } from '../query/query-client';
+
+export interface MerchantOrderFilters {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+function path(filters: MerchantOrderFilters) {
+  const params = new URLSearchParams();
+  params.set('page', String(filters.page ?? 1));
+  params.set('limit', String(filters.pageSize ?? 20));
+  if (filters.status) params.set('statuses', filters.status);
+  if (filters.search) params.set('search', filters.search);
+  if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+  if (filters.dateTo) params.set('dateTo', filters.dateTo);
+  return `/orders/tenant/orders?${params}`;
+}
+
+export function merchantOrdersQueryOptions(filters: MerchantOrderFilters) {
+  return {
+    queryKey: merchantQueryKeys.orders(filters as Record<string, unknown>),
+    queryFn: () => apiClient.get(path(filters), { schema: TenantOrderListResponseSchema, auth: 'required' }),
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  };
+}
+export function useMerchantOrdersQuery(filters: MerchantOrderFilters) {
+  return useQuery(merchantOrdersQueryOptions(filters));
+}
+export function useMerchantOrderQuery(orderId: string) {
+  return useQuery({
+    queryKey: merchantQueryKeys.order(orderId),
+    queryFn: () => apiClient.get(`/orders/tenant/orders/${orderId}`, { schema: TenantOrderDetailResponseSchema, auth: 'required' }),
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
+}
+export function useMerchantOrderTransitionMutation(orderId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TenantOrderTransitionRequest) =>
+      apiClient.patch(`/orders/tenant/orders/${orderId}/status`, input, {
+        schema: TenantOrderTransitionResponseSchema,
+        auth: 'required',
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] });
+    },
+  });
+}
+
+export const defaultMerchantOrdersPageSize = 20;
+
+/** Parses the shareable orders-list URL state. */
+export function parseMerchantOrdersSearchParams(searchParams: URLSearchParams): {
+  pageIndex: number;
+  pageSize: number;
+  search?: string;
+  status?: string;
+  dateFrom?: string;
+  dateTo?: string;
+} {
+  const page = Number.parseInt(searchParams.get('page') ?? '1', 10);
+  const pageSize = Number.parseInt(searchParams.get('page_size') ?? String(defaultMerchantOrdersPageSize), 10);
+  return {
+    pageIndex: Number.isInteger(page) && page > 0 ? page - 1 : 0,
+    pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : defaultMerchantOrdersPageSize,
+    search: searchParams.get('q')?.trim() || undefined,
+    status: searchParams.get('status') ?? undefined,
+    dateFrom: searchParams.get('created_from') ?? undefined,
+    dateTo: searchParams.get('created_to') ?? undefined,
+  };
+}

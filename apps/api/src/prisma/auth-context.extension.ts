@@ -140,6 +140,7 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'session_matches_account',
   'has_active_successor_session',
   'bootstrap_register_customer',
+  'bootstrap_register_tenant',
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
@@ -228,10 +229,17 @@ function isPreAuthOperationAllowed(
  * Reads only — no writes, no raw SQL, no IAM models.
  */
 const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
-  Product: ['findUnique', 'findFirst', 'findMany'],
+  Product: ['findUnique', 'findFirst', 'findMany', 'count'],
   Variant: ['findUnique', 'findFirst', 'findMany'],
   Taxonomy: ['findUnique', 'findFirst', 'findMany'],
   ProductTaxonomy: ['findUnique', 'findFirst', 'findMany'],
+  // Active media assets are public-read capability objects (Domain G2 §4.4).
+  MediaAsset: ['findUnique', 'findFirst', 'findMany'],
+  ProductMedia: ['findUnique', 'findFirst', 'findMany'],
+  // Storefront merchant profiles project active tenants only; row visibility
+  // is enforced by the tenant_public_read_active RLS policy and column
+  // selection stays bounded at the service layer.
+  Tenant: ['findUnique', 'findFirst'],
 };
 
 function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
@@ -509,7 +517,7 @@ export const withAuthContext = (client: PrismaClient) => {
  * @returns true if model is a system model
  */
 function isSystemModel(model?: string): boolean {
-  const systemModels = ['AuthEvent', 'Tenant', 'Migration', 'authEvent', 'tenant', 'migration'];
+  const systemModels = ['AuthEvent', 'Migration', 'authEvent', 'migration'];
   return systemModels.includes(model || '');
 }
 
@@ -623,8 +631,12 @@ function shouldSetRlsContext(model?: string, operation?: string): boolean {
     return rlsContextCache.get(cacheKey)!;
   }
 
-  // Skip RLS for system-level operations
-  const systemModels = ['AuthEvent', 'Tenant'];
+  // Skip RLS for system-level operations.
+  // AuthEvent stays exempt: it is append-only forensic evidence written
+  // inside flows that predate a resolved identity. Tenant is NOT exempt:
+  // since RLS-84 the table is force-protected and every query must carry
+  // a resolved actor context, failing closed at the database otherwise.
+  const systemModels = ['AuthEvent'];
   const systemOperations = ['count', 'groupBy', 'aggregate', 'raw', 'queryRaw', 'executeRaw'];
 
   let shouldSet = true;

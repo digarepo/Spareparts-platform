@@ -28,6 +28,11 @@ import { PoliciesAdminModule } from './modules/policies-admin/policies-admin.mod
 import { SearchAdminModule } from './modules/search-admin/search-admin.module';
 import { StaffAdminModule } from './modules/staff-admin/staff-admin.module';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
+import { TenantStaffModule } from './modules/tenant-staff/tenant-staff.module';
+import { TenantSettingsModule } from './modules/tenant-settings/tenant-settings.module';
+import { TenantAuditModule } from './modules/tenant-audit/tenant-audit.module';
+import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
+import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.module';
 
 /**
  * Root NestJS module for the API application.
@@ -60,6 +65,11 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
     SearchAdminModule,
     StaffAdminModule,
     TenantAdminModule,
+    TenantStaffModule,
+    TenantSettingsModule,
+    TenantAuditModule,
+    TenantDashboardModule,
+    TenantCatalogModule,
   ],
   controllers: [HealthController],
   providers: [

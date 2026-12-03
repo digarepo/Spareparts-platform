@@ -92,13 +92,22 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'createProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'createProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-create',
+        } as any);
+
+        const auditReferenceName = 'audit-product-create';
 
         // Act
         const result = await controller.createProduct(productRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: auditReferenceName,
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.createProduct).toHaveBeenCalledWith(productRequest, mockContext);
       });
 
@@ -195,13 +204,22 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'updateProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'updateProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-update',
+        } as any);
+
+        const auditReferenceName = 'audit-product-update';
 
         // Act
         const result = await controller.updateProduct(productId, updateRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: auditReferenceName,
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.updateProduct).toHaveBeenCalledWith(productId, updateRequest, mockContext);
       });
     });
@@ -220,13 +238,22 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'publishProduct').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'publishProduct').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-product-publish',
+        } as any);
+
+        const auditReferenceName = 'audit-product-publish';
 
         // Act
         const result = await controller.publishProduct(productId, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: auditReferenceName,
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.publishProduct).toHaveBeenCalledWith(productId, mockContext);
       });
     });
@@ -253,13 +280,22 @@ describe('CatalogController', () => {
           taxonomyIds: [],
         };
 
-        vi.spyOn(service, 'createVariant').mockResolvedValue(expectedProduct);
+        vi.spyOn(service, 'createVariant').mockResolvedValue({
+          ...expectedProduct,
+          auditReference: 'audit-variant-create',
+        } as any);
+
+        const auditReferenceName = 'audit-variant-create';
 
         // Act
         const result = await controller.createVariant(variantRequest, mockContext);
 
         // Assert
-        expect(result).toEqual(expectedProduct);
+        expect(result).toEqual({
+          product: expectedProduct,
+          auditReference: auditReferenceName,
+          correlationReference: 'test-correlation-id',
+        });
         expect(service.createVariant).toHaveBeenCalledWith(variantRequest, mockContext);
       });
     });
@@ -325,12 +361,12 @@ describe('CatalogController', () => {
         };
 
         const expectedAssignment = {
-          id: 'assignment-id',
           productId,
           taxonomyId: 'test-taxonomy-id',
           tenantId: 'test-tenant-id',
-          assignedAt: new Date(),
+          assignedAt: new Date().toISOString(),
           assignedBy: 'test-user-id',
+          auditReference: 'taxonomy-history-1',
         };
 
         vi.spyOn(service, 'assignProductToTaxonomy').mockResolvedValue(expectedAssignment);
@@ -385,24 +421,24 @@ describe('CatalogController', () => {
               request: { productId: 'product-1', taxonomyId: 'taxonomy-1' },
               success: true,
               assignment: {
-                id: 'assignment-1',
                 productId: 'product-1',
                 taxonomyId: 'taxonomy-1',
                 tenantId: 'test-tenant-id',
-                assignedAt: new Date(),
+                assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
+                auditReference: 'taxonomy-history-1',
               },
             },
             {
               request: { productId: 'product-2', taxonomyId: 'taxonomy-2' },
               success: true,
               assignment: {
-                id: 'assignment-2',
                 productId: 'product-2',
                 taxonomyId: 'taxonomy-2',
                 tenantId: 'test-tenant-id',
-                assignedAt: new Date(),
+                assignedAt: new Date().toISOString(),
                 assignedBy: 'test-user-id',
+                auditReference: 'taxonomy-history-1',
               },
             },
           ],
