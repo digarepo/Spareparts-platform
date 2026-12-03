@@ -38,6 +38,7 @@ export function validateRuntimeConfig(
     }
   }
 
+  validateDeployedRuntimeConfig(env, issues);
   validateRateLimitOverrides(env, issues);
   try {
     validateSearchInfrastructureConfig(env);
@@ -53,6 +54,58 @@ export function assertRuntimeConfig(env: NodeJS.ProcessEnv = process.env): void 
   const result = validateRuntimeConfig(env);
   if (!result.ok) {
     throw new Error(`Runtime configuration invalid: ${result.issues.join('; ')}`);
+  }
+}
+
+/**
+ * Validates deployment-only integrations whose localhost or development
+ * fallbacks must never silently activate outside local development.
+ *
+ * @remarks Unset `NODE_ENV`, `development`, and `test` preserve the zero-config
+ * local workflow. Any other deployment-shaped environment must provide the
+ * public application URLs and real object-storage adapter explicitly.
+ */
+function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[]): void {
+  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL'] as const) {
+    validateHttpUrl(env, name, issues);
+  }
+  validateHttpUrl(env, 'MEDIA_PUBLIC_BASE_URL', issues);
+
+  const localDevelopment =
+    !env.NODE_ENV || env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+  if (localDevelopment) return;
+
+  if (env.MAIL_PROVIDER === 'resend') {
+    if (!env.RESEND_API_KEY?.trim()) {
+      issues.push('RESEND_API_KEY is required when MAIL_PROVIDER=resend outside development');
+    }
+    if (!env.MAIL_FROM?.trim()) {
+      issues.push('MAIL_FROM is required when MAIL_PROVIDER=resend outside development');
+    }
+  }
+
+  if (!env.MEDIA_S3_BUCKET?.trim()) {
+    issues.push('MEDIA_S3_BUCKET is required outside development');
+  }
+  for (const name of [
+    'MERCHANT_DASHBOARD_URL',
+    'PLATFORM_ADMIN_URL',
+    'MEDIA_PUBLIC_BASE_URL',
+  ] as const) {
+    if (!env[name]?.trim()) issues.push(`${name} is required outside development`);
+  }
+}
+
+function validateHttpUrl(env: NodeJS.ProcessEnv, name: string, issues: string[]): void {
+  const value = env[name]?.trim();
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) {
+      issues.push(`${name} must be an absolute http or https URL`);
+    }
+  } catch {
+    issues.push(`${name} must be an absolute http or https URL`);
   }
 }
 
