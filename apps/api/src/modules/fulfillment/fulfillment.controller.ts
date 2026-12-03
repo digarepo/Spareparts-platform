@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Request,
   UnauthorizedException,
   UseGuards,
@@ -48,13 +49,30 @@ export class FulfillmentController {
   }
 
   @Get('fulfillments')
+  @RequiresPermission('view:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
-  listTenantFulfillments() {
-    return this.fulfillment.listFulfillments();
+  listTenantFulfillments(
+    @Request() request: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    const scope = request.user.scopes.includes('platform') ? 'platform' : 'tenant';
+    if (scope === 'platform') {
+      return this.fulfillment.listFulfillments();
+    }
+    return this.fulfillment.listTenantFulfillments(this.tenantId(request), {
+      page: page ? Number.parseInt(page, 10) : undefined,
+      limit: limit ? Number.parseInt(limit, 10) : undefined,
+      status,
+      search,
+    });
   }
 
   @Get('fulfillments/:id')
+  @RequiresPermission('view:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   getTenantFulfillment(@Param('id') id: string) {
@@ -86,6 +104,7 @@ export class FulfillmentController {
   }
 
   @Get('shipments')
+  @RequiresPermission('view:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   listTenantShipments() {
@@ -93,6 +112,7 @@ export class FulfillmentController {
   }
 
   @Get('shipments/:id')
+  @RequiresPermission('view:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
   getTenantShipment(@Param('id') id: string) {

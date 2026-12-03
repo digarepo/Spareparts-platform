@@ -18,6 +18,8 @@ export default [
     route('inventory', 'routes/inventory.tsx'),
     route('orders', 'routes/orders.tsx'),
     route('orders/:orderId', 'routes/order-detail.tsx'),
+    route('fulfillment', 'routes/fulfillment.tsx'),
+    route('fulfillment/:fulfillmentId', 'routes/fulfillment-detail.tsx'),
     route('staff', 'routes/staff.tsx'),
     route('staff/:staffId', 'routes/staff-detail.tsx'),
     route('*', 'routes/not-found.tsx'),
