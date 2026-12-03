@@ -42,6 +42,11 @@ export const merchantQueryKeys = {
   payment: (paymentId: string) =>
     [...merchantQueryKeys.all, 'payments', 'detail', paymentId] as const,
   paymentSummary: () => [...merchantQueryKeys.all, 'payments', 'summary'] as const,
+  settings: () => [...merchantQueryKeys.all, 'settings'] as const,
+  auditEvents: (filters: QueryFilters = {}) =>
+    [...merchantQueryKeys.all, 'audit', 'list', stableFilters(filters)] as const,
+  auditEvent: (eventRef: string) =>
+    [...merchantQueryKeys.all, 'audit', 'detail', eventRef] as const,
   staff: (filters: QueryFilters = {}) =>
     [...merchantQueryKeys.all, 'staff', 'list', stableFilters(filters)] as const,
   staffMember: (staffId: string) => [...merchantQueryKeys.all, 'staff', 'detail', staffId] as const,

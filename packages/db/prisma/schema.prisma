@@ -15,6 +15,8 @@ datasource db {
 model Tenant {
   id                     String                  @id
   name                   String
+  /// Tenant-owned storefront description shown in store profile settings.
+  description            String?
   /// *
   ///    * Platform-governed tenant lifecycle status.
   ///    *
@@ -261,6 +263,24 @@ model User {
 ///  * Notes:
 ///  * - `roleKey` is intentionally a simple string placeholder until Phase 3 IAM.
 ///  * - RLS should enforce that tenant-scoped access is filtered by tenant context.
+model TenantSettingsAudit {
+  id             String   @id
+  tenantId       String
+  intent         String   @default("tenant_settings_update")
+  changedKeys    String[]
+  beforeValues   Json?
+  afterValues    Json?
+  outcome        String
+  actorAccountId String?
+  actorType      String   @default("tenant")
+  reason         String?
+  failureReason  String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
 model TenantMembership {
   tenantId  String
   userId    String

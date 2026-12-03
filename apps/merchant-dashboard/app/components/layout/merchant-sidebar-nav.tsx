@@ -21,6 +21,7 @@ import {
   Search,
   ShoppingCart,
   Truck,
+  Settings,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -55,6 +56,7 @@ const navigationIcons: Record<string, LucideIcon> = {
   'system-health': Activity,
   staff: Users,
   roles: KeyRound,
+  settings: Settings,
 };
 
 /**

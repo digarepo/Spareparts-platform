@@ -14,6 +14,7 @@ export const TENANT_RESOURCES = [
   'payments',
   'staff',
   'settings',
+  'audit',
   'profile',
 ] as const;
 
