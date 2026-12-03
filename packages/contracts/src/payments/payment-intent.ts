@@ -125,6 +125,69 @@ export const PaymentViewSchema = z.object({
 });
 export type PaymentView = z.infer<typeof PaymentViewSchema>;
 
+/** Privacy-safe tenant payment list row. Customer references and provider artifacts are excluded. */
+export const TenantPaymentListItemSchema = z.object({
+  id: PaymentIdSchema,
+  orderId: PaymentOrderIdSchema,
+  status: PaymentStatusSchema,
+  provider: PaymentProviderSchema,
+  method: PaymentMethodSchema.optional(),
+  amount: MoneyMinorSchema,
+  latestFailureReason: z.string().optional(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type TenantPaymentListItem = z.infer<typeof TenantPaymentListItemSchema>;
+
+/** Paginated tenant payment outcomes list. */
+export const TenantPaymentListResponseSchema = z.object({
+  payments: z.array(TenantPaymentListItemSchema),
+  pagination: z.object({
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+export type TenantPaymentListResponse = z.infer<typeof TenantPaymentListResponseSchema>;
+
+/** Tenant payment outcomes summary: lifecycle counts and failure reason codes. */
+export const TenantPaymentOutcomesSummarySchema = z.object({
+  counts: z.object({
+    paid: z.number().int().nonnegative(),
+    unpaid: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    refunded: z.number().int().nonnegative(),
+  }),
+  failureReasons: z.array(z.object({
+    reason: z.string(),
+    count: z.number().int().nonnegative(),
+  })),
+});
+export type TenantPaymentOutcomesSummary = z.infer<typeof TenantPaymentOutcomesSummarySchema>;
+
+/** Privacy-safe tenant payment detail. Customer identity, customer-actionable client actions, and raw provider payloads are excluded. */
+export const TenantPaymentDetailSchema = z.object({
+  id: PaymentIdSchema,
+  orderId: PaymentOrderIdSchema,
+  tenantId: PaymentTenantIdSchema,
+  status: PaymentStatusSchema,
+  provider: PaymentProviderSchema,
+  method: PaymentMethodSchema.optional(),
+  amount: MoneyMinorSchema,
+  attempts: z.array(z.object({
+    id: PaymentAttemptIdSchema,
+    paymentId: PaymentIdSchema,
+    status: PaymentAttemptStatusSchema,
+    failureReason: z.string().optional(),
+    createdAt: z.iso.datetime(),
+    completedAt: z.iso.datetime().optional(),
+  })),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type TenantPaymentDetail = z.infer<typeof TenantPaymentDetailSchema>;
+
 /** Payment collection for one order. */
 export const PaymentListViewSchema = z.object({
   payments: z.array(PaymentViewSchema),
