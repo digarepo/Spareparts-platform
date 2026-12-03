@@ -113,7 +113,7 @@ export class InventoryController {
 
     return {
       ...result,
-      auditReference: result.movementId,
+      auditReference: result.auditEventId,
       correlationReference: context.correlationId,
     };
   }

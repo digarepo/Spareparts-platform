@@ -76,6 +76,8 @@ describe('InventoryRepository', () => {
   it('writes inventory adjustment and movement in one transaction with the same movement id', async () => {
     tx.inventoryItem.findFirst.mockResolvedValue(inventory);
     tx.inventoryItem.update.mockResolvedValue({ ...inventory, onHandQuantity: 12 });
+    tx.inventoryAuditEvent = tx.inventoryAuditEvent ?? {};
+    tx.inventoryAuditEvent.findFirst = vi.fn().mockResolvedValue({ id: 'audit-event-123' });
 
     const result = await repository.updateQuantities(
       'tenant-123',
@@ -88,6 +90,7 @@ describe('InventoryRepository', () => {
     );
 
     expect(result.stockMovementId).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i);
+    expect(result.auditEventId).toBe('audit-event-123');
     expect(tx.inventoryItem.update).toHaveBeenCalled();
     expect(tx.stockMovement.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

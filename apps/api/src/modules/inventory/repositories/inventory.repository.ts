@@ -79,7 +79,7 @@ export class InventoryRepository {
     referenceId: string | undefined,
     metadata: Record<string, any> | undefined,
     context: RequestContext,
-  ): Promise<InventoryItem & { stockMovementId?: string }> {
+  ): Promise<InventoryItem & { stockMovementId?: string; auditEventId: string }> {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
@@ -164,12 +164,26 @@ export class InventoryRepository {
         });
       }
 
+      // The audit feed surfaces trigger-written inventory_audit_events rows, so the
+      // receipt reference must resolve to that row rather than the stock movement id.
+      const auditEvent = await tx.inventoryAuditEvent.findFirst({
+        where: { inventoryId: updatedInventory.id, eventType: 'inventory_updated' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!auditEvent) {
+        throw new Error('Inventory update audit evidence was not written');
+      }
+
       this.logger.log(
         `Quantities updated atomically: tenant=${tenantId}, variant=${catalogVariantId}, ` +
-          `movementId=${movementId}`,
+          `movementId=${movementId}, auditEventId=${auditEvent.id}`,
       );
 
-      return { ...updatedInventory, stockMovementId: quantityChange !== 0 ? movementId : undefined };
+      return {
+        ...updatedInventory,
+        stockMovementId: quantityChange !== 0 ? movementId : undefined,
+        auditEventId: auditEvent.id,
+      };
     });
   }
 

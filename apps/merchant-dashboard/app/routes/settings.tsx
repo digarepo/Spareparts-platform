@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import type { Route } from './+types/settings';
 
-import { Badge, FieldDescription, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
+import { Badge, Calendar, FieldDescription, Input, Label, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
+import { CalendarIcon } from 'lucide-react';
 
 import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance';
 import { MerchantButton } from '../components/page/merchant-button';
@@ -267,8 +268,11 @@ export default function SettingsRoute() {
             <Input id="settings-license-number" maxLength={80} onChange={(e) => setField('businessLicenseNumber', e.target.value)} value={form.businessLicenseNumber ?? ''} />
           </FieldRow>
           <div className="space-y-1.5">
-            <Label htmlFor="settings-license-until">License valid until</Label>
-            <Input id="settings-license-until" onChange={(e) => setField('licenseRenewedUntil', e.target.value)} type="date" value={form.licenseRenewedUntil ?? ''} />
+            <Label id="settings-license-until-label">License valid until</Label>
+            <LicenseDatePicker
+              value={form.licenseRenewedUntil ?? ''}
+              onChange={(date) => setField('licenseRenewedUntil', date)}
+            />
             <FieldDescription>The renewal validity date on your current business license. Ethiopian licenses require periodic renewal.</FieldDescription>
           </div>
         </> : null}
@@ -312,6 +316,44 @@ export default function SettingsRoute() {
     if (!reasonValid || !hasChanges) return;
     confirmUpdate();
   }
+}
+
+function LicenseDatePicker({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const selected = value ? new Date(`${value}T00:00:00`) : undefined;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-labelledby="settings-license-until-label"
+          className="flex min-h-11 sm:min-h-9 w-full items-center justify-start gap-2 rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <CalendarIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          {selected ? (
+            <span>{formatDate(value)}</span>
+          ) : (
+            <span className="text-muted-foreground">Select the license validity date</span>
+          )}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="start">
+        <Calendar
+          mode="single"
+          selected={selected}
+          defaultMonth={selected}
+          onSelect={(date) => {
+            if (date) {
+              const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+              onChange(iso);
+            }
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 function FieldRow({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {

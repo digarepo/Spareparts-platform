@@ -38,7 +38,7 @@ export class StockAdjustmentService {
   async adjustStock(
     request: CreateAdjustmentDto,
     context: RequestContext,
-  ): Promise<StockAdjustmentResponse> {
+  ): Promise<StockAdjustmentResponse & { auditEventId: string }> {
     this.logger.log(
       `Processing stock adjustment: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
         `type=${request.adjustment.adjustmentType}, quantity=${request.adjustment.quantity}`,
@@ -139,7 +139,7 @@ export class StockAdjustmentService {
       warnings: validationResult.warnings,
     };
 
-    return response;
+    return { ...response, auditEventId: updatedInventory.auditEventId };
   }
 
   /**

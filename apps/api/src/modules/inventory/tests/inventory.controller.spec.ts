@@ -48,6 +48,7 @@ describe('InventoryController', () => {
       success: true,
       quantities: { onHand: 11, reserved: 0, allocated: 0, available: 11 },
       movementId: '01M8V37E444X1M5097FMM4ENPX',
+      auditEventId: 'audit-event-123',
       adjustedAt: new Date(),
     });
     const request: CreateAdjustmentDto = {
@@ -70,7 +71,7 @@ describe('InventoryController', () => {
       }),
       mockContext,
     );
-    expect(result.auditReference).toBe('01M8V37E444X1M5097FMM4ENPX');
+    expect(result.auditReference).toBe('audit-event-123');
     expect(result.correlationReference).toBe('test-correlation-id');
   });
 

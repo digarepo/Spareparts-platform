@@ -87,6 +87,7 @@ describe('Inventory services', () => {
       ...inventory,
       onHandQuantity: 12,
       stockMovementId: '01M8V37E444X1M5097FMM4ENPZ',
+      auditEventId: 'audit-event-123',
     });
 
     const result = await adjustments.adjustStock({
