@@ -115,10 +115,15 @@ export class TenantSettingsService {
     if (!tenantId || tenantId.length > 64) {
       throw new NotFoundException('Merchant not found');
     }
-    const tenant = await this.prisma.db.tenant.findUnique({
-      where: { id: tenantId },
-      select: { ...TENANT_SELECT, status: true, createdAt: true, id: true },
-    });
+    // Anonymous storefront reads run inside the bounded public-read context
+    // so RLS evaluates the tenant_public_read_active policy; without it the
+    // fail-closed posture correctly yields no rows.
+    const tenant = await AuthContextManager.withPublicReadContext(() =>
+      this.prisma.db.tenant.findUnique({
+        where: { id: tenantId },
+        select: { ...TENANT_SELECT, status: true, createdAt: true, id: true },
+      }),
+    );
     if (!tenant || tenant.status !== 'active') {
       throw new NotFoundException('Merchant not found');
     }

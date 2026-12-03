@@ -140,3 +140,21 @@ WITH CHECK (
 -- Tenant table privileges for the bootstrap role's SECURITY DEFINER write.
 -- (Account/AccountRole/Identity/PasswordCredential grants already exist in 033.)
 REVOKE ALL ON FUNCTION app.bootstrap_register_tenant(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+
+-- Function-owner bypass policies: the SECURITY DEFINER bootstrap function
+-- executes as spareparts_bootstrap. RLS still applies under FORCE, so the
+-- role needs row access on the tables the function writes. The anonymous
+-- actor-kind policies above remain as defense in depth; these are the
+-- operational grants. The bootstrap role is NOLOGIN and unreachable outside
+-- the function boundary.
+DROP POLICY IF EXISTS iam_bootstrap_fn_tenant ON "Tenant";
+CREATE POLICY iam_bootstrap_fn_tenant ON "Tenant"
+FOR ALL
+USING (current_user = 'spareparts_bootstrap')
+WITH CHECK (current_user = 'spareparts_bootstrap');
+
+DROP POLICY IF EXISTS iam_bootstrap_fn_account_role ON "AccountRole";
+CREATE POLICY iam_bootstrap_fn_account_role ON "AccountRole"
+FOR ALL
+USING (current_user = 'spareparts_bootstrap')
+WITH CHECK (current_user = 'spareparts_bootstrap');
