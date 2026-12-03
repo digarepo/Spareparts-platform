@@ -140,6 +140,7 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'session_matches_account',
   'has_active_successor_session',
   'bootstrap_register_customer',
+  'bootstrap_register_tenant',
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',

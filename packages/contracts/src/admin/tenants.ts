@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { CorrelationIdSchema, TenantIdSchema, ULIDSchema } from '../ids';
 
-/** Tenant lifecycle states currently governed by the platform. */
-export const AdminTenantStatusSchema = z.enum(['active', 'suspended']);
+/** Tenant lifecycle states currently governed by the platform. `pending` and `rejected` are onboarding states: self-registered tenants start `pending` and become operable only after platform approval. */
+export const AdminTenantStatusSchema = z.enum(['pending', 'active', 'suspended', 'rejected']);
 export type AdminTenantStatus = z.infer<typeof AdminTenantStatusSchema>;
 
 function isExactUtcCalendarDate(value: string): boolean {
@@ -159,7 +159,7 @@ export const AdminTenantStatusUpdateResponseSchema = z.object({
   tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
   audit: z.object({
     id: ULIDSchema,
-    action: z.enum(['suspend_tenant', 'reinstate_tenant']),
+    action: z.enum(['suspend_tenant', 'reinstate_tenant', 'approve_tenant_onboarding', 'reject_tenant_onboarding']),
     correlationId: CorrelationIdSchema,
     occurredAt: z.iso.datetime(),
   }),

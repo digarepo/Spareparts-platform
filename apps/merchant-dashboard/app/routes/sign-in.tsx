@@ -8,7 +8,7 @@
  */
 
 import { LockKeyhole } from 'lucide-react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@spareparts/ui';
 
@@ -94,6 +94,12 @@ export default function SignInRoute() {
         </Card>
         <p className="text-center text-xs leading-5 text-muted-foreground">
           Store staff only. Sign-in activity is recorded for security.
+        </p>
+        <p className="text-center text-xs leading-5 text-muted-foreground">
+          New merchant?{' '}
+          <Link to="/register" className="font-medium text-primary underline-offset-4 hover:underline">
+            Register your store
+          </Link>
         </p>
       </div>
     </main>

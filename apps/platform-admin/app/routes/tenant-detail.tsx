@@ -135,7 +135,7 @@ function TimestampValue({ value }: { value: string }) {
  * @param props.value - Count value; `null` means unavailable rather than zero.
  * @returns A responsive aggregate stat card.
  */
-type TenantGovernanceAction = 'suspend' | 'reinstate';
+type TenantGovernanceAction = 'suspend' | 'reinstate' | 'approve' | 'reject';
 type TenantGovernanceFlagAction =
   | { mode: 'add' }
   | { mode: 'remove'; flag: AdminTenantGovernanceFlagCode };
@@ -276,7 +276,12 @@ export default function TenantDetailRoute() {
     (code) => !activeFlagCodes.has(code),
   );
   const selectedFlagCode = flagAction?.mode === 'add' ? flagCode : flagAction?.flag;
-  const nextStatus = governanceAction === 'suspend' ? 'suspended' : 'active';
+  const nextStatus =
+    governanceAction === 'suspend'
+      ? 'suspended'
+      : governanceAction === 'reject'
+        ? 'rejected'
+        : 'active';
   const governanceReasonValid = governanceReason.trim().length >= 8;
   const flagReasonValid = flagReason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
@@ -313,7 +318,14 @@ export default function TenantDetailRoute() {
         onSuccess: (result) =>
           setGovernanceOutcome({
             status: 'success',
-            title: result.tenant.status === 'suspended' ? 'Tenant suspended' : 'Tenant reinstated',
+            title:
+              result.tenant.status === 'suspended'
+                ? 'Tenant suspended'
+                : result.tenant.status === 'rejected'
+                  ? 'Tenant onboarding rejected'
+                  : governanceAction === 'approve'
+                    ? 'Tenant onboarding approved'
+                    : 'Tenant reinstated',
             description:
               'The tenant lifecycle status was updated. Tenant catalog, order, payment, and customer records were not modified.',
             auditReference: result.audit.id,
@@ -571,6 +583,21 @@ export default function TenantDetailRoute() {
                           <Flag aria-hidden="true" /> Add governance flag
                         </AdminButton>
                       ) : null}
+                      {detail.tenant.status === 'pending' ? (
+                        <>
+                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('approve')}
+                            type="button"
+                          >
+                            <CircleCheck aria-hidden="true" /> Approve onboarding
+                          </AdminButton>
+                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reject')}
+                            type="button"
+                            variant="destructive"
+                          >
+                            <ShieldAlert aria-hidden="true" /> Reject onboarding
+                          </AdminButton>
+                        </>
+                      ) : null}
                       {detail.tenant.status === 'active' ? (
                         <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('suspend')}
                           type="button"
@@ -578,13 +605,14 @@ export default function TenantDetailRoute() {
                         >
                           <ShieldAlert aria-hidden="true" /> Suspend tenant
                         </AdminButton>
-                      ) : (
+                      ) : null}
+                      {detail.tenant.status === 'suspended' ? (
                         <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reinstate')}
                           type="button"
                         >
                           <CircleCheck aria-hidden="true" /> Reinstate tenant
                         </AdminButton>
-                      )}
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -813,14 +841,26 @@ export default function TenantDetailRoute() {
 
       {detail ? (
         <GovernanceActionDialog
-          actionLabel={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          actionLabel={
+            governanceAction === 'suspend'
+              ? 'Suspend tenant'
+              : governanceAction === 'approve'
+                ? 'Approve onboarding'
+                : governanceAction === 'reject'
+                  ? 'Reject onboarding'
+                  : 'Reinstate tenant'
+          }
           confirmDisabled={!governanceReasonValid}
           description={
             governanceAction === 'suspend'
               ? 'Set this tenant lifecycle status to suspended after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
-              : 'Set this tenant lifecycle status to active after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
+              : governanceAction === 'approve'
+                ? 'Approve this merchant onboarding application. The tenant becomes active and the owner can operate the store.'
+                : governanceAction === 'reject'
+                  ? 'Reject this merchant onboarding application. The decision is final for this registration and the tenant cannot operate.'
+                  : 'Set this tenant lifecycle status to active after the required reason is recorded. Tenant catalog, order, payment, and customer records are not modified.'
           }
-          destructive={governanceAction === 'suspend'}
+          destructive={governanceAction === 'suspend' || governanceAction === 'reject'}
           isSubmitting={mutation.isPending}
           onConfirm={confirmGovernanceAction}
           onOpenChange={closeGovernanceAction}

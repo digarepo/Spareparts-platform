@@ -94,3 +94,18 @@ export const InviteAcceptResponseSchema = z.object({
   accepted: z.literal(true),
 });
 export type InviteAcceptResponse = z.infer<typeof InviteAcceptResponseSchema>;
+
+/**
+ * Merchant tenant self-registration result.
+ *
+ * @remarks
+ *  - No tokens: the tenant is `pending` and cannot sign in to operate until
+ *    the platform approves onboarding; the response carries only what the
+ *    registration confirmation screen needs
+ */
+export const TenantRegistrationResponseSchema = z.object({
+  tenantId: z.string().min(1),
+  tenantName: z.string().min(1),
+  status: z.literal('pending'),
+});
+export type TenantRegistrationResponse = z.infer<typeof TenantRegistrationResponseSchema>;

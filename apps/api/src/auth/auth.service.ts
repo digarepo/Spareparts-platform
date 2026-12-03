@@ -80,6 +80,76 @@ export class AuthService {
   }
 
   /**
+   * Registers a prospective merchant tenant and its owner atomically.
+   *
+   * @remarks
+   * - Pre-auth public endpoint: the ONLY write path is the SECURITY DEFINER
+   *   bootstrap function; no session or tokens are issued
+   * - The tenant starts in `pending` lifecycle status: invisible to the
+   *   storefront and inoperable until platform approval activates it
+   * - Login itself is not blocked for pending tenants so owners can complete
+   *   compliance data while awaiting review; operational surfaces decide
+   *   their own availability posture
+   */
+  async registerTenant(params: {
+    tenantName: string;
+    email: string;
+    password: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ tenantId: string; tenantName: string; status: 'pending' }> {
+    return await AuthContextManager.withPreAuthContext('tenant', undefined, async () => {
+      const existingIdentity = await this.prisma.db.identity.findUnique({
+        where: { email: params.email },
+      });
+      if (existingIdentity) {
+        await this.auditService.recordAuthFailure({
+          identityId: existingIdentity.id,
+          eventType: 'register_failure',
+          scope: 'tenant',
+          failureReason: 'Email already exists',
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+        });
+        throw new ConflictException('Email already registered');
+      }
+
+      const passwordHash = (await this.passwordService.hashPassword(params.password)).hash;
+      const tenantId = generateULID();
+      const identityId = generateULID();
+      const accountId = generateULID();
+      const created = await this.prisma.db.$queryRaw<
+        Array<{ tenant_id: string; identity_id: string; account_id: string }>
+      >`
+        SELECT * FROM app.bootstrap_register_tenant(
+          ${tenantId},
+          ${params.tenantName},
+          ${identityId},
+          ${params.email},
+          ${passwordHash},
+          ${accountId}
+        )
+      `;
+      const row = created[0];
+      if (!row) {
+        throw new Error('Tenant bootstrap registration returned no row');
+      }
+
+      await this.auditService.recordAuthSuccess({
+        identityId,
+        accountId,
+        eventType: 'register_success',
+        scope: 'tenant',
+        tenantId,
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+
+      return { tenantId: row.tenant_id, tenantName: params.tenantName.trim(), status: 'pending' };
+    });
+  }
+
+  /**
    * Registration body executed inside the pre-auth boundary.
    *
    * @remarks

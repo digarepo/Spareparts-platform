@@ -625,6 +625,70 @@ describe('TenantAdminService', () => {
     expect(createGovernanceEvent).not.toHaveBeenCalled();
   });
 
+  it('approves a pending tenant onboarding atomically with durable audit evidence', async () => {
+    const { service, findUnique, updateTenant, createGovernanceEvent } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'New Merchant',
+      status: 'pending',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+      verificationStatus: 'unverified',
+    });
+    updateTenant.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'New Merchant',
+      status: 'active',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'approve_tenant_onboarding',
+      createdAt: new Date('2026-11-21T10:20:31.000Z'),
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, 'tenant_1', {
+        status: 'active',
+        reason: 'Onboarding approved after review',
+      }),
+    ).resolves.toMatchObject({
+      tenant: { status: 'active' },
+      audit: { action: 'approve_tenant_onboarding' },
+    });
+    expect(createGovernanceEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'approve_tenant_onboarding',
+          previousStatus: 'pending',
+          nextStatus: 'active',
+        }),
+      }),
+    );
+  });
+
+  it('rejects invalid lifecycle transitions without writing audit state', async () => {
+    const { service, findUnique, updateTenant, createGovernanceEvent } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'Acme Parts',
+      status: 'rejected',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+      verificationStatus: 'unverified',
+    });
+
+    await expect(
+      updateStatusInPlatformContext(service, 'tenant_1', {
+        status: 'active',
+        reason: 'Attempting to activate a rejected tenant',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(updateTenant).not.toHaveBeenCalled();
+    expect(createGovernanceEvent).not.toHaveBeenCalled();
+  });
+
   it('records a licensing verification decision atomically with durable audit evidence', async () => {
     const { service, findUnique, updateTenant, createGovernanceEvent, findAccountRole, transaction } =
       serviceWith([]);

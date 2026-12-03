@@ -9,6 +9,7 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'healthy':
       return 'success';
     case 'suspended':
+    case 'rejected':
     case 'failed':
     case 'blocked':
     case 'unavailable':

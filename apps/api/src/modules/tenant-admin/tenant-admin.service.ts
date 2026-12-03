@@ -171,6 +171,22 @@ export class TenantAdminService {
         throw new ConflictException(`Tenant is already ${request.status}`);
       }
 
+      // Lifecycle transition matrix. Onboarding states (pending/rejected) are
+      // one-way decisions: a rejected tenant cannot re-enter review through
+      // this surface, and only pending tenants can be approved or rejected.
+      const TRANSITIONS: Record<string, Record<string, string>> = {
+        pending: { active: 'approve_tenant_onboarding', rejected: 'reject_tenant_onboarding' },
+        active: { suspended: 'suspend_tenant' },
+        suspended: { active: 'reinstate_tenant' },
+        rejected: {},
+      };
+      const action = TRANSITIONS[tenant.status]?.[request.status];
+      if (!action) {
+        throw new ConflictException(
+          `Tenant cannot transition from ${tenant.status} to ${request.status}`,
+        );
+      }
+
       const updated = await tx.tenant.update({
         where: { id: safeTenantId },
         data: { status: request.status },
@@ -181,7 +197,7 @@ export class TenantAdminService {
           id: generateULID(),
           tenantId: safeTenantId,
           actorAccountId: auth.accountId,
-          action: request.status === 'suspended' ? 'suspend_tenant' : 'reinstate_tenant',
+          action,
           previousStatus: tenant.status,
           nextStatus: updated.status,
           reason: request.reason,

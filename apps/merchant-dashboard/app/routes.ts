@@ -9,6 +9,7 @@ import { type RouteConfig, index, layout, route } from '@react-router/dev/routes
  */
 export default [
   route('sign-in', 'routes/sign-in.tsx'),
+  route('register', 'routes/register.tsx'),
   route('invite/accept', 'routes/invite-accept.tsx'),
   layout('routes/merchant-guarded-layout.tsx', [
     index('routes/home.tsx'),
