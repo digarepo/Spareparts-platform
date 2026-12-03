@@ -7,7 +7,7 @@
  * - **Invariants:** tenant business records are never mutated, no customer PII is exposed, and unavailable data is never fabricated.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Building2,
@@ -64,6 +64,8 @@ import {
   useAdminTenantGovernanceFlagMutation,
   useAdminTenantStatusMutation,
   useAdminTenantVerificationMutation,
+  fetchAdminTenantComplianceDocuments,
+  type AdminTenantComplianceDocument,
   type AdminTenantGovernanceFlagCode,
 } from '../lib/tenants';
 
@@ -223,6 +225,42 @@ export default function TenantDetailRoute() {
   const [verificationAction, setVerificationAction] = useState<'verified' | 'rejected' | 'pending_review' | null>(null);
   const [verificationReason, setVerificationReason] = useState('');
   const [verificationOutcome, setVerificationOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [documents, setDocuments] = useState<AdminTenantComplianceDocument[]>([]);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [documentViewError, setDocumentViewError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tenantId || authState.status !== 'authenticated') return;
+    let cancelled = false;
+    fetchAdminTenantComplianceDocuments(tenantId)
+      .then((result) => {
+        if (!cancelled) setDocuments(result.documents);
+      })
+      .catch(() => {
+        if (!cancelled) setDocumentsError('Compliance documents could not be loaded.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, authState.status]);
+
+  async function viewDocument(documentId: string) {
+    setDocumentViewError(null);
+    const { getStoredAccessToken } = await import('../lib/auth/session-storage');
+    const { API_BASE_URL } = await import('../lib/api/config');
+    const token = getStoredAccessToken();
+    const response = await fetch(
+      `${API_BASE_URL}/admin/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}/content`,
+      { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    );
+    if (!response.ok) {
+      setDocumentViewError('The document could not be opened for review.');
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   const [governanceAction, setGovernanceAction] = useState<TenantGovernanceAction | null>(null);
   const [governanceReason, setGovernanceReason] = useState('');
   const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);
@@ -599,6 +637,47 @@ export default function TenantDetailRoute() {
                     value={detail.compliance.licenseRenewedUntil ?? 'Not declared'}
                   />
                 </dl>
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Uploaded evidence</p>
+                  {documentsError ? (
+                    <p className="text-xs text-muted-foreground">{documentsError}</p>
+                  ) : documents.length ? (
+                    <ul className="space-y-2">
+                      {documents.map((document) => (
+                        <li
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2.5"
+                          key={document.id}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium">{document.fileName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatTenantStatusLabel(document.documentType)},{' '}
+                              <TimestampValue value={document.createdAt} />
+                            </p>
+                          </div>
+                          {document.status === 'active' ? (
+                            <button
+                              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                              onClick={() => void viewDocument(document.id)}
+                              type="button"
+                            >
+                              View evidence
+                            </button>
+                          ) : (
+                            <Badge variant="warning">{formatTenantStatusLabel(document.status)}</Badge>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No licensing evidence uploaded yet. Verification decisions can reference declared data only.
+                    </p>
+                  )}
+                  {documentViewError ? (
+                    <p className="text-xs text-destructive">{documentViewError}</p>
+                  ) : null}
+                </div>
                 {canGovernTenants ? (
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     {detail.compliance.verificationStatus !== 'verified' ? (

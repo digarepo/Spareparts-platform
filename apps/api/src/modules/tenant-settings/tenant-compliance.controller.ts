@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   NotFoundException,
@@ -190,6 +191,39 @@ export class TenantComplianceController {
           createdAt: row.createdAt.toISOString(),
         })),
       });
+    });
+  }
+
+  /**
+   * Soft-deletes one document.
+   *
+   * @remarks The object bytes remain in storage for audit reaping; the
+   * document row is marked deleted and leaves every projection. Replacing a
+   * document is delete-then-upload so evidence history stays truthful.
+   */
+  @Delete(':documentId')
+  @Scopes('tenant')
+  @RequiresPermission('act:settings')
+  async deleteDocument(
+    @Param('documentId') documentId: string,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    this.requireTenant(request.auth);
+    const auth = request.auth;
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as typeof this.prisma.db;
+      const document = await tx.tenantComplianceDocument.findFirst({
+        where: { id: documentId, tenantId: auth.tenantId, deletedAt: null },
+      });
+      if (!document) throw new NotFoundException('Document not found');
+
+      await tx.tenantComplianceDocument.update({
+        where: { id: document.id },
+        data: { status: 'deleted', deletedAt: new Date() },
+      });
+      return { deleted: true, correlationReference: context.correlationId };
     });
   }
 

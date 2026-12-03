@@ -110,3 +110,19 @@ export function useMerchantComplianceUploadMutation() {
     },
   });
 }
+
+/** Soft-delete one compliance document. */
+export function useMerchantComplianceDeleteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (documentId: string) =>
+      apiClient.delete(`/tenant/settings/documents/${encodeURIComponent(documentId)}`, {
+        auth: 'required',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+      });
+    },
+  });
+}

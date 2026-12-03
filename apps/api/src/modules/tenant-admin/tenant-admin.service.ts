@@ -484,6 +484,73 @@ export class TenantAdminService {
     });
   }
 
+  /**
+   * Lists compliance document metadata for platform licensing review.
+   *
+   * @param tenantId - Tenant identifier supplied by the platform route.
+   * @returns Contract-shaped document metadata rows, newest first.
+   */
+  async listTenantComplianceDocuments(tenantId: string, accountId: string) {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    await this.requireTenantReadPermission(accountId);
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const rows = await tx.tenantComplianceDocument.findMany({
+        where: { tenantId: safeTenantId, deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+      });
+      return {
+        documents: rows.map((row) => ({
+          id: row.id,
+          documentType: row.documentType,
+          status: row.status,
+          fileName: row.fileName,
+          contentType: row.contentType,
+          byteSize: Number(row.byteSize),
+          createdAt: row.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Resolves one active compliance document for platform inline review.
+   *
+   * @param tenantId - Tenant identifier supplied by the platform route.
+   * @param documentId - Document identifier supplied by the platform route.
+   * @returns The document row needed to stream content, or null when absent.
+   */
+  async getTenantComplianceDocumentForReview(tenantId: string, documentId: string, accountId: string) {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    await this.requireTenantReadPermission(accountId);
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      return await tx.tenantComplianceDocument.findFirst({
+        where: { id: documentId, tenantId: safeTenantId, deletedAt: null, status: 'active' },
+      });
+    });
+  }
+
+  private async requireTenantReadPermission(accountId: string): Promise<void> {
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId,
+        role: {
+          scopeCode: 'platform',
+          rolePermissions: {
+            some: {
+              permission: { code: 'view:tenants', scopeCode: 'platform' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!grant) {
+      throw new ForbiddenException('The view:tenants permission is required');
+    }
+  }
+
   private async requireTenantActionPermission(accountId: string): Promise<void> {
     const grant = await this.prisma.db.accountRole.findFirst({
       where: {

@@ -112,3 +112,37 @@ export function useAdminTenantVerificationMutation(tenantId: string) {
     },
   });
 }
+
+/** Compliance document metadata row for platform licensing review. */
+export interface AdminTenantComplianceDocument {
+  id: string;
+  documentType: string;
+  status: string;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+  createdAt: string;
+}
+
+/** Loads compliance document metadata for one tenant's licensing review. */
+export async function fetchAdminTenantComplianceDocuments(
+  tenantId: string,
+): Promise<{ documents: AdminTenantComplianceDocument[] }> {
+  const { z } = await import('zod');
+  return apiClient.get(`/admin/tenants/${encodeURIComponent(tenantId)}/documents`, {
+    schema: z.object({
+      documents: z.array(
+        z.object({
+          id: z.string(),
+          documentType: z.string(),
+          status: z.string(),
+          fileName: z.string(),
+          contentType: z.string(),
+          byteSize: z.number(),
+          createdAt: z.string(),
+        }),
+      ),
+    }),
+    auth: 'required',
+  });
+}

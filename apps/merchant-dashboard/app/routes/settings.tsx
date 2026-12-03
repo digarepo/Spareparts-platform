@@ -14,7 +14,7 @@ import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { formatDate, formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
-import { merchantSettingsQueryOptions, useMerchantComplianceDocumentsQuery, useMerchantComplianceUploadMutation, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
+import { merchantSettingsQueryOptions, useMerchantComplianceDeleteMutation, useMerchantComplianceDocumentsQuery, useMerchantComplianceUploadMutation, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 
@@ -57,6 +57,24 @@ export default function SettingsRoute() {
   const mutation = useMerchantUpdateSettingsMutation();
   const documentsQuery = useMerchantComplianceDocumentsQuery();
   const uploadMutation = useMerchantComplianceUploadMutation();
+  const deleteMutation = useMerchantComplianceDeleteMutation();
+
+  async function viewDocument(documentId: string) {
+    const { getStoredAccessToken } = await import('../lib/auth/session-storage');
+    const { API_BASE_URL } = await import('../lib/api/config');
+    const token = getStoredAccessToken();
+    const response = await fetch(
+      `${API_BASE_URL}/tenant/settings/documents/${encodeURIComponent(documentId)}/content`,
+      { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    );
+    if (!response.ok) {
+      setUploadError('The document could not be opened for viewing.');
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
   const [documentType, setDocumentType] = useState<'business_license' | 'commercial_registration' | 'tin_certificate'>('business_license');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
@@ -259,9 +277,31 @@ export default function SettingsRoute() {
                     {formatStatusLabel(document.documentType)} · {formatDate(document.createdAt)}
                   </p>
                 </div>
-                <Badge variant={document.status === 'active' ? 'success' : 'warning'}>
-                  {formatStatusLabel(document.status)}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant={document.status === 'active' ? 'success' : 'warning'}>
+                    {formatStatusLabel(document.status)}
+                  </Badge>
+                  {document.status === 'active' ? (
+                    <button
+                      className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                      onClick={() => void viewDocument(document.id)}
+                      type="button"
+                    >
+                      View
+                    </button>
+                  ) : null}
+                  {canAct ? (
+                    <MerchantButton
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(document.id)}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      {deleteMutation.isPending ? 'Removing…' : 'Remove'}
+                    </MerchantButton>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
