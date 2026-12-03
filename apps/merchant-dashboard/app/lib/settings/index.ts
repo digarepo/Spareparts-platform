@@ -37,3 +37,76 @@ export function useMerchantUpdateSettingsMutation() {
     },
   });
 }
+
+/** Compliance document hooks (licensing evidence uploads). */
+export function useMerchantComplianceDocumentsQuery() {
+  return useQuery({
+    queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+    queryFn: async () => {
+      const { TenantComplianceDocumentListResponseSchema } = await import('@spareparts/contracts/tenant');
+      return apiClient.get('/tenant/settings/documents', {
+        schema: TenantComplianceDocumentListResponseSchema,
+        auth: 'required',
+      });
+    },
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
+}
+
+export function useMerchantComplianceUploadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
+      file: File;
+    }) => {
+      const { TenantComplianceUploadIntentResponseSchema } = await import('@spareparts/contracts/tenant');
+      const intent = await apiClient.post(
+        '/tenant/settings/documents/upload-intents',
+        {
+          documentType: input.documentType,
+          fileName: input.file.name,
+          contentType: input.file.type,
+          byteSize: input.file.size,
+        },
+        { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
+      );
+
+      const uploadResponse = await fetch(intent.uploadUrl, {
+        method: intent.uploadMethod,
+        headers: intent.uploadHeaders,
+        body: input.file,
+      });
+      if (!uploadResponse.ok) {
+        throw new Error('The document upload failed before completion. No document was recorded.');
+      }
+
+      const { z } = await import('zod');
+      return apiClient.post(
+        `/tenant/settings/documents/${encodeURIComponent(intent.documentId)}/complete`,
+        {},
+        {
+          schema: z.object({
+            document: z.object({
+              id: z.string(),
+              documentType: z.string(),
+              status: z.string(),
+              fileName: z.string(),
+              contentType: z.string(),
+              byteSize: z.number(),
+              uploadedBy: z.string(),
+              createdAt: z.string(),
+            }),
+            correlationReference: z.string(),
+          }),
+          auth: 'required',
+        },
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+      });
+    },
+  });
+}

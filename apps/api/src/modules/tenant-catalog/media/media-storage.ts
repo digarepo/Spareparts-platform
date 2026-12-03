@@ -44,6 +44,13 @@ export interface MediaStorage {
   verifyObject(key: string): Promise<VerifiedObject>;
   readUrl(key: string): string;
   deleteObject(key: string): Promise<void>;
+  /**
+   * Opens a readable stream for one object, for authorized private serving.
+   *
+   * @remarks Compliance evidence never uses the public capability posture;
+   * the API streams bytes to authorized callers only.
+   */
+  openReadStream(key: string): Promise<import('stream').Readable>;
 }
 
 const TOKEN_TIGHTENING = 'v1';
@@ -126,6 +133,10 @@ export class FilesystemMediaStorage implements MediaStorage {
     await unlink(this.pathFor(key)).catch(() => undefined);
   }
 
+  async openReadStream(key: string): Promise<import('stream').Readable> {
+    return createReadStream(this.pathFor(key));
+  }
+
   /**
    * Resolves the on-disk path for an object key, rejecting traversal.
    *
@@ -205,6 +216,13 @@ export class S3MediaStorage implements MediaStorage {
 
   async deleteObject(): Promise<void> {
     // Deferred maintenance concern; interface complete for the reaping job.
+  }
+
+  async openReadStream(key: string): Promise<import('stream').Readable> {
+    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!result.Body) throw new Error('Object body is empty');
+    return result.Body as import('stream').Readable;
   }
 }
 

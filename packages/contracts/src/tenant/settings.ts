@@ -139,3 +139,73 @@ export const MerchantPublicProfileSchema = z.object({
   memberSince: z.string().datetime(),
 });
 export type MerchantPublicProfile = z.infer<typeof MerchantPublicProfileSchema>;
+
+/** Bounded compliance document types accepted as licensing evidence. */
+export const TenantComplianceDocumentTypeSchema = z.enum([
+  'business_license',
+  'commercial_registration',
+  'tin_certificate',
+]);
+export type TenantComplianceDocumentType = z.infer<typeof TenantComplianceDocumentTypeSchema>;
+
+/** Content types accepted for compliance evidence uploads. */
+export const TENANT_COMPLIANCE_DOCUMENT_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+
+/** Maximum compliance document size: 10 MB. */
+export const TENANT_COMPLIANCE_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Upload intent declaration for one compliance document. */
+export const TenantComplianceUploadIntentInputSchema = z.object({
+  documentType: TenantComplianceDocumentTypeSchema,
+  fileName: z.string().trim().min(1).max(200),
+  contentType: z.enum(TENANT_COMPLIANCE_DOCUMENT_TYPES),
+  byteSize: z.number().int().min(1).max(TENANT_COMPLIANCE_DOCUMENT_MAX_BYTES),
+});
+export type TenantComplianceUploadIntentInput = z.infer<
+  typeof TenantComplianceUploadIntentInputSchema
+>;
+
+/** Direct-upload target returned for one declared intent. */
+export const TenantComplianceUploadIntentResponseSchema = z.object({
+  documentId: z.string().min(1),
+  uploadUrl: z.string().min(1),
+  uploadMethod: z.literal('PUT'),
+  uploadHeaders: z.record(z.string(), z.string()),
+  expiresAt: z.iso.datetime(),
+  correlationReference: z.string().min(1),
+});
+export type TenantComplianceUploadIntentResponse = z.infer<
+  typeof TenantComplianceUploadIntentResponseSchema
+>;
+
+/** Completion declaration after the bytes are stored. */
+export const TenantComplianceCompleteInputSchema = z.object({
+  documentId: z.string().min(1),
+});
+export type TenantComplianceCompleteInput = z.infer<typeof TenantComplianceCompleteInputSchema>;
+
+/** Private compliance document metadata projection. */
+export const TenantComplianceDocumentSchema = z.object({
+  id: z.string().min(1),
+  documentType: TenantComplianceDocumentTypeSchema,
+  status: z.enum(['pending_upload', 'active', 'deleted']),
+  fileName: z.string(),
+  contentType: z.string(),
+  byteSize: z.number(),
+  uploadedBy: z.string(),
+  createdAt: z.iso.datetime(),
+});
+export type TenantComplianceDocument = z.infer<typeof TenantComplianceDocumentSchema>;
+
+/** List response for a tenant's own compliance documents. */
+export const TenantComplianceDocumentListResponseSchema = z.object({
+  documents: z.array(TenantComplianceDocumentSchema),
+});
+export type TenantComplianceDocumentListResponse = z.infer<
+  typeof TenantComplianceDocumentListResponseSchema
+>;

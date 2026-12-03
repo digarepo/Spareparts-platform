@@ -1942,6 +1942,35 @@ model MediaAsset {
 }
 
 /// *
+///  * Merchant-uploaded Ethiopian licensing compliance evidence.
+///  *
+///  * Notes:
+///  * - Objects are private compliance evidence and are never served through
+///  *   the public product-media capability posture.
+///  * - Tenant members manage their own documents; platform reviewers read them
+///  *   for licensing verification decisions.
+///  * - document_type is a bounded code: business_license,
+///  *   commercial_registration, or tin_certificate.
+///  * - status follows the upload lifecycle: pending_upload, active, deleted.
+model TenantComplianceDocument {
+  id           String    @id
+  tenantId     String    @map("tenant_id")
+  documentType String    @map("document_type")
+  status       String    @default("pending_upload")
+  fileName     String    @map("file_name")
+  contentType  String    @map("content_type")
+  byteSize     BigInt    @map("byte_size")
+  objectKey    String    @unique @map("object_key")
+  uploadedBy   String    @map("uploaded_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@index([tenantId, createdAt])
+  @@map("tenant_compliance_documents")
+}
+
+/// *
 ///  * Association linking one media asset to one product with display ordering.
 ///  *
 ///  * Notes:

@@ -14,7 +14,7 @@ import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { formatDate, formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
-import { merchantSettingsQueryOptions, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
+import { merchantSettingsQueryOptions, useMerchantComplianceDocumentsQuery, useMerchantComplianceUploadMutation, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 
@@ -55,6 +55,10 @@ export default function SettingsRoute() {
   const { state } = useMerchantAuth();
   const query = useMerchantSettingsQuery();
   const mutation = useMerchantUpdateSettingsMutation();
+  const documentsQuery = useMerchantComplianceDocumentsQuery();
+  const uploadMutation = useMerchantComplianceUploadMutation();
+  const [documentType, setDocumentType] = useState<'business_license' | 'commercial_registration' | 'tin_certificate'>('business_license');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const [form, setForm] = useState<FormState>({});
   const [reason, setReason] = useState('');
@@ -195,6 +199,77 @@ export default function SettingsRoute() {
             Complete your legal identity and license details accurately. Platform verification confirms your business is licensed in Ethiopia before customers see a verified badge.
           </FieldDescription>
         ) : null}
+      </MerchantSection>
+
+      <MerchantSection
+        title="License documents"
+        description="Scanned licensing evidence uploaded for platform verification review. Documents are private and never shown to customers."
+      >
+        {canAct ? (
+          <form
+            className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setUploadError(null);
+              const input = event.currentTarget.elements.namedItem('document-file') as HTMLInputElement;
+              const file = input.files?.[0];
+              if (!file) {
+                setUploadError('Choose a document file first.');
+                return;
+              }
+              uploadMutation.mutate(
+                { documentType, file },
+                {
+                  onError: (error) => setUploadError(describeAdminError(error).description),
+                  onSuccess: () => { input.value = ''; },
+                },
+              );
+            }}
+          >
+            <div className="grid gap-1.5">
+              <Label htmlFor="document-type">Document type</Label>
+              <Select value={documentType} onValueChange={(value) => setDocumentType(value as typeof documentType)}>
+                <SelectTrigger id="document-type" className="min-h-11 sm:min-h-7">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="business_license">Business license</SelectItem>
+                  <SelectItem value="commercial_registration">Commercial registration</SelectItem>
+                  <SelectItem value="tin_certificate">TIN certificate</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="document-file">File</Label>
+              <Input id="document-file" name="document-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="min-h-11 sm:min-h-7" />
+            </div>
+            <MerchantButton type="submit" disabled={uploadMutation.isPending}>
+              {uploadMutation.isPending ? 'Uploading…' : 'Upload document'}
+            </MerchantButton>
+          </form>
+        ) : null}
+        {uploadError ? <p className="mb-3 text-sm text-destructive">{uploadError}</p> : null}
+        {documentsQuery.data?.documents.length ? (
+          <ul className="space-y-2">
+            {documentsQuery.data.documents.map((document) => (
+              <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{document.fileName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatStatusLabel(document.documentType)} · {formatDate(document.createdAt)}
+                  </p>
+                </div>
+                <Badge variant={document.status === 'active' ? 'success' : 'warning'}>
+                  {formatStatusLabel(document.status)}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No license documents uploaded yet. Platform reviewers use these documents when verifying your licensing profile.
+          </p>
+        )}
       </MerchantSection>
 
       <MerchantSection
