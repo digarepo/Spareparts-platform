@@ -32,6 +32,9 @@ describe('semantic status badges', () => {
     ['delivered', 'success'],
     ['exception', 'destructive'],
     ['correction', 'warning'],
+    ['published', 'success'],
+    ['draft', 'warning'],
+    ['archived', 'neutral'],
   ])('maps %s to %s consistently', (status, variant) => {
     expect(statusVariant(status)).toBe(variant);
   });

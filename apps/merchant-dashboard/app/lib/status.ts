@@ -12,6 +12,7 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'covered':
     case 'fulfilled':
     case 'delivered':
+    case 'published':
       return 'success';
     case 'suspended':
     case 'failed':
@@ -39,6 +40,7 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'arrived_at_facility':
     case 'departed_facility':
     case 'correction':
+    case 'draft':
       return 'warning';
     default:
       return 'neutral';
