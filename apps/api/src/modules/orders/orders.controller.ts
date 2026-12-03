@@ -15,6 +15,7 @@ import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { CurrentRequest } from '../../http/decorators/tenant-context.decorator';
 import { OrderService } from './services/order.service';
@@ -44,7 +45,7 @@ import { getRequestContext } from '../../infrastructure/request-context';
  */
 @ApiTags('orders')
 @Controller('orders')
-@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 export class OrdersController {
   private readonly logger = new Logger(OrdersController.name);
 

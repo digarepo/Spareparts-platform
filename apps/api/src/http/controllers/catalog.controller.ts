@@ -47,6 +47,7 @@ import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { CatalogReadGuard } from '../../catalog/catalog-read.guard';
@@ -101,7 +102,7 @@ export class CatalogController {
    * - Audit trail is created automatically
    */
   @Post('products')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
@@ -154,7 +155,7 @@ export class CatalogController {
    * - All changes are recorded in audit trail
    */
   @Patch('products/:productId')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({
@@ -327,7 +328,7 @@ export class CatalogController {
    * - Records publication event in audit trail
    */
   @Post('products/:productId/publish')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.OK)
@@ -472,7 +473,7 @@ export class CatalogController {
    * - Audit trail is created automatically
    */
   @Post('variants')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
@@ -559,7 +560,7 @@ export class CatalogController {
    * - Product association cannot be changed
    */
   @Patch('variants/:variantId')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({
@@ -762,7 +763,7 @@ export class CatalogController {
    * - Metadata is extensible for navigation facets
    */
   @Post('taxonomies')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
@@ -816,7 +817,7 @@ export class CatalogController {
    * - Label changes validated for uniqueness within new parent scope
    */
   @Patch('taxonomies/:taxonomyId')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Update taxonomy node' })
@@ -958,7 +959,7 @@ export class CatalogController {
    * - Historical audit trail preserved
    */
   @Post('products/:productId/classifications')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
@@ -1026,7 +1027,7 @@ export class CatalogController {
    * - Cannot undo assignments affecting historical orders
    */
   @Delete('products/:productId/classifications/:taxonomyId')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Unassign product from taxonomy node' })
@@ -1088,7 +1089,7 @@ export class CatalogController {
    * - Includes taxonomy node details for client-side tree construction
    */
   @Get('products/:productId/classifications')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('view:catalog')
   @ApiOperation({ summary: 'List product classifications' })
@@ -1141,7 +1142,7 @@ export class CatalogController {
    * - Used for bulk import or reclassification operations
    */
   @Post('classifications/bulk')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @HttpCode(HttpStatus.CREATED)
@@ -1196,7 +1197,7 @@ export class CatalogController {
    * - Requires tenant operator permissions
    */
   @Delete('taxonomies/:taxonomyId/soft')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Soft delete taxonomy node' })
@@ -1251,7 +1252,7 @@ export class CatalogController {
    * - Use with extreme caution
    */
   @Delete('taxonomies/:taxonomyId/hard')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Hard delete taxonomy node' })
@@ -1308,7 +1309,7 @@ export class CatalogController {
    * - Requires tenant operator permissions
    */
   @Delete('variants/:variantId/soft')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Soft delete variant' })
@@ -1355,7 +1356,7 @@ export class CatalogController {
    * - Use with extreme caution
    */
   @Delete('variants/:variantId/hard')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:catalog')
   @ApiOperation({ summary: 'Hard delete variant' })

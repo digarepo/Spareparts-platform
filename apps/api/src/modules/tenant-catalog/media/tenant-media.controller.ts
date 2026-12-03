@@ -21,6 +21,7 @@ import { AuthGuard } from '../../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../../auth/guards/scopes.guard';
 import { Scopes } from '../../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../../auth/guards/active-tenant.guard';
 import { RequiresPermission } from '../../../auth/decorators/requires-permission.decorator';
 import { CurrentRequest } from '../../../http/decorators/tenant-context.decorator';
 import type { AuthContext } from '../../../prisma/auth-context.extension';
@@ -58,7 +59,7 @@ function requireAuth(request: Request & { auth?: AuthContext }): AuthContext {
  * transfer controller.
  */
 @Controller('catalog')
-@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 export class TenantMediaController {
   constructor(private readonly mediaService: TenantMediaService) {}
 

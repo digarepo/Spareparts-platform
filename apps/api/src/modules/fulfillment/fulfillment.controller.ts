@@ -15,6 +15,7 @@ import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { LogisticsActorContextGuard } from './logistics-actor-context.guard';
 import { FulfillmentService } from './fulfillment.service';
@@ -38,7 +39,7 @@ export class FulfillmentController {
 
   @Post('fulfillments')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   createFulfillment(@Body() body: unknown, @Request() request: AuthenticatedRequest) {
     return this.fulfillment.createFulfillment({
@@ -50,7 +51,7 @@ export class FulfillmentController {
 
   @Get('fulfillments')
   @RequiresPermission('view:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant', 'platform')
   listTenantFulfillments(
     @Request() request: AuthenticatedRequest,
@@ -73,7 +74,7 @@ export class FulfillmentController {
 
   @Get('fulfillments/:id')
   @RequiresPermission('view:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant', 'platform')
   getTenantFulfillment(@Param('id') id: string) {
     return this.fulfillment.getFulfillment(id);
@@ -81,7 +82,7 @@ export class FulfillmentController {
 
   @Patch('fulfillments/:id/status')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   transitionFulfillment(
     @Param('id') id: string,
@@ -93,7 +94,7 @@ export class FulfillmentController {
 
   @Post('shipments')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   createShipment(@Body() body: unknown, @Request() request: AuthenticatedRequest) {
     return this.fulfillment.createShipment({
@@ -105,7 +106,7 @@ export class FulfillmentController {
 
   @Get('shipments')
   @RequiresPermission('view:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant', 'platform')
   listTenantShipments(@Query('fulfillmentId') fulfillmentId?: string) {
     return this.fulfillment.listShipments(fulfillmentId);
@@ -113,7 +114,7 @@ export class FulfillmentController {
 
   @Get('shipments/:id')
   @RequiresPermission('view:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant', 'platform')
   getTenantShipment(@Param('id') id: string) {
     return this.fulfillment.getShipment(id);
@@ -121,7 +122,7 @@ export class FulfillmentController {
 
   @Patch('shipments/:id/status')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   transitionShipment(
     @Param('id') id: string,
@@ -133,7 +134,7 @@ export class FulfillmentController {
 
   @Post('shipments/:id/tracking-events')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   appendTrackingEvent(
     @Param('id') id: string,
@@ -156,7 +157,7 @@ export class FulfillmentController {
 
   @Post('shipments/:id/delivery-confirmation')
   @RequiresPermission('act:fulfillment')
-  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   recordDeliveryConfirmation(
     @Param('id') id: string,

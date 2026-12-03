@@ -34,6 +34,7 @@ import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 
 /**
@@ -47,7 +48,7 @@ import { RequiresPermission } from '../../auth/decorators/requires-permission.de
  */
 @ApiTags('inventory')
 @Controller('inventory')
-@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 @ApiBearerAuth()
 export class InventoryController {
   private readonly logger = new Logger(InventoryController.name);
