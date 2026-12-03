@@ -1,6 +1,6 @@
 /** Tenant settings route: Ethiopian merchant compliance profile governance. */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Route } from './+types/settings';
 
 import { Badge, Calendar, FieldDescription, Input, Label, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
@@ -77,6 +77,11 @@ export default function SettingsRoute() {
   }
   const [documentType, setDocumentType] = useState<'business_license' | 'commercial_registration' | 'tin_certificate'>('business_license');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [replaceTarget, setReplaceTarget] = useState<{
+    id: string;
+    documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
+  } | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const [form, setForm] = useState<FormState>({});
   const [reason, setReason] = useState('');
@@ -278,7 +283,7 @@ export default function SettingsRoute() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant={document.status === 'active' ? 'success' : 'warning'}>
+                  <Badge variant={document.status === 'active' ? 'success' : document.status === 'superseded' ? 'neutral' : 'warning'}>
                     {formatStatusLabel(document.status)}
                   </Badge>
                   {document.status === 'active' ? (
@@ -290,7 +295,24 @@ export default function SettingsRoute() {
                       View
                     </button>
                   ) : null}
-                  {canAct ? (
+                  {document.status === 'active' && canAct ? (
+                    <MerchantButton
+                      disabled={uploadMutation.isPending}
+                      onClick={() => {
+                        setReplaceTarget({
+                          id: document.id,
+                          documentType: document.documentType,
+                        });
+                        replaceInputRef.current?.click();
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Replace
+                    </MerchantButton>
+                  ) : null}
+                  {canAct && document.status !== 'superseded' ? (
                     <MerchantButton
                       disabled={deleteMutation.isPending}
                       onClick={() => deleteMutation.mutate(document.id)}
@@ -310,6 +332,34 @@ export default function SettingsRoute() {
             No license documents uploaded yet. Platform reviewers use these documents when verifying your licensing profile.
           </p>
         )}
+        <input
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          aria-hidden="true"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file || !replaceTarget) return;
+            setUploadError(null);
+            uploadMutation.mutate(
+              {
+                documentType: replaceTarget.documentType,
+                file,
+                replacesDocumentId: replaceTarget.id,
+              },
+              {
+                onError: (error) =>
+                  setUploadError(
+                    error instanceof Error ? error.message : 'The replacement upload failed.',
+                  ),
+                onSettled: () => setReplaceTarget(null),
+              },
+            );
+          }}
+          ref={replaceInputRef}
+          tabIndex={-1}
+          type="file"
+        />
       </MerchantSection>
 
       <MerchantSection

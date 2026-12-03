@@ -183,9 +183,17 @@ export type TenantComplianceUploadIntentResponse = z.infer<
   typeof TenantComplianceUploadIntentResponseSchema
 >;
 
-/** Completion declaration after the bytes are stored. */
+/**
+ * Completion declaration after the bytes are stored.
+ *
+ * @remarks `replacesDocumentId` atomically supersedes one active document of
+ * the same type inside the completion transaction: the replacement activates
+ * and the replaced document leaves the active posture in one commit, so
+ * evidence is never duplicated or absent.
+ */
 export const TenantComplianceCompleteInputSchema = z.object({
-  documentId: z.string().min(1),
+  documentId: z.string().min(1).optional(),
+  replacesDocumentId: z.string().min(1).optional(),
 });
 export type TenantComplianceCompleteInput = z.infer<typeof TenantComplianceCompleteInputSchema>;
 
@@ -193,7 +201,7 @@ export type TenantComplianceCompleteInput = z.infer<typeof TenantComplianceCompl
 export const TenantComplianceDocumentSchema = z.object({
   id: z.string().min(1),
   documentType: TenantComplianceDocumentTypeSchema,
-  status: z.enum(['pending_upload', 'active', 'deleted']),
+  status: z.enum(['pending_upload', 'active', 'superseded', 'deleted']),
   fileName: z.string(),
   contentType: z.string(),
   byteSize: z.number(),

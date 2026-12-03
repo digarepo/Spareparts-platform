@@ -59,6 +59,7 @@ export function useMerchantComplianceUploadMutation() {
     mutationFn: async (input: {
       documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
       file: File;
+      replacesDocumentId?: string;
     }) => {
       const { TenantComplianceUploadIntentResponseSchema } = await import('@spareparts/contracts/tenant');
       const intent = await apiClient.post(
@@ -84,7 +85,7 @@ export function useMerchantComplianceUploadMutation() {
       const { z } = await import('zod');
       return apiClient.post(
         `/tenant/settings/documents/${encodeURIComponent(intent.documentId)}/complete`,
-        {},
+        input.replacesDocumentId ? { replacesDocumentId: input.replacesDocumentId } : {},
         {
           schema: z.object({
             document: z.object({

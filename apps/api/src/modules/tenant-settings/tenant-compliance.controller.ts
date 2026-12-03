@@ -16,6 +16,7 @@ import { generateULID } from '@spareparts/contracts';
 import {
   TENANT_COMPLIANCE_DOCUMENT_MAX_BYTES,
   TENANT_COMPLIANCE_DOCUMENT_TYPES,
+  TenantComplianceCompleteInputSchema,
   TenantComplianceDocumentListResponseSchema,
   TenantComplianceUploadIntentInputSchema,
   TenantComplianceUploadIntentResponseSchema,
@@ -124,11 +125,16 @@ export class TenantComplianceController {
   @RequiresPermission('act:settings')
   async completeUpload(
     @Param('documentId') documentId: string,
+    @Body() body: unknown,
     @Req() request: Request & { auth?: AuthContext },
     @CurrentRequest() context: RequestContext,
   ) {
     this.requireTenant(request.auth);
     const auth = request.auth;
+    const input = TenantComplianceCompleteInputSchema.parse(body ?? {});
+    if (input.documentId && input.documentId !== documentId) {
+      throw new ForbiddenException('The completion document does not match the upload target');
+    }
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as typeof this.prisma.db;
@@ -142,6 +148,28 @@ export class TenantComplianceController {
         throw new ForbiddenException(
           'The stored object does not match the declared upload. Restart the upload.',
         );
+      }
+
+      if (input.replacesDocumentId) {
+        if (input.replacesDocumentId === document.id) {
+          throw new ForbiddenException('A document cannot replace itself');
+        }
+        const replaced = await tx.tenantComplianceDocument.findFirst({
+          where: {
+            id: input.replacesDocumentId,
+            tenantId: auth.tenantId,
+            deletedAt: null,
+            status: 'active',
+          },
+        });
+        if (!replaced) throw new NotFoundException('The document being replaced was not found');
+        if (replaced.documentType !== document.documentType) {
+          throw new ForbiddenException('A replacement must have the same document type');
+        }
+        await tx.tenantComplianceDocument.update({
+          where: { id: replaced.id },
+          data: { status: 'superseded' },
+        });
       }
 
       const updated = await tx.tenantComplianceDocument.update({
@@ -198,8 +226,9 @@ export class TenantComplianceController {
    * Soft-deletes one document.
    *
    * @remarks The object bytes remain in storage for audit reaping; the
-   * document row is marked deleted and leaves every projection. Replacing a
-   * document is delete-then-upload so evidence history stays truthful.
+   * document row is marked deleted and leaves every projection. Replacing an
+   * active document uses the completion `replacesDocumentId` path, which
+   * supersedes the prior evidence atomically instead.
    */
   @Delete(':documentId')
   @Scopes('tenant')

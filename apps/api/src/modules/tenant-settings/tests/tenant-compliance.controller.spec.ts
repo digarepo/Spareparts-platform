@@ -168,7 +168,7 @@ describe('TenantComplianceController', () => {
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 999 });
 
     await expect(
-      controller.completeUpload('doc-1', makeRequest(tenantAuth), mockContext as never),
+      controller.completeUpload('doc-1', {}, makeRequest(tenantAuth), mockContext as never),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -177,7 +177,7 @@ describe('TenantComplianceController', () => {
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
 
     await expect(
-      controller.completeUpload('missing', makeRequest(tenantAuth), mockContext as never),
+      controller.completeUpload('missing', {}, makeRequest(tenantAuth), mockContext as never),
     ).rejects.toThrow(NotFoundException);
   });
 
@@ -200,13 +200,116 @@ describe('TenantComplianceController', () => {
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
 
-    const result = await controller.completeUpload('doc-1', makeRequest(tenantAuth), mockContext as never);
+    const result = await controller.completeUpload('doc-1', {}, makeRequest(tenantAuth), mockContext as never);
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'active' } }),
     );
     expect(result.document.status).toBe('active');
     expect(result.correlationReference).toBe('corr-test-123');
+  });
+
+  it('atomically supersedes the replaced document inside the completion transaction', async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'doc-new',
+        objectKey: 'tenant/tenant-1/compliance/doc-new',
+        byteSize: BigInt(1000),
+        documentType: 'business_license',
+      })
+      .mockResolvedValueOnce({
+        id: 'doc-old',
+        documentType: 'business_license',
+      });
+    const update = vi.fn().mockResolvedValue({
+      id: 'doc-new',
+      documentType: 'business_license',
+      status: 'active',
+      fileName: 'license-new.pdf',
+      contentType: 'application/pdf',
+      byteSize: BigInt(1000),
+      uploadedBy: 'account-1',
+      createdAt: new Date('2026-12-03T14:00:00.000Z'),
+    });
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
+    mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
+
+    const result = await controller.completeUpload(
+      'doc-new',
+      { replacesDocumentId: 'doc-old' },
+      makeRequest(tenantAuth),
+      mockContext as never,
+    );
+
+    expect(update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: 'doc-old' },
+        data: { status: 'superseded' },
+      }),
+    );
+    expect(update).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { id: 'doc-new' },
+        data: { status: 'active' },
+      }),
+    );
+    expect(result.document.status).toBe('active');
+  });
+
+  it('rejects a replacement across document types', async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'doc-new',
+        objectKey: 'tenant/tenant-1/compliance/doc-new',
+        byteSize: BigInt(1000),
+        documentType: 'business_license',
+      })
+      .mockResolvedValueOnce({
+        id: 'doc-old',
+        documentType: 'tin_certificate',
+      });
+    const update = vi.fn();
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
+    mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
+
+    await expect(
+      controller.completeUpload(
+        'doc-new',
+        { replacesDocumentId: 'doc-old' },
+        makeRequest(tenantAuth),
+        mockContext as never,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects replacement of a document that is not active evidence', async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'doc-new',
+        objectKey: 'tenant/tenant-1/compliance/doc-new',
+        byteSize: BigInt(1000),
+        documentType: 'business_license',
+      })
+      .mockResolvedValueOnce(null);
+    const update = vi.fn();
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
+    mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
+
+    await expect(
+      controller.completeUpload(
+        'doc-new',
+        { replacesDocumentId: 'doc-gone' },
+        makeRequest(tenantAuth),
+        mockContext as never,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('scopes document listing to the authenticated tenant', async () => {
