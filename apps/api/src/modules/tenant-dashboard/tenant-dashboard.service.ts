@@ -30,10 +30,15 @@ export class TenantDashboardService {
     }
     const tenantId = auth.tenantId;
     const now = new Date();
-    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const startOfToday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * 24 * 60 * 60 * 1000);
 
     const [
+      tenantActivationProfile,
+      activeComplianceDocumentCount,
+      productGroups,
       orderGroups,
       deliveredLast7d,
       fulfillmentGroups,
@@ -41,6 +46,25 @@ export class TenantDashboardService {
       revenueRows,
       paymentOutcomeRows,
     ] = await Promise.all([
+      this.prisma.db.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          legalName: true,
+          businessForm: true,
+          tinNumber: true,
+          commercialRegistrationNumber: true,
+          businessLicenseNumber: true,
+          licenseRenewedUntil: true,
+        },
+      }),
+      this.prisma.db.tenantComplianceDocument.count({
+        where: { tenantId, status: 'active', deletedAt: null },
+      }),
+      this.prisma.db.product.groupBy({
+        by: ['status'],
+        where: { tenantId },
+        _count: { _all: true },
+      }),
       this.prisma.db.order.groupBy({
         by: ['status'],
         where: { tenantId },
@@ -64,9 +88,7 @@ export class TenantDashboardService {
           lowStockThreshold: true,
         },
       }),
-      this.prisma.db.$queryRaw<
-        Array<{ currency: string; bucket: string; total: bigint }>
-      >`
+      this.prisma.db.$queryRaw<Array<{ currency: string; bucket: string; total: bigint }>>`
         SELECT s.currency,
                CASE WHEN s.created_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
                SUM(s.amount_minor) AS total
@@ -77,9 +99,7 @@ export class TenantDashboardService {
           AND s.created_at >= ${sevenDaysAgo}
         GROUP BY s.currency, bucket
       `,
-      this.prisma.db.$queryRaw<
-        Array<{ status: string; count: bigint }>
-      >`
+      this.prisma.db.$queryRaw<Array<{ status: string; count: bigint }>>`
         SELECT p.status, COUNT(DISTINCT p.id) AS count
         FROM payment_sessions p
         JOIN payment_session_splits s ON s.payment_session_id = p.id
@@ -93,7 +113,10 @@ export class TenantDashboardService {
     for (const group of orderGroups) {
       byOrderStatus[group.status] = group._count._all;
     }
-    const openCount = (byOrderStatus['pending'] ?? 0) + (byOrderStatus['confirmed'] ?? 0) + (byOrderStatus['processing'] ?? 0);
+    const openCount =
+      (byOrderStatus['pending'] ?? 0) +
+      (byOrderStatus['confirmed'] ?? 0) +
+      (byOrderStatus['processing'] ?? 0);
     const inTransitCount = byOrderStatus['shipped'] ?? 0;
     const totalCount = orderGroups.reduce((sum, group) => sum + group._count._all, 0);
 
@@ -102,7 +125,8 @@ export class TenantDashboardService {
       byFulfillmentStatus[group.status] = group._count._all;
     }
     const awaitingProcessingCount = byFulfillmentStatus['created'] ?? 0;
-    const inProgressCount = (byFulfillmentStatus['picked'] ?? 0) + (byFulfillmentStatus['packed'] ?? 0);
+    const inProgressCount =
+      (byFulfillmentStatus['picked'] ?? 0) + (byFulfillmentStatus['packed'] ?? 0);
 
     let lowStockCount = 0;
     let outOfStockCount = 0;
@@ -149,8 +173,38 @@ export class TenantDashboardService {
     }
     const attemptedLast7d = succeededLast7d + failedLast7d;
 
+    if (!tenantActivationProfile) {
+      throw new Error('Tenant activation profile not found');
+    }
+    const complianceProfileComplete = Boolean(
+      tenantActivationProfile.legalName?.trim() &&
+      tenantActivationProfile.businessForm &&
+      tenantActivationProfile.tinNumber?.trim() &&
+      tenantActivationProfile.commercialRegistrationNumber?.trim() &&
+      tenantActivationProfile.businessLicenseNumber?.trim() &&
+      tenantActivationProfile.licenseRenewedUntil,
+    );
+    const byProductStatus: Record<string, number> = {};
+    for (const group of productGroups) {
+      byProductStatus[group.status] = group._count._all;
+    }
+    const productCount = productGroups.reduce((sum, group) => sum + group._count._all, 0);
+    const publishedProductCount = byProductStatus['published'] ?? 0;
+    const setupComplete =
+      complianceProfileComplete &&
+      activeComplianceDocumentCount > 0 &&
+      productCount > 0 &&
+      publishedProductCount > 0;
+
     return TenantDashboardResponseSchema.parse({
       generatedAt: now.toISOString(),
+      activation: {
+        complianceProfileComplete,
+        activeComplianceDocumentCount,
+        productCount,
+        publishedProductCount,
+        setupComplete,
+      },
       orders: {
         openCount,
         inTransitCount,

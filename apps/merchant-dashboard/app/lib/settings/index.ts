@@ -34,6 +34,7 @@ export function useMerchantUpdateSettingsMutation() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.settings() });
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
     },
   });
 }
@@ -43,7 +44,8 @@ export function useMerchantComplianceDocumentsQuery() {
   return useQuery({
     queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
     queryFn: async () => {
-      const { TenantComplianceDocumentListResponseSchema } = await import('@spareparts/contracts/tenant');
+      const { TenantComplianceDocumentListResponseSchema } =
+        await import('@spareparts/contracts/tenant');
       return apiClient.get('/tenant/settings/documents', {
         schema: TenantComplianceDocumentListResponseSchema,
         auth: 'required',
@@ -61,7 +63,8 @@ export function useMerchantComplianceUploadMutation() {
       file: File;
       replacesDocumentId?: string;
     }) => {
-      const { TenantComplianceUploadIntentResponseSchema } = await import('@spareparts/contracts/tenant');
+      const { TenantComplianceUploadIntentResponseSchema } =
+        await import('@spareparts/contracts/tenant');
       const intent = await apiClient.post(
         '/tenant/settings/documents/upload-intents',
         {
@@ -108,6 +111,7 @@ export function useMerchantComplianceUploadMutation() {
       void queryClient.invalidateQueries({
         queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
       });
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
     },
   });
 }
@@ -124,6 +128,7 @@ export function useMerchantComplianceDeleteMutation() {
       void queryClient.invalidateQueries({
         queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
       });
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
     },
   });
 }

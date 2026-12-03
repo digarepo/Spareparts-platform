@@ -16,10 +16,7 @@ import {
 
 import { apiClient } from '../api';
 import { merchantQueryKeys } from '../query/keys';
-import {
-  CanonicalProductMutationResponseSchema,
-  toMerchantProductDetail,
-} from './catalog';
+import { CanonicalProductMutationResponseSchema, toMerchantProductDetail } from './catalog';
 
 export type {
   TenantProductCreateInput as MerchantProductCreateInput,
@@ -38,13 +35,17 @@ function toMerchantMutationResponse(response: CanonicalMutationResponse) {
   };
 }
 
-async function invalidateCatalogQueries(queryClient: ReturnType<typeof useQueryClient>, productId?: string) {
+async function invalidateCatalogQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  productId?: string,
+) {
   if (productId) {
     await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.product(productId) });
   }
   await queryClient.invalidateQueries({
     queryKey: [...merchantQueryKeys.all, 'catalog', 'products', 'list'],
   });
+  await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
 }
 
 /** Creates a product with its initial variant through `POST /catalog/products`. */
@@ -127,7 +128,13 @@ export function useMerchantProductUpdateMutation(productId: string) {
 export function useMerchantVariantCreateMutation(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { sku: string; name: string; price: number | null; stock: number | null; reason: string }) => {
+    mutationFn: async (input: {
+      sku: string;
+      name: string;
+      price: number | null;
+      stock: number | null;
+      reason: string;
+    }) => {
       const response = await apiClient.post(
         '/catalog/variants',
         {

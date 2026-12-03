@@ -31,6 +31,7 @@ import {
   MerchantPageHeader,
   MerchantButton,
 } from '../components/page';
+import { ActivationChecklist } from '../components/dashboard/activation-checklist';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { formatMoney } from '../lib/format';
@@ -57,7 +58,9 @@ function minorToDecimal(amountMinor: string): string {
   return `${whole}.${fraction.toString().padStart(2, '0')}`;
 }
 
-function formatCurrencyAmounts(amounts: readonly { currency: string; amountMinor: string }[]): string {
+function formatCurrencyAmounts(
+  amounts: readonly { currency: string; amountMinor: string }[],
+): string {
   if (amounts.length === 0) return '';
   return amounts
     .map((entry) => formatMoney(minorToDecimal(entry.amountMinor), entry.currency) ?? '')
@@ -135,7 +138,10 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
         >
           {hasOrderActivity ? (
             <>
-              <BigNumber value={orders.openCount} label={orders.openCount === 1 ? 'order' : 'orders'} />
+              <BigNumber
+                value={orders.openCount}
+                label={orders.openCount === 1 ? 'order' : 'orders'}
+              />
               <p className="mt-1 text-sm text-muted-foreground">
                 {orders.openCount > 0
                   ? 'Waiting for confirmation or processing.'
@@ -172,7 +178,9 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           title="Inventory alerts"
           period="right now"
           icon={<AlertTriangle aria-hidden="true" className="size-4 text-muted-foreground" />}
-          tone={inventory.lowStockCount > 0 || inventory.outOfStockCount > 0 ? 'attention' : 'default'}
+          tone={
+            inventory.lowStockCount > 0 || inventory.outOfStockCount > 0 ? 'attention' : 'default'
+          }
         >
           {inventory.lowStockCount === 0 && inventory.outOfStockCount === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -189,7 +197,10 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
               {inventory.lowStockItems.length > 0 ? (
                 <ul className="mt-2 space-y-1">
                   {inventory.lowStockItems.slice(0, 3).map((item) => (
-                    <li key={item.catalogVariantId} className="flex justify-between gap-2 text-xs text-muted-foreground">
+                    <li
+                      key={item.catalogVariantId}
+                      className="flex justify-between gap-2 text-xs text-muted-foreground"
+                    >
                       <code className="truncate">{item.catalogVariantId}</code>
                       <span className="shrink-0 tabular-nums">{item.availableQuantity} left</span>
                     </li>
@@ -214,7 +225,9 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
             <p className="text-sm text-muted-foreground">No completed sales yet today.</p>
           )}
           <p className="mt-1 text-sm text-muted-foreground">
-            {revenueWeekText ? `${revenueWeekText} over the last 7 days.` : 'No sales in the last 7 days.'}
+            {revenueWeekText
+              ? `${revenueWeekText} over the last 7 days.`
+              : 'No sales in the last 7 days.'}
           </p>
         </WidgetFrame>
 
@@ -338,7 +351,14 @@ export default function DashboardRoute() {
           </p>
           {lifecycleStatus === 'pending' ? (
             <div className="mt-4">
-              <MerchantButton type="button" variant="outline" size="sm" onClick={() => { window.location.href = '/settings'; }}>
+              <MerchantButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  window.location.href = '/settings';
+                }}
+              >
                 Complete compliance settings
               </MerchantButton>
             </div>
@@ -374,7 +394,15 @@ export default function DashboardRoute() {
         </div>
       ) : null}
 
-      {!operationsLocked && dashboardQuery.data ? <DashboardContent data={dashboardQuery.data} /> : null}
+      {lifecycleStatus === 'active' &&
+      dashboardQuery.data &&
+      !dashboardQuery.data.activation.setupComplete ? (
+        <ActivationChecklist activation={dashboardQuery.data.activation} />
+      ) : null}
+
+      {!operationsLocked && dashboardQuery.data ? (
+        <DashboardContent data={dashboardQuery.data} />
+      ) : null}
     </MerchantPage>
   );
 }

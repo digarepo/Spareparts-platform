@@ -78,9 +78,31 @@ export const TenantDashboardPaymentsSchema = z.object({
   successRateLast7d: z.number().min(0).max(1).nullable(),
 });
 
+/**
+ * Storefront activation setup state derived from real tenant records.
+ *
+ * @remarks This is merchant onboarding guidance only. It does not replace
+ * platform licensing verification, tenant lifecycle governance, catalog
+ * publication validation, or release availability controls.
+ */
+export const TenantDashboardActivationSchema = z.object({
+  /** All tenant-owned Ethiopian legal identity and license fields are populated. */
+  complianceProfileComplete: z.boolean(),
+  /** Active, non-deleted licensing evidence documents. */
+  activeComplianceDocumentCount: z.number().int().nonnegative(),
+  /** All products ever created by the tenant, including drafts and inactive products. */
+  productCount: z.number().int().nonnegative(),
+  /** Products currently published to the storefront. */
+  publishedProductCount: z.number().int().nonnegative(),
+  /** True when every activation checklist step is complete. */
+  setupComplete: z.boolean(),
+});
+export type TenantDashboardActivation = z.infer<typeof TenantDashboardActivationSchema>;
+
 /** Full tenant dashboard snapshot. */
 export const TenantDashboardResponseSchema = z.object({
   generatedAt: z.iso.datetime(),
+  activation: TenantDashboardActivationSchema,
   orders: TenantDashboardOrdersSchema,
   revenue: TenantDashboardRevenueSchema,
   inventory: TenantDashboardInventorySchema,
