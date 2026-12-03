@@ -219,7 +219,7 @@ describe('Inventory API boundary E2E', () => {
       .expect(200);
 
     expect(response.body.movementId).toBeTruthy();
-    expect(response.body.auditReference).toBe(response.body.movementId);
+    expect(response.body.auditReference).toBeTruthy();
     expect(response.body.correlationReference).toBeTruthy();
     expect(response.body.quantities).toMatchObject({ onHand: 15, reserved: 2, allocated: 1, available: 12 });
 
@@ -239,6 +239,7 @@ describe('Inventory API boundary E2E', () => {
       orderBy: { createdAt: 'desc' },
     });
     expect(auditEvent).toMatchObject({ reason: 'Received verified supplier stock', initiatedBy: managerAccount });
+    expect(response.body.auditReference).toBe(auditEvent?.id);
     expect(auditEvent?.metadata).toMatchObject({
       movementId: response.body.movementId,
       reasonCode: 'restock',

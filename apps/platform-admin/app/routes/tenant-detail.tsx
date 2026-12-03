@@ -866,7 +866,15 @@ export default function TenantDetailRoute() {
           onOpenChange={closeGovernanceAction}
           open={governanceAction !== null}
           outcome={governanceOutcome}
-          pendingLabel={governanceAction === 'suspend' ? 'Suspending…' : 'Reinstating…'}
+          pendingLabel={
+            governanceAction === 'suspend'
+              ? 'Suspending…'
+              : governanceAction === 'approve'
+                ? 'Approving…'
+                : governanceAction === 'reject'
+                  ? 'Rejecting…'
+                  : 'Reinstating…'
+          }
           requiredPermission="act:tenants"
           scopeItems={[
             { label: 'Tenant ID', value: detail.tenant.id, mono: true },
@@ -883,7 +891,15 @@ export default function TenantDetailRoute() {
               value: 'Tenant business records are unchanged',
             },
           ]}
-          title={governanceAction === 'suspend' ? 'Suspend tenant' : 'Reinstate tenant'}
+          title={
+            governanceAction === 'suspend'
+              ? 'Suspend tenant'
+              : governanceAction === 'approve'
+                ? 'Approve onboarding'
+                : governanceAction === 'reject'
+                  ? 'Reject onboarding'
+                  : 'Reinstate tenant'
+          }
           typedConfirmation={
             governanceAction === 'suspend'
               ? {
