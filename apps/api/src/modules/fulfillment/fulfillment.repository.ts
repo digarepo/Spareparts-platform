@@ -243,9 +243,12 @@ export class FulfillmentRepository {
     return this.findFulfillment(input.id);
   }
 
-  async listShipments(tenantId?: string): Promise<StoredShipment[]> {
+  async listShipments(tenantId?: string, fulfillmentId?: string): Promise<StoredShipment[]> {
     return this.prisma.db.shipment.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      where: {
+        ...(tenantId ? { tenantId } : {}),
+        ...(fulfillmentId ? { fulfillmentId } : {}),
+      },
       include: shipmentInclude,
       orderBy: { createdAt: 'desc' },
       take: 100,

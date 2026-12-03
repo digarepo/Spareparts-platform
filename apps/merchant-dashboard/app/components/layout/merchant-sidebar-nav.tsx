@@ -17,7 +17,10 @@ import {
   FileText,
   KeyRound,
   LayoutDashboard,
+  Package,
   Search,
+  ShoppingCart,
+  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -40,6 +43,9 @@ import { getMerchantNavigationSections } from '../../lib/navigation';
 
 const navigationIcons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
+  products: Package,
+  orders: ShoppingCart,
+  fulfillment: Truck,
   inventory: Boxes,
   tenants: Building2,
   policies: FileText,

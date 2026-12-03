@@ -107,8 +107,8 @@ export class FulfillmentController {
   @RequiresPermission('view:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant', 'platform')
-  listTenantShipments() {
-    return this.fulfillment.listShipments();
+  listTenantShipments(@Query('fulfillmentId') fulfillmentId?: string) {
+    return this.fulfillment.listShipments(fulfillmentId);
   }
 
   @Get('shipments/:id')

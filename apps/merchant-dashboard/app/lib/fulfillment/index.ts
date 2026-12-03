@@ -2,13 +2,16 @@ import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   FulfillmentViewSchema,
+  ShipmentTrackingViewSchema,
   ShipmentViewSchema,
   TenantFulfillmentListResponseSchema,
+  type AppendTrackingEventRequest,
   type CreateShipmentRequest,
+  type RecordDeliveryConfirmationRequest,
   type TransitionFulfillmentRequest,
   type TransitionShipmentRequest,
 } from '@spareparts/contracts/fulfillment-delivery';
-import { apiClient } from '../api';
+import { ApiError, apiClient } from '../api';
 import { merchantQueryKeys } from '../query/keys';
 import { MERCHANT_QUERY_STALE_TIME } from '../query/query-client';
 
@@ -79,19 +82,42 @@ export function useMerchantFulfillmentQuery(fulfillmentId: string) {
   });
 }
 
-/** Shipments belonging to a fulfillment, filtered from the bounded tenant shipment list. */
+/** Shipments belonging to a fulfillment, filtered server-side. */
 export function useMerchantFulfillmentShipmentsQuery(fulfillmentId: string) {
   return useQuery({
     queryKey: [...merchantQueryKeys.fulfillment(fulfillmentId), 'shipments'],
-    queryFn: async () => {
-      const rows = await apiClient.get(`/shipments`, {
+    queryFn: () =>
+      apiClient.get(`/shipments?fulfillmentId=${encodeURIComponent(fulfillmentId)}`, {
         schema: z.array(ShipmentViewSchema),
         auth: 'required',
-      });
-      return rows.filter((row) => row.fulfillmentId === fulfillmentId);
-    },
+      }),
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
     enabled: Boolean(fulfillmentId),
+  });
+}
+
+/**
+ * Append-only tracking timeline and immutable delivery confirmation for one shipment.
+ * The backend truthfully returns 404 before any event exists; that is an empty timeline, not a failure.
+ */
+export function useMerchantShipmentTrackingQuery(shipmentId: string | undefined) {
+  return useQuery({
+    queryKey: [...merchantQueryKeys.shipment(shipmentId ?? 'none'), 'tracking'],
+    queryFn: async () => {
+      try {
+        return await apiClient.get(`/shipments/${shipmentId}/tracking`, {
+          schema: ShipmentTrackingViewSchema,
+          auth: 'required',
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return { shipmentId: shipmentId ?? '', events: [] };
+        }
+        throw error;
+      }
+    },
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+    enabled: Boolean(shipmentId),
   });
 }
 
@@ -155,6 +181,38 @@ export function useMerchantShipmentTransitionMutation(shipmentId: string) {
       const headers = correlationHeaders();
       const view = await apiClient.patch(`/shipments/${shipmentId}/status`, input, {
         schema: ShipmentViewSchema,
+        auth: 'required',
+        headers,
+      });
+      return { view, correlationId: headers['x-correlation-id'] };
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useMerchantAppendTrackingEventMutation(shipmentId: string) {
+  const invalidate = useInvalidateFulfillment();
+  return useMutation({
+    mutationFn: async (input: AppendTrackingEventRequest) => {
+      const headers = correlationHeaders();
+      const view = await apiClient.post(`/shipments/${shipmentId}/tracking-events`, input, {
+        schema: ShipmentTrackingViewSchema,
+        auth: 'required',
+        headers,
+      });
+      return { view, correlationId: headers['x-correlation-id'] };
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useMerchantRecordDeliveryConfirmationMutation(shipmentId: string) {
+  const invalidate = useInvalidateFulfillment();
+  return useMutation({
+    mutationFn: async (input: RecordDeliveryConfirmationRequest) => {
+      const headers = correlationHeaders();
+      const view = await apiClient.post(`/shipments/${shipmentId}/delivery-confirmation`, input, {
+        schema: ShipmentTrackingViewSchema,
         auth: 'required',
         headers,
       });
