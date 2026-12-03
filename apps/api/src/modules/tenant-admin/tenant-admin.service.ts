@@ -196,14 +196,7 @@ export class TenantAdminService {
 
       transitionAction = action;
       tenantName = tenant.name;
-      const ownerAssignments = await tx.accountRole.findMany({
-        where: {
-          roleCode: 'tenant_owner',
-          account: { tenantId: safeTenantId, scopeCode: 'tenant', accountStatusCode: 'active' },
-        },
-        select: { account: { select: { identity: { select: { email: true } } } } },
-      });
-      ownerEmails = ownerAssignments.map((row) => row.account.identity.email);
+      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
 
       const updated = await tx.tenant.update({
         where: { id: safeTenantId },
@@ -244,21 +237,42 @@ export class TenantAdminService {
     // Notify owners after the transition commits; a mail outage must never
     // roll back governed state. Delivery rows land in notification_events
     // with the same correlation reference as the governance event.
-    if (ownerEmails.length > 0) {
-      const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
-      const compose = lifecycleNotification(transitionAction, tenantName, request.reason, merchantBaseUrl);
-      await Promise.all(
-        ownerEmails.map((to) =>
-          this.mailService.send({
-            template: 'tenant_lifecycle',
-            correlationId: requestContext.correlationId,
-            message: { to, subject: compose.subject, text: compose.text },
-          }),
-        ),
-      );
-    }
+    await this.notifyOwners(
+      ownerEmails,
+      transitionAction,
+      tenantName,
+      request.reason,
+      requestContext.correlationId,
+    );
 
     return response;
+  }
+
+  /**
+   * Delivers one lifecycle or verification notification to every owner.
+   *
+   * @remarks Sends happen after commit; a mail outage never rolls back
+   * governed state. Delivery rows share the governance correlation reference.
+   */
+  private async notifyOwners(
+    ownerEmails: string[],
+    action: string,
+    tenantName: string,
+    reason: string,
+    correlationId: string,
+  ): Promise<void> {
+    if (ownerEmails.length === 0) return;
+    const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
+    const compose = lifecycleNotification(action, tenantName, reason, merchantBaseUrl);
+    await Promise.all(
+      ownerEmails.map((to) =>
+        this.mailService.send({
+          template: 'tenant_lifecycle',
+          correlationId,
+          message: { to, subject: compose.subject, text: compose.text },
+        }),
+      ),
+    );
   }
 
   /**
@@ -495,17 +509,21 @@ export class TenantAdminService {
       pending_review: 'pend_tenant_license',
     } as const;
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    let ownerEmails: string[] = [];
+    let tenantName = '';
+    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
       const tenant = await tx.tenant.findUnique({
         where: { id: safeTenantId },
-        select: { id: true, verificationStatus: true },
+        select: { id: true, name: true, verificationStatus: true },
       });
       if (!tenant) throw new NotFoundException('Tenant not found');
+      tenantName = tenant.name;
       if (tenant.verificationStatus === request.status) {
         throw new ConflictException(`Tenant verification is already ${request.status}`);
       }
 
+      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
       await tx.tenant.update({
         where: { id: safeTenantId },
         data: { verificationStatus: request.status },
@@ -535,6 +553,16 @@ export class TenantAdminService {
         },
       });
     });
+
+    await this.notifyOwners(
+      ownerEmails,
+      actionMap[request.status as keyof typeof actionMap],
+      tenantName,
+      request.reason,
+      requestContext.correlationId,
+    );
+
+    return response;
   }
 
   /**
@@ -626,6 +654,26 @@ export class TenantAdminService {
 }
 
 /**
+ * Resolves the active owner recipients for tenant-facing notifications.
+ *
+ * @remarks Runs inside the governance transaction so recipient resolution
+ * and the decision itself observe one consistent state.
+ */
+async function resolveOwnerEmails(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+): Promise<string[]> {
+  const ownerAssignments = await tx.accountRole.findMany({
+    where: {
+      roleCode: 'tenant_owner',
+      account: { tenantId, scopeCode: 'tenant', accountStatusCode: 'active' },
+    },
+    select: { account: { select: { identity: { select: { email: true } } } } },
+  });
+  return ownerAssignments.map((row) => row.account.identity.email);
+}
+
+/**
  * Composes the merchant-facing lifecycle notification copy.
  *
  * @remarks The platform-recorded reason is shared with the merchant because
@@ -670,6 +718,41 @@ function lifecycleNotification(
           `Reason: ${reason}`,
           '',
           'Your catalog is hidden from customers and selling operations are unavailable until the store is reinstated. Contact the platform for resolution.',
+        ].join('\n'),
+      };
+    case 'verify_tenant_license':
+      return {
+        subject: `Licensing verification approved for ${tenantName}`,
+        text: [
+          `The platform verified the licensing profile for ${tenantName}.`,
+          '',
+          'Customers now see the verified merchant badge on your storefront profile.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'reject_tenant_license':
+      return {
+        subject: `Licensing verification was not approved for ${tenantName}`,
+        text: [
+          `The platform reviewed the licensing profile for ${tenantName} and did not approve verification.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Review your compliance details and license documents in settings, correct the issue, and the platform can review again.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'pend_tenant_license':
+      return {
+        subject: `Licensing verification for ${tenantName} is under review`,
+        text: [
+          `The platform placed the licensing profile for ${tenantName} into review.`,
+          '',
+          'No action is needed unless the platform contacts you. You can keep your compliance details and license documents current in settings.',
+          '',
+          signInLine,
         ].join('\n'),
       };
     default:

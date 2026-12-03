@@ -374,7 +374,7 @@ export default function TenantDetailRoute() {
           setVerificationOutcome({
             status: 'success',
             title: 'Verification decision recorded',
-            description: 'The licensing verification state was updated. The merchant is not notified automatically by this action.',
+            description: 'The licensing verification state was updated. The merchant owners receive an email notification of this decision.',
             auditReference: result.audit.id,
             correlationId: result.audit.correlationId,
             requestId: result.audit.id,
