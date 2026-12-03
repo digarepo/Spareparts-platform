@@ -25,6 +25,7 @@ import {
 } from '@spareparts/contracts/admin';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 
+import { MailService } from '../../mail/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 
@@ -62,7 +63,10 @@ export class TenantAdminService {
    *
    * @param prisma - Nest-managed Prisma client boundary.
    */
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   /**
    * Collects one aggregate-count group inside an RLS-scoped transaction.
@@ -160,7 +164,10 @@ export class TenantAdminService {
     const request = AdminTenantStatusUpdateRequestSchema.parse(input);
     await this.requireTenantActionPermission(auth.accountId);
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    let ownerEmails: string[] = [];
+    let transitionAction = '';
+    let tenantName = '';
+    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
       const tenant = await tx.tenant.findUnique({
         where: { id: safeTenantId },
@@ -186,6 +193,17 @@ export class TenantAdminService {
           `Tenant cannot transition from ${tenant.status} to ${request.status}`,
         );
       }
+
+      transitionAction = action;
+      tenantName = tenant.name;
+      const ownerAssignments = await tx.accountRole.findMany({
+        where: {
+          roleCode: 'tenant_owner',
+          account: { tenantId: safeTenantId, scopeCode: 'tenant', accountStatusCode: 'active' },
+        },
+        select: { account: { select: { identity: { select: { email: true } } } } },
+      });
+      ownerEmails = ownerAssignments.map((row) => row.account.identity.email);
 
       const updated = await tx.tenant.update({
         where: { id: safeTenantId },
@@ -222,6 +240,25 @@ export class TenantAdminService {
         },
       });
     });
+
+    // Notify owners after the transition commits; a mail outage must never
+    // roll back governed state. Delivery rows land in notification_events
+    // with the same correlation reference as the governance event.
+    if (ownerEmails.length > 0) {
+      const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
+      const compose = lifecycleNotification(transitionAction, tenantName, request.reason, merchantBaseUrl);
+      await Promise.all(
+        ownerEmails.map((to) =>
+          this.mailService.send({
+            template: 'tenant_lifecycle',
+            correlationId: requestContext.correlationId,
+            message: { to, subject: compose.subject, text: compose.text },
+          }),
+        ),
+      );
+    }
+
+    return response;
   }
 
   /**
@@ -587,3 +624,65 @@ export class TenantAdminService {
     }
   }
 }
+
+/**
+ * Composes the merchant-facing lifecycle notification copy.
+ *
+ * @remarks The platform-recorded reason is shared with the merchant because
+ * it is the only explanation they receive for an adverse decision.
+ */
+function lifecycleNotification(
+  action: string,
+  tenantName: string,
+  reason: string,
+  merchantBaseUrl: string,
+): { subject: string; text: string } {
+  const signInLine = `Sign in to your merchant dashboard: ${merchantBaseUrl}`;
+  switch (action) {
+    case 'approve_tenant_onboarding':
+      return {
+        subject: `Your store ${tenantName} is approved and ready to sell`,
+        text: [
+          `Good news: the platform approved the onboarding registration for ${tenantName}.`,
+          '',
+          'Your store is now active. Catalog, inventory, order, and fulfillment operations are unlocked.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+    case 'reject_tenant_onboarding':
+      return {
+        subject: `Your store registration for ${tenantName} was not approved`,
+        text: [
+          `The platform reviewed the onboarding registration for ${tenantName} and did not approve it.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Selling operations are unavailable for this registration. Contact the platform if you believe this decision is incorrect.',
+        ].join('\n'),
+      };
+    case 'suspend_tenant':
+      return {
+        subject: `Your store ${tenantName} has been suspended`,
+        text: [
+          `The platform suspended selling operations for ${tenantName}.`,
+          '',
+          `Reason: ${reason}`,
+          '',
+          'Your catalog is hidden from customers and selling operations are unavailable until the store is reinstated. Contact the platform for resolution.',
+        ].join('\n'),
+      };
+    default:
+      return {
+        subject: `Your store ${tenantName} is active again`,
+        text: [
+          `The platform reinstated ${tenantName}.`,
+          '',
+          'Selling operations are available again.',
+          '',
+          signInLine,
+        ].join('\n'),
+      };
+  }
+}
+

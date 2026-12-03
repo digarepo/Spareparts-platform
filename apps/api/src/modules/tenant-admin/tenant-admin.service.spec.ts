@@ -21,6 +21,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const paymentCount = vi.fn().mockResolvedValue(0);
   const membershipCount = vi.fn().mockResolvedValue(0);
   const searchConfigurationCount = vi.fn().mockResolvedValue(0);
+  const findManyAccountRoles = vi.fn().mockResolvedValue([]);
   const modelDelegates = {
     tenant: { findMany, count, findUnique, update: updateTenant },
     tenantGovernanceEvent: {
@@ -33,7 +34,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
       create: createGovernanceFlag,
       delete: deleteGovernanceFlag,
     },
-    accountRole: { findFirst: findAccountRole },
+    accountRole: { findFirst: findAccountRole, findMany: findManyAccountRoles },
     product: { count: productCount },
     order: { count: orderCount },
     payment: { count: paymentCount },
@@ -46,11 +47,17 @@ function serviceWith(rows: unknown[], total = rows.length) {
     .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
       operation({ ...modelDelegates, $executeRaw: executeRaw }),
     );
-  const service = new TenantAdminService({
-    db: { ...modelDelegates, $transaction: transaction },
-  } as unknown as PrismaService);
+  const mailService = { send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt-1' }) };
+  const service = new TenantAdminService(
+    {
+      db: { ...modelDelegates, $transaction: transaction },
+    } as unknown as PrismaService,
+    mailService as never,
+  );
   return {
     service,
+    mailService,
+    findManyAccountRoles,
     findMany,
     count,
     findUnique,
@@ -663,6 +670,56 @@ describe('TenantAdminService', () => {
           action: 'approve_tenant_onboarding',
           previousStatus: 'pending',
           nextStatus: 'active',
+        }),
+      }),
+    );
+  });
+
+  it('notifies tenant owners by email after an approval commits', async () => {
+    const { service, findUnique, updateTenant, createGovernanceEvent, mailService, findManyAccountRoles } = serviceWith([]);
+    findUnique.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'New Merchant',
+      status: 'pending',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+      verificationStatus: 'unverified',
+    });
+    updateTenant.mockResolvedValue({
+      id: 'tenant_1',
+      name: 'New Merchant',
+      status: 'active',
+      createdAt: new Date('2026-11-20T10:20:30.000Z'),
+      updatedAt: new Date('2026-11-21T10:20:30.000Z'),
+    });
+    createGovernanceEvent.mockResolvedValue({
+      id: '01K7E7M9Y2V0S8D6F4G3H2J1K0',
+      action: 'approve_tenant_onboarding',
+      createdAt: new Date('2026-11-21T10:20:31.000Z'),
+    });
+    findManyAccountRoles.mockResolvedValue([
+      { account: { identity: { email: 'owner@merchant.test' } } },
+    ]);
+
+    await updateStatusInPlatformContext(service, 'tenant_1', {
+      status: 'active',
+      reason: 'Onboarding approved after review',
+    });
+
+    expect(findManyAccountRoles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          roleCode: 'tenant_owner',
+          account: expect.objectContaining({ tenantId: 'tenant_1' }),
+        }),
+      }),
+    );
+    expect(mailService.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: 'tenant_lifecycle',
+        message: expect.objectContaining({
+          to: 'owner@merchant.test',
+          subject: 'Your store New Merchant is approved and ready to sell',
         }),
       }),
     );
