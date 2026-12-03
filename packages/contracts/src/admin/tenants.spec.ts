@@ -172,6 +172,15 @@ describe('admin tenant contracts', () => {
           },
         ],
       },
+      compliance: {
+        legalName: 'Acme Parts Trading PLC',
+        businessForm: 'private_limited_company',
+        tinNumber: '0012345678',
+        commercialRegistrationNumber: 'CR-AA-2015-04812',
+        businessLicenseNumber: 'BL-AA-2026-11843',
+        licenseRenewedUntil: '2026-07-07',
+        verificationStatus: 'verified',
+      },
       stats: {
         products: 8,
         publishedProducts: 5,

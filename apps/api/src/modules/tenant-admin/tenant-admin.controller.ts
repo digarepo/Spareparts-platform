@@ -88,6 +88,29 @@ export class TenantAdminController {
    * @param context - Request trust-boundary context carrying the correlation ID.
    * @returns The updated tenant plus a durable audit reference.
    */
+  /**
+   * Applies one platform licensing-verification decision for a tenant.
+   *
+   * @param tenantId - Tenant identifier path parameter.
+   * @param body - Raw JSON mutation body.
+   * @param request - Express request carrying the verified auth context.
+   * @param context - Request trust-boundary context.
+   * @returns The new verification state and durable audit reference.
+   */
+  @Post(':tenantId/verification')
+  @Scopes('platform')
+  async updateTenantVerification(
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    if (!request.auth) {
+      throw new ForbiddenException('A verified authentication context is required');
+    }
+    return await this.service.updateTenantVerification(tenantId, body, request.auth, context);
+  }
+
   @Post(':tenantId/status')
   @Scopes('platform')
   async updateTenantStatus(

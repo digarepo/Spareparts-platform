@@ -14,6 +14,9 @@ import {
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
+  AdminTenantVerificationUpdateRequestSchema,
+  AdminTenantVerificationUpdateResponseSchema,
+  type AdminTenantVerificationUpdateResponse,
   AdminTenantStatusUpdateResponseSchema,
   type AdminTenantDetailResponse,
   type AdminTenantGovernanceFlagUpdateResponse,
@@ -311,7 +314,12 @@ export class TenantAdminService {
     const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
     const tenant = await this.prisma.db.tenant.findUnique({
       where: { id: safeTenantId },
-      select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+      select: {
+        id: true, name: true, status: true, createdAt: true, updatedAt: true,
+        legalName: true, businessForm: true, tinNumber: true,
+        commercialRegistrationNumber: true, businessLicenseNumber: true,
+        licenseRenewedUntil: true, verificationStatus: true,
+      },
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
@@ -369,6 +377,17 @@ export class TenantAdminService {
         createdAt: tenant.createdAt.toISOString(),
         updatedAt: tenant.updatedAt.toISOString(),
       },
+      compliance: {
+        legalName: tenant.legalName ?? null,
+        businessForm: tenant.businessForm ?? null,
+        tinNumber: tenant.tinNumber ?? null,
+        commercialRegistrationNumber: tenant.commercialRegistrationNumber ?? null,
+        businessLicenseNumber: tenant.businessLicenseNumber ?? null,
+        licenseRenewedUntil: tenant.licenseRenewedUntil
+          ? tenant.licenseRenewedUntil.toISOString().slice(0, 10)
+          : null,
+        verificationStatus: tenant.verificationStatus,
+      },
       governance: {
         flags: governanceSnapshot.flags.map((flag) => ({
           code: flag.flag,
@@ -400,6 +419,71 @@ export class TenantAdminService {
    *
    * @param accountId - Verified platform account identifier from the JWT auth context.
    */
+  /**
+   * Applies one platform licensing-verification decision for a tenant.
+   *
+   * @remarks Verification is strictly platform-governed: tenants declare
+   * compliance data, platform reviewers decide. Every decision writes a
+   * tenant governance event in the same transaction.
+   */
+  async updateTenantVerification(
+    tenantId: string,
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<AdminTenantVerificationUpdateResponse> {
+    const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
+    const request = AdminTenantVerificationUpdateRequestSchema.parse(input);
+    await this.requireTenantActionPermission(auth.accountId);
+
+    const actionMap = {
+      verified: 'verify_tenant_license',
+      rejected: 'reject_tenant_license',
+      pending_review: 'pend_tenant_license',
+    } as const;
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as Prisma.TransactionClient;
+      const tenant = await tx.tenant.findUnique({
+        where: { id: safeTenantId },
+        select: { id: true, verificationStatus: true },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+      if (tenant.verificationStatus === request.status) {
+        throw new ConflictException(`Tenant verification is already ${request.status}`);
+      }
+
+      await tx.tenant.update({
+        where: { id: safeTenantId },
+        data: { verificationStatus: request.status },
+      });
+      const event = await tx.tenantGovernanceEvent.create({
+        data: {
+          id: generateULID(),
+          tenantId: safeTenantId,
+          actorAccountId: auth.accountId,
+          action: actionMap[request.status as keyof typeof actionMap],
+          previousStatus: tenant.verificationStatus,
+          nextStatus: request.status,
+          reason: request.reason,
+          correlationId: requestContext.correlationId,
+        },
+        select: { id: true, action: true, createdAt: true },
+      });
+
+      return AdminTenantVerificationUpdateResponseSchema.parse({
+        tenantId: safeTenantId,
+        verificationStatus: request.status,
+        audit: {
+          id: event.id,
+          action: event.action,
+          correlationId: requestContext.correlationId,
+          occurredAt: event.createdAt.toISOString(),
+        },
+      });
+    });
+  }
+
   private async requireTenantActionPermission(accountId: string): Promise<void> {
     const grant = await this.prisma.db.accountRole.findFirst({
       where: {

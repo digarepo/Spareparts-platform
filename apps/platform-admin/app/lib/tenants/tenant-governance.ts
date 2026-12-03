@@ -14,6 +14,8 @@ import {
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
   AdminTenantStatusUpdateResponseSchema,
+  AdminTenantVerificationUpdateRequestSchema,
+  AdminTenantVerificationUpdateResponseSchema,
 } from '@spareparts/contracts/admin';
 
 import { apiClient } from '../api';
@@ -84,6 +86,24 @@ export function useAdminTenantGovernanceFlagMutation(tenantId: string) {
       const body = AdminTenantGovernanceFlagUpdateRequestSchema.parse(input);
       return apiClient.post(`/admin/tenants/${encodeURIComponent(tenantId)}/flags`, body, {
         schema: AdminTenantGovernanceFlagUpdateResponseSchema,
+        auth: 'required',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.tenant(tenantId) });
+    },
+  });
+}
+
+/** Contract-validated licensing-verification mutation for one tenant. */
+export function useAdminTenantVerificationMutation(tenantId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: unknown) => {
+      const body = AdminTenantVerificationUpdateRequestSchema.parse(input);
+      return apiClient.post(`/admin/tenants/${encodeURIComponent(tenantId)}/verification`, body, {
+        schema: AdminTenantVerificationUpdateResponseSchema,
         auth: 'required',
       });
     },

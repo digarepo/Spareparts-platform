@@ -134,6 +134,15 @@ export const AdminTenantDetailResponseSchema = z.object({
     flags: z.array(AdminTenantGovernanceFlagSchema),
     recentEvents: z.array(AdminTenantGovernanceHistoryEventSchema).max(10),
   }),
+  compliance: z.object({
+    legalName: z.string().nullable(),
+    businessForm: z.string().nullable(),
+    tinNumber: z.string().nullable(),
+    commercialRegistrationNumber: z.string().nullable(),
+    businessLicenseNumber: z.string().nullable(),
+    licenseRenewedUntil: z.string().nullable(),
+    verificationStatus: z.enum(['unverified', 'pending_review', 'verified', 'rejected']),
+  }),
   stats: AdminTenantDetailStatsSchema,
 });
 export type AdminTenantDetailResponse = z.infer<typeof AdminTenantDetailResponseSchema>;
@@ -183,3 +192,48 @@ export const AdminTenantGovernanceFlagUpdateResponseSchema = z.object({
 export type AdminTenantGovernanceFlagUpdateResponse = z.infer<
   typeof AdminTenantGovernanceFlagUpdateResponseSchema
 >;
+
+/** Merchant licensing verification states governed by the platform. */
+export const AdminTenantVerificationStatusSchema = z.enum([
+  'unverified',
+  'pending_review',
+  'verified',
+  'rejected',
+]);
+export type AdminTenantVerificationStatus = z.infer<typeof AdminTenantVerificationStatusSchema>;
+
+/** Platform governance request for changing one tenant licensing verification state. */
+export const AdminTenantVerificationUpdateRequestSchema = z.object({
+  status: AdminTenantVerificationStatusSchema.exclude(['unverified']),
+  reason: z.string().trim().min(8).max(500),
+});
+export type AdminTenantVerificationUpdateRequest = z.infer<
+  typeof AdminTenantVerificationUpdateRequestSchema
+>;
+
+/** Result of one verification transition plus its durable audit reference. */
+export const AdminTenantVerificationUpdateResponseSchema = z.object({
+  tenantId: TenantIdSchema,
+  verificationStatus: AdminTenantVerificationStatusSchema,
+  audit: z.object({
+    id: ULIDSchema,
+    action: z.enum(['verify_tenant_license', 'reject_tenant_license', 'pend_tenant_license']),
+    correlationId: CorrelationIdSchema,
+    occurredAt: z.iso.datetime(),
+  }),
+});
+export type AdminTenantVerificationUpdateResponse = z.infer<
+  typeof AdminTenantVerificationUpdateResponseSchema
+>;
+
+/** Platform view of tenant-owned compliance profile data used for licensing review. */
+export const AdminTenantComplianceProfileSchema = z.object({
+  legalName: z.string().nullable(),
+  businessForm: z.string().nullable(),
+  tinNumber: z.string().nullable(),
+  commercialRegistrationNumber: z.string().nullable(),
+  businessLicenseNumber: z.string().nullable(),
+  licenseRenewedUntil: z.string().nullable(),
+  verificationStatus: AdminTenantVerificationStatusSchema,
+});
+export type AdminTenantComplianceProfile = z.infer<typeof AdminTenantComplianceProfileSchema>;
