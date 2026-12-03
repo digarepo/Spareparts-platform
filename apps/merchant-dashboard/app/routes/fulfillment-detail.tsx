@@ -142,12 +142,17 @@ function ShipmentCard({
               <li key={entry.id} className="border-l pl-3">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                   {entry.fromStatus ? (
-                    <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
+                    <>
+                      <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
+                      <span className="text-muted-foreground">to</span>
+                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
+                    </>
                   ) : (
-                    <span>Created</span>
+                    <>
+                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
+                      <span className="text-xs font-normal text-muted-foreground">initial state</span>
+                    </>
                   )}
-                  <span className="text-muted-foreground">to</span>
-                  <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
                 </div>
                 <div className="text-xs text-muted-foreground">{formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.</div>
                 {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}
@@ -165,7 +170,7 @@ function ShipmentCard({
             {tracking.events.map((event) => (
               <li key={event.id} className="border-l pl-3">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                  <Badge variant={event.eventType === 'exception' ? 'destructive' : event.eventType === 'delivered' ? 'success' : 'neutral'}>
+                  <Badge variant={statusVariant(event.eventType)}>
                     {formatStatusLabel(event.eventType)}
                   </Badge>
                   <span className="text-muted-foreground">{formatDateTime(event.eventTime)}</span>
@@ -392,12 +397,17 @@ export default function FulfillmentDetailRoute() {
               <li key={entry.id} className="border-l pl-3">
                 <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                   {entry.fromStatus ? (
-                    <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
+                    <>
+                      <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
+                      <span className="text-muted-foreground">to</span>
+                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
+                    </>
                   ) : (
-                    <span>Created</span>
+                    <>
+                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
+                      <span className="text-xs font-normal text-muted-foreground">initial state</span>
+                    </>
                   )}
-                  <span className="text-muted-foreground">to</span>
-                  <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
                 </div>
                 <div className="text-xs text-muted-foreground">{formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.</div>
                 {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}

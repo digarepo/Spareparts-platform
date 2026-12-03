@@ -19,6 +19,7 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'unavailable':
     case 'down':
     case 'cancelled':
+    case 'exception':
       return 'destructive';
     case 'pending':
     case 'invited':
@@ -28,6 +29,16 @@ export function statusVariant(status: string): 'success' | 'destructive' | 'warn
     case 'degraded':
     case 'in_progress':
     case 'shipped':
+    case 'packed':
+    case 'ready_for_pickup':
+    case 'dispatched':
+    case 'handed_to_carrier':
+    case 'in_transit':
+    case 'out_for_delivery':
+    case 'shipment_accepted':
+    case 'arrived_at_facility':
+    case 'departed_facility':
+    case 'correction':
       return 'warning';
     default:
       return 'neutral';

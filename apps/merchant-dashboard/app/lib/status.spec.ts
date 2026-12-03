@@ -21,6 +21,17 @@ describe('semantic status badges', () => {
     ['shipped', 'warning'],
     ['not_recorded', 'neutral'],
     ['not_started', 'neutral'],
+    ['created', 'neutral'],
+    ['packed', 'warning'],
+    ['ready_for_pickup', 'warning'],
+    ['dispatched', 'warning'],
+    ['handed_to_carrier', 'warning'],
+    ['in_transit', 'warning'],
+    ['out_for_delivery', 'warning'],
+    ['completed', 'success'],
+    ['delivered', 'success'],
+    ['exception', 'destructive'],
+    ['correction', 'warning'],
   ])('maps %s to %s consistently', (status, variant) => {
     expect(statusVariant(status)).toBe(variant);
   });
