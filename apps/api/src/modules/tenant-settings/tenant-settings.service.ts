@@ -24,6 +24,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 /** Tenant-owned fields readable through the settings surface. */
 const TENANT_SELECT = {
+  status: true,
   name: true,
   description: true,
   legalName: true,
@@ -254,6 +255,7 @@ function nullableValue(row: TenantRow, key: string): string | null {
 
 function projectSettings(row: TenantRow): TenantSettings {
   return {
+    status: row.status as TenantSettings['status'],
     name: row.name as string,
     description: (row.description as string | null) ?? null,
     legalName: (row.legalName as string | null) ?? null,

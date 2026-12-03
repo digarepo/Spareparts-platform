@@ -16,6 +16,7 @@ import {
   ChangePasswordForm,
 } from '../components/states';
 import { RequireMerchantAccess, useMerchantAuth } from '../lib/auth';
+import { useMerchantSettingsQuery } from '../lib/settings';
 import { findMerchantRouteByPathname, isMerchantPageRoute } from '../lib/navigation';
 
 /**
@@ -37,6 +38,7 @@ export default function MerchantGuardedLayout() {
     <MerchantAppShell>
       <RequireMerchantAccess requirement={requirement}>
         <ForcedPasswordChangeGuard>
+          <TenantLifecycleBanner />
           <Outlet />
         </ForcedPasswordChangeGuard>
       </RequireMerchantAccess>
@@ -90,4 +92,49 @@ function ForcedPasswordChangeGuard({ children }: { children: React.ReactNode }) 
  */
 export function ErrorBoundary({ error }: { error: unknown }) {
   return <MerchantShellRouteErrorBoundary error={error} />;
+}
+
+/**
+ * Persistent lifecycle posture banner for non-active tenants.
+ *
+ * @returns The posture banner, or null while the store operates normally.
+ *
+ * @remarks
+ * Pending owners keep access to onboarding surfaces (settings, documents,
+ * profile) so they can complete the evidence reviewers need; the banner
+ * explains why selling operations reject every attempt. Suspended and
+ * rejected postures fail closed in the same way.
+ */
+function TenantLifecycleBanner() {
+  const settingsQuery = useMerchantSettingsQuery();
+  const status = settingsQuery.data?.status;
+  if (!status || status === 'active') return null;
+
+  const copy =
+    status === 'pending'
+      ? {
+          title: 'Awaiting platform approval',
+          body: 'Complete your compliance profile and license documents in settings. Catalog, inventory, order, and fulfillment operations unlock when approval is granted.',
+        }
+      : status === 'suspended'
+        ? {
+            title: 'Store suspended',
+            body: 'The platform suspended this store. Selling operations are unavailable until the tenant is reinstated.',
+          }
+        : {
+            title: 'Registration rejected',
+            body: 'The platform rejected this onboarding registration. Selling operations are unavailable.',
+          };
+
+  return (
+    <div
+      className="border-b border-orange-300 bg-orange-50 px-4 py-2.5 dark:border-orange-800 dark:bg-orange-950/40"
+      role="status"
+    >
+      <p className="mx-auto max-w-5xl text-sm">
+        <span className="font-medium text-orange-900 dark:text-orange-200">{copy.title}. </span>
+        <span className="text-orange-800 dark:text-orange-300">{copy.body}</span>
+      </p>
+    </div>
+  );
 }

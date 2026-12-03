@@ -25,7 +25,7 @@ export const merchantDashboardResponseSchema = TenantDashboardResponseSchema;
  *
  * @returns TanStack Query options for the validated snapshot.
  */
-export function merchantDashboardQueryOptions() {
+export function merchantDashboardQueryOptions(options?: { enabled?: boolean }) {
   return {
     queryKey: merchantQueryKeys.dashboard(),
     queryFn: () =>
@@ -34,6 +34,7 @@ export function merchantDashboardQueryOptions() {
         auth: 'required',
       }),
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+    enabled: options?.enabled ?? true,
   };
 }
 
@@ -42,6 +43,6 @@ export function merchantDashboardQueryOptions() {
  *
  * @returns TanStack Query result for the dashboard snapshot.
  */
-export function useMerchantDashboardQuery() {
-  return useQuery(merchantDashboardQueryOptions());
+export function useMerchantDashboardQuery(options?: { enabled?: boolean }) {
+  return useQuery(merchantDashboardQueryOptions(options));
 }

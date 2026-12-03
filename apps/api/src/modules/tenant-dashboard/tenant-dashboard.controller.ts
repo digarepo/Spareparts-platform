@@ -5,6 +5,7 @@ import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
+import { ActiveTenantGuard } from '../../auth/guards/active-tenant.guard';
 import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 
@@ -24,7 +25,7 @@ function requireAuth(request: Request & { auth?: AuthContext }): AuthContext {
  * boundary and gated on the tenant-scoped view:dashboard permission.
  */
 @Controller('tenant/dashboard')
-@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 export class TenantDashboardController {
   constructor(private readonly service: TenantDashboardService) {}
 

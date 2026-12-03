@@ -29,6 +29,11 @@ const nullableTrimmed = (max: number) => z.string().trim().max(max).nullable();
 
 /** Current tenant-owned settings state. */
 export const TenantSettingsSchema = z.object({
+  /**
+   * Platform-governed lifecycle status. Read-only for merchants: onboarding
+   * approval, suspension, and reinstatement are platform decisions.
+   */
+  status: z.enum(['pending', 'active', 'suspended', 'rejected']),
   /** Store display name. */
   name: z.string().min(1).max(200),
   /** Storefront description, or null when not set. */

@@ -35,6 +35,7 @@ import { MerchantDataDegradedBanner } from '../components/states/merchant-data-d
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { formatMoney } from '../lib/format';
 import { useMerchantDashboardQuery, type MerchantDashboardResponse } from '../lib/dashboard';
+import { useMerchantSettingsQuery } from '../lib/settings';
 
 /**
  * Provides document metadata for the dashboard route.
@@ -277,7 +278,10 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
  * @returns The action-first widget grid with explicit operational states.
  */
 export default function DashboardRoute() {
-  const dashboardQuery = useMerchantDashboardQuery();
+  const settingsQuery = useMerchantSettingsQuery();
+  const lifecycleStatus = settingsQuery.data?.status;
+  const operationsLocked = lifecycleStatus !== undefined && lifecycleStatus !== 'active';
+  const dashboardQuery = useMerchantDashboardQuery({ enabled: !operationsLocked });
   const degradation = evaluateAdminDataDegradation(
     dashboardQuery.isError ? dashboardQuery.error : undefined,
     Boolean(dashboardQuery.data),
@@ -316,7 +320,33 @@ export default function DashboardRoute() {
         />
       ) : null}
 
-      {dashboardQuery.isPending && !dashboardQuery.data ? (
+      {operationsLocked ? (
+        <div className="rounded-xl border bg-card p-6">
+          <h2 className="font-medium">
+            {lifecycleStatus === 'pending'
+              ? 'Your store is awaiting platform approval'
+              : lifecycleStatus === 'suspended'
+                ? 'This store is suspended'
+                : 'This registration was rejected'}
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            {lifecycleStatus === 'pending'
+              ? 'The platform reviews your compliance profile and license documents before activating the store. Complete every section in settings so reviewers can decide without follow-up. Orders, inventory, catalog, and fulfillment unlock the moment approval is granted.'
+              : lifecycleStatus === 'suspended'
+                ? 'The platform suspended selling operations for this store. Contact the platform for reinstatement.'
+                : 'The platform rejected this onboarding registration. Contact the platform for guidance before registering again.'}
+          </p>
+          {lifecycleStatus === 'pending' ? (
+            <div className="mt-4">
+              <MerchantButton type="button" variant="outline" size="sm" onClick={() => { window.location.href = '/settings'; }}>
+                Complete compliance settings
+              </MerchantButton>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!operationsLocked && dashboardQuery.isPending && !dashboardQuery.data ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {['a', 'b', 'c'].map((key) => (
             <WidgetFrame key={key} title="Loading" period="" icon={null}>
@@ -326,7 +356,7 @@ export default function DashboardRoute() {
         </div>
       ) : null}
 
-      {dashboardQuery.isError && !dashboardQuery.data ? (
+      {!operationsLocked && dashboardQuery.isError && !dashboardQuery.data ? (
         <div className="rounded-xl border bg-card p-6 text-center" role="alert">
           <p className="font-medium">The dashboard could not be loaded</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -344,7 +374,7 @@ export default function DashboardRoute() {
         </div>
       ) : null}
 
-      {dashboardQuery.data ? <DashboardContent data={dashboardQuery.data} /> : null}
+      {!operationsLocked && dashboardQuery.data ? <DashboardContent data={dashboardQuery.data} /> : null}
     </MerchantPage>
   );
 }
