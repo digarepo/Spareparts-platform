@@ -93,3 +93,43 @@ export function useMerchantAuditEventQuery(eventRef: string) {
     enabled: Boolean(eventRef),
   });
 }
+
+/**
+ * Downloads the locked A4 PDF rendering of one audit event.
+ *
+ * @remarks The export endpoint streams binary evidence rather than JSON, so
+ * the download bypasses the contract-validated JSON client while preserving
+ * the same authorization and correlation headers. The browser receives the
+ * file through an object URL and a temporary anchor; nothing is persisted
+ * client-side beyond the user-visible download.
+ */
+export async function downloadAuditEventPdf(eventRef: string): Promise<void> {
+  const { API_BASE_URL } = await import('../api/config');
+  const { createCorrelationId } = await import('../api/correlation');
+  const { getStoredAccessToken } = await import('../auth/session-storage');
+  const correlationId = createCorrelationId();
+  const token = getStoredAccessToken();
+  const response = await fetch(
+    `${API_BASE_URL}/tenant/audit/${encodeURIComponent(eventRef)}/export`,
+    {
+      headers: {
+        Accept: 'application/pdf',
+        'x-correlation-id': correlationId,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Audit export failed with status ${response.status}`);
+  }
+  const blob = await response.blob();
+  const safeRef = eventRef.replace(/[^A-Za-z0-9_-]+/g, '-');
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `audit-evidence-${safeRef}.pdf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

@@ -137,6 +137,24 @@ export class TenantAuditService {
     return detail;
   }
 
+  /**
+   * Resolves the evidence payload for PDF export, including the tenant display
+   * name for the document header. Reuses the same detail authority as the JSON
+   * endpoint so the exported record cannot diverge from what the UI shows.
+   */
+  async getEventForExport(
+    eventRef: string,
+    auth: AuthContext,
+  ): Promise<{ detail: TenantAuditDetail; tenantName: string }> {
+    const detail = await this.getEvent(eventRef, auth);
+    const tenantId = this.requireTenantId(auth);
+    const tenant = await this.prisma.db.tenant.findFirst({
+      where: { id: tenantId },
+      select: { name: true },
+    });
+    return { detail, tenantName: tenant?.name ?? 'Merchant store' };
+  }
+
   private async fetchDetail(
     source: TenantAuditSource,
     id: string,
