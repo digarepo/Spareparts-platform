@@ -27,7 +27,7 @@ export function useMerchantSettingsQuery() {
 export function useMerchantUpdateSettingsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name?: string; description?: string | null; reason: string }) =>
+    mutationFn: (input: Record<string, string | null | undefined> & { reason: string }) =>
       apiClient.patch('/tenant/settings', input, {
         schema: TenantSettingsMutationResponseSchema,
         auth: 'required',

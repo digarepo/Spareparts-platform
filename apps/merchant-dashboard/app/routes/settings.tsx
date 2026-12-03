@@ -1,9 +1,9 @@
-/** Tenant settings route: bounded tenant-owned store profile governance. */
+/** Tenant settings route: Ethiopian merchant compliance profile governance. */
 
 import { useState } from 'react';
 import type { Route } from './+types/settings';
 
-import { Input, Label, Textarea } from '@spareparts/ui';
+import { Badge, FieldDescription, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
 
 import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance';
 import { MerchantButton } from '../components/page/merchant-button';
@@ -11,10 +11,11 @@ import { DetailItem, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, Me
 import { can } from '../lib/auth';
 import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
-import { formatDateTime } from '../lib/format';
+import { formatDate, formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { merchantSettingsQueryOptions, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
+import { formatStatusLabel, statusVariant } from '../lib/status';
 
 export function meta(_: Route.MetaArgs) {
   return getMerchantRouteMeta('settings');
@@ -23,6 +24,26 @@ export function meta(_: Route.MetaArgs) {
 export const clientLoader = createMerchantPrefetchLoader(() => ({
   warmup: [merchantSettingsQueryOptions()],
 }));
+
+const BUSINESS_FORMS = [
+  { value: 'sole_proprietor', label: 'Sole proprietor' },
+  { value: 'partnership', label: 'Partnership' },
+  { value: 'private_limited_company', label: 'Private limited company' },
+  { value: 'share_company', label: 'Share company' },
+  { value: 'cooperative', label: 'Cooperative' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+const VERIFICATION_LABELS: Record<string, string> = {
+  unverified: 'Unverified',
+  pending_review: 'Pending review',
+  verified: 'Verified',
+  rejected: 'Rejected',
+};
+
+type SectionKey = 'identity' | 'legal' | 'license' | 'contact';
+
+type FormState = Record<string, string>;
 
 function failureOutcome(error: unknown): GovernanceActionOutcome {
   const view = describeAdminError(error);
@@ -33,9 +54,8 @@ export default function SettingsRoute() {
   const { state } = useMerchantAuth();
   const query = useMerchantSettingsQuery();
   const mutation = useMerchantUpdateSettingsMutation();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
+  const [form, setForm] = useState<FormState>({});
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
 
@@ -43,44 +63,86 @@ export default function SettingsRoute() {
   const canAct = state.status === 'authenticated' && can(state.user.permissions, 'act', 'settings');
   const reasonValid = reason.trim().length >= 10;
 
-  function openDialog() {
+  function openDialog(section: SectionKey) {
     if (!settings) return;
-    setName(settings.name);
-    setDescription(settings.description ?? '');
+    const base: FormState = {
+      name: settings.name,
+      description: settings.description ?? '',
+      legalName: settings.legalName ?? '',
+      businessForm: settings.businessForm ?? '',
+      tinNumber: settings.tinNumber ?? '',
+      commercialRegistrationNumber: settings.commercialRegistrationNumber ?? '',
+      businessLicenseNumber: settings.businessLicenseNumber ?? '',
+      licenseRenewedUntil: settings.licenseRenewedUntil ?? '',
+      contactEmail: settings.contactEmail ?? '',
+      contactPhone: settings.contactPhone ?? '',
+      addressLine: settings.addressLine ?? '',
+      city: settings.city ?? '',
+      subcity: settings.subcity ?? '',
+    };
+    setForm(base);
     setReason('');
     setOutcome(null);
-    setDialogOpen(true);
+    setOpenSection(section);
   }
 
+  const sectionFields: Record<SectionKey, string[]> = {
+    identity: ['name', 'description'],
+    legal: ['legalName', 'businessForm', 'tinNumber', 'commercialRegistrationNumber'],
+    license: ['businessLicenseNumber', 'licenseRenewedUntil'],
+    contact: ['contactEmail', 'contactPhone', 'addressLine', 'city', 'subcity'],
+  };
+
+  const currentFields = openSection ? sectionFields[openSection] : [];
+  const changedKeys = settings
+    ? currentFields.filter((key) => normalizedChanged(key, form[key] ?? '', settings))
+    : [];
+  const hasChanges = changedKeys.length > 0;
+  const complianceChanged = changedKeys.some((key) =>
+    ['legalName', 'businessForm', 'tinNumber', 'commercialRegistrationNumber', 'businessLicenseNumber', 'licenseRenewedUntil'].includes(key),
+  );
+
   function confirmUpdate() {
-    mutation.mutate(
-      {
-        name: name.trim(),
-        description: description.trim() ? description.trim() : null,
-        reason: reason.trim(),
+    if (!openSection) return;
+    const payload: Record<string, string | null | undefined> & { reason: string } = { reason: reason.trim() };
+    for (const key of changedKeys) {
+      const raw = (form[key] ?? '').trim();
+      if (key === 'name') {
+        if (!raw) return;
+        payload[key] = raw;
+      } else {
+        payload[key] = raw ? raw : null;
+      }
+    }
+    mutation.mutate(payload, {
+      onSuccess: (result) => {
+        setOutcome({
+          status: 'success',
+          title: 'Settings updated',
+          description: complianceChanged
+            ? 'The change was recorded. Compliance edits reset licensing verification to unverified until platform review.'
+            : 'The store profile update was recorded.',
+          auditReference: result.auditReference,
+          correlationId: result.correlationId,
+        });
+        void query.refetch();
       },
-      {
-        onSuccess: (result) => {
-          setOutcome({
-            status: 'success',
-            title: 'Settings updated',
-            description: 'The store profile update was recorded.',
-            auditReference: result.auditReference,
-            correlationId: result.correlationId,
-          });
-          void query.refetch();
-        },
-        onError: (error) => setOutcome(failureOutcome(error)),
-      },
-    );
+      onError: (error) => setOutcome(failureOutcome(error)),
+    });
   }
+
+  const sectionTitles: Record<SectionKey, string> = {
+    identity: 'Edit store identity',
+    legal: 'Edit legal identity',
+    license: 'Edit business license',
+    contact: 'Edit contact and location',
+  };
 
   return <MerchantPage>
     <MerchantPageHeader
       title="Settings"
-      description="Store profile settings owned by your business. Platform-governed account state is not editable here."
+      description="Store profile and Ethiopian merchant compliance data owned by your business. Customers can review this profile when buying. Platform-governed verification state is not editable here."
       metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-      actions={canAct && settings ? <MerchantButton onClick={openDialog}>Edit store profile</MerchantButton> : undefined}
     />
     {query.isPending && !settings ? (
       <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">Loading settings.</div>
@@ -88,48 +150,145 @@ export default function SettingsRoute() {
     {query.isError && !settings ? (
       <p role="alert">Settings are unavailable. Unverified information is not shown.</p>
     ) : null}
-    {settings ? (
-      <MerchantSection title="Store profile">
+    {settings ? <>
+      <MerchantSection
+        title="Store identity"
+        description="The customer-facing store presentation shown on your public merchant profile."
+        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('identity')}>Edit</MerchantButton> : undefined}
+      >
         <dl className="grid gap-3 sm:grid-cols-2">
           <DetailItem label="Store name" value={settings.name} />
-          <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
           <DetailItem label="Description" value={settings.description ?? 'Not set'} />
         </dl>
       </MerchantSection>
-    ) : null}
+
+      <MerchantSection
+        title="Legal identity"
+        description="Registered business identity for Ethiopian merchant compliance. Editing these fields resets licensing verification until platform review."
+        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('legal')}>Edit</MerchantButton> : undefined}
+      >
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <DetailItem label="Legal business name" value={settings.legalName ?? 'Not set'} />
+          <DetailItem label="Business form" value={settings.businessForm ? businessFormLabel(settings.businessForm) : 'Not set'} />
+          <DetailItem label="TIN" value={settings.tinNumber ?? 'Not set'} />
+          <DetailItem label="Commercial registration number" value={settings.commercialRegistrationNumber ?? 'Not set'} />
+        </dl>
+      </MerchantSection>
+
+      <MerchantSection
+        title="Business license"
+        description="License details and platform verification state. Verification is performed by the platform against your declared license data."
+        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('license')}>Edit</MerchantButton> : undefined}
+      >
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <DetailItem label="License number" value={settings.businessLicenseNumber ?? 'Not set'} />
+          <DetailItem label="License valid until" value={settings.licenseRenewedUntil ? formatDate(settings.licenseRenewedUntil) : 'Not set'} />
+          <DetailItem label="Verification status" value={
+            <Badge variant={verificationVariant(settings.verificationStatus)}>
+              {VERIFICATION_LABELS[settings.verificationStatus] ?? formatStatusLabel(settings.verificationStatus)}
+            </Badge>
+          } />
+        </dl>
+        {settings.verificationStatus !== 'verified' ? (
+          <FieldDescription className="mt-3">
+            Complete your legal identity and license details accurately. Platform verification confirms your business is licensed in Ethiopia before customers see a verified badge.
+          </FieldDescription>
+        ) : null}
+      </MerchantSection>
+
+      <MerchantSection
+        title="Contact and location"
+        description="Public business contact details customers use to reach you."
+        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('contact')}>Edit</MerchantButton> : undefined}
+      >
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <DetailItem label="Contact email" value={settings.contactEmail ?? 'Not set'} />
+          <DetailItem label="Contact phone" value={settings.contactPhone ?? 'Not set'} />
+          <DetailItem label="Address" value={settings.addressLine ?? 'Not set'} />
+          <DetailItem label="City" value={settings.city ?? 'Not set'} />
+          <DetailItem label="Subcity or woreda" value={settings.subcity ?? 'Not set'} />
+          <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
+        </dl>
+      </MerchantSection>
+    </> : null}
+
     <GovernanceActionDialog
-      actionLabel="Save store profile"
-      confirmDisabled={!reasonValid || !name.trim()}
-      description="Updates the store profile for your business. The change is recorded with your identity, reason, and before and after values."
+      actionLabel="Save changes"
+      confirmDisabled={!reasonValid || !hasChanges || (openSection === 'identity' && !(form.name ?? '').trim())}
+      description={
+        complianceChanged
+          ? 'Updates your merchant compliance profile. The change is recorded with your identity, reason, and before and after values. Compliance edits reset licensing verification to unverified until platform review.'
+          : 'Updates your store profile. The change is recorded with your identity, reason, and before and after values.'
+      }
       isSubmitting={mutation.isPending}
-      onConfirm={confirmConfirmGuarded}
-      onOpenChange={setDialogOpen}
-      open={dialogOpen}
+      onConfirm={confirmGuarded}
+      onOpenChange={(open) => setOpenSection(open ? openSection : null)}
+      open={openSection !== null}
       outcome={outcome}
       pendingLabel="Saving…"
       requiredPermission="act:settings"
-      scopeItems={settings ? [
+      scopeItems={settings && openSection ? [
         { label: 'Store', value: settings.name },
-        { label: 'Changed fields', value: changedFieldsLabel(settings.name, settings.description ?? '', name, description) },
+        { label: 'Changed fields', value: changedKeys.length ? changedKeys.map(fieldLabel).join(', ') : 'No changes yet' },
       ] : []}
-      title="Edit store profile"
+      title={openSection ? sectionTitles[openSection] : 'Edit settings'}
     >
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="settings-name">Store name</Label>
-          <Input id="settings-name" maxLength={200} onChange={(event) => setName(event.target.value)} value={name} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="settings-description">Description</Label>
-          <Textarea
-            id="settings-description"
-            maxLength={2000}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Describe your store for customers."
-            rows={4}
-            value={description}
-          />
-        </div>
+        {openSection === 'identity' ? <>
+          <FieldRow label="Store name" htmlFor="settings-name">
+            <Input id="settings-name" maxLength={200} onChange={(e) => setField('name', e.target.value)} value={form.name ?? ''} />
+          </FieldRow>
+          <FieldRow label="Description" htmlFor="settings-description">
+            <Textarea id="settings-description" maxLength={2000} onChange={(e) => setField('description', e.target.value)} placeholder="Describe your store for customers." rows={4} value={form.description ?? ''} />
+          </FieldRow>
+        </> : null}
+        {openSection === 'legal' ? <>
+          <FieldRow label="Legal business name" htmlFor="settings-legal-name">
+            <Input id="settings-legal-name" maxLength={200} onChange={(e) => setField('legalName', e.target.value)} placeholder="Registered business name" value={form.legalName ?? ''} />
+          </FieldRow>
+          <div className="space-y-1.5">
+            <Label htmlFor="settings-business-form">Business form</Label>
+            <Select onValueChange={(value) => setField('businessForm', value)} value={form.businessForm ?? ''}>
+              <SelectTrigger id="settings-business-form"><SelectValue placeholder="Select your business form" /></SelectTrigger>
+              <SelectContent>
+                {BUSINESS_FORMS.map((form_) => <SelectItem key={form_.value} value={form_.value}>{form_.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <FieldRow label="TIN (10 digits)" htmlFor="settings-tin">
+            <Input id="settings-tin" inputMode="numeric" maxLength={10} onChange={(e) => setField('tinNumber', e.target.value)} placeholder="Taxpayer identification number" value={form.tinNumber ?? ''} />
+          </FieldRow>
+          <FieldRow label="Commercial registration number" htmlFor="settings-crn">
+            <Input id="settings-crn" maxLength={80} onChange={(e) => setField('commercialRegistrationNumber', e.target.value)} value={form.commercialRegistrationNumber ?? ''} />
+          </FieldRow>
+        </> : null}
+        {openSection === 'license' ? <>
+          <FieldRow label="Business license number" htmlFor="settings-license-number">
+            <Input id="settings-license-number" maxLength={80} onChange={(e) => setField('businessLicenseNumber', e.target.value)} value={form.businessLicenseNumber ?? ''} />
+          </FieldRow>
+          <div className="space-y-1.5">
+            <Label htmlFor="settings-license-until">License valid until</Label>
+            <Input id="settings-license-until" onChange={(e) => setField('licenseRenewedUntil', e.target.value)} type="date" value={form.licenseRenewedUntil ?? ''} />
+            <FieldDescription>The renewal validity date on your current business license. Ethiopian licenses require periodic renewal.</FieldDescription>
+          </div>
+        </> : null}
+        {openSection === 'contact' ? <>
+          <FieldRow label="Contact email" htmlFor="settings-contact-email">
+            <Input id="settings-contact-email" maxLength={320} onChange={(e) => setField('contactEmail', e.target.value)} type="email" value={form.contactEmail ?? ''} />
+          </FieldRow>
+          <FieldRow label="Contact phone" htmlFor="settings-contact-phone">
+            <Input id="settings-contact-phone" maxLength={20} onChange={(e) => setField('contactPhone', e.target.value)} type="tel" value={form.contactPhone ?? ''} />
+          </FieldRow>
+          <FieldRow label="Address" htmlFor="settings-address">
+            <Input id="settings-address" maxLength={300} onChange={(e) => setField('addressLine', e.target.value)} value={form.addressLine ?? ''} />
+          </FieldRow>
+          <FieldRow label="City" htmlFor="settings-city">
+            <Input id="settings-city" maxLength={120} onChange={(e) => setField('city', e.target.value)} value={form.city ?? ''} />
+          </FieldRow>
+          <FieldRow label="Subcity or woreda" htmlFor="settings-subcity">
+            <Input id="settings-subcity" maxLength={120} onChange={(e) => setField('subcity', e.target.value)} value={form.subcity ?? ''} />
+          </FieldRow>
+        </> : null}
         <div className="space-y-1.5">
           <Label htmlFor="settings-reason">Reason</Label>
           <Textarea
@@ -145,15 +304,56 @@ export default function SettingsRoute() {
     </GovernanceActionDialog>
   </MerchantPage>;
 
-  function confirmConfirmGuarded() {
-    if (!reasonValid || !name.trim()) return;
+  function setField(key: string, value: string) {
+    setForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function confirmGuarded() {
+    if (!reasonValid || !hasChanges) return;
     confirmUpdate();
   }
 }
 
-function changedFieldsLabel(currentName: string, currentDescription: string, nextName: string, nextDescription: string): string {
-  const changed: string[] = [];
-  if (nextName.trim() !== currentName) changed.push('Store name');
-  if (nextDescription.trim() !== currentDescription.trim()) changed.push('Description');
-  return changed.length ? changed.join(', ') : 'No changes yet';
+function FieldRow({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function normalizedChanged(key: string, formValue: string, settings: Record<string, unknown>): boolean {
+  const current = ((settings[key] as string | null) ?? '').trim();
+  return formValue.trim() !== current;
+}
+
+function businessFormLabel(value: string): string {
+  return BUSINESS_FORMS.find((form) => form.value === value)?.label ?? formatStatusLabel(value);
+}
+
+function fieldLabel(key: string): string {
+  const labels: Record<string, string> = {
+    name: 'Store name',
+    description: 'Description',
+    legalName: 'Legal business name',
+    businessForm: 'Business form',
+    tinNumber: 'TIN',
+    commercialRegistrationNumber: 'Commercial registration number',
+    businessLicenseNumber: 'License number',
+    licenseRenewedUntil: 'License valid until',
+    contactEmail: 'Contact email',
+    contactPhone: 'Contact phone',
+    addressLine: 'Address',
+    city: 'City',
+    subcity: 'Subcity or woreda',
+  };
+  return labels[key] ?? key;
+}
+
+function verificationVariant(status: string): 'success' | 'warning' | 'destructive' | 'neutral' {
+  if (status === 'verified') return 'success';
+  if (status === 'pending_review') return 'warning';
+  if (status === 'rejected') return 'destructive';
+  return 'neutral';
 }

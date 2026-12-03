@@ -13,6 +13,7 @@ export const queryKeys = {
   product: (tenantId: string, productId: string) =>
     [...queryKeys.catalog(tenantId), 'product', productId] as const,
   taxonomies: (tenantId: string) => [...queryKeys.catalog(tenantId), 'taxonomies'] as const,
+  merchant: (tenantId: string) => [...queryKeys.all, 'merchant', tenantId] as const,
   orders: (customerId: string) => [...queryKeys.all, 'orders', customerId] as const,
   order: (customerId: string, orderId: string) =>
     [...queryKeys.all, 'order', customerId, orderId] as const,

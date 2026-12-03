@@ -17,6 +17,22 @@ model Tenant {
   name                   String
   /// Tenant-owned storefront description shown in store profile settings.
   description            String?
+  /// Tenant-owned legal identity fields for Ethiopian merchant compliance.
+  /// Editable by the tenant with audit evidence; verification state is
+  /// platform-governed and resets when compliance fields change.
+  legalName                    String?
+  businessForm                 String?
+  tinNumber                    String?
+  commercialRegistrationNumber String?
+  businessLicenseNumber        String?
+  licenseRenewedUntil          DateTime?
+  contactEmail                 String?
+  contactPhone                 String?
+  addressLine                  String?
+  city                         String?
+  subcity                      String?
+  /// Platform-governed licensing verification state. Tenants never write it.
+  verificationStatus           String   @default("unverified")
   /// *
   ///    * Platform-governed tenant lifecycle status.
   ///    *

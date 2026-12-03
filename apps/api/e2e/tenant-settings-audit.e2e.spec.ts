@@ -155,4 +155,52 @@ describe('Tenant settings and audit API boundary E2E', () => {
       .set('authorization', `Bearer ${managerToken}`)
       .expect(404);
   });
+
+  it('resets verification on compliance edits, exports locked PDF evidence, and serves the public merchant profile', async () => {
+    await privileged.tenant.update({
+      where: { id: tenantA },
+      data: { verificationStatus: 'verified', tinNumber: '0011112223' },
+    });
+
+    const complianceEdit = await request(server)
+      .patch('/tenant/settings')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ tinNumber: '0011112224', reason: 'correcting the taxpayer identification digit' })
+      .expect(200);
+    expect(complianceEdit.body.settings.verificationStatus).toBe('unverified');
+
+    const auditRow = await privileged.tenantSettingsAudit.findFirst({
+      where: { tenantId: tenantA },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(auditRow?.changedKeys).toContain('verificationStatus');
+    expect(auditRow?.afterValues).toMatchObject({ verificationStatus: 'unverified' });
+
+    await privileged.tenant.update({ where: { id: tenantA }, data: { verificationStatus: 'verified' } });
+    const contactEdit = await request(server)
+      .patch('/tenant/settings')
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ contactPhone: '+251911000000', reason: 'updating the public business contact phone' })
+      .expect(200);
+    expect(contactEdit.body.settings.verificationStatus).toBe('verified');
+
+    const pdf = await request(server)
+      .get(`/tenant/audit/${encodeURIComponent(`settings:${auditRow!.id}`)}/export`)
+      .set('authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.body.length).toBeGreaterThan(1000);
+    expect(pdf.body.slice(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.body.includes(Buffer.from('/Encrypt'))).toBe(true);
+
+    const profile = await request(server).get(`/merchants/${tenantA}/profile`).expect(200);
+    expect(profile.body.tenantId).toBe(tenantA);
+    expect(profile.body.tinNumber).toBe('0011112224');
+    expect(profile.body.verificationStatus).toBe('verified');
+    expect(profile.body.memberSince).toBeDefined();
+
+    await request(server).get(`/merchants/${tenantB}/profile`).expect(200);
+    await privileged.tenant.update({ where: { id: tenantB }, data: { status: 'suspended' } });
+    await request(server).get(`/merchants/${tenantB}/profile`).expect(404);
+  });
 });
