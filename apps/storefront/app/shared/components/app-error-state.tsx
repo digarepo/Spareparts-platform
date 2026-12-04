@@ -1,3 +1,5 @@
+import { Button } from '@spareparts/ui';
+
 import { ApiError, ContractValidationError } from '../../lib/api';
 
 /**
@@ -34,13 +36,9 @@ export function AppErrorState({
         <p className="font-mono text-xs text-muted-foreground">Reference: {correlationId}</p>
       )}
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
+        <Button type="button" onClick={onRetry} className="mt-2">
           Try again
-        </button>
+        </Button>
       )}
     </div>
   );
