@@ -23,6 +23,7 @@ export default [
     route('checkout/success', 'routes/checkout-success.tsx'),
     route('checkout/failure', 'routes/checkout-failure.tsx'),
     route('account', 'routes/account.tsx'),
+    route('account/sign-up', 'routes/account-sign-up.tsx'),
     route('account/orders', 'routes/orders.tsx'),
     route('account/orders/:orderId', 'routes/order-detail.tsx'),
     route('account/notifications', 'routes/notifications.tsx'),

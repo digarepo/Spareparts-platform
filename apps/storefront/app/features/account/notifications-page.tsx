@@ -11,6 +11,7 @@ import { queryKeys } from '../../lib/query';
 import { AppErrorState } from '../../shared/components/app-error-state';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
+import { AccountAccessState } from './components/account-access-state';
 
 const TEMPLATE_LABELS: Record<string, string> = {
   order_confirmation: 'Order confirmation',
@@ -20,24 +21,21 @@ const TEMPLATE_LABELS: Record<string, string> = {
 
 /** Customer-owned outbound notification delivery history. */
 export function NotificationsPage() {
-  const { isAuthenticated, session } = useCustomer();
+  const { status, isAuthenticated, session } = useCustomer();
   const query = useQuery({
-    queryKey: queryKeys.notifications(session?.label ?? 'me'),
+    queryKey: queryKeys.notifications(session?.accountId ?? 'me'),
     enabled: isAuthenticated,
     queryFn: () => api.get<NotificationListView>('/notifications', {}, NotificationListViewSchema),
   });
 
   if (!isAuthenticated) {
     return (
-      <div className="mx-auto flex max-w-sm flex-col gap-3 py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">Sign in to see notifications</h1>
-        <p className="text-sm text-muted-foreground">
-          Order updates and notices are tied to your account.
-        </p>
-        <Button asChild className="mx-auto mt-2 min-h-11 sm:min-h-10">
-          <Link to={ROUTES.account}>Sign in</Link>
-        </Button>
-      </div>
+      <AccountAccessState
+        status={status}
+        next={ROUTES.notifications}
+        title="Sign in to see notifications"
+        body="Order updates and notices are tied to your account."
+      />
     );
   }
 

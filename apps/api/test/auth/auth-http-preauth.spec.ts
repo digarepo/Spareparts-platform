@@ -103,6 +103,7 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
         .post('/auth/register')
         .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer' });
       expect(res.status).toBe(409);
+      expect(res.body.error?.message).toBe('Registration could not be completed');
     });
   });
 
@@ -121,6 +122,7 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
         .post('/auth/login')
         .send({ email: EMAIL, password: 'WrongPassword1!', scopeCode: 'customer' });
       expect(res.status).toBe(401);
+      expect(res.body.error?.message).toBe('Invalid credentials');
     });
 
     it('rejects an unknown email', async () => {
@@ -128,6 +130,7 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
         .post('/auth/login')
         .send({ email: `nobody-${RUN}@example.com`, password: PASSWORD, scopeCode: 'customer' });
       expect(res.status).toBe(401);
+      expect(res.body.error?.message).toBe('Invalid credentials');
     });
 
     it('does not enumerate cross-scope accounts (customer creds, tenant scope)', async () => {
@@ -135,7 +138,8 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
         .post('/auth/login')
         .send({ email: EMAIL, password: PASSWORD, scopeCode: 'tenant', tenantId: 'tenant_x' });
       expect(res.status).toBe(401);
-      expect(res.body.message ?? '').not.toMatch(/tenant_x.*exists/i);
+      expect(res.body.error?.message).toBe('Invalid credentials');
+      expect(res.body.error?.message ?? '').not.toMatch(/tenant_x.*exists/i);
     });
   });
 

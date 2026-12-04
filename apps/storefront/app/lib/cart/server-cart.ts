@@ -1,4 +1,5 @@
-import { api, getStoredAccessToken } from '../api';
+import { api } from '../api';
+import { getActiveCustomerAccessToken } from '../auth/session-storage';
 import {
   CartSessionResponseSchema,
   CartValidationReportSchema,
@@ -58,7 +59,7 @@ function storageSet(key: string, value: string): void {
 export async function ensureCartSession(): Promise<string | null> {
   // Customer JWTs are the stronger identity; minting a guest token in that
   // context is unnecessary and the API intentionally returns no token.
-  if (getStoredAccessToken()) return null;
+  if (getActiveCustomerAccessToken()) return null;
 
   const existing = storageGet(SESSION_TOKEN_KEY);
   const expiry = storageGet(SESSION_EXPIRY_KEY);

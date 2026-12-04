@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { Button } from '@spareparts/ui';
 
-import { api, ApiError } from '../../lib/api';
+import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { OrderListViewSchema, type OrderListView } from '../../lib/contracts';
 import { formatDate, formatMoney } from '../../lib/format';
@@ -11,6 +11,7 @@ import { queryKeys } from '../../lib/query';
 import { AppErrorState } from '../../shared/components/app-error-state';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
+import { AccountAccessState } from './components/account-access-state';
 
 /**
  * Order history (STOREUI12-101).
@@ -20,23 +21,22 @@ import { ROUTES } from '../../shell/nav';
  * never a hard error.
  */
 export function OrdersPage() {
-  const { isAuthenticated, session } = useCustomer();
+  const { status, isAuthenticated, session } = useCustomer();
 
   const query = useQuery({
-    queryKey: queryKeys.orders(session?.label ?? 'me'),
+    queryKey: queryKeys.orders(session?.accountId ?? 'me'),
     enabled: isAuthenticated,
     queryFn: () => api.get<OrderListView>('/orders', {}, OrderListViewSchema),
   });
 
   if (!isAuthenticated) {
     return (
-      <div className="mx-auto flex max-w-sm flex-col gap-3 py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">Sign in to see your orders</h1>
-        <p className="text-sm text-muted-foreground">Order history is tied to your account.</p>
-        <Button asChild className="mx-auto mt-2">
-          <Link to={ROUTES.account}>Sign in</Link>
-        </Button>
-      </div>
+      <AccountAccessState
+        status={status}
+        next={ROUTES.orders}
+        title="Sign in to see your orders"
+        body="Order history is tied to your account."
+      />
     );
   }
 

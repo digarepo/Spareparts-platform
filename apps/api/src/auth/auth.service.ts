@@ -185,7 +185,7 @@ export class AuthService {
           ipAddress: params.ipAddress,
           userAgent: params.userAgent,
         });
-        throw new ConflictException('Email already registered');
+        throw new ConflictException('Registration could not be completed');
       }
 
       // Create identity, account, and credential atomically via the
@@ -399,7 +399,7 @@ export class AuthService {
           ipAddress: params.ipAddress,
           userAgent: params.userAgent,
         });
-        throw new UnauthorizedException('No account found for this scope');
+        throw new UnauthorizedException('Invalid credentials');
       }
 
       // Convert to domain models
@@ -511,7 +511,7 @@ export class AuthService {
         userAgent: params.userAgent,
       });
 
-      throw new UnauthorizedException('Login failed');
+      throw new UnauthorizedException('Invalid credentials');
     }
   }
 

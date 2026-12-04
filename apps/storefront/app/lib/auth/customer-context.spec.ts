@@ -11,7 +11,16 @@ describe('customer session validation', () => {
   it('accepts only validated customer-scoped sessions', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(response(200, { valid: true, user: { scope: 'customer' } })),
+      vi.fn().mockResolvedValue(
+        response(200, {
+          valid: true,
+          user: {
+            identityId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            accountId: '01ARZ3NDEKTSV4RRFFQ69G5FAX',
+            scope: 'customer',
+          },
+        }),
+      ),
     );
     await expect(validateCustomerAccessToken('token')).resolves.toBe(true);
   });
@@ -19,7 +28,16 @@ describe('customer session validation', () => {
   it('rejects valid tokens from another actor scope', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(response(200, { valid: true, user: { scope: 'tenant' } })),
+      vi.fn().mockResolvedValue(
+        response(200, {
+          valid: true,
+          user: {
+            identityId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            accountId: '01ARZ3NDEKTSV4RRFFQ69G5FAX',
+            scope: 'tenant',
+          },
+        }),
+      ),
     );
     await expect(validateCustomerAccessToken('token')).resolves.toBe(false);
   });

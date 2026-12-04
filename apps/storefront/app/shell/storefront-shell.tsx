@@ -102,6 +102,9 @@ export default function StorefrontShell() {
               <Link to={ROUTES.account} className="hover:text-foreground">
                 Sign in
               </Link>
+              <Link to={ROUTES.signUp} className="hover:text-foreground">
+                Create account
+              </Link>
               <Link to={ROUTES.orders} className="hover:text-foreground">
                 Orders
               </Link>

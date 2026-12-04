@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { Bell, ChevronRight, PackageSearch } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { Bell, ChevronRight, LoaderCircle, PackageSearch } from 'lucide-react';
 
-import { Button, Input, Label } from '@spareparts/ui';
-import { ApiError } from '../../lib/api';
+import { Button } from '@spareparts/ui';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
+import { safeInternalPath, signUpPathFor } from './auth-navigation';
+import { CustomerSignInForm } from './components/customer-sign-in-form';
 
 /**
  * Account entry (STOREUI12-100): optional sign-in.
@@ -15,12 +16,21 @@ import { ROUTES } from '../../shell/nav';
  * benefits only. Checkout remains available without it.
  */
 export function AccountPage() {
-  const { isAuthenticated, session, signIn, signOut } = useCustomer();
-  const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { status, isAuthenticated, session, signOut, retryAuthResolution } = useCustomer();
+  const [searchParams] = useSearchParams();
+  const [signingOut, setSigningOut] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const nextParam = searchParams.get('next');
+  const next = safeInternalPath(nextParam);
+
+  if (status === 'loading') {
+    return (
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
+        <LoaderCircle aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+        <p className="text-sm text-muted-foreground">Checking your session…</p>
+      </div>
+    );
+  }
 
   if (isAuthenticated && session) {
     return (
@@ -63,8 +73,19 @@ export function AccountPage() {
             );
           })}
         </nav>
-        <Button type="button" variant="outline" className="w-fit" onClick={signOut}>
-          Sign out
+        <Button
+          type="button"
+          variant="outline"
+          className="w-fit"
+          disabled={signingOut}
+          aria-busy={signingOut}
+          onClick={() => {
+            if (signingOut) return;
+            setSigningOut(true);
+            void signOut().finally(() => setSigningOut(false));
+          }}
+        >
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </Button>
       </div>
     );
@@ -80,64 +101,50 @@ export function AccountPage() {
         </p>
       </div>
 
-      <form
-        className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setSubmitting(true);
-          setError(null);
-          try {
-            await signIn(email, password);
-            await navigate(ROUTES.orders);
-          } catch (err) {
-            setError(
-              err instanceof ApiError && err.isUnauthorized
-                ? 'Wrong email or password.'
-                : 'Could not sign you in right now.',
-            );
-            setSubmitting(false);
-          }
-        }}
-      >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            className="min-h-11 sm:min-h-9"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            className="min-h-11 sm:min-h-9"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
+      {status === 'unavailable' ? (
+        <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-3">
+          <p className="text-sm text-foreground">
+            We could not check your session. You can continue shopping as a guest.
           </p>
-        )}
-        <Button type="submit" disabled={submitting} className="mt-1 min-h-11 sm:min-h-10">
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
-      <p className="text-center text-sm text-muted-foreground">
-        Shopping as a guest?{' '}
-        <Link to={ROUTES.cart} className="font-medium text-foreground underline underline-offset-4">
-          Continue to your cart
-        </Link>
-      </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            disabled={retrying}
+            onClick={() => {
+              if (retrying) return;
+              setRetrying(true);
+              void retryAuthResolution().finally(() => setRetrying(false));
+            }}
+          >
+            {retrying ? 'Checking…' : 'Try again'}
+          </Button>
+        </div>
+      ) : null}
+
+      <CustomerSignInForm next={next} />
+
+      <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
+        <p>
+          New here?{' '}
+          <Link
+            to={signUpPathFor(nextParam ?? undefined)}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Create an account
+          </Link>
+        </p>
+        <p>
+          Shopping as a guest?{' '}
+          <Link
+            to={ROUTES.cart}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Continue to your cart
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

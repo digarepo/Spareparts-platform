@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { normalizeApiError } from '../api';
+import { useCustomer } from '../auth/customer-context';
 import type { CartValidationReport, ServerCartView, SyncLineOutcome } from '../contracts';
 import type { CartLine, StaleLineDiff } from './cart-model';
 import {
@@ -23,6 +24,7 @@ import {
  *   without requiring a cart mutation.
  */
 export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey = 0) {
+  const { status: authStatus, session } = useCustomer();
   const [serverCart, setServerCart] = useState<ServerCartView | null>(null);
   const [validation, setValidation] = useState<CartValidationReport | null>(null);
   const [syncOutcomes, setSyncOutcomes] = useState<SyncLineOutcome[]>([]);
@@ -30,9 +32,25 @@ export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey
   const [syncError, setSyncError] = useState<unknown>(null);
   const [checking, setChecking] = useState(false);
   const syncQueue = useRef<Promise<void>>(Promise.resolve());
+  const authOwnerKey =
+    authStatus === 'authenticated' && session
+      ? `customer:${session.accountId}`
+      : authStatus === 'loading'
+        ? 'pending'
+        : 'guest';
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || authOwnerKey === 'pending') return;
+
+    if (lines.length === 0) {
+      setServerCart(null);
+      setValidation(null);
+      setSyncOutcomes([]);
+      setStaleDiffs([]);
+      setSyncError(null);
+      setChecking(false);
+      return;
+    }
 
     let cancelled = false;
     const snapshot = lines.map((line) => ({ ...line }));
@@ -70,7 +88,7 @@ export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey
     return () => {
       cancelled = true;
     };
-  }, [lines, hydrated, retryKey]);
+  }, [lines, hydrated, retryKey, authOwnerKey]);
 
   const unsyncedOutcomes = useMemo(
     () => syncOutcomes.filter((outcome) => outcome.outcome !== 'synced'),

@@ -1,5 +1,9 @@
 import type { z } from 'zod';
 
+import {
+  deactivateCustomerAccessToken,
+  getActiveCustomerAccessToken,
+} from '../auth/session-storage';
 import { API_BASE_URL } from './config';
 import { ApiError, ContractValidationError, normalizeApiError } from './errors';
 
@@ -16,38 +20,31 @@ import { ApiError, ContractValidationError, normalizeApiError } from './errors';
  */
 
 export type ActorKind = 'anonymous' | 'public' | 'customer' | 'tenant' | 'platform';
+export type AuthRecoveryOutcome = 'refreshed' | 'cleared' | 'unavailable';
+
+type UnauthorizedRecoveryHandler = () => Promise<AuthRecoveryOutcome>;
+
+let unauthorizedRecoveryHandler: UnauthorizedRecoveryHandler | null = null;
+
+export function setApiUnauthorizedRecoveryHandler(
+  handler: UnauthorizedRecoveryHandler | null,
+): () => void {
+  unauthorizedRecoveryHandler = handler;
+  return () => {
+    if (unauthorizedRecoveryHandler === handler) unauthorizedRecoveryHandler = null;
+  };
+}
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   tenantId?: string;
-  /** Customer access token — only set when the customer is signed in. */
-  accessToken?: string;
+  accessToken?: string | null;
   actorKind?: ActorKind;
   userId?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
-}
-
-const ACCESS_TOKEN_KEY = 'sf.accessToken';
-
-export function getStoredAccessToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(ACCESS_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredAccessToken(token: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (token) window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
-    else window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  } catch {
-    // storage unavailable — session simply won't persist
-  }
+  disableAuthRecovery?: boolean;
 }
 
 function createCorrelationId(): string {
@@ -60,18 +57,19 @@ async function request<T>(
   schema?: z.ZodType<T>,
 ): Promise<T> {
   const correlationId = createCorrelationId();
+  const token =
+    options.accessToken !== undefined ? options.accessToken : getActiveCustomerAccessToken();
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'x-correlation-id': correlationId,
-    'x-actor-kind': options.actorKind ?? (options.accessToken ? 'customer' : 'anonymous'),
+    'x-actor-kind': options.actorKind ?? (token ? 'customer' : 'anonymous'),
     'x-scope': 'customer',
     ...options.headers,
   };
 
   if (options.tenantId) headers['x-tenant-id'] = options.tenantId;
   if (options.userId) headers['x-user-id'] = options.userId;
-  const token = options.accessToken ?? getStoredAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -109,13 +107,43 @@ async function request<T>(
       // non-JSON error body — keep defaults
     }
 
-    throw new ApiError({
+    const error = new ApiError({
       status: response.status,
       code,
       message,
       correlationId: echoedCorrelationId,
       details,
     });
+
+    if (
+      response.status === 401 &&
+      token &&
+      !options.disableAuthRecovery &&
+      !path.startsWith('/auth/') &&
+      unauthorizedRecoveryHandler
+    ) {
+      deactivateCustomerAccessToken(token ?? undefined);
+      let outcome: AuthRecoveryOutcome;
+      try {
+        outcome = await unauthorizedRecoveryHandler();
+      } catch {
+        outcome = 'unavailable';
+      }
+
+      if (outcome !== 'unavailable') {
+        const retryOptions: RequestOptions = {
+          ...options,
+          accessToken: outcome === 'refreshed' ? undefined : null,
+          disableAuthRecovery: true,
+        };
+        if (!options.actorKind) {
+          retryOptions.actorKind = outcome === 'refreshed' ? 'customer' : 'anonymous';
+        }
+        return request<T>(path, retryOptions, schema);
+      }
+    }
+
+    throw error;
   }
 
   if (response.status === 204) {

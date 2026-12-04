@@ -1,15 +1,31 @@
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { z } from 'zod';
 
-import { api, getStoredAccessToken, setStoredAccessToken } from '../api';
+import { setApiUnauthorizedRecoveryHandler } from '../api';
+import {
+  loginCustomer,
+  logoutCustomer,
+  persistCustomerAuthResponse,
+  refreshCustomerSession,
+  registerCustomer,
+  resolveStoredCustomerSession,
+  type CustomerSessionProof,
+} from './customer-auth';
+import {
+  clearStoredCustomerAuthTokens,
+  deactivateCustomerAccessToken,
+  getStoredRefreshToken,
+  storedAccessTokenExpiryMs,
+} from './session-storage';
 
 /**
  * Optional customer auth (STOREUI12-005).
@@ -21,109 +37,197 @@ import { api, getStoredAccessToken, setStoredAccessToken } from '../api';
  *   saved details) only.
  */
 
-export interface CustomerSession {
-  accessToken: string;
-  /** Best-effort display name/email decoded from the JWT payload. */
+export type CustomerAuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable';
+
+export interface CustomerSession extends CustomerSessionProof {
   label?: string;
 }
 
 interface CustomerContextValue {
+  status: CustomerAuthStatus;
   session: CustomerSession | null;
   isAuthenticated: boolean;
+  isResolving: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signOut: () => void;
+  signUp: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  retryAuthResolution: () => Promise<void>;
+}
+
+interface CustomerAuthState {
+  status: CustomerAuthStatus;
+  session: CustomerSession | null;
 }
 
 const CustomerContext = createContext<CustomerContextValue | null>(null);
 
-const SignInResponseSchema = z.object({ accessToken: z.string().min(1) });
-const ValidateResponseSchema = z.object({
-  valid: z.boolean(),
-  user: z.object({ scope: z.string().optional() }).optional(),
-});
-
-/**
- * Validates a persisted customer token without blocking guest capability.
- *
- * @returns True only when the API confirms a customer-scoped session.
- */
-export async function validateCustomerAccessToken(token: string): Promise<boolean> {
-  try {
-    const result = await api.get(
-      '/auth/validate',
-      { accessToken: token, actorKind: 'customer' },
-      ValidateResponseSchema,
-    );
-    return result.valid && result.user?.scope === 'customer';
-  } catch {
-    return false;
-  }
-}
-
-function decodeJwtLabel(token: string): string | undefined {
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return undefined;
-    const decoded = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Record<
-      string,
-      unknown
-    >;
-    return (decoded.email as string) ?? (decoded.sub as string) ?? undefined;
-  } catch {
-    return undefined;
-  }
+export function clearCustomerPrivateQueries(queryClient: QueryClient): void {
+  queryClient.removeQueries({
+    predicate: (query) =>
+      query.queryKey[0] === 'sf' &&
+      (query.queryKey[1] === 'orders' ||
+        query.queryKey[1] === 'order' ||
+        query.queryKey[1] === 'notifications'),
+  });
 }
 
 export function CustomerProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<CustomerSession | null>(() => {
-    const token = getStoredAccessToken();
-    return token ? { accessToken: token, label: decodeJwtLabel(token) } : null;
-  });
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<CustomerAuthState>({ status: 'loading', session: null });
+  const accountIdRef = useRef<string | null>(null);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const response = await api.post(
-      '/auth/login',
-      { email, password, scopeCode: 'customer' },
-      { actorKind: 'anonymous' },
-      SignInResponseSchema,
+  const applyAuthenticatedProof = useCallback(
+    (proof: CustomerSessionProof, label?: string) => {
+      const previousAccountId = accountIdRef.current;
+      if (previousAccountId && previousAccountId !== proof.accountId) {
+        clearCustomerPrivateQueries(queryClient);
+      }
+      accountIdRef.current = proof.accountId;
+      setState((current) => ({
+        status: 'authenticated',
+        session: {
+          ...proof,
+          label:
+            label ??
+            (current.session?.accountId === proof.accountId ? current.session.label : undefined),
+        },
+      }));
+    },
+    [queryClient],
+  );
+
+  const clearLocalSession = useCallback(() => {
+    clearStoredCustomerAuthTokens();
+    accountIdRef.current = null;
+    clearCustomerPrivateQueries(queryClient);
+    setState({ status: 'unauthenticated', session: null });
+  }, [queryClient]);
+
+  const markAuthUnavailable = useCallback(() => {
+    deactivateCustomerAccessToken();
+    accountIdRef.current = null;
+    clearCustomerPrivateQueries(queryClient);
+    setState({ status: 'unavailable', session: null });
+  }, [queryClient]);
+
+  const completeAuthentication = useCallback(
+    (response: Parameters<typeof persistCustomerAuthResponse>[0], email: string) => {
+      clearCustomerPrivateQueries(queryClient);
+      applyAuthenticatedProof(persistCustomerAuthResponse(response), email);
+    },
+    [applyAuthenticatedProof, queryClient],
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      completeAuthentication(await loginCustomer(email, password), email);
+    },
+    [completeAuthentication],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      completeAuthentication(await registerCustomer(email, password), email);
+    },
+    [completeAuthentication],
+  );
+
+  const applyResolution = useCallback(
+    (resolution: Awaited<ReturnType<typeof resolveStoredCustomerSession>>) => {
+      if (resolution.status === 'authenticated') {
+        applyAuthenticatedProof(resolution.proof);
+      } else if (resolution.status === 'unavailable') {
+        markAuthUnavailable();
+      } else {
+        clearLocalSession();
+      }
+    },
+    [applyAuthenticatedProof, clearLocalSession, markAuthUnavailable],
+  );
+
+  const resolveAuth = useCallback(async () => {
+    setState((current) =>
+      current.status === 'authenticated' ? current : { status: 'loading', session: null },
     );
-    const token = response.accessToken;
-    setStoredAccessToken(token);
-    setSession({ accessToken: token, label: decodeJwtLabel(token) ?? email });
-  }, []);
+    try {
+      applyResolution(await resolveStoredCustomerSession());
+    } catch {
+      markAuthUnavailable();
+    }
+  }, [applyResolution, markAuthUnavailable]);
 
   useEffect(() => {
-    const token = session?.accessToken;
-    if (!token) return;
-    let cancelled = false;
-    void validateCustomerAccessToken(token).then((valid) => {
-      if (!cancelled && !valid) {
-        setStoredAccessToken(null);
-        setSession(null);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [session?.accessToken]);
+    const controller = new AbortController();
+    void resolveStoredCustomerSession(controller.signal)
+      .then((resolution) => {
+        if (!controller.signal.aborted) applyResolution(resolution);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) markAuthUnavailable();
+      });
+    return () => controller.abort();
+  }, [applyResolution, markAuthUnavailable]);
 
-  const signOut = useCallback(() => {
-    const token = getStoredAccessToken();
-    if (token) {
-      void api.post('/auth/logout', undefined, { accessToken: token }).catch(() => undefined);
+  const refreshSession = useCallback(async () => {
+    const result = await refreshCustomerSession();
+    if (result.status === 'refreshed') {
+      applyAuthenticatedProof(persistCustomerAuthResponse(result.response));
+    } else if (result.status === 'unauthenticated') {
+      clearLocalSession();
+    } else {
+      const expiryMs = storedAccessTokenExpiryMs();
+      if (expiryMs === null || expiryMs <= Date.now() + 5_000) markAuthUnavailable();
     }
-    setStoredAccessToken(null);
-    setSession(null);
-  }, []);
+    return result;
+  }, [applyAuthenticatedProof, clearLocalSession, markAuthUnavailable]);
+
+  useEffect(() => {
+    if (state.status !== 'authenticated') return;
+    const expiryMs = state.session?.accessTokenExpiresAtMs ?? storedAccessTokenExpiryMs();
+    if (expiryMs === null) return;
+    const delay = Math.max(0, expiryMs - Date.now() - 30_000);
+    const timer = window.setTimeout(() => {
+      void refreshSession();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [state.status, state.session?.accessTokenExpiresAtMs, refreshSession]);
+
+  useEffect(
+    () =>
+      setApiUnauthorizedRecoveryHandler(async () => {
+        const result = await refreshCustomerSession();
+        if (result.status === 'refreshed') {
+          applyAuthenticatedProof(persistCustomerAuthResponse(result.response));
+          return 'refreshed' as const;
+        }
+        if (result.status === 'unauthenticated') {
+          clearLocalSession();
+          return 'cleared' as const;
+        }
+        markAuthUnavailable();
+        return 'unavailable' as const;
+      }),
+    [applyAuthenticatedProof, clearLocalSession, markAuthUnavailable],
+  );
+
+  const signOut = useCallback(async () => {
+    const refreshToken = getStoredRefreshToken();
+    if (refreshToken) await logoutCustomer(refreshToken);
+    clearLocalSession();
+  }, [clearLocalSession]);
 
   const value = useMemo<CustomerContextValue>(
     () => ({
-      session,
-      isAuthenticated: session !== null,
+      status: state.status,
+      session: state.session,
+      isAuthenticated: state.status === 'authenticated' && state.session !== null,
+      isResolving: state.status === 'loading',
       signIn,
+      signUp,
       signOut,
+      retryAuthResolution: resolveAuth,
     }),
-    [session, signIn, signOut],
+    [state, signIn, signUp, signOut, resolveAuth],
   );
 
   return <CustomerContext.Provider value={value}>{children}</CustomerContext.Provider>;
@@ -134,3 +238,5 @@ export function useCustomer(): CustomerContextValue {
   if (!ctx) throw new Error('useCustomer must be used within CustomerProvider');
   return ctx;
 }
+
+export { validateCustomerAccessToken } from './customer-auth';

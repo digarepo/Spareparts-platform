@@ -1,9 +1,5 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
-
-import { Button } from '@spareparts/ui';
-
 import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { OrderViewSchema, type OrderView } from '../../lib/contracts';
@@ -16,6 +12,7 @@ import { PriceDisplay } from '../../shared/components/price-display';
 import { OrderStatusPill } from './components/order-status-pill';
 import { OrderTimeline } from './components/order-timeline';
 import { PaymentOutcomeTimeline } from './components/payment-outcome-timeline';
+import { AccountAccessState } from './components/account-access-state';
 
 /**
  * Order detail (STOREUI12-102): status, per-tenant lines, totals, timeline.
@@ -27,25 +24,32 @@ import { PaymentOutcomeTimeline } from './components/payment-outcome-timeline';
  *   UI shows a sign-in prompt instead of probing unauthenticated.
  */
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const { isAuthenticated, session } = useCustomer();
+  const { status, isAuthenticated, session } = useCustomer();
 
   const query = useQuery({
-    queryKey: queryKeys.order(session?.label ?? 'me', orderId),
+    queryKey: queryKeys.order(session?.accountId ?? 'me', orderId),
     enabled: isAuthenticated && Boolean(orderId),
     queryFn: () => api.get<OrderView>(`/orders/${orderId}`, {}, OrderViewSchema),
   });
 
+  const itemsByTenant = useMemo(() => {
+    const groups = new Map<string, OrderView['items']>();
+    for (const item of query.data?.items ?? []) {
+      const list = groups.get(item.tenantId) ?? [];
+      list.push(item);
+      groups.set(item.tenantId, list);
+    }
+    return [...groups.entries()];
+  }, [query.data?.items]);
+
   if (!isAuthenticated) {
     return (
-      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
-        <h1 className="text-xl font-semibold text-foreground">Sign in to view this order</h1>
-        <p className="text-sm text-muted-foreground">
-          Order details are private to the customer account that placed them.
-        </p>
-        <Button asChild className="mt-2 min-h-11 sm:min-h-10">
-          <Link to={ROUTES.account}>Sign in</Link>
-        </Button>
-      </div>
+      <AccountAccessState
+        status={status}
+        next={ROUTES.orderDetail(orderId)}
+        title="Sign in to view this order"
+        body="Order details are private to the customer account that placed them."
+      />
     );
   }
   if (query.isError) {
@@ -59,16 +63,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   }
 
   const order = query.data;
-
-  const itemsByTenant = useMemo(() => {
-    const groups = new Map<string, OrderView['items']>();
-    for (const item of order.items) {
-      const list = groups.get(item.tenantId) ?? [];
-      list.push(item);
-      groups.set(item.tenantId, list);
-    }
-    return [...groups.entries()];
-  }, [order.items]);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
