@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Package, Plus, Trash2 } from 'lucide-react';
 import { Button, Input } from '@spareparts/ui';
 
 import type { CartLine, StaleLineDiff } from '../../../lib/cart';
@@ -24,7 +24,7 @@ export function CartLineItem({
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <span aria-hidden>⚙</span>
+          <Package className="size-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{line.productName}</p>
@@ -51,9 +51,10 @@ export function CartLineItem({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 rounded-r-none"
+            className="min-h-9 min-w-9 rounded-r-none"
             aria-label={`Decrease quantity of ${line.productName}`}
             onClick={() => setQuantity(line.quantity - 1)}
+            disabled={line.quantity <= 1}
           >
             <Minus className="size-4" aria-hidden />
           </Button>
@@ -76,7 +77,7 @@ export function CartLineItem({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 rounded-l-none"
+            className="min-h-9 min-w-9 rounded-l-none"
             aria-label={`Increase quantity of ${line.productName}`}
             onClick={() => setQuantity(line.quantity + 1)}
           >
@@ -89,11 +90,12 @@ export function CartLineItem({
         />
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="sm"
           onClick={() => onRemove(line.lineId)}
-          className="text-muted-foreground hover:text-destructive"
+          className="min-h-9 px-3"
         >
+          <Trash2 className="size-4" aria-hidden />
           Remove
         </Button>
       </div>

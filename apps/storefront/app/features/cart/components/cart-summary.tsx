@@ -22,8 +22,10 @@ export function CartSummary({
   checking: boolean;
   hasStaleDiffs: boolean;
 }) {
+  const blocked = hasStaleDiffs || checking;
+
   return (
-    <div className="flex items-center justify-between rounded-lg border border-border bg-card p-4">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
       <div>
         <p className="text-sm text-muted-foreground">Cart subtotal</p>
         <p className="text-lg font-semibold tabular-nums text-foreground">
@@ -33,12 +35,18 @@ export function CartSummary({
           Taxes and delivery are confirmed at checkout.
         </p>
       </div>
-      <div className="flex flex-col items-end gap-1">
-        <Button asChild disabled={hasStaleDiffs || checking}>
-          <Link to={ROUTES.checkout}>{checking ? 'Checking prices…' : 'Proceed to checkout'}</Link>
-        </Button>
+      <div className="flex flex-col gap-2">
+        {blocked ? (
+          <Button type="button" disabled className="min-h-11 w-full text-sm sm:min-h-10">
+            {checking ? 'Checking prices...' : 'Proceed to checkout'}
+          </Button>
+        ) : (
+          <Button asChild className="min-h-11 w-full text-sm sm:min-h-10">
+            <Link to={ROUTES.checkout}>Proceed to checkout</Link>
+          </Button>
+        )}
         {hasStaleDiffs && (
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Review the changes above before checking out.
           </p>
         )}

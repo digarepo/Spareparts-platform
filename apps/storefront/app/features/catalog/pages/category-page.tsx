@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { AppErrorState } from '../../../shared/components/app-error-state';
 import { NotFoundState } from '../../../shared/components/not-found-state';
 import { useProducts, useTaxonomies } from '../hooks';
+import { toCatalogApiPage } from '../queries';
 import { ProductCard } from '../components/product-card';
 import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
 import { CategoryNav } from '../components/category-nav';
@@ -28,7 +29,7 @@ export function CategoryPage({ taxonomyId, page }: { taxonomyId: string; page: n
   const products = useProducts({
     status: 'published',
     taxonomyId,
-    page,
+    page: toCatalogApiPage(page),
     limit: PAGE_SIZE,
   });
 
@@ -75,12 +76,16 @@ export function CategoryPage({ taxonomyId, page }: { taxonomyId: string; page: n
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : sorted.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {sorted.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
-          <Pagination pageSize={PAGE_SIZE} resultCount={sorted.length} />
+          <Pagination
+            pageSize={PAGE_SIZE}
+            resultCount={sorted.length}
+            totalPages={products.data?.pagination?.totalPages}
+          />
         </>
       ) : (
         <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">

@@ -1,18 +1,20 @@
 import { Link, Outlet, useNavigation } from 'react-router';
-import { Moon, ShoppingCart, Sun, UserRound } from 'lucide-react';
-import { Badge, Button, useTheme } from '@spareparts/ui';
+import { ShoppingCart, UserRound } from 'lucide-react';
+import { Badge, Button } from '@spareparts/ui';
 
 import { useCart } from '../lib/cart';
 import { useCustomer } from '../lib/auth/customer-context';
 import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { SearchBox } from './search-box';
+import { ThemeToggle } from './theme-toggle';
 
-/** Responsive customer storefront shell (STOREUI12-021). */
+const actionLinkClass = 'min-h-10 px-3 text-sm sm:min-h-9';
+
+/** Customer storefront shell with commerce-first navigation, account access, and support footer. */
 export default function StorefrontShell() {
   const { itemCount } = useCart();
   const { isAuthenticated } = useCustomer();
   const navigation = useNavigation();
-  const { theme, setTheme } = useTheme();
   const footerLinks = STOREFRONT_ROUTE_INVENTORY.filter((route) => route.navigation === 'footer');
 
   return (
@@ -23,38 +25,39 @@ export default function StorefrontShell() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto grid container grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-          <Link to={ROUTES.home} className="text-lg font-semibold tracking-tight">
+
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+        <div className="container mx-auto grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
+          <Link to={ROUTES.home} className="text-lg font-semibold tracking-tight text-foreground">
             Spareparts
           </Link>
-          <div className="order-3 col-span-3 sm:order-2 sm:col-span-1 sm:px-4">
+
+          <div className="order-3 col-span-3 sm:order-2 sm:col-span-1 sm:px-4 lg:px-8">
             <SearchBox />
           </div>
+
           <nav
             aria-label="Storefront"
             className="order-2 col-start-3 flex items-center gap-1 sm:order-3"
           >
-            <Link
-              to={ROUTES.account}
-              className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent sm:h-9"
-            >
-              <UserRound className="size-4" aria-hidden />
-              <span className="hidden md:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
-            </Link>
-            <Link
-              to={ROUTES.cart}
-              aria-label={`Cart, ${itemCount} items`}
-              className="relative inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent sm:h-9"
-            >
-              <ShoppingCart className="size-4" aria-hidden />
-              <span className="hidden md:inline">Cart</span>
-              {itemCount > 0 && (
-                <Badge className="absolute right-0 top-0 h-5 min-w-5 rounded-full px-1 text-[0.625rem]">
-                  {itemCount}
-                </Badge>
-              )}
-            </Link>
+            <Button asChild variant="ghost" className={actionLinkClass}>
+              <Link to={ROUTES.account} aria-label={isAuthenticated ? 'Account' : 'Sign in'}>
+                <UserRound className="size-4" aria-hidden />
+                <span className="hidden md:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" className={`relative ${actionLinkClass}`}>
+              <Link to={ROUTES.cart} aria-label={`Cart, ${itemCount} items`}>
+                <ShoppingCart className="size-4" aria-hidden />
+                <span className="hidden md:inline">Cart</span>
+                {itemCount > 0 && (
+                  <Badge className="absolute right-0 top-0 h-5 min-w-5 rounded-full px-1 text-[0.625rem]">
+                    {itemCount}
+                  </Badge>
+                )}
+              </Link>
+            </Button>
+            <ThemeToggle />
           </nav>
         </div>
         {navigation.state !== 'idle' && (
@@ -65,23 +68,64 @@ export default function StorefrontShell() {
           />
         )}
       </header>
-      <main id="main-content" className="mx-auto w-full container flex-1 px-4 py-6 sm:px-6 lg:px-8">
+
+      <main id="main-content" className="container mx-auto w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <Outlet />
       </main>
-      <footer className="border-t">
-        <div className="mx-auto grid container gap-4 px-4 py-8 text-sm text-muted-foreground sm:grid-cols-3 sm:px-6 lg:px-8">
-          <p>Spareparts, automotive parts marketplace</p>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-2 sm:justify-center">
-            {footerLinks.map((route) => (
-              <Link key={route.id} to={route.path} className="hover:text-foreground">
-                {route.title}
+
+      <footer className="border-t bg-muted/30">
+        <div className="container mx-auto grid gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-foreground">Spareparts</p>
+            <p className="max-w-xs text-sm text-muted-foreground">
+              Automotive parts from verified sellers, with clear prices and explicit order
+              confirmation.
+            </p>
+          </div>
+          <nav aria-label="Shop" className="space-y-2 text-sm">
+            <p className="font-medium text-foreground">Shop</p>
+            <div className="grid gap-2 text-muted-foreground">
+              <Link to={ROUTES.home} className="hover:text-foreground">
+                Home
               </Link>
-            ))}
-            <Link to={ROUTES.orders} className="hover:text-foreground">
-              Orders
-            </Link>
+              <Link to={ROUTES.search} className="hover:text-foreground">
+                Search parts
+              </Link>
+              <Link to={ROUTES.cart} className="hover:text-foreground">
+                Cart
+              </Link>
+            </div>
           </nav>
-          <p className="sm:text-right">Prices include VAT where applicable.</p>
+          <nav aria-label="Account" className="space-y-2 text-sm">
+            <p className="font-medium text-foreground">Account</p>
+            <div className="grid gap-2 text-muted-foreground">
+              <Link to={ROUTES.account} className="hover:text-foreground">
+                Sign in
+              </Link>
+              <Link to={ROUTES.orders} className="hover:text-foreground">
+                Orders
+              </Link>
+              <Link to={ROUTES.notifications} className="hover:text-foreground">
+                Notifications
+              </Link>
+            </div>
+          </nav>
+          <nav aria-label="Support" className="space-y-2 text-sm">
+            <p className="font-medium text-foreground">Support</p>
+            <div className="grid gap-2 text-muted-foreground">
+              {footerLinks.map((route) => (
+                <Link key={route.id} to={route.path} className="hover:text-foreground">
+                  {route.title}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        </div>
+        <div className="border-t">
+          <div className="container mx-auto flex flex-col gap-1 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <p>Spareparts marketplace</p>
+            <p>Prices include VAT where applicable.</p>
+          </div>
         </div>
       </footer>
     </div>

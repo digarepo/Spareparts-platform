@@ -29,6 +29,18 @@ describe('storefront API client', () => {
     expect(headers.Authorization).toBe('Bearer token-1');
   });
 
+  it('sends JSON request bodies for PUT mutations', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.put('/example', { lines: [] }, {}, z.object({ ok: z.boolean() }));
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe(JSON.stringify({ lines: [] }));
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
   it('normalizes the API error envelope and preserves the echoed correlation reference', async () => {
     vi.stubGlobal(
       'fetch',

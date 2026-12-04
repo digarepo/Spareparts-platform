@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { DegradedBanner } from '../../../shared/components/degraded-banner';
 import { AppErrorState } from '../../../shared/components/app-error-state';
 import { useProducts, useTaxonomies } from '../hooks';
+import { toCatalogApiPage } from '../queries';
 import { ProductCard } from '../components/product-card';
 import { CategoryNav } from '../components/category-nav';
 import { SearchFilters } from '../components/search-filters';
@@ -33,7 +34,7 @@ export function SearchPage({ query }: { query: string }) {
     status: 'published',
     search: query || undefined,
     taxonomyId: category,
-    page,
+    page: toCatalogApiPage(page),
     limit: PAGE_SIZE,
   });
   const taxonomies = useTaxonomies();
@@ -78,12 +79,16 @@ export function SearchPage({ query }: { query: string }) {
         <p className="text-sm text-muted-foreground">Searching…</p>
       ) : results.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {results.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
-          <Pagination pageSize={PAGE_SIZE} resultCount={results.length} />
+          <Pagination
+            pageSize={PAGE_SIZE}
+            resultCount={results.length}
+            totalPages={products.data?.pagination?.totalPages}
+          />
         </>
       ) : (
         <EmptySearchState query={query} taxonomies={taxonomies.data?.taxonomies ?? []} />

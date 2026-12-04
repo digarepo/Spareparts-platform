@@ -4,7 +4,11 @@ import type { Route } from './+types/search';
 
 import { prefetchForRoute } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
-import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
+import {
+  productsQueryOptions,
+  taxonomiesQueryOptions,
+  toCatalogApiPage,
+} from '../features/catalog/queries';
 import { SearchPage } from '../features/catalog/pages/search-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 import { canonicalQueryString, canonicalStorefrontUrl, storefrontMetadata } from '../lib/seo';
@@ -39,7 +43,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       status: 'published',
       search: q || undefined,
       taxonomyId: category,
-      page,
+      page: toCatalogApiPage(page),
       limit: PAGE_SIZE,
     }),
     taxonomiesQueryOptions(tenantId),

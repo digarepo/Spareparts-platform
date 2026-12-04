@@ -4,7 +4,11 @@ import type { Route } from './+types/category';
 
 import { createStorefrontQueryClient, queryKeys } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
-import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
+import {
+  productsQueryOptions,
+  taxonomiesQueryOptions,
+  toCatalogApiPage,
+} from '../features/catalog/queries';
 import type { TaxonomyListView } from '../lib/contracts';
 import { CategoryPage } from '../features/catalog/pages/category-page';
 import { NotFoundState } from '../shared/components/not-found-state';
@@ -37,7 +41,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       productsQueryOptions(tenantId, {
         status: 'published',
         taxonomyId: params.categorySlug,
-        page,
+        page: toCatalogApiPage(page),
         limit: PAGE_SIZE,
       }),
     ),

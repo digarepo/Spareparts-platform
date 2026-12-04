@@ -1,18 +1,10 @@
 import { Link } from 'react-router';
+import { Button } from '@spareparts/ui';
 
 import type { TaxonomyView } from '../../../lib/contracts';
 import { ROUTES } from '../../../shell/nav';
 
-/**
- * Category navigation (STOREUI12-032).
- *
- * @remarks
- * - **Scope:** catalog discovery surfaces.
- * - **Invariants:** categories are the guaranteed fallback when search is
- *   degraded — this nav must never depend on search infrastructure.
- *   Only root-level taxonomies render as primary nav; children are shown
- *   via breadcrumbs on category pages.
- */
+/** Category fallback navigation independent of search infrastructure. */
 export function CategoryNav({
   taxonomies,
   activeId,
@@ -23,20 +15,21 @@ export function CategoryNav({
   if (taxonomies.length === 0) return null;
   return (
     <nav aria-label="Categories" className="flex flex-wrap gap-2">
-      {taxonomies.map((t) => (
-        <Link
-          key={t.id}
-          to={ROUTES.category(t.id)}
-          aria-current={t.id === activeId ? 'page' : undefined}
-          className={`inline-flex h-8 items-center rounded-full border px-3 text-sm ${
-            t.id === activeId
-              ? 'border-primary bg-accent text-foreground'
-              : 'border-border bg-card text-foreground hover:bg-accent'
-          }`}
-        >
-          {t.label}
-        </Link>
-      ))}
+      {taxonomies.map((taxonomy) => {
+        const active = taxonomy.id === activeId;
+        return (
+          <Button
+            key={taxonomy.id}
+            asChild
+            variant={active ? 'secondary' : 'outline'}
+            className="min-h-9 rounded-full px-4 text-sm"
+          >
+            <Link to={ROUTES.category(taxonomy.id)} aria-current={active ? 'page' : undefined}>
+              {taxonomy.label}
+            </Link>
+          </Button>
+        );
+      })}
     </nav>
   );
 }

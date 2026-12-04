@@ -35,6 +35,14 @@ export interface ProductFilters {
 
 const PUBLIC_OPTS = { actorKind: 'public' as const };
 
+/**
+ * Converts the storefront's one-based URL page to the public catalog API's
+ * zero-based page index.
+ */
+export function toCatalogApiPage(page: number): number {
+  return Math.max(0, Math.floor(page) - 1);
+}
+
 export function productsQueryOptions(tenantId: string | undefined, filters: ProductFilters = {}) {
   return queryOptions({
     queryKey: queryKeys.products(tenantId ?? 'marketplace', filters),

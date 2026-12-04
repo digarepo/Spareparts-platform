@@ -55,7 +55,7 @@ export function CartPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Cart{' '}
@@ -105,7 +105,7 @@ export function CartPage() {
           </div>
           <Button
             size="sm"
-            className="w-full sm:w-auto"
+            className="min-h-10 w-full sm:min-h-9 sm:w-auto"
             onClick={reconcile}
             disabled={!serverReady || checking}
           >

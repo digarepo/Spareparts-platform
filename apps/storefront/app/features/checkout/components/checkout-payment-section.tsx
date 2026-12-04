@@ -51,8 +51,14 @@ export function CheckoutPaymentSection({
               value={opt.value}
               checked={value === opt.value}
               onChange={() => onChange(opt.value)}
-              className="mt-0.5"
+              className="peer sr-only"
             />
+            <span
+              aria-hidden
+              className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-checked:border-primary peer-checked:[&>span]:scale-100"
+            >
+              <span className="size-2 scale-0 rounded-full bg-primary transition-transform" />
+            </span>
             <span>
               <span className="block font-medium text-foreground">{opt.label}</span>
               <span className="block text-xs text-muted-foreground">{opt.hint}</span>

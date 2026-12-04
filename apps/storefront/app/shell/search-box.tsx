@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Form, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Input } from '@spareparts/ui/components/ui/input';
+import { Button, Input } from '@spareparts/ui';
 
 import { api } from '../lib/api';
 import { ProductListViewSchema, type ProductListView } from '../lib/contracts';
@@ -98,14 +98,14 @@ export function SearchBox() {
               goToProduct(items[activeIndex].id);
             }
           }}
-          className="h-9 w-full max-w-md bg-transparent px-3 text-sm"
+          className="h-10 w-full bg-transparent px-3 text-sm sm:h-9"
         />
       </Form>
 
       {open && enabled && suggestions.isError && (
         <div
           role="status"
-          className="absolute left-0 top-full z-50 mt-1 w-full max-w-md rounded-md border border-border bg-popover px-3 py-2 text-xs text-muted-foreground shadow-md"
+          className="absolute left-0 top-full z-50 mt-1 w-full rounded-md border border-border bg-popover px-3 py-2 text-xs text-muted-foreground shadow-md"
         >
           Suggestions are unavailable. Press Enter to search normally.
         </div>
@@ -115,24 +115,25 @@ export function SearchBox() {
           id={listId}
           role="listbox"
           aria-label="Non-authoritative search suggestions"
-          className="absolute left-0 top-full z-50 mt-1 w-full max-w-md overflow-hidden rounded-md border border-border bg-popover shadow-md"
+          className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md"
         >
           <li className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
             Suggestions are discovery hints, not final availability.
           </li>
           {items.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === activeIndex}>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 id={`${listId}-${i}`}
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => goToProduct(p.id)}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
+                className={`h-auto w-full justify-start rounded-none px-3 py-2 text-left text-sm font-normal ${
                   i === activeIndex ? 'bg-accent text-foreground' : 'text-foreground'
                 }`}
               >
                 <span className="truncate">{p.name}</span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
