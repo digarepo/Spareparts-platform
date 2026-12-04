@@ -84,7 +84,7 @@ async function request<T>(
       signal: options.signal,
     });
   } catch (error) {
-    throw normalizeApiError(error);
+    throw normalizeApiError(error, undefined, correlationId);
   }
 
   const echoedCorrelationId = response.headers.get('x-correlation-id') ?? correlationId;
@@ -98,10 +98,12 @@ async function request<T>(
       const payload = await response.json();
       if (payload && typeof payload === 'object') {
         const p = payload as Record<string, unknown>;
-        if (typeof p.code === 'string') code = p.code;
-        if (typeof p.message === 'string') message = p.message;
-        else if (Array.isArray(p.message)) message = p.message.join(', ');
-        if ('details' in p) details = p.details;
+        const nested =
+          p.error && typeof p.error === 'object' ? (p.error as Record<string, unknown>) : p;
+        if (typeof nested.code === 'string') code = nested.code;
+        if (typeof nested.message === 'string') message = nested.message;
+        else if (Array.isArray(nested.message)) message = nested.message.join(', ');
+        if ('details' in nested) details = nested.details;
       }
     } catch {
       // non-JSON error body — keep defaults
