@@ -93,7 +93,7 @@ export function CartPage() {
       )}
 
       {staleDiffs.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-warning/40 bg-warning/10 p-3">
+        <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-foreground">
               {staleDiffs.length} line{staleDiffs.length === 1 ? '' : 's'} changed since you added
@@ -103,7 +103,12 @@ export function CartPage() {
               Review the differences below. Updating applies current prices and availability.
             </p>
           </div>
-          <Button size="sm" onClick={reconcile} disabled={!serverReady || checking}>
+          <Button
+            size="sm"
+            className="w-full sm:w-auto"
+            onClick={reconcile}
+            disabled={!serverReady || checking}
+          >
             Update my cart
           </Button>
         </div>
