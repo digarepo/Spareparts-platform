@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Bell, ChevronRight, PackageSearch } from 'lucide-react';
 
 import { Button, Input, Label } from '@spareparts/ui';
 import { ApiError } from '../../lib/api';
@@ -28,19 +29,39 @@ export function AccountPage() {
         <p className="text-sm text-muted-foreground">
           Signed in{session.label ? ` as ${session.label}` : ''}.
         </p>
-        <nav className="flex flex-col gap-2">
-          <Link
-            to={ROUTES.orders}
-            className="rounded-md border border-border bg-card px-4 py-3 text-sm text-foreground hover:bg-accent"
-          >
-            Order history
-          </Link>
-          <Link
-            to={ROUTES.notifications}
-            className="rounded-md border border-border bg-card px-4 py-3 text-sm text-foreground hover:bg-accent"
-          >
-            Notifications
-          </Link>
+        <nav className="flex flex-col gap-2" aria-label="Account sections">
+          {[
+            {
+              to: ROUTES.orders,
+              icon: PackageSearch,
+              title: 'Order history',
+              body: 'Track order status, seller fulfillment, and payment recovery.',
+            },
+            {
+              to: ROUTES.notifications,
+              icon: Bell,
+              title: 'Notifications',
+              body: 'Order updates and account notices when delivery is available.',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-foreground">{item.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.body}</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </Link>
+            );
+          })}
         </nav>
         <Button type="button" variant="outline" className="w-fit" onClick={signOut}>
           Sign out
@@ -60,7 +81,7 @@ export function AccountPage() {
       </div>
 
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
         onSubmit={async (e) => {
           e.preventDefault();
           setSubmitting(true);
@@ -82,6 +103,7 @@ export function AccountPage() {
           <Label htmlFor="email">Email</Label>
           <Input
             id="email"
+            className="min-h-11 sm:min-h-9"
             type="email"
             required
             autoComplete="email"
@@ -93,6 +115,7 @@ export function AccountPage() {
           <Label htmlFor="password">Password</Label>
           <Input
             id="password"
+            className="min-h-11 sm:min-h-9"
             type="password"
             required
             autoComplete="current-password"
@@ -105,10 +128,16 @@ export function AccountPage() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={submitting} className="mt-1 h-10">
+        <Button type="submit" disabled={submitting} className="mt-1 min-h-11 sm:min-h-10">
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
+      <p className="text-center text-sm text-muted-foreground">
+        Shopping as a guest?{' '}
+        <Link to={ROUTES.cart} className="font-medium text-foreground underline underline-offset-4">
+          Continue to your cart
+        </Link>
+      </p>
     </div>
   );
 }

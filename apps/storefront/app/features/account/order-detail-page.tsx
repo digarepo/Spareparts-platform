@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+
+import { Button } from '@spareparts/ui';
 
 import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { OrderViewSchema, type OrderView } from '../../lib/contracts';
 import { formatDate, formatMoney } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
+import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';
 import { NotFoundState } from '../../shared/components/not-found-state';
 import { PriceDisplay } from '../../shared/components/price-display';
@@ -32,7 +36,17 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   });
 
   if (!isAuthenticated) {
-    return <NotFoundState title="Sign in required" message="Sign in to view this order." />;
+    return (
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
+        <h1 className="text-xl font-semibold text-foreground">Sign in to view this order</h1>
+        <p className="text-sm text-muted-foreground">
+          Order details are private to the customer account that placed them.
+        </p>
+        <Button asChild className="mt-2 min-h-11 sm:min-h-10">
+          <Link to={ROUTES.account}>Sign in</Link>
+        </Button>
+      </div>
+    );
   }
   if (query.isError) {
     return <AppErrorState error={query.error} onRetry={() => query.refetch()} />;

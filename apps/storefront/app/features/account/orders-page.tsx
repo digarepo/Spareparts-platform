@@ -75,9 +75,12 @@ export function OrdersPage() {
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
-          No orders yet.
-        </p>
+        <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center">
+          <p className="text-sm text-muted-foreground">No orders yet.</p>
+          <Button asChild variant="outline" className="mt-4 min-h-11 sm:min-h-10">
+            <Link to={ROUTES.home}>Browse parts</Link>
+          </Button>
+        </div>
       )}
     </div>
   );

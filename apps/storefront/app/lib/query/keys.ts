@@ -15,6 +15,7 @@ export const queryKeys = {
   taxonomies: (tenantId: string) => [...queryKeys.catalog(tenantId), 'taxonomies'] as const,
   merchant: (tenantId: string) => [...queryKeys.all, 'merchant', tenantId] as const,
   orders: (customerId: string) => [...queryKeys.all, 'orders', customerId] as const,
+  notifications: (customerId: string) => [...queryKeys.all, 'notifications', customerId] as const,
   order: (customerId: string, orderId: string) =>
     [...queryKeys.all, 'order', customerId, orderId] as const,
 };

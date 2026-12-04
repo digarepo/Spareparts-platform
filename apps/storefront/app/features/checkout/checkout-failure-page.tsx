@@ -27,7 +27,7 @@ export function CheckoutFailurePage({
 }) {
   return (
     <div
-      className={`mx-auto flex ${paymentRequired ? 'max-w-2xl' : 'max-w-md'} flex-col items-center gap-4 py-16 text-center`}
+      className={`mx-auto flex ${paymentRequired ? 'max-w-2xl' : 'max-w-md'} flex-col items-center gap-4 py-10 text-center sm:py-16`}
     >
       <StatusPill status="failed" label="Payment didn't go through" />
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
@@ -45,11 +45,11 @@ export function CheckoutFailurePage({
           <PaymentRecoveryPanel orderIds={orderIds} />
         </div>
       )}
-      <div className="flex gap-2">
-        <Button asChild>
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <Button asChild className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.home}>Continue shopping</Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button asChild variant="outline" className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.cart}>Back to cart</Link>
         </Button>
       </div>

@@ -1,22 +1,31 @@
 import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Mail } from 'lucide-react';
 
+import { Button } from '@spareparts/ui';
+import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
-import { DegradedBanner } from '../../shared/components/degraded-banner';
+import { NotificationListViewSchema, type NotificationListView } from '../../lib/contracts';
+import { formatDateTime } from '../../lib/format';
+import { queryKeys } from '../../lib/query';
+import { AppErrorState } from '../../shared/components/app-error-state';
+import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 
-/**
- * Notification history (STOREUI12-103).
- *
- * @remarks
- * - **Scope:** customer account surface.
- * - **Authority:** notification delivery — this page is view-only and
- *   never treats notifications as business state.
- * - **Invariants:** the notifications API does not exist yet; the page
- *   renders an explicit empty state rather than fabricating entries.
- *   Authenticated-only — guests get a sign-in prompt.
- */
+const TEMPLATE_LABELS: Record<string, string> = {
+  order_confirmation: 'Order confirmation',
+  staff_invite: 'Account invitation',
+  tenant_lifecycle: 'Seller account update',
+};
+
+/** Customer-owned outbound notification delivery history. */
 export function NotificationsPage() {
-  const { isAuthenticated } = useCustomer();
+  const { isAuthenticated, session } = useCustomer();
+  const query = useQuery({
+    queryKey: queryKeys.notifications(session?.label ?? 'me'),
+    enabled: isAuthenticated,
+    queryFn: () => api.get<NotificationListView>('/notifications', {}, NotificationListViewSchema),
+  });
 
   if (!isAuthenticated) {
     return (
@@ -25,24 +34,68 @@ export function NotificationsPage() {
         <p className="text-sm text-muted-foreground">
           Order updates and notices are tied to your account.
         </p>
-        <Link
-          to={ROUTES.account}
-          className="mx-auto mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-        >
-          Sign in
-        </Link>
+        <Button asChild className="mx-auto mt-2 min-h-11 sm:min-h-10">
+          <Link to={ROUTES.account}>Sign in</Link>
+        </Button>
       </div>
     );
   }
 
+  if (query.isError) {
+    return <AppErrorState error={query.error} onRetry={() => query.refetch()} />;
+  }
+
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">Notifications</h1>
-      <DegradedBanner message="Notifications aren't delivered yet. Order status is always available on your orders page." />
-      <p className="rounded-lg border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
-        No notifications yet. When order updates arrive, they'll appear here with the event that
-        triggered them.
-      </p>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Notifications</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Delivery history for notifications sent to your account email. Order status remains
+          authoritative on the orders page.
+        </p>
+      </div>
+
+      {query.isPending ? (
+        <p className="text-sm text-muted-foreground">Loading notifications...</p>
+      ) : query.data && query.data.notifications.length > 0 ? (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {query.data.notifications.map((notification) => (
+            <li key={notification.id} className="flex items-start gap-3 px-4 py-3">
+              <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Mail className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-foreground">
+                    {TEMPLATE_LABELS[notification.template] ?? notification.template}
+                  </p>
+                  <StatusPill status={notification.status} />
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {notification.channel} ·{' '}
+                  <time dateTime={notification.createdAt}>
+                    {formatDateTime(notification.createdAt)}
+                  </time>
+                </p>
+                {notification.correlationId && (
+                  <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                    Reference: {notification.correlationId}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            No notifications have been sent to this account yet.
+          </p>
+          <Button asChild variant="outline" className="mt-4 min-h-11 sm:min-h-10">
+            <Link to={ROUTES.orders}>View orders</Link>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

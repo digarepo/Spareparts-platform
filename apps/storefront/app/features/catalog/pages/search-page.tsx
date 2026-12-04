@@ -6,6 +6,7 @@ import { AppErrorState } from '../../../shared/components/app-error-state';
 import { useProducts, useTaxonomies } from '../hooks';
 import { toCatalogApiPage } from '../queries';
 import { ProductCard } from '../components/product-card';
+import { ProductGridSkeleton } from '../components/product-grid-skeleton';
 import { CategoryNav } from '../components/category-nav';
 import { SearchFilters } from '../components/search-filters';
 import { SearchSort, type SearchSortValue } from '../components/search-sort';
@@ -76,13 +77,20 @@ export function SearchPage({ query }: { query: string }) {
       </div>
 
       {products.isPending ? (
-        <p className="text-sm text-muted-foreground">Searching…</p>
+        <ProductGridSkeleton />
       ) : results.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {results.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {products.data?.pagination?.total ?? results.length}{' '}
+              {(products.data?.pagination?.total ?? results.length) === 1 ? 'result' : 'results'}
+              {query ? ` for “${query}”` : ''}
+            </p>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {results.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
           </div>
           <Pagination
             pageSize={PAGE_SIZE}

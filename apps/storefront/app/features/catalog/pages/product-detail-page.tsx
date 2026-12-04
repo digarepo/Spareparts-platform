@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Minus, Package, Plus, ShoppingCart } from 'lucide-react';
+import {
+  ClipboardCheck,
+  Minus,
+  Package,
+  Plus,
+  ShieldCheck,
+  ShoppingCart,
+  Truck,
+} from 'lucide-react';
 
 import { Button, Input, toast } from '@spareparts/ui';
 import { useCart } from '../../../lib/cart';
@@ -9,7 +17,26 @@ import { formatMoney } from '../../../lib/format';
 import { AppErrorState } from '../../../shared/components/app-error-state';
 import { NotFoundState } from '../../../shared/components/not-found-state';
 import { StatusPill } from '../../../shared/components/status-pill';
-import { useProduct } from '../hooks';
+import { useProduct, useTaxonomies } from '../hooks';
+import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
+
+const DETAIL_ASSURANCES = [
+  {
+    icon: ShieldCheck,
+    title: 'Verified seller',
+    body: 'The seller completed marketplace onboarding before publishing.',
+  },
+  {
+    icon: ClipboardCheck,
+    title: 'Confirmed again',
+    body: 'Price and availability are checked before your order is placed.',
+  },
+  {
+    icon: Truck,
+    title: 'Seller fulfillment',
+    body: 'The seller confirms the order and arranges delivery with you.',
+  },
+] as const;
 
 /**
  * Product detail route: explicit variant and quantity selection followed by
@@ -17,9 +44,11 @@ import { useProduct } from '../hooks';
  */
 export function ProductDetailPage({ productId }: { productId: string }) {
   const { data, isPending, isError, error, refetch } = useProduct(productId);
+  const taxonomies = useTaxonomies();
   const { addLine } = useCart();
   const [selectedVariantId, setSelectedVariantId] = useState<string>();
   const [quantity, setQuantity] = useState(1);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [addedVariantId, setAddedVariantId] = useState<string>();
 
   const variants = useMemo(() => data?.variants ?? [], [data]);
@@ -33,6 +62,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
   useEffect(() => {
     setQuantity(1);
+    setSelectedImageIndex(0);
     setAddedVariantId(undefined);
   }, [selected?.id]);
 
@@ -44,6 +74,14 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
   const { product } = data;
   const sellerTenantId = product.tenantId;
+  const primaryTaxonomy = taxonomies.data?.taxonomies.find((taxonomy) =>
+    product.taxonomyIds?.includes(taxonomy.id),
+  );
+  const taxonomyTrail = primaryTaxonomy
+    ? buildTaxonomyTrail(taxonomies.data?.taxonomies ?? [], primaryTaxonomy.id)
+    : [];
+  const images = selected?.images ?? [];
+  const activeImage = images[selectedImageIndex] ?? images[0];
   const stockLimit =
     selected?.quantity !== undefined && selected.quantity > 0
       ? Math.min(selected.quantity, 99)
@@ -78,165 +116,219 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   };
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:gap-12">
-      <div className="overflow-hidden rounded-xl border border-border bg-muted">
-        {selected?.images?.[0]?.url ? (
-          <img
-            src={selected.images[0].url}
-            alt={selected.images[0].alt ?? product.name}
-            className="aspect-[4/3] h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex aspect-[4/3] items-center justify-center text-muted-foreground">
-            <Package className="size-12" aria-hidden />
-          </div>
-        )}
-      </div>
+    <div className="flex flex-col gap-5">
+      {primaryTaxonomy && <Breadcrumbs trail={taxonomyTrail} current={product.name} />}
 
-      <div className="flex flex-col gap-6">
-        <div className="space-y-2">
-          {product.tenantName && (
-            <p className="text-sm text-muted-foreground">{product.tenantName}</p>
-          )}
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            {product.name}
-          </h1>
-          {selected?.sku && (
-            <p className="font-mono text-xs text-muted-foreground">SKU {selected.sku}</p>
-          )}
-          {product.status !== 'published' && (
-            <StatusPill status={product.status} className="w-fit" />
-          )}
-        </div>
-
-        {product.description && (
-          <p className="text-sm leading-6 text-muted-foreground">{product.description}</p>
-        )}
-
-        {sellerTenantId ? (
-          <p className="text-sm text-muted-foreground">
-            Sold by{' '}
-            <Link
-              to={`/merchants/${sellerTenantId}`}
-              className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-            >
-              {product.tenantName ?? 'this merchant'}
-            </Link>
-          </p>
-        ) : null}
-
-        {variants.length > 0 && (
-          <fieldset className="space-y-3">
-            <legend className="text-sm font-medium text-foreground">Choose an option</legend>
-            <div className="flex flex-wrap gap-2">
-              {variants.map((variant) => {
-                const active = selected?.id === variant.id;
-                return (
-                  <Button
-                    key={variant.id}
-                    type="button"
-                    variant={active ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    aria-pressed={active}
-                    className="min-h-9 rounded-full px-4 text-sm"
-                  >
-                    {variant.name}
-                  </Button>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
-
-        <div className="space-y-1 rounded-lg border border-border bg-card p-4">
-          <div className="flex flex-wrap items-baseline gap-3">
-            {selected?.price !== undefined ? (
-              <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {formatMoney(selected.price)}
-              </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">Price unavailable</span>
-            )}
-            {selected?.quantity !== undefined && selected.quantity <= 5 && (
-              <span className="text-sm text-warning">
-                {selected.quantity === 0 ? 'Out of stock' : `Only ${selected.quantity} left`}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Final price and availability are confirmed again before checkout.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-2">
-            <label htmlFor="product-quantity" className="text-sm font-medium text-foreground">
-              Quantity
-            </label>
-            <div className="flex w-fit items-center gap-1 rounded-md border border-input bg-background p-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="min-h-9 min-w-9"
-                disabled={quantity <= 1}
-                onClick={() => changeQuantity(quantity - 1)}
-                aria-label="Decrease quantity"
-              >
-                <Minus className="size-4" aria-hidden />
-              </Button>
-              <Input
-                id="product-quantity"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                aria-label="Quantity"
-                value={String(quantity)}
-                onChange={(event) => {
-                  const digits = event.target.value.replace(/[^0-9]/g, '');
-                  if (digits) changeQuantity(Number(digits));
-                }}
-                className="h-9 w-14 border-0 text-center text-base shadow-none focus-visible:ring-1"
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:gap-12">
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-xl border border-border bg-muted">
+            {activeImage?.url ? (
+              <img
+                src={activeImage.url}
+                alt={activeImage.alt ?? product.name}
+                className="aspect-[4/3] h-full w-full object-cover"
               />
+            ) : (
+              <div className="flex aspect-[4/3] items-center justify-center text-muted-foreground">
+                <Package className="size-12" aria-hidden />
+              </div>
+            )}
+          </div>
+          {images.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Product images">
+              {images.map((image, index) => (
+                <Button
+                  key={`${image.url}-${index}`}
+                  type="button"
+                  variant="outline"
+                  aria-label={`Show product image ${index + 1}`}
+                  aria-pressed={index === selectedImageIndex}
+                  onClick={() => setSelectedImageIndex(index)}
+                  className={`h-auto w-20 shrink-0 overflow-hidden p-1 ${
+                    index === selectedImageIndex ? 'border-primary' : ''
+                  }`}
+                >
+                  <img
+                    src={image.url}
+                    alt=""
+                    className="aspect-square w-full rounded-sm object-cover"
+                    loading="lazy"
+                  />
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <div className="space-y-2">
+            {product.tenantName && (
+              <p className="text-sm text-muted-foreground">{product.tenantName}</p>
+            )}
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {product.name}
+            </h1>
+            {selected?.sku && (
+              <p className="font-mono text-xs text-muted-foreground">SKU {selected.sku}</p>
+            )}
+            {product.status !== 'published' && (
+              <StatusPill status={product.status} className="w-fit" />
+            )}
+          </div>
+
+          {product.description && (
+            <p className="text-sm leading-6 text-muted-foreground">{product.description}</p>
+          )}
+
+          {sellerTenantId ? (
+            <p className="text-sm text-muted-foreground">
+              Sold by{' '}
+              <Link
+                to={`/merchants/${sellerTenantId}`}
+                className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+              >
+                {product.tenantName ?? 'this merchant'}
+              </Link>
+            </p>
+          ) : null}
+
+          {variants.length > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-foreground">Choose an option</legend>
+              <div className="flex flex-wrap gap-2">
+                {variants.map((variant) => {
+                  const active = selected?.id === variant.id;
+                  return (
+                    <Button
+                      key={variant.id}
+                      type="button"
+                      variant={active ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setSelectedVariantId(variant.id)}
+                      aria-pressed={active}
+                      className="min-h-9 rounded-full px-4 text-sm"
+                    >
+                      {variant.name}
+                    </Button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="space-y-1 rounded-lg border border-border bg-card p-4">
+            <div className="flex flex-wrap items-baseline gap-3">
+              {selected?.price !== undefined ? (
+                <span className="text-2xl font-semibold tabular-nums text-foreground">
+                  {formatMoney(selected.price)}
+                </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">Price unavailable</span>
+              )}
+              {selected?.quantity !== undefined && selected.quantity <= 5 && (
+                <span className="text-sm text-warning">
+                  {selected.quantity === 0 ? 'Out of stock' : `Only ${selected.quantity} left`}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Final price and availability are confirmed again before checkout.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="space-y-2">
+              <label htmlFor="product-quantity" className="text-sm font-medium text-foreground">
+                Quantity
+              </label>
+              <div className="flex w-fit items-center gap-1 rounded-md border border-input bg-background p-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="min-h-9 min-w-9"
+                  disabled={quantity <= 1}
+                  onClick={() => changeQuantity(quantity - 1)}
+                  aria-label="Decrease quantity"
+                >
+                  <Minus className="size-4" aria-hidden />
+                </Button>
+                <Input
+                  id="product-quantity"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  aria-label="Quantity"
+                  value={String(quantity)}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/[^0-9]/g, '');
+                    if (digits) changeQuantity(Number(digits));
+                  }}
+                  className="h-9 w-14 border-0 text-center text-base shadow-none focus-visible:ring-1"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="min-h-9 min-w-9"
+                  disabled={quantity >= stockLimit}
+                  onClick={() => changeQuantity(quantity + 1)}
+                  aria-label="Increase quantity"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-2 sm:flex-row">
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                className="min-h-9 min-w-9"
-                disabled={quantity >= stockLimit}
-                onClick={() => changeQuantity(quantity + 1)}
-                aria-label="Increase quantity"
+                size="lg"
+                disabled={!purchasable || !selected}
+                onClick={addSelectedLine}
+                className="min-h-11 flex-1 text-sm sm:min-h-10"
               >
-                <Plus className="size-4" aria-hidden />
+                <ShoppingCart className="size-4" aria-hidden />
+                {addedVariantId === selected?.id ? 'Added to cart' : 'Add to cart'}
               </Button>
+              {addedVariantId === selected?.id && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="lg"
+                  className="min-h-11 text-sm sm:min-h-10"
+                >
+                  <Link to="/cart">View cart</Link>
+                </Button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col gap-2 sm:flex-row">
-            <Button
-              type="button"
-              size="lg"
-              disabled={!purchasable || !selected}
-              onClick={addSelectedLine}
-              className="min-h-11 flex-1 text-sm sm:min-h-10"
-            >
-              <ShoppingCart className="size-4" aria-hidden />
-              {addedVariantId === selected?.id ? 'Added to cart' : 'Add to cart'}
-            </Button>
-            {addedVariantId === selected?.id && (
-              <Button asChild variant="outline" size="lg" className="min-h-11 text-sm sm:min-h-10">
-                <Link to="/cart">View cart</Link>
-              </Button>
-            )}
+          {!purchasable && (
+            <p className="text-sm text-muted-foreground">
+              This option cannot be purchased right now.
+            </p>
+          )}
+
+          <div className="grid gap-3 border-t border-border pt-5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            {DETAIL_ASSURANCES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className="flex items-start gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-medium text-foreground">{item.title}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                      {item.body}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
-
-        {!purchasable && (
-          <p className="text-sm text-muted-foreground">
-            This option cannot be purchased right now.
-          </p>
-        )}
       </div>
     </div>
   );

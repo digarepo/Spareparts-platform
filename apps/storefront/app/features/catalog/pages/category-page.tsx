@@ -6,6 +6,7 @@ import { NotFoundState } from '../../../shared/components/not-found-state';
 import { useProducts, useTaxonomies } from '../hooks';
 import { toCatalogApiPage } from '../queries';
 import { ProductCard } from '../components/product-card';
+import { ProductGridSkeleton } from '../components/product-grid-skeleton';
 import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
 import { CategoryNav } from '../components/category-nav';
 import { SearchSort, type SearchSortValue } from '../components/search-sort';
@@ -73,13 +74,20 @@ export function CategoryPage({ taxonomyId, page }: { taxonomyId: string; page: n
       {children.length > 0 && <CategoryNav taxonomies={children} activeId={taxonomy?.id} />}
 
       {products.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <ProductGridSkeleton />
       ) : sorted.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {sorted.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {products.data?.pagination?.total ?? sorted.length}{' '}
+              {(products.data?.pagination?.total ?? sorted.length) === 1 ? 'part' : 'parts'} in this
+              category
+            </p>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {sorted.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
           </div>
           <Pagination
             pageSize={PAGE_SIZE}

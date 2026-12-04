@@ -215,7 +215,9 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }),
     } as any;
 
-    checkoutService = new CheckoutService(orderService, cartRepository, idempotencyService);
+    checkoutService = new CheckoutService(orderService, cartRepository, idempotencyService, {
+      send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'mail-event-1' }),
+    } as any);
 
     // Create test tenants
     tenant1 = await adminPrisma.tenant.create({

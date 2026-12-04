@@ -10,6 +10,7 @@ import { CartRepository } from '../orders/repositories/cart.repository';
 import { CreateOrderCommand } from '../orders/dto/commands/create-order.command';
 import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
+import { MailService } from '../../mail/mail.service';
 
 /**
  * Checkout service with idempotent cart-to-order conversion.
@@ -35,6 +36,7 @@ export class CheckoutService {
     private readonly orderService: OrderService,
     private readonly cartRepository: CartRepository,
     private readonly idempotencyService: IdempotencyService,
+    private readonly mailService: MailService,
   ) {}
 
   /**
@@ -165,6 +167,26 @@ export class CheckoutService {
         await this.idempotencyService.saveSuccessReference(operationKey, {
           type: 'order',
           id: order.id,
+        });
+      }
+
+      const contactEmail = checkoutData.metadata?.['contactEmail'];
+      if (typeof contactEmail === 'string' && contactEmail.includes('@')) {
+        await this.mailService.send({
+          template: 'order_confirmation',
+          correlationId: order.id,
+          message: {
+            to: contactEmail,
+            subject: `Order ${order.id} received`,
+            text: [
+              'Your order has been received.',
+              '',
+              `Order reference: ${order.id}`,
+              `Total: ETB ${order.totals.totalAmount}`,
+              '',
+              'The seller will confirm availability and arrange delivery. Payment failure does not cancel this order.',
+            ].join('\n'),
+          },
         });
       }
 
