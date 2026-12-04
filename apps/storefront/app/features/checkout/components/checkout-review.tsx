@@ -53,10 +53,13 @@ export function CheckoutReview({
 
       <div className="border-t border-border pt-3">
         <p className="flex justify-between text-sm font-semibold text-foreground">
-          <span>Total (before tax & delivery)</span>
+          <span>Total before tax and delivery</span>
           <PriceDisplay amount={subtotal} />
         </p>
       </div>
+      <p className="text-xs text-muted-foreground">
+        The server validates this snapshot again immediately before you place the order.
+      </p>
     </section>
   );
 }
