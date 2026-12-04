@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { z } from 'zod';
 
 import { api, getStoredAccessToken, setStoredAccessToken } from '../api';
 
@@ -27,6 +36,30 @@ interface CustomerContextValue {
 
 const CustomerContext = createContext<CustomerContextValue | null>(null);
 
+const SignInResponseSchema = z.object({ accessToken: z.string().min(1) });
+const ValidateResponseSchema = z.object({
+  valid: z.boolean(),
+  user: z.object({ scope: z.string().optional() }).optional(),
+});
+
+/**
+ * Validates a persisted customer token without blocking guest capability.
+ *
+ * @returns True only when the API confirms a customer-scoped session.
+ */
+export async function validateCustomerAccessToken(token: string): Promise<boolean> {
+  try {
+    const result = await api.get(
+      '/auth/validate',
+      { accessToken: token, actorKind: 'customer' },
+      ValidateResponseSchema,
+    );
+    return result.valid && result.user?.scope === 'customer';
+  } catch {
+    return false;
+  }
+}
+
 function decodeJwtLabel(token: string): string | undefined {
   try {
     const payload = token.split('.')[1];
@@ -48,15 +81,31 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   });
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const response = await api.post<{ accessToken: string }>(
+    const response = await api.post(
       '/auth/login',
       { email, password, scopeCode: 'customer' },
       { actorKind: 'anonymous' },
+      SignInResponseSchema,
     );
     const token = response.accessToken;
     setStoredAccessToken(token);
     setSession({ accessToken: token, label: decodeJwtLabel(token) ?? email });
   }, []);
+
+  useEffect(() => {
+    const token = session?.accessToken;
+    if (!token) return;
+    let cancelled = false;
+    void validateCustomerAccessToken(token).then((valid) => {
+      if (!cancelled && !valid) {
+        setStoredAccessToken(null);
+        setSession(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.accessToken]);
 
   const signOut = useCallback(() => {
     const token = getStoredAccessToken();
