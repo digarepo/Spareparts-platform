@@ -10,6 +10,10 @@ import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
  * - **Invariants:** guest checkout requires an email so the platform can
  *   reach the customer about their order — optional auth never blocks.
  */
+export function hasEmailFormat(email: string): boolean {
+  return /^\S+@\S+\.\S+$/.test(email.trim());
+}
+
 export interface ContactFields {
   fullName: string;
   email: string;
@@ -24,11 +28,16 @@ export function CheckoutContactForm({
   onChange: (patch: Partial<ContactFields>) => void;
 }) {
   const [phoneTouched, setPhoneTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const phoneResult = EthiopianPhoneSchema.safeParse(values.phone);
   const phoneError =
     phoneTouched && !phoneResult.success ? phoneResult.error.issues[0]?.message : undefined;
+  const emailError =
+    emailTouched && values.email.trim() !== '' && !hasEmailFormat(values.email)
+      ? 'Enter a valid email address.'
+      : undefined;
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <legend className="text-sm font-semibold text-foreground">Contact</legend>
       <p className="text-xs text-muted-foreground">We'll use this to reach you about your order.</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -38,6 +47,7 @@ export function CheckoutContactForm({
             id="fullName"
             required
             autoComplete="name"
+            className="min-h-11 sm:min-h-9"
             value={values.fullName}
             onChange={(e) => onChange({ fullName: e.target.value })}
           />
@@ -52,6 +62,7 @@ export function CheckoutContactForm({
             aria-invalid={Boolean(phoneError)}
             aria-describedby={phoneError ? 'phone-error' : 'phone-hint'}
             onBlur={() => setPhoneTouched(true)}
+            className="min-h-11 sm:min-h-9"
             value={values.phone}
             onChange={(e) => onChange({ phone: e.target.value })}
           />
@@ -73,8 +84,17 @@ export function CheckoutContactForm({
           autoComplete="email"
           placeholder="you@example.com"
           value={values.email}
+          aria-invalid={Boolean(emailError)}
+          aria-describedby={emailError ? 'email-error' : undefined}
+          onBlur={() => setEmailTouched(true)}
           onChange={(e) => onChange({ email: e.target.value })}
+          className="min-h-11 sm:min-h-9"
         />
+        {emailError && (
+          <p id="email-error" role="alert" className="text-xs text-destructive">
+            {emailError}
+          </p>
+        )}
       </div>
     </fieldset>
   );

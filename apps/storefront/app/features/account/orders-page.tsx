@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
+import { Button } from '@spareparts/ui';
+
 import { api, ApiError } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { OrderListViewSchema, type OrderListView } from '../../lib/contracts';
@@ -31,12 +33,9 @@ export function OrdersPage() {
       <div className="mx-auto flex max-w-sm flex-col gap-3 py-16 text-center">
         <h1 className="text-xl font-semibold text-foreground">Sign in to see your orders</h1>
         <p className="text-sm text-muted-foreground">Order history is tied to your account.</p>
-        <Link
-          to={ROUTES.account}
-          className="mx-auto mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-        >
-          Sign in
-        </Link>
+        <Button asChild className="mx-auto mt-2">
+          <Link to={ROUTES.account}>Sign in</Link>
+        </Button>
       </div>
     );
   }
@@ -56,7 +55,7 @@ export function OrdersPage() {
             <li key={order.id}>
               <Link
                 to={ROUTES.orderDetail(order.id)}
-                className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-accent"
+                className="flex min-h-16 items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <div className="min-w-0">
                   <p className="truncate font-mono text-xs text-muted-foreground">{order.id}</p>
@@ -65,7 +64,7 @@ export function OrdersPage() {
                     {order.items.length === 1 ? 'item' : 'items'}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
                   <StatusPill status={order.statusLabel} />
                   <span className="text-sm font-medium tabular-nums text-foreground">
                     {formatMoney(order.totals.totalAmount)}

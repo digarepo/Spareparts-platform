@@ -1,14 +1,9 @@
+import { Badge } from '@spareparts/ui';
+
 import type { TenantCartGroup } from '../../../lib/cart';
 import { PriceDisplay } from '../../../shared/components/price-display';
 
-/**
- * Review step — final totals before commitment (STOREUI12-034/007).
- *
- * @remarks
- * - **Scope:** checkout feature.
- * - **Invariants:** per-tenant breakdown is explicit so the customer sees
- *   every seller obligation before placing the order.
- */
+/** Final per-seller order review shown before the explicit order commitment. */
 export function CheckoutReview({
   groups,
   itemCount,
@@ -21,45 +16,68 @@ export function CheckoutReview({
   return (
     <section
       aria-label="Order review"
-      className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+      className="overflow-hidden rounded-xl border border-border bg-card"
     >
-      <h2 className="text-sm font-semibold text-foreground">
-        Order review: {itemCount} {itemCount === 1 ? 'item' : 'items'}
-      </h2>
+      <header className="border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold text-foreground">Order summary</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {itemCount} {itemCount === 1 ? 'item' : 'items'} from {groups.length}{' '}
+          {groups.length === 1 ? 'seller' : 'sellers'}
+        </p>
+      </header>
 
-      <ul className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4 px-4 py-4">
         {groups.map((group) => (
-          <li key={group.tenantId}>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {group.tenantName ?? 'Seller'}
-            </p>
-            <ul className="mt-1 space-y-1">
+          <section key={group.tenantId} aria-label={`Items from ${group.tenantName ?? 'seller'}`}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h3 className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {group.tenantName ?? 'Seller'}
+              </h3>
+              <Badge variant="outline" className="shrink-0 font-normal">
+                {group.lines.length} {group.lines.length === 1 ? 'line' : 'lines'}
+              </Badge>
+            </div>
+            <ul className="space-y-2">
               {group.lines.map((line) => (
-                <li key={line.lineId} className="flex justify-between gap-2 text-sm">
-                  <span className="min-w-0 truncate text-foreground">
-                    {line.quantity} × {line.productName}
-                  </span>
+                <li key={line.lineId} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="flex min-w-0 gap-2">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
+                      {line.quantity}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{line.productName}</p>
+                      <p className="truncate text-xs text-muted-foreground">{line.variantName}</p>
+                    </div>
+                  </div>
                   <PriceDisplay amount={line.observedUnitPrice * line.quantity} muted />
                 </li>
               ))}
             </ul>
-            <p className="mt-1 flex justify-between text-xs text-muted-foreground">
+            <p className="mt-2 flex justify-between border-t border-dashed border-border pt-2 text-xs text-muted-foreground">
               <span>Seller subtotal</span>
               <PriceDisplay amount={group.subtotal} muted />
             </p>
-          </li>
+          </section>
         ))}
-      </ul>
+      </div>
 
-      <div className="border-t border-border pt-3">
-        <p className="flex justify-between text-sm font-semibold text-foreground">
+      <footer className="space-y-2 border-t border-border bg-muted/30 px-4 py-4">
+        <p className="flex justify-between text-sm text-muted-foreground">
+          <span>Subtotal</span>
+          <PriceDisplay amount={subtotal} muted />
+        </p>
+        <p className="flex justify-between text-sm text-muted-foreground">
+          <span>Taxes and delivery</span>
+          <span>Calculated before order placement</span>
+        </p>
+        <p className="flex justify-between border-t border-border pt-2 text-base font-semibold text-foreground">
           <span>Total before tax and delivery</span>
           <PriceDisplay amount={subtotal} />
         </p>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        The server validates this snapshot again immediately before you place the order.
-      </p>
+        <p className="text-xs leading-5 text-muted-foreground">
+          The server validates price and availability again immediately before your order is placed.
+        </p>
+      </footer>
     </section>
   );
 }

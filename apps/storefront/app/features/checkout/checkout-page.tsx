@@ -14,7 +14,11 @@ import {
 } from '../../lib/cart';
 import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';
-import { CheckoutContactForm, type ContactFields } from './components/checkout-contact-form';
+import {
+  CheckoutContactForm,
+  hasEmailFormat,
+  type ContactFields,
+} from './components/checkout-contact-form';
 import { CheckoutPaymentSection, type PaymentMethod } from './components/checkout-payment-section';
 import { CheckoutReview } from './components/checkout-review';
 import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
@@ -61,7 +65,7 @@ export function CheckoutPage() {
 
   const contactValid =
     contact.fullName.trim().length > 0 &&
-    contact.email.trim().length > 0 &&
+    hasEmailFormat(contact.email) &&
     EthiopianPhoneSchema.safeParse(contact.phone).success;
   const shippingValid =
     shipping.street.trim().length > 0 &&
@@ -175,7 +179,7 @@ export function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-col gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Checkout</h1>
         <CheckoutStepper current={step} />
@@ -212,8 +216,12 @@ export function CheckoutPage() {
                 values={contact}
                 onChange={(patch) => setContact((prev) => ({ ...prev, ...patch }))}
               />
-              <div className="flex justify-end">
-                <Button disabled={!contactValid} onClick={() => setStep('shipping')}>
+              <div className="flex sm:justify-end">
+                <Button
+                  disabled={!contactValid}
+                  onClick={() => setStep('shipping')}
+                  className="min-h-11 w-full text-sm sm:min-h-10 sm:w-auto"
+                >
                   Continue to shipping
                 </Button>
               </div>
@@ -226,11 +234,19 @@ export function CheckoutPage() {
                 values={shipping}
                 onChange={(patch) => setShipping((prev) => ({ ...prev, ...patch }))}
               />
-              <div className="flex justify-between">
-                <Button variant="outline" onClick={() => setStep('contact')}>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep('contact')}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Back
                 </Button>
-                <Button disabled={!shippingValid} onClick={() => setStep('review')}>
+                <Button
+                  disabled={!shippingValid}
+                  onClick={() => setStep('review')}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Review order
                 </Button>
               </div>
@@ -240,8 +256,13 @@ export function CheckoutPage() {
           {step === 'review' && (
             <>
               <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
-              <div className="flex justify-between">
-                <Button variant="outline" onClick={() => setStep('shipping')} disabled={submitting}>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep('shipping')}
+                  disabled={submitting}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Back
                 </Button>
                 <Button
@@ -253,6 +274,7 @@ export function CheckoutPage() {
                     hasDiffs ||
                     validation?.checkoutReady === false
                   }
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
                 >
                   {submitting
                     ? 'Placing order…'
@@ -271,7 +293,9 @@ export function CheckoutPage() {
           )}
         </div>
 
-        <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+        <aside className="lg:sticky lg:top-20">
+          <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+        </aside>
       </div>
     </div>
   );

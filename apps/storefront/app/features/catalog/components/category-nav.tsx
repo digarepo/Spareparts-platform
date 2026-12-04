@@ -14,7 +14,10 @@ export function CategoryNav({
 }) {
   if (taxonomies.length === 0) return null;
   return (
-    <nav aria-label="Categories" className="flex flex-wrap gap-2">
+    <nav
+      aria-label="Categories"
+      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+    >
       {taxonomies.map((taxonomy) => {
         const active = taxonomy.id === activeId;
         return (
@@ -22,7 +25,7 @@ export function CategoryNav({
             key={taxonomy.id}
             asChild
             variant={active ? 'secondary' : 'outline'}
-            className="min-h-9 rounded-full px-4 text-sm"
+            className="min-h-9 shrink-0 rounded-full px-4 text-sm"
           >
             <Link to={ROUTES.category(taxonomy.id)} aria-current={active ? 'page' : undefined}>
               {taxonomy.label}

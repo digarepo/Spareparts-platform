@@ -50,7 +50,7 @@ export function StatusPill({
   return (
     <span
       className={cn(
-        'inline-flex h-5 items-center rounded-full px-2 text-[0.625rem] font-medium uppercase tracking-wide',
+        'inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium',
         TONE_CLASSES[tone],
         className,
       )}

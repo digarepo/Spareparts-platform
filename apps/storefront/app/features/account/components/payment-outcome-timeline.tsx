@@ -34,7 +34,13 @@ export function PaymentOutcomeTimeline({ order }: { order: OrderView }) {
           Payment method: <span className="font-medium text-foreground">{method}</span>
         </p>
       ) : null}
-      {onlineMethod ? <PaymentRecoveryPanel orderIds={[order.id]} method={onlineMethod} /> : null}
+      {onlineMethod ? (
+        <PaymentRecoveryPanel orderIds={[order.id]} method={onlineMethod} />
+      ) : rawMethod === 'cash_on_delivery' ? (
+        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          No online payment is needed now. Pay when your order is delivered.
+        </p>
+      ) : null}
     </div>
   );
 }

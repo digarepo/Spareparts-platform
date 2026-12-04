@@ -57,11 +57,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   }, [order.items]);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Order</h1>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{order.id}</p>
+          <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{order.id}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Placed {formatDate(order.timestamps.createdAt)}
           </p>
@@ -69,7 +69,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <OrderStatusPill status={order.statusLabel} />
       </div>
 
-      <section className="rounded-lg border border-border">
+      <section className="rounded-xl border border-border">
         <h2 className="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
           Status
         </h2>
@@ -78,27 +78,33 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-border">
+      <section className="rounded-xl border border-border">
         <h2 className="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
           Items
         </h2>
-        {itemsByTenant.map(([tenantId, items]) => (
-          <div key={tenantId}>
+        {itemsByTenant.map(([, items], groupIndex) => (
+          <div key={items[0]?.tenantId ?? groupIndex}>
             <p className="border-b border-border bg-muted/40 px-4 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Seller {tenantId}
+              {itemsByTenant.length === 1 ? 'Seller items' : `Seller group ${groupIndex + 1}`}
             </p>
             <ul className="divide-y divide-border">
               {items.map((item) => (
-                <li key={item.id} className="flex justify-between gap-4 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {item.productName}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {item.variantName} · qty {item.quantity}
-                    </p>
+                <li key={item.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <div className="flex min-w-0 gap-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
+                      {item.quantity}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {item.productName}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">{item.variantName}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Unit price <PriceDisplay amount={item.unitPrice} muted />
+                      </p>
+                    </div>
                   </div>
-                  <PriceDisplay amount={item.totalPrice} muted />
+                  <PriceDisplay amount={item.totalPrice} />
                 </li>
               ))}
             </ul>
@@ -132,7 +138,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </dl>
       </section>
 
-      <section className="rounded-lg border border-border">
+      <section className="rounded-xl border border-border">
         <h2 className="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
           Payment
         </h2>
@@ -141,14 +147,15 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-border px-4 py-3">
+      <section className="rounded-xl border border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Delivery</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <address className="mt-1 text-sm not-italic leading-6 text-muted-foreground">
           {order.addresses.shipping.street}
           {order.addresses.shipping.subCity && `, ${order.addresses.shipping.subCity}`}
-          {order.addresses.shipping.woreda && `, Woreda ${order.addresses.shipping.woreda}`},{' '}
+          {order.addresses.shipping.woreda && `, Woreda ${order.addresses.shipping.woreda}`}
+          <br />
           {order.addresses.shipping.city}, {order.addresses.shipping.country}
-        </p>
+        </address>
       </section>
     </div>
   );

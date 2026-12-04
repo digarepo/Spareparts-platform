@@ -130,6 +130,8 @@ export function CartPage() {
         <aside className="lg:sticky lg:top-20 lg:w-72 lg:shrink-0">
           <CartSummary
             subtotal={subtotal}
+            itemCount={itemCount}
+            sellerCount={groups.length}
             checking={checking || !serverReady}
             hasStaleDiffs={hasDiffs || validation?.checkoutReady === false}
           />

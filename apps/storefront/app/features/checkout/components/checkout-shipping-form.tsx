@@ -26,7 +26,7 @@ export function CheckoutShippingForm({
   onChange: (patch: Partial<ShippingFields>) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <legend className="text-sm font-semibold text-foreground">Shipping address</legend>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="street">Street address</Label>
@@ -34,6 +34,7 @@ export function CheckoutShippingForm({
           id="street"
           required
           autoComplete="street-address"
+          className="min-h-11 sm:min-h-9"
           value={values.street}
           onChange={(e) => onChange({ street: e.target.value })}
         />
@@ -44,6 +45,7 @@ export function CheckoutShippingForm({
           <Input
             id="city"
             required
+            className="min-h-11 sm:min-h-9"
             value={values.city}
             onChange={(e) => onChange({ city: e.target.value })}
           />
@@ -53,6 +55,7 @@ export function CheckoutShippingForm({
           <Input
             id="state"
             required
+            className="min-h-11 sm:min-h-9"
             value={values.state}
             onChange={(e) => onChange({ state: e.target.value })}
           />
@@ -61,6 +64,7 @@ export function CheckoutShippingForm({
           <Label htmlFor="subCity">Sub-city</Label>
           <Input
             id="subCity"
+            className="min-h-11 sm:min-h-9"
             value={values.subCity}
             onChange={(e) => onChange({ subCity: e.target.value })}
           />
@@ -69,9 +73,16 @@ export function CheckoutShippingForm({
           <Label htmlFor="woreda">Woreda</Label>
           <Input
             id="woreda"
+            className="min-h-11 sm:min-h-9"
             value={values.woreda}
             onChange={(e) => onChange({ woreda: e.target.value })}
           />
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="country">Country</Label>
+          <Input id="country" value="Ethiopia" readOnly className="min-h-11 sm:min-h-9" />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -82,7 +93,8 @@ export function CheckoutShippingForm({
           maxLength={500}
           value={values.deliveryNotes}
           onChange={(e) => onChange({ deliveryNotes: e.target.value })}
-          className="bg-transparent text-sm"
+          className="min-h-20 bg-transparent text-sm"
+          placeholder="Landmark, gate instructions, or preferred delivery time"
         />
       </div>
     </fieldset>
