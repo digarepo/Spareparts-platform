@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+
+const mocks = vi.hoisted(() => ({
+  placeOrder: vi.fn(),
+  initiatePaymentSession: vi.fn(),
+}));
+const { placeOrder, initiatePaymentSession } = mocks;
+
+vi.mock('../../lib/cart', () => ({
+  groupLinesByTenant: (lines: any[]) => [
+    {
+      tenantId: 'tenant-1',
+      tenantName: 'Seller',
+      lines,
+      itemCount: 1,
+      subtotal: 750,
+    },
+  ],
+  placeOrder: mocks.placeOrder,
+  useCart: () => ({
+    lines: [
+      {
+        lineId: 'line-1',
+        tenantId: 'tenant-1',
+        tenantName: 'Seller',
+        catalogVariantId: 'variant-1',
+        productId: 'product-1',
+        productName: 'Oil filter',
+        variantName: 'Standard',
+        quantity: 1,
+        observedUnitPrice: 750,
+        addedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    hydrated: true,
+    itemCount: 1,
+    subtotal: 750,
+    clear: vi.fn(),
+  }),
+  useServerCartSync: () => ({
+    validation: { checkoutReady: true },
+    staleDiffs: [],
+    unsyncedOutcomes: [],
+    syncError: null,
+    checking: false,
+    hasDiffs: false,
+    serverReady: true,
+  }),
+  validateServerCart: vi.fn().mockResolvedValue({ checkoutReady: true }),
+}));
+
+vi.mock('../../lib/payment/payment-client', () => ({
+  initiatePaymentSession: mocks.initiatePaymentSession,
+  paymentSessionKey: () => 'payment-session-key',
+}));
+vi.mock('../../lib/payment/payment-checkout-context', () => ({
+  storePaymentCheckoutContexts: vi.fn(),
+}));
+
+import { CheckoutPage } from './checkout-page';
+
+function input(container: HTMLElement, id: string, value: string) {
+  const element = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`);
+  expect(element).toBeTruthy();
+  const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(prototype.prototype, 'value')?.set;
+  setter?.call(element, value);
+  element!.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function click(container: HTMLElement, text: string) {
+  const button = [...container.querySelectorAll('button')].find((candidate) =>
+    candidate.textContent?.includes(text),
+  );
+  expect(button).toBeTruthy();
+  await act(async () => button!.click());
+}
+
+describe('STOREUI12-201 guest checkout smoke', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    placeOrder.mockResolvedValue({ orders: [{ id: 'order-1' }] });
+    initiatePaymentSession.mockResolvedValue({});
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it('completes guest checkout through payment initiation without account creation', async () => {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/checkout']}>
+          <CheckoutPage />
+        </MemoryRouter>,
+      );
+    });
+
+    expect(container.textContent).toContain('Contact');
+    expect(container.textContent).not.toContain('Sign in required');
+
+    input(container, 'fullName', 'Guest Customer');
+    input(container, 'phone', '0911223344');
+    input(container, 'email', 'guest@example.com');
+    await click(container, 'Continue to shipping');
+
+    input(container, 'street', 'Bole Road');
+    input(container, 'city', 'Addis Ababa');
+    input(container, 'state', 'Addis Ababa');
+    await click(container, 'Review order');
+
+    const mobileMoney = container.querySelector<HTMLInputElement>('input[value="mobile_money"]');
+    expect(mobileMoney).toBeTruthy();
+    await act(async () => mobileMoney!.click());
+    await click(container, 'Place order and start payment');
+    await act(async () => Promise.resolve());
+
+    expect(placeOrder).toHaveBeenCalledOnce();
+    expect(initiatePaymentSession).toHaveBeenCalledWith(
+      expect.objectContaining({ orderIds: ['order-1'], method: 'mobile_money' }),
+    );
+  });
+});

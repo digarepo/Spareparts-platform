@@ -17,7 +17,7 @@ describe('notification contracts', () => {
         },
       ],
     });
-    expect(parsed.notifications[0].template).toBe('order_confirmation');
+    expect(parsed.notifications[0]!.template).toBe('order_confirmation');
     expect(renderToString(<p>Notifications</p>)).toContain('Notifications');
   });
 });
