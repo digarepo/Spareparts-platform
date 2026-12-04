@@ -7,11 +7,21 @@ import { resolveTenantId } from '../lib/tenant/tenant-context';
 import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
 import { SearchPage } from '../features/catalog/pages/search-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
+import { canonicalQueryString, canonicalStorefrontUrl, storefrontMetadata } from '../lib/seo';
 
 const PAGE_SIZE = 24;
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Search | Spareparts' }];
+export function meta({ data }: Route.MetaArgs) {
+  const query = data?.query ?? '';
+  const title = query ? `Search results for ${query.slice(0, 80)}` : 'Search parts';
+  return storefrontMetadata({
+    title,
+    description: query
+      ? `Search results for ${query} across published automotive parts.`
+      : 'Search published automotive parts across marketplace sellers.',
+    canonicalUrl: data?.canonicalUrl ?? canonicalStorefrontUrl('/search'),
+    noIndex: true,
+  });
 }
 
 /**
@@ -34,7 +44,16 @@ export async function loader({ request }: Route.LoaderArgs) {
     }),
     taxonomiesQueryOptions(tenantId),
   ]);
-  return { dehydratedState };
+  const canonicalPath = `/search${canonicalQueryString([
+    ['q', q],
+    ['category', category],
+    ['page', page > 1 ? page : undefined],
+  ])}`;
+  return {
+    dehydratedState,
+    canonicalUrl: canonicalStorefrontUrl(canonicalPath, request.url),
+    query: q,
+  };
 }
 
 export default function Search({ loaderData }: Route.ComponentProps) {

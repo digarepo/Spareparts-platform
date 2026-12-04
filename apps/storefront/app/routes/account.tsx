@@ -1,10 +1,14 @@
+import { privateStorefrontMetadata } from '../lib/seo';
 import type { Route } from './+types/account';
 
 import { AccountPage } from '../features/account/account-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Account | Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return privateStorefrontMetadata(
+    'Account',
+    'Sign in or continue browsing and checking out as a guest.',
+  );
 }
 
 export default function Account() {

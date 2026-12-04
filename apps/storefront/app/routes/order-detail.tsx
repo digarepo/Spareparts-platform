@@ -1,3 +1,4 @@
+import { privateStorefrontMetadata } from '../lib/seo';
 import type { Route } from './+types/order-detail';
 
 import { OrderDetailPage } from '../features/account/order-detail-page';
@@ -5,7 +6,10 @@ import { NotFoundState } from '../shared/components/not-found-state';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Order | Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return privateStorefrontMetadata(
+    'Order details',
+    'Review order items, status, payment outcomes, and fulfillment tracking.',
+  );
 }
 
 export default function OrderDetail({ params }: Route.ComponentProps) {

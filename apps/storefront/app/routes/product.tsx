@@ -9,6 +9,7 @@ import type { ProductDetailView } from '../lib/contracts';
 import { ProductDetailPage } from '../features/catalog/pages/product-detail-page';
 import { NotFoundState } from '../shared/components/not-found-state';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
+import { canonicalStorefrontUrl, storefrontMetadata } from '../lib/seo';
 
 /**
  * SSR prefetch for SEO metadata and first render (STOREUI12-001/004/070).
@@ -33,22 +34,25 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     dehydratedState: dehydrate(client),
     productName: detail?.product.name ?? null,
     description: detail?.product.description ?? null,
+    canonicalUrl: canonicalStorefrontUrl(
+      `/products/${encodeURIComponent(params.productId ?? '')}`,
+      request.url,
+    ),
   };
 }
 
 export function meta({ params, data }: Route.MetaArgs) {
-  const name = data?.productName;
-  return [
-    { title: name ? `${name} | Spareparts` : 'Part | Spareparts' },
-    ...(data?.description ? [{ name: 'description', content: data.description }] : []),
-    {
-      tagName: 'link',
-      rel: 'canonical',
-      href: `/products/${params.productId}`,
-    },
-    ...(name ? [{ property: 'og:title', content: name }] : []),
-    { property: 'og:type', content: 'product' },
-  ];
+  const name = data?.productName ?? 'Part details';
+  return storefrontMetadata({
+    title: name,
+    description:
+      data?.description ??
+      'View this published automotive part, seller attribution, variants, and purchase options.',
+    canonicalUrl:
+      data?.canonicalUrl ??
+      canonicalStorefrontUrl(`/products/${encodeURIComponent(params.productId ?? '')}`),
+    type: 'product',
+  });
 }
 
 export default function Product({ params, loaderData }: Route.ComponentProps) {
