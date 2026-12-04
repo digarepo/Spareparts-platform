@@ -26,6 +26,8 @@ export default [
     route('account/orders', 'routes/orders.tsx'),
     route('account/orders/:orderId', 'routes/order-detail.tsx'),
     route('account/notifications', 'routes/notifications.tsx'),
+    route('help', 'routes/help.tsx'),
+    route('policies', 'routes/policies.tsx'),
     route('*', 'routes/not-found.tsx'),
   ]),
 ] satisfies RouteConfig;

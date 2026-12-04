@@ -102,13 +102,24 @@ export function SearchBox() {
         />
       </Form>
 
+      {open && enabled && suggestions.isError && (
+        <div
+          role="status"
+          className="absolute left-0 top-full z-50 mt-1 w-full max-w-md rounded-md border border-border bg-popover px-3 py-2 text-xs text-muted-foreground shadow-md"
+        >
+          Suggestions are unavailable. Press Enter to search normally.
+        </div>
+      )}
       {open && enabled && items.length > 0 && (
         <ul
           id={listId}
           role="listbox"
-          aria-label="Search suggestions"
+          aria-label="Non-authoritative search suggestions"
           className="absolute left-0 top-full z-50 mt-1 w-full max-w-md overflow-hidden rounded-md border border-border bg-popover shadow-md"
         >
+          <li className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+            Suggestions are discovery hints, not final availability.
+          </li>
           {items.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === activeIndex}>
               <button

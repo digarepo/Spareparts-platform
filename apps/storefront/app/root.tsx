@@ -9,7 +9,7 @@ import {
 
 import type { Route } from './+types/root';
 import './app.css';
-import { ThemeProvider, UIConfigProvider } from '@spareparts/ui';
+import { ThemeProvider, Toaster, UIConfigProvider } from '@spareparts/ui';
 import { StorefrontQueryProvider } from './lib/query';
 import { CustomerProvider } from './lib/auth/customer-context';
 import { CartProvider } from './lib/cart';
@@ -42,13 +42,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <UIConfigProvider style="nova">
+        <UIConfigProvider style="mira">
           <ThemeProvider defaultTheme="system">
             <StorefrontQueryProvider>
               <CustomerProvider>
                 <CartProvider>{children}</CartProvider>
               </CustomerProvider>
             </StorefrontQueryProvider>
+            <Toaster position="bottom-right" />
           </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />

@@ -1,88 +1,87 @@
 import { Link, Outlet, useNavigation } from 'react-router';
-import { ShoppingCart, User } from 'lucide-react';
+import { Moon, ShoppingCart, Sun, UserRound } from 'lucide-react';
+import { Badge, Button, useTheme } from '@spareparts/ui';
 
 import { useCart } from '../lib/cart';
 import { useCustomer } from '../lib/auth/customer-context';
-import { ROUTES } from './nav';
+import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { SearchBox } from './search-box';
 
-/**
- * Storefront app shell (STOREUI12-021/022).
- *
- * @remarks
- * Header: brand, search entry, cart count, account entry.
- * Cart badge is informational intent count, never an order count.
- */
+/** Responsive customer storefront shell (STOREUI12-021). */
 export default function StorefrontShell() {
   const { itemCount } = useCart();
   const { isAuthenticated } = useCustomer();
   const navigation = useNavigation();
-  const isNavigating = navigation.state !== 'idle';
+  const { theme, setTheme } = useTheme();
+  const footerLinks = STOREFRONT_ROUTE_INVENTORY.filter((route) => route.navigation === 'footer');
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0">
-          <Link to={ROUTES.home} className="text-base font-semibold tracking-tight text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md"
+      >
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto grid container grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
+          <Link to={ROUTES.home} className="text-lg font-semibold tracking-tight">
             Spareparts
           </Link>
-
-          <nav className="ml-auto flex items-center gap-1 sm:order-3">
+          <div className="order-3 col-span-3 sm:order-2 sm:col-span-1 sm:px-4">
+            <SearchBox />
+          </div>
+          <nav
+            aria-label="Storefront"
+            className="order-2 col-start-3 flex items-center gap-1 sm:order-3"
+          >
             <Link
               to={ROUTES.account}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-foreground hover:bg-accent"
+              className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent sm:h-9"
             >
-              <User className="size-4" aria-hidden />
-              <span className="hidden sm:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
+              <UserRound className="size-4" aria-hidden />
+              <span className="hidden md:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
             </Link>
             <Link
               to={ROUTES.cart}
-              className="relative inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-foreground hover:bg-accent"
               aria-label={`Cart, ${itemCount} items`}
+              className="relative inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent sm:h-9"
             >
               <ShoppingCart className="size-4" aria-hidden />
-              <span className="hidden sm:inline">Cart</span>
+              <span className="hidden md:inline">Cart</span>
               {itemCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] font-medium text-primary-foreground">
+                <Badge className="absolute right-0 top-0 h-5 min-w-5 rounded-full px-1 text-[0.625rem]">
                   {itemCount}
-                </span>
+                </Badge>
               )}
             </Link>
           </nav>
-
-          {/* Search takes the full second row on mobile, inline on sm+ */}
-          <div className="order-3 w-full sm:order-2 sm:w-auto sm:flex-1">
-            <SearchBox />
-          </div>
         </div>
-        {isNavigating && (
+        {navigation.state !== 'idle' && (
           <div
-            className="h-0.5 animate-pulse bg-primary/60"
             role="progressbar"
-            aria-label="Loading"
+            aria-label="Loading page"
+            className="h-0.5 animate-pulse bg-primary"
           />
         )}
       </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+      <main id="main-content" className="mx-auto w-full container flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <Outlet />
       </main>
-
-      <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <footer className="border-t">
+        <div className="mx-auto grid container gap-4 px-4 py-8 text-sm text-muted-foreground sm:grid-cols-3 sm:px-6 lg:px-8">
           <p>Spareparts, automotive parts marketplace</p>
-          <nav aria-label="Footer" className="flex items-center gap-4">
-            <Link to={ROUTES.account} className="hover:text-foreground">
-              Account
-            </Link>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-2 sm:justify-center">
+            {footerLinks.map((route) => (
+              <Link key={route.id} to={route.path} className="hover:text-foreground">
+                {route.title}
+              </Link>
+            ))}
             <Link to={ROUTES.orders} className="hover:text-foreground">
               Orders
             </Link>
-            <Link to={ROUTES.notifications} className="hover:text-foreground">
-              Notifications
-            </Link>
           </nav>
-          <p>Prices include VAT where applicable.</p>
+          <p className="sm:text-right">Prices include VAT where applicable.</p>
         </div>
       </footer>
     </div>
