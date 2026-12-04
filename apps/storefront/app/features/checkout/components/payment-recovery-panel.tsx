@@ -79,7 +79,13 @@ export function PaymentRecoveryPanel({
 
   if (!primaryOrderId) return null;
   if (query.isError) {
-    return <AppErrorState error={query.error} title="Payment status unavailable" />;
+    return (
+      <AppErrorState
+        error={query.error}
+        title="Payment status unavailable"
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const retry = async () => {
@@ -149,7 +155,9 @@ export function PaymentRecoveryPanel({
 
       {session?.clientAction?.type === 'redirect' && session.clientAction.url && (
         <Button asChild size="sm" className="mt-3">
-          <a href={session.clientAction.url}>Continue payment</a>
+          <a href={session.clientAction.url} rel="noopener noreferrer">
+            Continue payment
+          </a>
         </Button>
       )}
 
