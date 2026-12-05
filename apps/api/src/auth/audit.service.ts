@@ -38,7 +38,9 @@ export class AuditService {
       | 'mfa_verify'
       | 'mfa_enroll'
       | 'mfa_disable'
-      | 'invite_accept';
+      | 'invite_accept'
+      | 'password_reset_request'
+      | 'password_reset_complete';
     scope: string;
     tenantId?: string;
     ipAddress?: string;

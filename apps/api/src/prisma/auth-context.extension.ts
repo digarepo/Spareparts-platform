@@ -123,7 +123,10 @@ const PRE_AUTH_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> =
   // SHA-256 hash (the bearer secret itself), then consumed via update.
   // Credential creation is bounded to the verified token's identityId.
   StaffInvitationToken: ['findUnique', 'update'],
-  PasswordCredential: ['create'],
+  PasswordResetToken: ['create', 'findUnique', 'update', 'updateMany'],
+  NotificationEvent: ['create'],
+  PasswordCredential: ['create', 'findUnique', 'update'],
+  PasswordHistory: ['create', 'findMany'],
   // Raw operations are NOT a general escape hatch: they are only permitted
   // when the statement exclusively invokes whitelisted bootstrap functions
   // (see isPreAuthRawAllowed).
@@ -144,6 +147,7 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
+  'revoke_sessions_by_reset_token',
   'create_guest_session',
   'resolve_guest_session',
 ]);

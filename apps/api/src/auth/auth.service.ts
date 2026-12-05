@@ -4,12 +4,14 @@ import {
   UnauthorizedException,
   ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../infrastructure/password.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import { AuditService } from './audit.service';
+import { MailService } from '../mail/mail.service';
 import {
   AuthService as DomainAuthService,
   AuthenticationResult,
@@ -46,6 +48,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly passwordService: PasswordService,
+    @Optional() private readonly mailService?: MailService,
   ) {
     this.jwtConfig = jwtConfigFromEnv();
     this.domainAuthService = new DomainAuthService(this.jwtConfig);
@@ -732,6 +735,155 @@ export class AuthService {
     return { accepted: true };
   }
 
+  /** Requests a customer password reset without confirming whether the email exists. */
+  async requestPasswordReset(params: {
+    email: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ accepted: true }> {
+    const prepared = await AuthContextManager.withPreAuthContext(
+      'customer',
+      undefined,
+      async () => {
+        const identity = await this.prisma.db.identity.findUnique({
+          where: { email: params.email },
+          select: { id: true, email: true },
+        });
+        if (!identity) return null;
+        const accounts = await this.prisma.db.$queryRaw<
+          Array<{ id: string; accountStatusCode: string }>
+        >`
+          SELECT * FROM app.lookup_auth_account(${identity.id}, 'customer', NULL::TEXT)
+        `;
+        const account = accounts[0];
+        if (!account || account.accountStatusCode !== 'active') return null;
+
+        const token = randomBytes(32).toString('base64url');
+        const tokenHash = createHash('sha256').update(token).digest('hex');
+        await this.prisma.db.passwordResetToken.updateMany({
+          where: { identityId: identity.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        await this.prisma.db.passwordResetToken.create({
+          data: {
+            id: generateULID(),
+            tokenHash,
+            identityId: identity.id,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
+        });
+        await this.auditService.recordAuthSuccess({
+          identityId: identity.id,
+          accountId: account.id,
+          eventType: 'password_reset_request',
+          scope: 'customer',
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+        });
+        return { token, email: identity.email };
+      },
+    );
+
+    if (prepared && this.mailService) {
+      const baseUrl = (process.env.STOREFRONT_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+      const resetUrl = `${baseUrl}/account/reset-password?token=${encodeURIComponent(prepared.token)}`;
+      await AuthContextManager.withPreAuthContext('customer', undefined, async () => {
+        await this.mailService?.send({
+          template: 'password_reset',
+          message: {
+            to: prepared.email,
+            subject: 'Reset your Spareparts password',
+            text: [
+              'We received a request to reset your Spareparts password.',
+              '',
+              `Open this link to choose a new password: ${resetUrl}`,
+              '',
+              'The link works once and expires in 1 hour. If you did not request this, ignore this message.',
+            ].join('\n'),
+          },
+        });
+      });
+    }
+    return { accepted: true };
+  }
+
+  /** Completes a single-use customer password reset and revokes existing sessions. */
+  async completePasswordReset(params: {
+    token: string;
+    password: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ success: true }> {
+    return await AuthContextManager.withPreAuthContext('customer', undefined, async () => {
+      const tokenHash = createHash('sha256').update(params.token).digest('hex');
+      const resetToken = await this.prisma.db.passwordResetToken.findUnique({
+        where: { tokenHash },
+      });
+      if (!resetToken || resetToken.usedAt !== null || resetToken.expiresAt <= new Date()) {
+        throw new UnauthorizedException('The password reset link is invalid or has expired');
+      }
+
+      const credential = await this.prisma.db.passwordCredential.findUnique({
+        where: { identityId: resetToken.identityId },
+      });
+      if (!credential)
+        throw new UnauthorizedException('The password reset link is invalid or has expired');
+
+      const history = await this.prisma.db.passwordHistory.findMany({
+        where: { identityId: resetToken.identityId },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: { passwordHash: true },
+      });
+      const reused =
+        (await this.passwordService.verifyPassword(params.password, credential.passwordHash)) ||
+        (
+          await Promise.all(
+            history.map((entry) =>
+              this.passwordService.verifyPassword(params.password, entry.passwordHash),
+            ),
+          )
+        ).some(Boolean);
+      if (reused) {
+        throw new BadRequestException(
+          'The new password was used previously. Choose a different password.',
+        );
+      }
+
+      const next = await this.passwordService.hashPassword(params.password);
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.passwordHistory.create({
+          data: {
+            id: generateULID(),
+            identityId: resetToken.identityId,
+            passwordHash: credential.passwordHash,
+          },
+        });
+        await tx.passwordCredential.update({
+          where: { identityId: resetToken.identityId },
+          data: { passwordHash: next.hash, mustChange: false, lastChangedAt: new Date() },
+        });
+        await tx.$executeRaw`SELECT app.revoke_sessions_by_reset_token(${tokenHash})`;
+        const consumed = await tx.passwordResetToken.updateMany({
+          where: { id: resetToken.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        if (consumed.count !== 1) {
+          throw new UnauthorizedException('The password reset link is invalid or has expired');
+        }
+      });
+
+      await this.auditService.recordAuthSuccess({
+        identityId: resetToken.identityId,
+        eventType: 'password_reset_complete',
+        scope: 'customer',
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+      return { success: true };
+    });
+  }
+
   /**
    * Returns the account's durable role and permission grants for token validation.
    *
@@ -865,11 +1017,12 @@ export class AuthService {
       }
 
       // A revoked session is normally terminal for its token. The single
-      // exception is a refresh-rotation race: the session was revoked moments
-      // ago AND a newer active session exists (a concurrent refresh already
-      // succeeded). Revocation without a successor — e.g. logout — is final.
+      // exception is a refresh-rotation race: the session was revoked by the
+      // rotation function moments ago AND a newer active session exists.
+      // Security revocations such as logout and password reset are always final.
       let isRaceCondition = false;
       if (currentSession.revokedAt) {
+        const rotationRevocation = currentSession.revokedReasonCode === 'token_rotation';
         const recentlyRevoked = Date.now() - currentSession.revokedAt.getTime() < 30000;
         const successor = await this.prisma.db.$queryRaw<
           [{ has_active_successor_session: boolean }]
@@ -881,7 +1034,11 @@ export class AuthService {
           ) AS has_active_successor_session
         `;
 
-        if (!recentlyRevoked || !successor[0]?.has_active_successor_session) {
+        if (
+          !rotationRevocation ||
+          !recentlyRevoked ||
+          !successor[0]?.has_active_successor_session
+        ) {
           throw new UnauthorizedException('Invalid or expired refresh token');
         }
 
@@ -1069,10 +1226,7 @@ export class AuthService {
    * @param identityId - Verified identity identifier from the access token.
    * @param permissions - Resolved platform permission codes for the account.
    */
-  async getMustEnrollMfa(
-    identityId: string,
-    permissions: readonly string[],
-  ): Promise<boolean> {
+  async getMustEnrollMfa(identityId: string, permissions: readonly string[]): Promise<boolean> {
     if (!permissions.some((permission) => permission.startsWith('act:'))) {
       return false;
     }
@@ -1137,11 +1291,13 @@ export class AuthService {
     });
     const reused =
       (await this.passwordService.verifyPassword(params.newPassword, credential.passwordHash)) ||
-      (await Promise.all(
-        history.map((entry) =>
-          this.passwordService.verifyPassword(params.newPassword, entry.passwordHash),
-        ),
-      )).some(Boolean);
+      (
+        await Promise.all(
+          history.map((entry) =>
+            this.passwordService.verifyPassword(params.newPassword, entry.passwordHash),
+          ),
+        )
+      ).some(Boolean);
     if (reused) {
       throw new BadRequestException(
         'The new password was used previously. Choose a different password.',

@@ -24,6 +24,8 @@ export default [
     route('checkout/failure', 'routes/checkout-failure.tsx'),
     route('account', 'routes/account.tsx'),
     route('account/sign-up', 'routes/account-sign-up.tsx'),
+    route('account/forgot-password', 'routes/account-forgot-password.tsx'),
+    route('account/reset-password', 'routes/account-reset-password.tsx'),
     route('account/orders', 'routes/orders.tsx'),
     route('account/orders/:orderId', 'routes/order-detail.tsx'),
     route('account/notifications', 'routes/notifications.tsx'),

@@ -123,3 +123,18 @@ export const TenantRegistrationRequestSchema = z.object({
   password: z.string().min(8).max(128),
 });
 export type TenantRegistrationRequest = z.infer<typeof TenantRegistrationRequestSchema>;
+
+/** Completes a password reset with the single-use bearer token from email. */
+export const PasswordResetConfirmRequestSchema = z.object({
+  token: z.string().trim().min(32).max(512),
+  password: z.string().min(8).max(128),
+});
+export type PasswordResetConfirmRequest = z.infer<typeof PasswordResetConfirmRequestSchema>;
+
+/** Non-enumerating password-reset request acknowledgement. */
+export const PasswordResetRequestResponseSchema = z.object({ accepted: z.literal(true) });
+export type PasswordResetRequestResponse = z.infer<typeof PasswordResetRequestResponseSchema>;
+
+/** Password-reset completion acknowledgement. */
+export const PasswordResetConfirmResponseSchema = z.object({ success: z.literal(true) });
+export type PasswordResetConfirmResponse = z.infer<typeof PasswordResetConfirmResponseSchema>;

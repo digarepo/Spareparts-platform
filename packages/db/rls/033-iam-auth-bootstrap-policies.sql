@@ -364,7 +364,7 @@ BEGIN
   END IF;
 
   UPDATE "Session" s
-  SET "revokedAt" = now()
+  SET "revokedAt" = now(), "revokedReasonCode" = 'token_rotation'
   WHERE s."identityId" = v_identity_id
     AND s."accountId" = v_account_id
     AND s."revokedAt" IS NULL
@@ -404,7 +404,7 @@ BEGIN
   END IF;
 
   UPDATE "Session" s
-  SET "revokedAt" = now()
+  SET "revokedAt" = now(), "revokedReasonCode" = 'logout'
   WHERE s."identityId" = v_identity_id
     AND s."revokedAt" IS NULL;
   GET DIAGNOSTICS revoked_count = ROW_COUNT;

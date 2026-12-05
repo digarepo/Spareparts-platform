@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthResponse } from '@spareparts/contracts/iam';
 
 import { CustomerProvider } from '../../lib/auth/customer-context';
+import { CustomerForgotPasswordForm } from './components/customer-forgot-password-form';
 import { CustomerSignInForm } from './components/customer-sign-in-form';
 import { CustomerSignUpForm } from './components/customer-sign-up-form';
 
@@ -86,6 +87,22 @@ describe('customer auth forms', () => {
     container?.remove();
     queryClient?.clear();
     vi.unstubAllGlobals();
+  });
+
+  it('requests a reset link with a normalized email and renders a non-enumerating acknowledgement', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(202, { accepted: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await render(<CustomerForgotPasswordForm />);
+
+    input(container, 'Email', '  Buyer@Example.COM  ');
+    await click(container, 'Send reset link');
+    await act(async () => Promise.resolve());
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({ email: 'buyer@example.com' });
+    expect(container.textContent).toContain('If an account exists for buyer@example.com');
+    expect(container.textContent).toContain('expires in 1 hour');
   });
 
   it('validates sign-up fields accessibly before calling the API', async () => {

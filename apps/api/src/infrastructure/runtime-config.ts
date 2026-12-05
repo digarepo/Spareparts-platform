@@ -66,7 +66,7 @@ export function assertRuntimeConfig(env: NodeJS.ProcessEnv = process.env): void 
  * public application URLs and real object-storage adapter explicitly.
  */
 function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[]): void {
-  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL'] as const) {
+  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL', 'STOREFRONT_URL'] as const) {
     validateHttpUrl(env, name, issues);
   }
   validateHttpUrl(env, 'MEDIA_PUBLIC_BASE_URL', issues);
@@ -90,6 +90,7 @@ function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[])
   for (const name of [
     'MERCHANT_DASHBOARD_URL',
     'PLATFORM_ADMIN_URL',
+    'STOREFRONT_URL',
     'MEDIA_PUBLIC_BASE_URL',
   ] as const) {
     if (!env[name]?.trim()) issues.push(`${name} is required outside development`);

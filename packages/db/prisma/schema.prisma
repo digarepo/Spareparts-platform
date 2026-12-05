@@ -162,6 +162,20 @@ model StaffInvitationToken {
   @@map("staff_invitation_tokens")
 }
 
+
+model PasswordResetToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_reset_tokens")
+}
+
 model NotificationEvent {
   id                String   @id @db.VarChar(26)
   channel           String   @db.VarChar(16)
@@ -616,6 +630,7 @@ model Identity {
   mfaEnrollments         MfaEnrollment[]
   mfaRecoveryCodes       MfaRecoveryCode[]
   staffInvitationTokens  StaffInvitationToken[]
+  passwordResetTokens    PasswordResetToken[]
   accounts            Account[]
   sessions            Session[]
 }

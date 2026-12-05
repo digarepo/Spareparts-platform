@@ -75,6 +75,7 @@ describe('runtime configuration validation', () => {
         'MEDIA_S3_BUCKET is required outside development',
         'MERCHANT_DASHBOARD_URL is required outside development',
         'PLATFORM_ADMIN_URL is required outside development',
+        'STOREFRONT_URL is required outside development',
         'MEDIA_PUBLIC_BASE_URL is required outside development',
       ]),
     );
@@ -94,6 +95,7 @@ describe('runtime configuration validation', () => {
       MEDIA_PUBLIC_BASE_URL: 'https://media.example.com',
       MERCHANT_DASHBOARD_URL: 'https://merchant.example.com',
       PLATFORM_ADMIN_URL: 'https://admin.example.com',
+      STOREFRONT_URL: 'https://shop.example.com',
     };
     expect(validateRuntimeConfig(deployed)).toEqual({ ok: true, issues: [] });
 
@@ -101,6 +103,7 @@ describe('runtime configuration validation', () => {
       ...deployed,
       MERCHANT_DASHBOARD_URL: 'merchant.example.com',
       PLATFORM_ADMIN_URL: 'ftp://admin.example.com',
+      STOREFRONT_URL: 'not a url',
       MEDIA_PUBLIC_BASE_URL: 'not a url',
     });
     expect(malformed.ok).toBe(false);
@@ -108,6 +111,7 @@ describe('runtime configuration validation', () => {
       expect.arrayContaining([
         'MERCHANT_DASHBOARD_URL must be an absolute http or https URL',
         'PLATFORM_ADMIN_URL must be an absolute http or https URL',
+        'STOREFRONT_URL must be an absolute http or https URL',
         'MEDIA_PUBLIC_BASE_URL must be an absolute http or https URL',
       ]),
     );

@@ -147,6 +147,7 @@ const CLEANUP_TABLES = [
   'inventory_items',
   'AccountRole',
   'Session',
+  'password_reset_tokens',
   'PasswordCredential',
   'Account',
   'Identity',

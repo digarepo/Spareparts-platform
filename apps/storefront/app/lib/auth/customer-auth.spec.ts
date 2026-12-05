@@ -4,11 +4,13 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthResponse } from '@spareparts/contracts/iam';
 
 import {
+  confirmCustomerPasswordReset,
   loginCustomer,
   logoutCustomer,
   persistCustomerAuthResponse,
   refreshCustomerSession,
   registerCustomer,
+  requestCustomerPasswordReset,
   resolveStoredCustomerSession,
 } from './customer-auth';
 import {
@@ -75,6 +77,33 @@ describe('customer authentication client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     clearStoredCustomerAuthTokens();
+  });
+
+  it('requests password recovery through the non-enumerating pre-auth endpoint', async () => {
+    const mock = fetchMock().mockResolvedValue(jsonResponse(202, { accepted: true }));
+
+    const response = await requestCustomerPasswordReset('buyer@example.com');
+
+    expect(response).toEqual({ accepted: true });
+    const { url, init } = requestAt(mock, 0);
+    expect(url).toBe('http://localhost:3000/auth/password/reset');
+    expect(JSON.parse(String(init.body))).toEqual({ email: 'buyer@example.com' });
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('confirms password recovery without attaching customer credentials', async () => {
+    const mock = fetchMock().mockResolvedValue(jsonResponse(200, { success: true }));
+
+    const response = await confirmCustomerPasswordReset('reset-token', 'new-password-123');
+
+    expect(response).toEqual({ success: true });
+    const { url, init } = requestAt(mock, 0);
+    expect(url).toBe('http://localhost:3000/auth/password/reset/confirm');
+    expect(JSON.parse(String(init.body))).toEqual({
+      token: 'reset-token',
+      password: 'new-password-123',
+    });
+    expect((init.headers as Record<string, string>)['x-actor-kind']).toBe('anonymous');
   });
 
   it('registers a customer through the customer scope without sending existing credentials', async () => {

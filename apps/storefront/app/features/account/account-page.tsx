@@ -123,9 +123,26 @@ export function AccountPage() {
         </div>
       ) : null}
 
+      {searchParams.get('reset') === 'success' ? (
+        <p
+          role="status"
+          className="rounded-lg border border-success/50 bg-success/10 p-3 text-sm text-foreground"
+        >
+          Your password was reset. Sign in with your new password.
+        </p>
+      ) : null}
+
       <CustomerSignInForm next={next} />
 
       <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
+        <p>
+          <Link
+            to={ROUTES.forgotPassword}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Forgot your password?
+          </Link>
+        </p>
         <p>
           New here?{' '}
           <Link

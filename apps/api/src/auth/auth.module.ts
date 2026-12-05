@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from '../prisma/prisma.module';
+import { MailModule } from '../mail/mail.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -23,7 +24,7 @@ import { ActiveTenantGuard } from './guards/active-tenant.guard';
  * - **RLS Integration:** Includes Prisma extension for database context
  */
 @Module({
-  imports: [PrismaModule, TenancyModule],
+  imports: [PrismaModule, TenancyModule, MailModule],
   controllers: [AuthController],
   providers: [
     AuthService,

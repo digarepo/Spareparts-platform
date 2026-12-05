@@ -21,6 +21,8 @@ import {
   ChangePasswordRequestSchema,
   MfaVerifyRequestSchema,
   InviteAcceptRequestSchema,
+  PasswordResetRequestSchema,
+  PasswordResetConfirmRequestSchema,
   AuthResponseSchema,
   type AuthResponse,
   type MfaChallengeResponse,
@@ -182,10 +184,7 @@ export class AuthController {
     status: HttpStatus.UNAUTHORIZED,
     description: 'Invalid or expired challenge or code',
   })
-  async verifyMfa(
-    @Body() body: unknown,
-    @Request() req: AuthRequest,
-  ): Promise<AuthResponse> {
+  async verifyMfa(@Body() body: unknown, @Request() req: AuthRequest): Promise<AuthResponse> {
     const validatedBody = MfaVerifyRequestSchema.parse(body);
 
     return await this.authService.verifyMfa({
@@ -301,6 +300,31 @@ export class AuthController {
       success: true,
       message: 'Logout successful',
     };
+  }
+
+  /** Requests a customer password-reset email without revealing account existence. */
+  @Post('password/reset')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async requestPasswordReset(@Body() body: unknown, @Request() req: AuthRequest) {
+    const validatedBody = PasswordResetRequestSchema.parse(body);
+    return await this.authService.requestPasswordReset({
+      email: validatedBody.email,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
+  }
+
+  /** Completes a customer password reset using the single-use emailed bearer token. */
+  @Post('password/reset/confirm')
+  @HttpCode(HttpStatus.OK)
+  async completePasswordReset(@Body() body: unknown, @Request() req: AuthRequest) {
+    const validatedBody = PasswordResetConfirmRequestSchema.parse(body);
+    return await this.authService.completePasswordReset({
+      token: validatedBody.token,
+      password: validatedBody.password,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+    });
   }
 
   /**

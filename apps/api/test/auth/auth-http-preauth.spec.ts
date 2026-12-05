@@ -9,13 +9,16 @@
  * AUTH_CONTEXT_REQUIRED for every anonymous request.
  */
 import 'reflect-metadata';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { Controller, Get, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AuthModule } from '../../src/auth/auth.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { AuthContextManager } from '../../src/prisma/auth-context.extension';
 import { ApiExceptionFilter } from '../../src/http/api-exception.filter';
+import { MailService } from '../../src/mail/mail.service';
 
 // The app's PrismaService instantiates PrismaClient from DATABASE_URL.
 // Point it at the test database before the module is compiled.
@@ -49,7 +52,10 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule],
       controllers: [ProbeController],
-    }).compile();
+    })
+      .overrideProvider(MailService)
+      .useValue({ send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'mail-event' }) })
+      .compile();
 
     app = moduleRef.createNestApplication();
     // Match production wiring in main.ts.
@@ -140,6 +146,89 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
       expect(res.status).toBe(401);
       expect(res.body.error?.message).toBe('Invalid credentials');
       expect(res.body.error?.message ?? '').not.toMatch(/tenant_x.*exists/i);
+    });
+  });
+
+  describe('password recovery', () => {
+    const resetEmail = `reset-${RUN}@example.com`;
+    const replacementPassword = 'Repl3cement!Password';
+    let refreshTokenBeforeReset: string;
+
+    beforeAll(async () => {
+      const registered = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email: resetEmail, password: PASSWORD, scopeCode: 'customer' });
+      expect(registered.status).toBe(201);
+      const loggedIn = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: resetEmail, password: PASSWORD, scopeCode: 'customer' });
+      expect(loggedIn.status).toBe(200);
+      refreshTokenBeforeReset = loggedIn.body.refreshToken;
+    });
+
+    it('returns the same acknowledgement for known and unknown customer emails', async () => {
+      const mailService = app.get(MailService) as unknown as { send: ReturnType<typeof vi.fn> };
+      mailService.send.mockClear();
+
+      const known = await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ email: resetEmail });
+      const unknown = await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({ email: `missing-${RUN}@example.com` });
+
+      expect(known.status).toBe(202);
+      expect(unknown.status).toBe(202);
+      expect(known.body).toEqual({ accepted: true });
+      expect(unknown.body).toEqual({ accepted: true });
+      expect(mailService.send).toHaveBeenCalledTimes(1);
+      expect(mailService.send.mock.calls[0]?.[0]).toMatchObject({
+        template: 'password_reset',
+        message: { to: resetEmail },
+      });
+    });
+
+    it('completes a single-use reset, rotates the credential, and revokes prior sessions', async () => {
+      const mailService = app.get(MailService) as unknown as { send: ReturnType<typeof vi.fn> };
+      const message = mailService.send.mock.calls.at(-1)?.[0]?.message;
+      expect(message?.text).toContain('/account/reset-password?token=');
+      const token = decodeURIComponent(
+        message.text.match(/reset-password\?token=([^\s]+)/)?.[1] ?? '',
+      );
+      expect(token.length).toBeGreaterThan(32);
+
+      const prisma = app.get(PrismaService);
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      const storedToken = await AuthContextManager.withPreAuthContext('customer', undefined, () =>
+        prisma.db.passwordResetToken.findUnique({ where: { tokenHash } }),
+      );
+      expect(storedToken?.tokenHash).toBeTruthy();
+      expect(storedToken?.tokenHash).not.toBe(token);
+
+      const confirmed = await request(app.getHttpServer())
+        .post('/auth/password/reset/confirm')
+        .send({ token, password: replacementPassword });
+      expect(confirmed.status).toBe(200);
+      expect(confirmed.body).toEqual({ success: true });
+
+      const oldLogin = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: resetEmail, password: PASSWORD, scopeCode: 'customer' });
+      expect(oldLogin.status).toBe(401);
+      const newLogin = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: resetEmail, password: replacementPassword, scopeCode: 'customer' });
+      expect(newLogin.status).toBe(200);
+
+      const oldRefresh = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: refreshTokenBeforeReset });
+      expect(oldRefresh.status).toBe(401);
+
+      const reused = await request(app.getHttpServer())
+        .post('/auth/password/reset/confirm')
+        .send({ token, password: 'An0ther!Password' });
+      expect(reused.status).toBe(401);
     });
   });
 

@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   AuthResponseSchema,
   LoginResponseSchema,
+  PasswordResetConfirmResponseSchema,
+  PasswordResetRequestResponseSchema,
   type AuthResponse,
 } from '@spareparts/contracts/iam';
 
@@ -236,4 +238,25 @@ export async function logoutCustomer(refreshToken: string): Promise<void> {
   } catch {
     return;
   }
+}
+
+export async function requestCustomerPasswordReset(email: string): Promise<{ accepted: true }> {
+  return api.post(
+    '/auth/password/reset',
+    { email },
+    preAuthRequestOptions,
+    PasswordResetRequestResponseSchema,
+  );
+}
+
+export async function confirmCustomerPasswordReset(
+  token: string,
+  password: string,
+): Promise<{ success: true }> {
+  return api.post(
+    '/auth/password/reset/confirm',
+    { token, password },
+    preAuthRequestOptions,
+    PasswordResetConfirmResponseSchema,
+  );
 }
