@@ -13,6 +13,7 @@ import { ThemeProvider, Toaster, UIConfigProvider } from '@spareparts/ui';
 import { StorefrontQueryProvider } from './lib/query';
 import { CustomerProvider } from './lib/auth/customer-context';
 import { CartProvider } from './lib/cart';
+import { GuestConversionEffects } from './lib/customer/guest-conversion-effects';
 
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -46,7 +47,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <ThemeProvider defaultTheme="system">
             <StorefrontQueryProvider>
               <CustomerProvider>
-                <CartProvider>{children}</CartProvider>
+                <CartProvider>
+                  <GuestConversionEffects />
+                  {children}
+                </CartProvider>
               </CustomerProvider>
             </StorefrontQueryProvider>
             <Toaster position="bottom-right" />

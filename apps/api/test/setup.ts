@@ -120,6 +120,8 @@ async function cleanupRedis(): Promise<void> {
  * Names must match the actual schema (quoted PascalCase for IAM models).
  */
 const CLEANUP_TABLES = [
+  'guest_conversion_audit',
+  'guest_sessions',
   'search_audit_log',
   'search_relevance_config',
   'search_index_metadata',

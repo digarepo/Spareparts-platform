@@ -4,6 +4,7 @@ import { Button } from '@spareparts/ui';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 import { PaymentRecoveryPanel } from './components/payment-recovery-panel';
+import { PostCheckoutAccountPanel } from './components/post-checkout-account';
 
 /**
  * Checkout failure (STOREUI12-092, payment semantics per STOREUI12-008).
@@ -45,6 +46,7 @@ export function CheckoutFailurePage({
           <PaymentRecoveryPanel orderIds={orderIds} />
         </div>
       )}
+      {orderIds.length > 0 && <PostCheckoutAccountPanel />}
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Button asChild className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.home}>Continue shopping</Link>

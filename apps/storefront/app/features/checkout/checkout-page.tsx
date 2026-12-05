@@ -13,6 +13,7 @@ import {
   type CheckoutContactPersistenceChoice,
 } from '../../lib/customer/checkout-continuity';
 import { fetchCustomerAddresses, fetchCustomerProfile } from '../../lib/customer/customer-client';
+import { storeGuestCheckoutContinuity } from '../../lib/customer/guest-order-continuity';
 import { queryKeys } from '../../lib/query';
 import { initiatePaymentSession, paymentSessionKey } from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
@@ -319,6 +320,12 @@ export function CheckoutPage() {
 
       const onlinePayment = paymentMethod !== 'cash_on_delivery';
       const orderIds = result.orders.map((order) => order.id);
+      if (!isAuthenticated) {
+        // Guest checkout: remember the contact email in this tab so the
+        // confirmation page can pre-fill optional account creation. The
+        // orders remain guest-owned unless a later verified claim succeeds.
+        storeGuestCheckoutContinuity(contact.email, orderIds);
+      }
       const initialSessionKey = paymentSessionKey(idempotencyKeyRef.current);
       if (onlinePayment) {
         storePaymentCheckoutContexts(

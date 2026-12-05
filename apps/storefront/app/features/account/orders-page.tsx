@@ -12,6 +12,7 @@ import { AppErrorState } from '../../shared/components/app-error-state';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 import { AccountAccessState } from './components/account-access-state';
+import { GuestOrderClaimPanel } from './components/guest-order-claim-panel';
 
 /**
  * Order history (STOREUI12-101).
@@ -47,6 +48,7 @@ export function OrdersPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-xl font-semibold tracking-tight text-foreground">Orders</h1>
+      <GuestOrderClaimPanel />
       {query.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : query.data && query.data.orders.length > 0 ? (

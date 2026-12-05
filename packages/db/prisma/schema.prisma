@@ -1922,6 +1922,39 @@ model GuestSession {
 }
 
 /// *
+///  * Append-only internal audit evidence for guest-to-account conversion.
+///  *
+///  * Notes:
+///  * - Written only inside narrow SECURITY DEFINER conversion functions.
+///  * - Records internal references, operation outcome, and structured
+///    conversion results; it does not store plaintext guest tokens,
+///    contact email addresses, IP addresses, user agents, or personal data.
+///  * - Rows are intentionally loose references rather than FK children so
+///    audit evidence survives expiry/removal of ephemeral guest sessions.
+///  * - Customers have no direct table access; platform/internal audit readers
+///    use the RLS boundary in the ordered RLS phase.
+model GuestConversionAudit {
+  id             String   @id
+  operation      String
+  outcome        String   @default("succeeded")
+  accountId      String   @map("account_id")
+  identityId     String   @map("identity_id")
+  guestSessionId String?  @map("guest_session_id")
+  guestCustomerId String? @map("guest_customer_id")
+  cartIds        Json     @default("[]") @map("cart_ids")
+  orderIds       Json     @default("[]") @map("order_ids")
+  detail         Json?
+  failureReason  String?  @map("failure_reason")
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([accountId, operation, createdAt])
+  @@index([guestSessionId, operation, createdAt])
+  @@index([correlationId])
+  @@map("guest_conversion_audit")
+}
+
+/// *
 ///  * Audit trail for cart status changes.
 ///  *
 ///  * Notes:

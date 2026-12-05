@@ -83,6 +83,24 @@ export async function ensureCartSession(): Promise<string | null> {
   return response.sessionToken;
 }
 
+/**
+ * Returns the stored guest possession token when present and unexpired,
+ * without minting or network activity.
+ *
+ * @remarks Unlike {@link ensureCartSession}, this never returns null just
+ * because a customer is signed in: guest-to-account conversion needs the
+ * token as a second credential alongside the customer cookie. Returns null
+ * when no token exists or the stored expiry has passed (the server would
+ * reject it anyway).
+ */
+export function peekCartSessionToken(): string | null {
+  const token = storageGet(SESSION_TOKEN_KEY);
+  const expiry = storageGet(SESSION_EXPIRY_KEY);
+  if (!token || !expiry) return null;
+  if (new Date(expiry).getTime() <= Date.now()) return null;
+  return token;
+}
+
 /** Removes the guest session token (e.g., on explicit cart abandonment). */
 export function clearCartSession(): void {
   if (typeof window === 'undefined') return;

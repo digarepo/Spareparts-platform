@@ -4,6 +4,7 @@ import { Button } from '@spareparts/ui';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 import { PaymentRecoveryPanel } from './components/payment-recovery-panel';
+import { PostCheckoutAccountPanel } from './components/post-checkout-account';
 
 /**
  * Order confirmation (STOREUI12-091).
@@ -52,6 +53,7 @@ export function CheckoutSuccessPage({
           <PaymentRecoveryPanel orderIds={ids} redirectOnFailure />
         </div>
       )}
+      {ids.length > 0 && <PostCheckoutAccountPanel />}
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Button asChild className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.home}>Keep shopping</Link>

@@ -3,6 +3,9 @@ import {
   CustomerAddressCreateSchema,
   CustomerAddressUpdateSchema,
   CustomerProfileUpsertSchema,
+  GuestConversionFailureReasonSchema,
+  GuestConversionRequestSchema,
+  GuestOrderClaimResponseSchema,
 } from './index';
 
 describe('customer contracts', () => {
@@ -59,5 +62,30 @@ describe('customer contracts', () => {
   it('requires at least one mutable field in an address update', () => {
     expect(CustomerAddressUpdateSchema.safeParse({}).success).toBe(false);
     expect(CustomerAddressUpdateSchema.safeParse({ deliveryNotes: null }).success).toBe(true);
+  });
+
+  it('rejects client-supplied ownership selectors in guest conversion requests', () => {
+    expect(GuestConversionRequestSchema.safeParse({}).success).toBe(true);
+    expect(GuestConversionRequestSchema.safeParse({ accountId: 'spoof' }).success).toBe(false);
+    expect(GuestConversionRequestSchema.safeParse({ customerId: 'spoof' }).success).toBe(false);
+    expect(GuestConversionRequestSchema.safeParse({ orderIds: ['spoof'] }).success).toBe(false);
+  });
+
+  it('validates stable guest conversion failure reasons for client state handling', () => {
+    expect(GuestConversionFailureReasonSchema.parse('email_unverified')).toBe('email_unverified');
+    expect(GuestConversionFailureReasonSchema.safeParse('internal_sql_state').success).toBe(false);
+  });
+
+  it('validates the bounded guest order claim response contract', () => {
+    const parsed = GuestOrderClaimResponseSchema.parse({
+      status: 'claimed',
+      claimReference: 'gca_01JW9Z2EXAMPLE',
+      claimedOrderIds: ['order_01JW9Z2EXAMPLE'],
+      alreadyClaimedOrderIds: [],
+      claimedOrderCount: 1,
+      remainingEligibleCount: 0,
+      boundedClaimLimit: 100,
+    });
+    expect(parsed.boundedClaimLimit).toBe(100);
   });
 });

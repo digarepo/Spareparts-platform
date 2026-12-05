@@ -144,4 +144,32 @@ describe('STOREUI12-201 guest checkout smoke', () => {
       expect.objectContaining({ orderIds: ['order-1'], method: 'mobile_money' }),
     );
   });
+
+  it('remembers the guest checkout contact email for optional post-checkout account creation', async () => {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={['/checkout']}>
+            <CheckoutPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    input(container, 'fullName', 'Guest Customer');
+    input(container, 'phone', '0911223344');
+    input(container, 'email', 'guest@example.com');
+    await click(container, 'Continue to shipping');
+
+    input(container, 'street', 'Bole Road');
+    input(container, 'city', 'Addis Ababa');
+    input(container, 'state', 'Addis Ababa');
+    await click(container, 'Review order');
+    await click(container, 'Place order');
+    await act(async () => Promise.resolve());
+
+    const raw = window.sessionStorage.getItem('sf.guestCheckoutContact');
+    expect(raw).toBeTruthy();
+    expect(JSON.parse(raw!)).toMatchObject({ email: 'guest@example.com', orderIds: ['order-1'] });
+  });
 });

@@ -12,15 +12,18 @@ import {
   Post,
   Put,
   Req,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { CustomerAddressIdSchema } from '@spareparts/contracts/customer';
+import { generateULID } from '@spareparts/contracts';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 import { CustomerService } from './customer.service';
+import { GuestConversionService } from './guest-conversion.service';
 
 /**
  * Authenticated customer profile and saved-address endpoints.
@@ -39,8 +42,54 @@ export class CustomerController {
    * Creates the customer controller.
    *
    * @param service - Customer authority service.
+   * @param guestConversion - Guest conversion authority service.
    */
-  constructor(private readonly service: CustomerService) {}
+  constructor(
+    private readonly service: CustomerService,
+    private readonly guestConversion: GuestConversionService,
+  ) {}
+
+  /**
+   * Merges every active cart owned by the token-resolved guest into the
+   * authenticated customer's carts. The request body is intentionally empty:
+   * account and guest ownership are credential-derived, never client-selected.
+   *
+   * @param body - Strict empty conversion payload.
+   * @param request - HTTP request carrying customer auth and guest possession credentials.
+   * @returns Contract-validated merge result.
+   */
+  @Post('guest-conversion/cart-merge')
+  @HttpCode(HttpStatus.OK)
+  @Scopes('customer')
+  async mergeGuestCart(@Body() body: unknown, @Req() request: Request & { auth?: AuthContext }) {
+    return await this.guestConversion.mergeGuestCart(
+      body ?? {},
+      requireCustomerAccount(request),
+      requireGuestSessionToken(request),
+      conversionCorrelationId(request),
+    );
+  }
+
+  /**
+   * Claims the bounded server-selected set of eligible orders owned by the
+   * token-resolved guest. Email evidence and verified-email requirements are
+   * enforced inside the database conversion authority.
+   *
+   * @param body - Strict empty conversion payload.
+   * @param request - HTTP request carrying customer auth and guest possession credentials.
+   * @returns Contract-validated claim result.
+   */
+  @Post('guest-conversion/order-claim')
+  @HttpCode(HttpStatus.OK)
+  @Scopes('customer')
+  async claimGuestOrders(@Body() body: unknown, @Req() request: Request & { auth?: AuthContext }) {
+    return await this.guestConversion.claimGuestOrders(
+      body ?? {},
+      requireCustomerAccount(request),
+      requireGuestSessionToken(request),
+      conversionCorrelationId(request),
+    );
+  }
 
   /**
    * Returns the verified customer's profile, or null before first use.
@@ -153,6 +202,23 @@ export class CustomerController {
       requireCustomerAccount(request),
     );
   }
+}
+
+function requireGuestSessionToken(request: Request): string {
+  const header = request.headers['x-cart-session'];
+  const token = Array.isArray(header) ? header[0] : header;
+  if (!token || typeof token !== 'string') {
+    throw new UnauthorizedException('A guest cart-session token is required for conversion');
+  }
+  return token;
+}
+
+function conversionCorrelationId(request: Request): string {
+  const header = request.headers['x-correlation-id'];
+  const value = Array.isArray(header) ? header[0] : header;
+  return typeof value === 'string' && value.length > 0 && value.length <= 120
+    ? value
+    : generateULID();
 }
 
 function requireCustomerAccount(request: Request & { auth?: AuthContext }): AuthContext {
