@@ -157,6 +157,8 @@ const CLEANUP_TABLES = [
   'password_reset_tokens',
   'email_verification_tokens',
   'PasswordCredential',
+  'customer_profiles',
+  'customer_addresses',
   'Account',
   'Identity',
   'RolePermission',

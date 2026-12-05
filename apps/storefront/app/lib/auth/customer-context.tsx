@@ -66,7 +66,9 @@ export function clearCustomerPrivateQueries(queryClient: QueryClient): void {
       query.queryKey[0] === 'sf' &&
       (query.queryKey[1] === 'orders' ||
         query.queryKey[1] === 'order' ||
-        query.queryKey[1] === 'notifications'),
+        query.queryKey[1] === 'notifications' ||
+        query.queryKey[1] === 'customer-profile' ||
+        query.queryKey[1] === 'customer-addresses'),
   });
 }
 

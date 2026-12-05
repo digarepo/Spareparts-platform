@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Bell, ChevronRight, LoaderCircle, PackageSearch } from 'lucide-react';
+import { Bell, ChevronRight, LoaderCircle, MapPin, PackageSearch, UserRound } from 'lucide-react';
 
 import { Button } from '@spareparts/ui';
 import { useCustomer } from '../../lib/auth/customer-context';
@@ -48,6 +48,18 @@ export function AccountPage() {
               icon: PackageSearch,
               title: 'Order history',
               body: 'Track order status, seller fulfillment, and payment recovery.',
+            },
+            {
+              to: ROUTES.profile,
+              icon: UserRound,
+              title: 'Profile',
+              body: 'Manage the contact details used to speed up checkout.',
+            },
+            {
+              to: ROUTES.addresses,
+              icon: MapPin,
+              title: 'Addresses',
+              body: 'Save delivery addresses and choose your default.',
             },
             {
               to: ROUTES.notifications,

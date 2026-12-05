@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { meta as homeMeta } from './home';
 import { meta as searchMeta } from './search';
 import { meta as productMeta } from './product';
+import { meta as accountProfileMeta } from './account-profile';
+import { meta as accountAddressesMeta } from './account-addresses';
 
 function byKey(tags: any[], key: string, value: string) {
   return tags.find((tag) => tag[key] === value)?.content;
@@ -23,6 +25,14 @@ describe('STOREUI12-200 SSR SEO smoke metadata', () => {
     } as any) as any[];
     expect(tags[0]!.title).toContain('brake');
     expect(byKey(tags, 'name', 'robots')).toBe('noindex,follow');
+  });
+
+  it('customer profile and address metadata are private and noindexed', () => {
+    for (const meta of [accountProfileMeta, accountAddressesMeta]) {
+      const tags = meta({} as never) as any[];
+      expect(byKey(tags, 'name', 'robots')).toBe('noindex,nofollow');
+      expect(tags.find((tag) => tag.rel === 'canonical')).toBeUndefined();
+    }
   });
 
   it('product metadata uses product name, description, canonical, and product type', () => {

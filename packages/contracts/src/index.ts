@@ -42,3 +42,4 @@ export type { CatalogVariantId as CheckoutCatalogVariantId } from './checkout';
 export { CatalogVariantIdSchema as CheckoutCatalogVariantIdSchema } from './checkout';
 
 export * from './tenant';
+export * from './customer';

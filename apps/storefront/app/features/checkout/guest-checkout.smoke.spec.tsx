@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mocks = vi.hoisted(() => ({
   placeOrder: vi.fn(),
@@ -60,6 +61,14 @@ vi.mock('../../lib/payment/payment-client', () => ({
 vi.mock('../../lib/payment/payment-checkout-context', () => ({
   storePaymentCheckoutContexts: vi.fn(),
 }));
+vi.mock('../../lib/auth/customer-context', () => ({
+  useCustomer: () => ({
+    status: 'unauthenticated',
+    session: null,
+    isAuthenticated: false,
+    isResolving: false,
+  }),
+}));
 
 import { CheckoutPage } from './checkout-page';
 
@@ -102,9 +111,11 @@ describe('STOREUI12-201 guest checkout smoke', () => {
   it('completes guest checkout through payment initiation without account creation', async () => {
     await act(async () => {
       root.render(
-        <MemoryRouter initialEntries={['/checkout']}>
-          <CheckoutPage />
-        </MemoryRouter>,
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={['/checkout']}>
+            <CheckoutPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
       );
     });
 
@@ -121,6 +132,7 @@ describe('STOREUI12-201 guest checkout smoke', () => {
     input(container, 'state', 'Addis Ababa');
     await click(container, 'Review order');
 
+    expect(container.textContent).not.toContain('Save this information for next time');
     const mobileMoney = container.querySelector<HTMLInputElement>('input[value="mobile_money"]');
     expect(mobileMoney).toBeTruthy();
     await act(async () => mobileMoney!.click());

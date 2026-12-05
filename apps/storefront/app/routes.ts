@@ -30,6 +30,8 @@ export default [
     route('account/orders', 'routes/orders.tsx'),
     route('account/orders/:orderId', 'routes/order-detail.tsx'),
     route('account/notifications', 'routes/notifications.tsx'),
+    route('account/profile', 'routes/account-profile.tsx'),
+    route('account/addresses', 'routes/account-addresses.tsx'),
     route('help', 'routes/help.tsx'),
     route('policies', 'routes/policies.tsx'),
     route('*', 'routes/not-found.tsx'),

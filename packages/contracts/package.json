@@ -32,6 +32,11 @@
       "require": "./dist/checkout/index.js",
       "default": "./dist/checkout/index.js"
     },
+    "./customer": {
+      "types": "./dist/customer/index.d.ts",
+      "require": "./dist/customer/index.js",
+      "default": "./dist/customer/index.js"
+    },
     "./iam": {
       "types": "./dist/iam/index.d.ts",
       "require": "./dist/iam/index.js",

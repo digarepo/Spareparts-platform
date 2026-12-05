@@ -831,9 +831,11 @@ export class AuthContextManager {
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
             } else {
               const tenantId = context.tenantId ?? '';
+              const customerId = context.scope === 'customer' ? context.accountId : '';
               await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+              await txClient.$executeRaw`SELECT set_config('app.current_customer_id', ${customerId}, true)`;
             }
           });
           return operation(tx);

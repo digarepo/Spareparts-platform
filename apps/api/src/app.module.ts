@@ -34,6 +34,7 @@ import { TenantAuditModule } from './modules/tenant-audit/tenant-audit.module';
 import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
 import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CustomerModule } from './modules/customer/customer.module';
 
 /**
  * Root NestJS module for the API application.
@@ -72,6 +73,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     TenantDashboardModule,
     TenantCatalogModule,
     NotificationsModule,
+    CustomerModule,
   ],
   controllers: [HealthController],
   providers: [

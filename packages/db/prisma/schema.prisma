@@ -672,6 +672,70 @@ model Account {
   sessions              Session[]
   staffGovernanceEvents StaffGovernanceEvent[]
   staffProfile          StaffProfile?
+  customerProfile       CustomerProfile?
+  customerAddresses     CustomerAddress[]
+}
+
+/// *
+///  * Mutable self-service profile preferences for one customer Account.
+///  *
+///  * Notes:
+///  * - One row per customer Account; accountId is the primary key.
+///  * - Contains only customer-controlled present-day preferences.
+///  * - Never copied back into orders: checkout/order rows keep their own
+///    immutable JSON snapshots.
+///  * - displayName and phone are nullable so the row can also carry only
+///    a default-address preference before contact details are completed.
+model CustomerProfile {
+  accountId         String           @id @map("account_id")
+  displayName       String?          @map("display_name")
+  /// Canonical E.164 Ethiopian mobile number when present.
+  phone             String?
+  defaultAddressId  String?          @map("default_address_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  account           Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultAddress    CustomerAddress? @relation("CustomerDefaultAddress", fields: [defaultAddressId], references: [id], onDelete: SetNull)
+
+  @@index([defaultAddressId])
+  @@map("customer_profiles")
+}
+
+/// *
+///  * Customer-owned reusable delivery address.
+///  *
+///  * Notes:
+///  * - Multiple rows per customer Account.
+///  * - Rows are mutable present-day preferences, not order history.
+///  * - Deletion through the API is archival (`archivedAt`), preserving
+///    lifecycle safety while orders remain snapshot-only and untouched.
+///  * - Ethiopian checkout field names mirror checkout (`subCity`) while
+///    storage remains snake_case.
+model CustomerAddress {
+  id             String    @id
+  accountId      String    @map("account_id")
+  label          String
+  recipientName  String    @map("recipient_name")
+  /// Canonical E.164 Ethiopian mobile number for the delivery recipient.
+  recipientPhone String    @map("recipient_phone")
+  /// ISO 3166-1 alpha-2. Ethiopia-only in this phase; enforced by DB constraint.
+  country        String    @default("ET")
+  city           String
+  /// Ethiopian state/region. The name `state` matches the existing checkout contract.
+  state          String
+  subCity        String?   @map("subcity")
+  woreda         String?
+  /// Street, area, or landmark description used for delivery.
+  street         String
+  deliveryNotes  String?   @map("delivery_notes")
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultFor     CustomerProfile[] @relation("CustomerDefaultAddress")
+
+  @@index([accountId, archivedAt, createdAt])
+  @@map("customer_addresses")
 }
 
 /// *

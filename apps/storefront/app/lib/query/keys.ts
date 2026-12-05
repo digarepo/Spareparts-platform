@@ -16,6 +16,10 @@ export const queryKeys = {
   merchant: (tenantId: string) => [...queryKeys.all, 'merchant', tenantId] as const,
   orders: (customerId: string) => [...queryKeys.all, 'orders', customerId] as const,
   notifications: (customerId: string) => [...queryKeys.all, 'notifications', customerId] as const,
+  customerProfile: (customerId: string) =>
+    [...queryKeys.all, 'customer-profile', customerId] as const,
+  customerAddresses: (customerId: string) =>
+    [...queryKeys.all, 'customer-addresses', customerId] as const,
   order: (customerId: string, orderId: string) =>
     [...queryKeys.all, 'order', customerId, orderId] as const,
 };

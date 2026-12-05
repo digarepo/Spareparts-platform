@@ -149,8 +149,7 @@ async function request<T>(
           path,
           {
             ...options,
-            actorKind:
-              options.actorKind ?? (outcome === 'refreshed' ? 'customer' : 'anonymous'),
+            actorKind: options.actorKind ?? (outcome === 'refreshed' ? 'customer' : 'anonymous'),
             disableAuthRecovery: true,
           },
           schema,
@@ -188,6 +187,6 @@ export const api = {
     request<T>(path, { ...options, method: 'PATCH', body }, schema),
   put: <T>(path: string, body?: unknown, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
     request<T>(path, { ...options, method: 'PUT', body }, schema),
-  delete: <T>(path: string, options: RequestOptions = {}) =>
-    request<T>(path, { ...options, method: 'DELETE' }),
+  delete: <T>(path: string, options: RequestOptions = {}, schema?: z.ZodType<T>) =>
+    request<T>(path, { ...options, method: 'DELETE' }, schema),
 };
