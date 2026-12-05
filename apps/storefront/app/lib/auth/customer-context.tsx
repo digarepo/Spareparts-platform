@@ -17,24 +17,22 @@ import {
   persistCustomerAuthResponse,
   refreshCustomerSession,
   registerCustomer,
-  resolveStoredCustomerSession,
+  resolveCustomerSession,
   type CustomerSessionProof,
 } from './customer-auth';
-import {
-  clearStoredCustomerAuthTokens,
-  deactivateCustomerAccessToken,
-  getStoredRefreshToken,
-  storedAccessTokenExpiryMs,
-} from './session-storage';
+import { clearCustomerSessionState, customerSessionExpiryMs } from './session-storage';
 
 /**
- * Optional customer auth (STOREUI12-005).
+ * Optional customer auth (STOREUI12-005, cookie-transport posture).
  *
  * @remarks
  * - Guests are first-class: browsing, cart, and checkout never require
  *   an account.
  * - Signing in upgrades the session for account benefits (order history,
  *   saved details) only.
+ * - Credentials live in HttpOnly cookies; this provider only tracks
+ *   non-secret session metadata (expiry instant, identity labels) and
+ *   never persists tokens anywhere.
  */
 
 export type CustomerAuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable';
@@ -52,6 +50,7 @@ interface CustomerContextValue {
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   retryAuthResolution: () => Promise<void>;
+  setEmailVerificationState: (emailVerified: boolean) => void;
 }
 
 interface CustomerAuthState {
@@ -87,6 +86,11 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         status: 'authenticated',
         session: {
           ...proof,
+          emailVerified:
+            proof.emailVerified ??
+            (current.session?.accountId === proof.accountId
+              ? current.session.emailVerified
+              : undefined),
           label:
             label ??
             (current.session?.accountId === proof.accountId ? current.session.label : undefined),
@@ -97,14 +101,13 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
 
   const clearLocalSession = useCallback(() => {
-    clearStoredCustomerAuthTokens();
+    clearCustomerSessionState();
     accountIdRef.current = null;
     clearCustomerPrivateQueries(queryClient);
     setState({ status: 'unauthenticated', session: null });
   }, [queryClient]);
 
   const markAuthUnavailable = useCallback(() => {
-    deactivateCustomerAccessToken();
     accountIdRef.current = null;
     clearCustomerPrivateQueries(queryClient);
     setState({ status: 'unavailable', session: null });
@@ -133,7 +136,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
 
   const applyResolution = useCallback(
-    (resolution: Awaited<ReturnType<typeof resolveStoredCustomerSession>>) => {
+    (resolution: Awaited<ReturnType<typeof resolveCustomerSession>>) => {
       if (resolution.status === 'authenticated') {
         applyAuthenticatedProof(resolution.proof);
       } else if (resolution.status === 'unavailable') {
@@ -150,7 +153,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       current.status === 'authenticated' ? current : { status: 'loading', session: null },
     );
     try {
-      applyResolution(await resolveStoredCustomerSession());
+      applyResolution(await resolveCustomerSession());
     } catch {
       markAuthUnavailable();
     }
@@ -158,7 +161,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void resolveStoredCustomerSession(controller.signal)
+    void resolveCustomerSession(controller.signal)
       .then((resolution) => {
         if (!controller.signal.aborted) applyResolution(resolution);
       })
@@ -175,7 +178,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     } else if (result.status === 'unauthenticated') {
       clearLocalSession();
     } else {
-      const expiryMs = storedAccessTokenExpiryMs();
+      const expiryMs = customerSessionExpiryMs();
       if (expiryMs === null || expiryMs <= Date.now() + 5_000) markAuthUnavailable();
     }
     return result;
@@ -183,7 +186,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (state.status !== 'authenticated') return;
-    const expiryMs = state.session?.accessTokenExpiresAtMs ?? storedAccessTokenExpiryMs();
+    const expiryMs = state.session?.accessTokenExpiresAtMs ?? customerSessionExpiryMs();
     if (expiryMs === null) return;
     const delay = Math.max(0, expiryMs - Date.now() - 30_000);
     const timer = window.setTimeout(() => {
@@ -211,10 +214,17 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    const refreshToken = getStoredRefreshToken();
-    if (refreshToken) await logoutCustomer(refreshToken);
+    // The server revokes the refresh-token family and expires the cookie
+    // jar; HttpOnly cookies cannot be cleared from JavaScript at all.
+    await logoutCustomer();
     clearLocalSession();
   }, [clearLocalSession]);
+
+  const setEmailVerificationState = useCallback((emailVerified: boolean) => {
+    setState((current) =>
+      current.session ? { ...current, session: { ...current.session, emailVerified } } : current,
+    );
+  }, []);
 
   const value = useMemo<CustomerContextValue>(
     () => ({
@@ -226,8 +236,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       signUp,
       signOut,
       retryAuthResolution: resolveAuth,
+      setEmailVerificationState,
     }),
-    [state, signIn, signUp, signOut, resolveAuth],
+    [state, signIn, signUp, signOut, resolveAuth, setEmailVerificationState],
   );
 
   return <CustomerContext.Provider value={value}>{children}</CustomerContext.Provider>;
@@ -238,5 +249,3 @@ export function useCustomer(): CustomerContextValue {
   if (!ctx) throw new Error('useCustomer must be used within CustomerProvider');
   return ctx;
 }
-
-export { validateCustomerAccessToken } from './customer-auth';

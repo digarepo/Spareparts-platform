@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { validateCustomerAccessToken } from './customer-context';
+import { inspectCustomerSession } from './customer-auth';
+import { clearCustomerSessionState } from './session-storage';
 
 const response = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 describe('customer session validation', () => {
+  beforeEach(() => clearCustomerSessionState());
   afterEach(() => vi.unstubAllGlobals());
 
   it('accepts only validated customer-scoped sessions', async () => {
@@ -22,10 +25,11 @@ describe('customer session validation', () => {
         }),
       ),
     );
-    await expect(validateCustomerAccessToken('token')).resolves.toBe(true);
+    const result = await inspectCustomerSession();
+    expect(result.status).toBe('valid');
   });
 
-  it('rejects valid tokens from another actor scope', async () => {
+  it('rejects sessions from another actor scope', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -39,13 +43,25 @@ describe('customer session validation', () => {
         }),
       ),
     );
-    await expect(validateCustomerAccessToken('token')).resolves.toBe(false);
+    const result = await inspectCustomerSession();
+    expect(result.status).toBe('invalid');
   });
 
-  it('fails closed to guest state on invalid or unreachable sessions', async () => {
+  it('distinguishes rejection from unavailability', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(401, { ok: false })));
-    await expect(validateCustomerAccessToken('expired')).resolves.toBe(false);
+    expect((await inspectCustomerSession()).status).toBe('invalid');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')));
-    await expect(validateCustomerAccessToken('offline')).resolves.toBe(false);
+    expect((await inspectCustomerSession()).status).toBe('unavailable');
+  });
+
+  it('never attaches a bearer token and always sends cookies', async () => {
+    const mock = vi.fn().mockResolvedValue(response(401, { ok: false }));
+    vi.stubGlobal('fetch', mock);
+
+    await inspectCustomerSession();
+
+    const init = mock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBe('include');
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 });

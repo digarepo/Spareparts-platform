@@ -148,6 +148,8 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
   'revoke_sessions_by_reset_token',
+  'issue_email_verification_token',
+  'consume_email_verification_token',
   'create_guest_session',
   'resolve_guest_session',
 ]);

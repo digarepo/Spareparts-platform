@@ -6,6 +6,7 @@ import { Button } from '@spareparts/ui';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
 import { safeInternalPath, signUpPathFor } from './auth-navigation';
+import { CustomerEmailVerificationNotice } from './components/customer-email-verification-notice';
 import { CustomerSignInForm } from './components/customer-sign-in-form';
 
 /**
@@ -39,6 +40,7 @@ export function AccountPage() {
         <p className="text-sm text-muted-foreground">
           Signed in{session.label ? ` as ${session.label}` : ''}.
         </p>
+        <CustomerEmailVerificationNotice />
         <nav className="flex flex-col gap-2" aria-label="Account sections">
           {[
             {

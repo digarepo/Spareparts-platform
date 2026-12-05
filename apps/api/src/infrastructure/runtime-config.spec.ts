@@ -53,8 +53,14 @@ describe('runtime configuration validation', () => {
       validateRuntimeConfig({
         DATABASE_URL: 'postgresql://user:secret@localhost/db',
         RATE_LIMIT_WEBHOOK_PER_MINUTE: 'invalid',
+        RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST_PER_MINUTE: '0',
       }).issues,
-    ).toContain('RATE_LIMIT_WEBHOOK_PER_MINUTE must be an integer between 1 and 1000000');
+    ).toEqual(
+      expect.arrayContaining([
+        'RATE_LIMIT_WEBHOOK_PER_MINUTE must be an integer between 1 and 1000000',
+        'RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST_PER_MINUTE must be an integer between 1 and 1000000',
+      ]),
+    );
   });
 
   it('requires deployed application URLs, object storage, and resend credentials outside development', () => {

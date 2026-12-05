@@ -40,7 +40,9 @@ export class AuditService {
       | 'mfa_disable'
       | 'invite_accept'
       | 'password_reset_request'
-      | 'password_reset_complete';
+      | 'password_reset_complete'
+      | 'email_verification_request'
+      | 'email_verification_complete';
     scope: string;
     tenantId?: string;
     ipAddress?: string;

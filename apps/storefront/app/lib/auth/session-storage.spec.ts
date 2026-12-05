@@ -2,56 +2,103 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  accessTokenExpiryMs,
-  activateCustomerAccessToken,
-  clearStoredCustomerAuthTokens,
-  getActiveCustomerAccessToken,
-  getStoredAccessToken,
-  getStoredRefreshToken,
-  storeCustomerAuthTokens,
+  clearCustomerSessionState,
+  customerAuthCredentialGeneration,
+  customerSessionCookiesPresent,
+  customerSessionExpiryMs,
+  getCustomerCsrfToken,
+  hasActiveCustomerSession,
+  noteCustomerSession,
+  purgeLegacyCustomerTokenStorage,
 } from './session-storage';
 
-function tokenWithExpiry(exp: number): string {
-  const encode = (value: object) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${encode({ alg: 'none' })}.${encode({ exp })}.${'signature'.repeat(5)}`;
-}
-
-describe('customer auth session storage', () => {
+describe('customer session client state (cookie transport)', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     window.localStorage.clear();
-    clearStoredCustomerAuthTokens();
+    document.cookie.split(';').forEach((entry) => {
+      const name = entry.split('=')[0]?.trim();
+      if (!name) return;
+      // Prefixed cookies can only be overwritten with the Secure attribute.
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; Secure`;
+    });
+    clearCustomerSessionState();
   });
 
-  it('stores the token pair in session storage rather than persistent local storage', () => {
-    storeCustomerAuthTokens({ accessToken: 'access-token', refreshToken: 'refresh-token' });
+  it('never writes session state to web storage', () => {
+    noteCustomerSession({ accessTokenExpiresAtMs: Date.now() + 900_000, csrfToken: 'csrf-value' });
 
-    expect(getStoredAccessToken()).toBe('access-token');
-    expect(getStoredRefreshToken()).toBe('refresh-token');
-    expect(window.sessionStorage.getItem('sf.accessToken')).toBe('access-token');
-    expect(window.sessionStorage.getItem('sf.refreshToken')).toBe('refresh-token');
+    expect(hasActiveCustomerSession()).toBe(true);
+    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.length).toBe(0);
+  });
+
+  it('purges legacy bearer-token keys from both storage areas', () => {
+    window.sessionStorage.setItem('sf.accessToken', 'legacy-access');
+    window.sessionStorage.setItem('sf.refreshToken', 'legacy-refresh');
+    window.localStorage.setItem('sf.accessToken', 'legacy-access');
+    window.localStorage.setItem('sf.refreshToken', 'legacy-refresh');
+
+    purgeLegacyCustomerTokenStorage();
+
+    expect(window.sessionStorage.getItem('sf.accessToken')).toBeNull();
+    expect(window.sessionStorage.getItem('sf.refreshToken')).toBeNull();
     expect(window.localStorage.getItem('sf.accessToken')).toBeNull();
+    expect(window.localStorage.getItem('sf.refreshToken')).toBeNull();
   });
 
-  it('removes the legacy persistent access token instead of migrating it', () => {
-    window.localStorage.setItem('sf.accessToken', 'legacy-token');
+  it('purges legacy token keys when a session is established', () => {
+    window.sessionStorage.setItem('sf.accessToken', 'legacy-access');
+    window.localStorage.setItem('sf.refreshToken', 'legacy-refresh');
 
-    expect(getStoredAccessToken()).toBeNull();
-    expect(window.localStorage.getItem('sf.accessToken')).toBeNull();
+    noteCustomerSession({ accessTokenExpiresAtMs: Date.now() + 900_000 });
+
+    expect(window.sessionStorage.getItem('sf.accessToken')).toBeNull();
+    expect(window.localStorage.getItem('sf.refreshToken')).toBeNull();
   });
 
-  it('tracks the active token independently from stored credentials', () => {
-    expect(getActiveCustomerAccessToken()).toBeNull();
-    activateCustomerAccessToken('active-token');
-    expect(getActiveCustomerAccessToken()).toBe('active-token');
+  it('tracks non-secret expiry metadata in memory', () => {
+    const expiresAt = Date.now() + 600_000;
+    noteCustomerSession({ accessTokenExpiresAtMs: expiresAt });
 
-    clearStoredCustomerAuthTokens();
-    expect(getActiveCustomerAccessToken()).toBeNull();
+    expect(customerSessionExpiryMs()).toBe(expiresAt);
+
+    clearCustomerSessionState();
+    expect(customerSessionExpiryMs()).toBeNull();
+    expect(hasActiveCustomerSession()).toBe(false);
   });
 
-  it('decodes access-token expiry and fails closed for malformed tokens', () => {
-    expect(accessTokenExpiryMs(tokenWithExpiry(1_700_000_000))).toBe(1_700_000_000_000);
-    expect(accessTokenExpiryMs('not-a-jwt')).toBeNull();
+  it('preserves the CSRF token across expiry-only metadata updates', () => {
+    noteCustomerSession({ accessTokenExpiresAtMs: Date.now() + 900_000, csrfToken: 'csrf-stable' });
+    noteCustomerSession({ accessTokenExpiresAtMs: Date.now() + 900_000 });
+
+    expect(getCustomerCsrfToken()).toBe('csrf-stable');
+  });
+
+  it('recovers the CSRF token from the JavaScript-readable cookie after memory loss', () => {
+    document.cookie = 'spareparts_customer_csrf=cookie-csrf-value; path=/';
+
+    expect(getCustomerCsrfToken()).toBe('cookie-csrf-value');
+    expect(customerSessionCookiesPresent()).toBe(true);
+  });
+
+  it('reads the prefixed production CSRF cookie name as well', () => {
+    // The `__Host-` prefix requires Secure; jsdom enforces the same rule.
+    document.cookie = '__Host-spareparts_customer_csrf=prefixed-csrf; path=/; Secure';
+
+    expect(getCustomerCsrfToken()).toBe('prefixed-csrf');
+  });
+
+  it('reports session-cookie presence only through the CSRF marker or active memory', () => {
+    expect(customerSessionCookiesPresent()).toBe(false);
+    noteCustomerSession({ accessTokenExpiresAtMs: Date.now() + 900_000 });
+    expect(customerSessionCookiesPresent()).toBe(true);
+  });
+
+  it('invalidates async generations on clear', () => {
+    const before = customerAuthCredentialGeneration();
+    clearCustomerSessionState();
+    expect(customerAuthCredentialGeneration()).toBe(before + 1);
   });
 });

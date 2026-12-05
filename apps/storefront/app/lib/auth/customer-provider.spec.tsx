@@ -5,17 +5,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import type { AuthResponse } from '@spareparts/contracts/iam';
+import type { CookieAuthResponse } from '@spareparts/contracts/iam';
 
 import { api } from '../api';
 import { queryKeys } from '../query';
 import { CustomerProvider, useCustomer } from './customer-context';
-import {
-  getActiveCustomerAccessToken,
-  getStoredAccessToken,
-  getStoredRefreshToken,
-  storeCustomerAuthTokens,
-} from './session-storage';
+import { clearCustomerSessionState, hasActiveCustomerSession } from './session-storage';
 
 const identityId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const accountId = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
@@ -35,19 +30,14 @@ function errorResponse(status: number) {
   });
 }
 
-function jwtWithExpiry(exp: number): string {
-  const encode = (value: object) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${encode({ alg: 'none' })}.${encode({ exp })}.${'signature'.repeat(6)}`;
-}
-
-function authResponse(overrides: Partial<AuthResponse> = {}): AuthResponse {
+function cookieAuthResponse(overrides: Partial<CookieAuthResponse> = {}): CookieAuthResponse {
   return {
-    accessToken: jwtWithExpiry(Math.floor(Date.now() / 1000) + 900),
-    refreshToken: `refresh-${'x'.repeat(48)}`,
+    credentialTransport: 'cookie',
     tokenType: 'Bearer',
     expiresIn: 900,
     refreshExpires: 604800,
+    accessTokenExpiresAt: Date.now() + 900_000,
+    csrfToken: `csrf-${'c'.repeat(40)}`,
     user: { identityId, accountId, sessionId, scopeCode: 'customer' },
     ...overrides,
   };
@@ -60,7 +50,14 @@ function requestAt(mock: ReturnType<typeof vi.fn>, index: number) {
   };
 }
 
-describe('customer auth provider integration', () => {
+function clearCookieJar() {
+  document.cookie.split(';').forEach((entry) => {
+    const name = entry.split('=')[0]?.trim();
+    if (name) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+  });
+}
+
+describe('customer auth provider integration (cookie transport)', () => {
   let container: HTMLDivElement;
   let root: Root;
   let queryClient: QueryClient;
@@ -92,6 +89,8 @@ describe('customer auth provider integration', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.sessionStorage.clear();
     window.localStorage.clear();
+    clearCookieJar();
+    clearCustomerSessionState();
     latest = null;
   });
 
@@ -103,10 +102,11 @@ describe('customer auth provider integration', () => {
     queryClient?.clear();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    clearCustomerSessionState();
   });
 
-  it('signs in with both tokens and uses the activated access token for customer requests', async () => {
-    const response = authResponse();
+  it('signs in through the cookie transport and never persists tokens in web storage', async () => {
+    const response = cookieAuthResponse();
     const mock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(200, response))
@@ -119,25 +119,29 @@ describe('customer auth provider integration', () => {
 
     expect(latest?.isAuthenticated).toBe(true);
     expect(latest?.session?.label).toBe('buyer@example.com');
-    expect(getStoredAccessToken()).toBe(response.accessToken);
-    expect(getStoredRefreshToken()).toBe(response.refreshToken);
-    expect(getActiveCustomerAccessToken()).toBe(response.accessToken);
+    expect(latest?.session?.accessTokenExpiresAtMs).toBe(response.accessTokenExpiresAt);
+    expect(hasActiveCustomerSession()).toBe(true);
+    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.length).toBe(0);
     expect(JSON.parse(String(requestAt(mock, 0).init.body))).toEqual({
       email: 'buyer@example.com',
       password: 'password-123',
       scopeCode: 'customer',
+      credentialTransport: 'cookie',
     });
 
     await act(async () => {
       await api.get('/example', {}, z.object({ ok: z.boolean() }));
     });
-    const retryHeaders = requestAt(mock, 1).init.headers as Record<string, string>;
-    expect(retryHeaders.Authorization).toBe(`Bearer ${response.accessToken}`);
-    expect(retryHeaders['x-actor-kind']).toBe('customer');
+    const init = requestAt(mock, 1).init;
+    const headers = init.headers as Record<string, string>;
+    expect(init.credentials).toBe('include');
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers['x-actor-kind']).toBe('customer');
   });
 
   it('registers and immediately establishes a customer session', async () => {
-    const response = authResponse();
+    const response = cookieAuthResponse();
     const mock = vi.fn().mockResolvedValue(jsonResponse(201, response));
     vi.stubGlobal('fetch', mock);
     await renderProvider();
@@ -147,11 +151,10 @@ describe('customer auth provider integration', () => {
     expect(latest?.isAuthenticated).toBe(true);
     expect(latest?.session?.accountId).toBe(accountId);
     expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/register');
-    expect(getStoredRefreshToken()).toBe(response.refreshToken);
   });
 
-  it('logs out through the refresh token, clears private queries, and preserves guest cart state', async () => {
-    const response = authResponse();
+  it('logs out through the cookie transport, clears private queries, and preserves guest cart state', async () => {
+    const response = cookieAuthResponse();
     const mock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(200, response))
@@ -171,13 +174,11 @@ describe('customer auth provider integration', () => {
     await act(async () => latest?.signOut());
 
     expect(JSON.parse(String(requestAt(mock, 1).init.body))).toEqual({
-      refreshToken: response.refreshToken,
+      credentialTransport: 'cookie',
       logoutAll: false,
     });
     expect(latest?.status).toBe('unauthenticated');
-    expect(getStoredAccessToken()).toBeNull();
-    expect(getStoredRefreshToken()).toBeNull();
-    expect(getActiveCustomerAccessToken()).toBeNull();
+    expect(hasActiveCustomerSession()).toBe(false);
     expect(queryClient.getQueryData(queryKeys.orders(accountId))).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.order(accountId, 'order-1'))).toBeUndefined();
     expect(queryClient.getQueryData(queryKeys.notifications(accountId))).toBeUndefined();
@@ -187,12 +188,9 @@ describe('customer auth provider integration', () => {
     expect(window.localStorage.getItem('sf.cartSession.expiresAt')).not.toBeNull();
   });
 
-  it('refreshes a rejected request once and retries it with the rotated access token', async () => {
-    const initial = authResponse({ refreshToken: `old-${'r'.repeat(48)}` });
-    const rotated = authResponse({
-      accessToken: jwtWithExpiry(Math.floor(Date.now() / 1000) + 1200),
-      refreshToken: `new-${'r'.repeat(48)}`,
-    });
+  it('refreshes a rejected request once and retries it through the rotated cookie session', async () => {
+    const initial = cookieAuthResponse();
+    const rotated = cookieAuthResponse({ accessTokenExpiresAt: Date.now() + 1_200_000 });
     const mock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(200, initial))
@@ -213,25 +211,31 @@ describe('customer auth provider integration', () => {
     expect(String(requestAt(mock, 1).url)).toBe('http://localhost:3000/orders');
     expect(String(requestAt(mock, 2).url)).toBe('http://localhost:3000/auth/refresh');
     expect(String(requestAt(mock, 3).url)).toBe('http://localhost:3000/orders');
-    const retryHeaders = requestAt(mock, 3).init.headers as Record<string, string>;
-    expect(retryHeaders.Authorization).toBe(`Bearer ${rotated.accessToken}`);
-    expect(getStoredRefreshToken()).toBe(rotated.refreshToken);
+    // The retry needs no token handling: the cookie jar carries the rotated
+    // credentials automatically.
+    expect(JSON.parse(String(requestAt(mock, 2).init.body))).toEqual({
+      credentialTransport: 'cookie',
+    });
     expect(latest?.isAuthenticated).toBe(true);
+    expect(latest?.session?.accessTokenExpiresAtMs).toBe(rotated.accessTokenExpiresAt);
   });
 
-  it('renews shortly before access-token expiry without another validation round trip', async () => {
+  it('renews shortly before access-credential expiry using server-provided metadata', async () => {
     vi.useFakeTimers();
-    const accessToken = jwtWithExpiry(Math.floor(Date.now() / 1000) + 31);
-    const refreshToken = `stored-${'r'.repeat(48)}`;
-    const rotated = authResponse({
-      accessToken: jwtWithExpiry(Math.floor(Date.now() / 1000) + 900),
-      refreshToken: `rotated-${'r'.repeat(48)}`,
-    });
-    storeCustomerAuthTokens({ accessToken, refreshToken });
+    // An existing cookie session whose access credential expires in 31s:
+    // resolution validates once, then the proactive timer refreshes without
+    // any JavaScript ever reading a token.
+    document.cookie = `spareparts_customer_csrf=probe-csrf; path=/`;
+    const expiresAt = Date.now() + 31_000;
+    const rotated = cookieAuthResponse({ accessTokenExpiresAt: Date.now() + 900_000 });
     const mock = vi
       .fn()
       .mockResolvedValueOnce(
-        jsonResponse(200, { valid: true, user: { identityId, accountId, scope: 'customer' } }),
+        jsonResponse(200, {
+          valid: true,
+          accessTokenExpiresAt: expiresAt,
+          user: { identityId, accountId, scope: 'customer' },
+        }),
       )
       .mockResolvedValueOnce(jsonResponse(200, rotated));
     vi.stubGlobal('fetch', mock);
@@ -248,8 +252,17 @@ describe('customer auth provider integration', () => {
 
     expect(mock).toHaveBeenCalledTimes(2);
     expect(String(requestAt(mock, 1).url)).toBe('http://localhost:3000/auth/refresh');
-    expect(getStoredAccessToken()).toBe(rotated.accessToken);
-    expect(getStoredRefreshToken()).toBe(rotated.refreshToken);
     expect(latest?.isAuthenticated).toBe(true);
+    expect(latest?.session?.accessTokenExpiresAtMs).toBe(rotated.accessTokenExpiresAt);
+  });
+
+  it('skips session resolution network work entirely when no session cookie exists', async () => {
+    const mock = vi.fn();
+    vi.stubGlobal('fetch', mock);
+
+    await renderProvider();
+
+    expect(latest?.status).toBe('unauthenticated');
+    expect(mock).not.toHaveBeenCalled();
   });
 });

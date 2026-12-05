@@ -12,21 +12,20 @@ const jsonResponse = (status: number, body: unknown, headers: Record<string, str
 describe('storefront API client', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('attaches correlation, actor, and authorization headers', async () => {
+  it('attaches correlation and actor headers, sends credentials, and never attaches authorization', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { ok: true }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await api.get(
-      '/example',
-      { actorKind: 'customer', accessToken: 'token-1' },
-      z.object({ ok: z.boolean() }),
-    );
+    await api.get('/example', { actorKind: 'customer' }, z.object({ ok: z.boolean() }));
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = init.headers as Record<string, string>;
     expect(headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/i);
     expect(headers['x-actor-kind']).toBe('customer');
-    expect(headers.Authorization).toBe('Bearer token-1');
+    // Cookie transport: browser credentials ride along automatically and
+    // no JavaScript-readable bearer token is ever attached.
+    expect(init.credentials).toBe('include');
+    expect(headers.Authorization).toBeUndefined();
   });
 
   it('sends JSON request bodies for PUT mutations', async () => {

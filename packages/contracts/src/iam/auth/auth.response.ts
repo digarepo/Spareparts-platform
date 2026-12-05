@@ -1,4 +1,4 @@
-import { success, z } from 'zod';
+import { z } from 'zod';
 import { IdentityIdSchema, AccountIdSchema, SessionIdSchema } from '../shared/iam.identifiers';
 import { ScopeSchema } from '../../scope';
 
@@ -36,9 +36,47 @@ export const AuthResponseSchema = z.object({
     mustChangePassword: z.boolean().optional(),
     /** True when an action-capable account has not enrolled in MFA yet. */
     mustEnrollMfa: z.boolean().optional(),
+    /** True once the identity's email address has been verified. */
+    emailVerified: z.boolean().optional(),
   }),
 });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+
+/**
+ * Authentication success response for cookie-transport customer sessions.
+ *
+ * @remarks
+ *  - Never carries access or refresh tokens: the credentials live in
+ *    HttpOnly cookies that JavaScript cannot read
+ *  - `accessTokenExpiresAt` is non-secret expiry metadata (epoch
+ *    milliseconds) so browser clients can schedule proactive refresh
+ *    without decoding tokens
+ *  - `csrfToken` is the double-submit value the browser echoes through the
+ *    `x-csrf-token` header on cookie-authenticated mutations; it is not a
+ *    session credential
+ *  - Only customer-scope sessions may use this transport
+ */
+export const CookieAuthResponseSchema = z.object({
+  credentialTransport: z.literal('cookie'),
+  tokenType: z.literal('Bearer'),
+  expiresIn: z.number().positive(),
+  refreshExpires: z.number().positive(),
+  /** Epoch milliseconds when the cookie-held access credential expires. */
+  accessTokenExpiresAt: z.number().int().positive(),
+  /** Double-submit CSRF token echoed as `x-csrf-token` on mutations. */
+  csrfToken: z.string().min(32).max(128),
+  user: z.object({
+    identityId: IdentityIdSchema,
+    accountId: AccountIdSchema,
+    sessionId: SessionIdSchema,
+    scopeCode: ScopeSchema,
+    tenantId: z.string().optional(),
+    mustChangePassword: z.boolean().optional(),
+    mustEnrollMfa: z.boolean().optional(),
+    emailVerified: z.boolean().optional(),
+  }),
+});
+export type CookieAuthResponse = z.infer<typeof CookieAuthResponseSchema>;
 
 /**
  * Session refresh response.
@@ -50,6 +88,13 @@ export type AuthResponse = z.infer<typeof AuthResponseSchema>;
  */
 export const RefreshTokenResponseSchema = AuthResponseSchema;
 export type RefreshTokenResponse = z.infer<typeof RefreshTokenResponseSchema>;
+
+/** Any successful credential issuance, regardless of transport. */
+export const TransportAwareAuthResponseSchema = z.union([
+  AuthResponseSchema,
+  CookieAuthResponseSchema,
+]);
+export type TransportAwareAuthResponse = z.infer<typeof TransportAwareAuthResponseSchema>;
 
 /**
  * MFA challenge response returned by login when a second factor is required.
@@ -66,8 +111,12 @@ export const MfaChallengeResponseSchema = z.object({
 });
 export type MfaChallengeResponse = z.infer<typeof MfaChallengeResponseSchema>;
 
-/** Login resolves to either a full session or an MFA challenge. */
-export const LoginResponseSchema = z.union([AuthResponseSchema, MfaChallengeResponseSchema]);
+/** Login resolves to a full session (either transport) or an MFA challenge. */
+export const LoginResponseSchema = z.union([
+  AuthResponseSchema,
+  CookieAuthResponseSchema,
+  MfaChallengeResponseSchema,
+]);
 export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 
 /**

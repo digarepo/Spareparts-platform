@@ -9,7 +9,8 @@ export type MailTemplate =
   | 'staff_invite'
   | 'tenant_lifecycle'
   | 'order_confirmation'
-  | 'password_reset';
+  | 'password_reset'
+  | 'email_verification';
 
 export interface SendMailResult {
   status: 'queued' | 'failed';

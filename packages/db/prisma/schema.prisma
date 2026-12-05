@@ -176,6 +176,19 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+model EmailVerificationToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("email_verification_tokens")
+}
+
 model NotificationEvent {
   id                String   @id @db.VarChar(26)
   channel           String   @db.VarChar(16)
@@ -622,6 +635,9 @@ model ProductStatusHistory {
 model Identity {
   id                  String               @id
   email               String               @unique
+  /// Set once the customer proves control of this address through a
+  /// single-use emailed verification token. Null means unverified.
+  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz(6)
   lifecycleStatusCode String               @default("active")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
@@ -631,6 +647,7 @@ model Identity {
   mfaRecoveryCodes       MfaRecoveryCode[]
   staffInvitationTokens  StaffInvitationToken[]
   passwordResetTokens    PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   accounts            Account[]
   sessions            Session[]
 }

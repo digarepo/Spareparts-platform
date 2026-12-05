@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { getActiveCustomerAccessToken } from '../auth/session-storage';
+import { hasActiveCustomerSession } from '../auth/session-storage';
 import {
   CartSessionResponseSchema,
   CartValidationReportSchema,
@@ -23,8 +23,9 @@ import type { CartLine, StaleLineDiff } from './cart-model';
  *   cart remains mutable client intent that is explicitly synced.
  * - **Session model:** guests bootstrap a possession token once via
  *   `POST /carts/session` and send it as `x-cart-session` on every
- *   cart/checkout call. Signed-in customers use their JWT instead — the
- *   API ignores the guest token when a Bearer token is present.
+ *   cart/checkout call. Signed-in customers authenticate through HttpOnly
+ *   session cookies instead — the API ignores the guest token when a
+ *   customer credential is present.
  * - **Invariants (Domain N):** validation never mutates; checkout requires
  *   a clean validation pass after the most recent sync.
  */
@@ -54,12 +55,12 @@ function storageSet(key: string, value: string): void {
  * Returns a valid guest session token, minting one when absent or expired.
  *
  * @returns The possession token, or null when the customer is signed in
- *   (JWT auth makes the guest token unnecessary).
+ *   (cookie-session auth makes the guest token unnecessary).
  */
 export async function ensureCartSession(): Promise<string | null> {
-  // Customer JWTs are the stronger identity; minting a guest token in that
-  // context is unnecessary and the API intentionally returns no token.
-  if (getActiveCustomerAccessToken()) return null;
+  // Customer sessions are the stronger identity; minting a guest token in
+  // that context is unnecessary and the API intentionally returns no token.
+  if (hasActiveCustomerSession()) return null;
 
   const existing = storageGet(SESSION_TOKEN_KEY);
   const expiry = storageGet(SESSION_EXPIRY_KEY);

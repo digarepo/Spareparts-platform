@@ -53,6 +53,10 @@ async function bootstrap(): Promise<void> {
       }
       callback(null, false);
     },
+    // Credentialed CORS for customer browser sessions: the origin callback
+    // above already restricts browsers to the configured storefront/admin
+    // origins (never `*`, which browsers reject with credentials anyway).
+    credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
@@ -64,6 +68,7 @@ async function bootstrap(): Promise<void> {
       'x-scope',
       'x-tenant-id',
       'x-user-id',
+      'x-csrf-token',
     ],
     exposedHeaders: ['x-correlation-id'],
   });

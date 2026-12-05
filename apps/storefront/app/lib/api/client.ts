@@ -1,19 +1,23 @@
 import type { z } from 'zod';
 
-import {
-  deactivateCustomerAccessToken,
-  getActiveCustomerAccessToken,
-} from '../auth/session-storage';
+import { getCustomerCsrfToken, hasActiveCustomerSession } from '../auth/session-storage';
 import { API_BASE_URL } from './config';
 import { ApiError, ContractValidationError, normalizeApiError } from './errors';
 
 /**
- * Storefront API client.
+ * Storefront API client (cookie-transport posture).
  *
  * @remarks
+ * - Customer authentication rides in HttpOnly cookies: every request is
+ *   credentialed (`credentials: 'include'`) and this client never attaches
+ *   an Authorization header or touches a token.
+ * - Mutations echo the double-submit CSRF token through `x-csrf-token`
+ *   whenever one is known; the API fails closed on cookie-authenticated
+ *   mutations without it.
  * - Attaches `x-correlation-id` to every request and echoes it in errors.
- * - Actor headers follow the API trust boundary (`x-actor-kind`, `x-scope`,
- *   `x-tenant-id`); auth token is attached only when a customer is signed in.
+ * - Actor headers follow the API trust boundary (`x-actor-kind`, `x-scope`);
+ *   they are classification metadata only — the server derives identity
+ *   exclusively from verified credentials.
  * - Responses are validated against Zod view schemas at the boundary;
  *   validation failures throw {@link ContractValidationError} so callers can
  *   render an explicit degraded state instead of fabricating data.
@@ -39,7 +43,6 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   tenantId?: string;
-  accessToken?: string | null;
   actorKind?: ActorKind;
   userId?: string;
   headers?: Record<string, string>;
@@ -51,35 +54,45 @@ function createCorrelationId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 }
 
+const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+
 async function request<T>(
   path: string,
   options: RequestOptions,
   schema?: z.ZodType<T>,
 ): Promise<T> {
   const correlationId = createCorrelationId();
-  const token =
-    options.accessToken !== undefined ? options.accessToken : getActiveCustomerAccessToken();
+  const method = options.method ?? 'GET';
+  const sessionActive = hasActiveCustomerSession();
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'x-correlation-id': correlationId,
-    'x-actor-kind': options.actorKind ?? (token ? 'customer' : 'anonymous'),
+    'x-actor-kind': options.actorKind ?? (sessionActive ? 'customer' : 'anonymous'),
     'x-scope': 'customer',
     ...options.headers,
   };
 
   if (options.tenantId) headers['x-tenant-id'] = options.tenantId;
   if (options.userId) headers['x-user-id'] = options.userId;
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+  // Double-submit CSRF protection: echo the token on every mutation when
+  // known. Pre-auth requests without a session simply omit it — the server
+  // only enforces the check when session cookies ride along.
+  if (MUTATING_METHODS.has(method) && !('x-csrf-token' in headers)) {
+    const csrfToken = getCustomerCsrfToken();
+    if (csrfToken) headers['x-csrf-token'] = csrfToken;
+  }
 
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      method: options.method ?? 'GET',
+      method,
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
+      credentials: 'include',
     });
   } catch (error) {
     throw normalizeApiError(error, undefined, correlationId);
@@ -117,12 +130,11 @@ async function request<T>(
 
     if (
       response.status === 401 &&
-      token &&
+      sessionActive &&
       !options.disableAuthRecovery &&
       !path.startsWith('/auth/') &&
       unauthorizedRecoveryHandler
     ) {
-      deactivateCustomerAccessToken(token ?? undefined);
       let outcome: AuthRecoveryOutcome;
       try {
         outcome = await unauthorizedRecoveryHandler();
@@ -131,15 +143,18 @@ async function request<T>(
       }
 
       if (outcome !== 'unavailable') {
-        const retryOptions: RequestOptions = {
-          ...options,
-          accessToken: outcome === 'refreshed' ? undefined : null,
-          disableAuthRecovery: true,
-        };
-        if (!options.actorKind) {
-          retryOptions.actorKind = outcome === 'refreshed' ? 'customer' : 'anonymous';
-        }
-        return request<T>(path, retryOptions, schema);
+        // The rotated credentials live in the cookie jar already; the retry
+        // needs no token handling at all.
+        return request<T>(
+          path,
+          {
+            ...options,
+            actorKind:
+              options.actorKind ?? (outcome === 'refreshed' ? 'customer' : 'anonymous'),
+            disableAuthRecovery: true,
+          },
+          schema,
+        );
       }
     }
 

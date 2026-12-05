@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AuthResponse } from '@spareparts/contracts/iam';
+import type { CookieAuthResponse } from '@spareparts/contracts/iam';
 
-import { CustomerProvider } from '../../lib/auth/customer-context';
+import { CustomerProvider, useCustomer } from '../../lib/auth/customer-context';
+import { clearCustomerSessionState } from '../../lib/auth/session-storage';
+import { CustomerEmailVerificationNotice } from './components/customer-email-verification-notice';
 import { CustomerForgotPasswordForm } from './components/customer-forgot-password-form';
 import { CustomerSignInForm } from './components/customer-sign-in-form';
 import { CustomerSignUpForm } from './components/customer-sign-up-form';
+import { CustomerVerifyEmailForm } from './components/customer-verify-email-form';
 
 const identityId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const accountId = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
@@ -23,13 +26,14 @@ function jsonResponse(status: number, body: unknown) {
   });
 }
 
-function authResponse(): AuthResponse {
+function authResponse(): CookieAuthResponse {
   return {
-    accessToken: `access-${'a'.repeat(48)}`,
-    refreshToken: `refresh-${'r'.repeat(48)}`,
+    credentialTransport: 'cookie',
     tokenType: 'Bearer',
     expiresIn: 900,
     refreshExpires: 604800,
+    accessTokenExpiresAt: Date.now() + 900_000,
+    csrfToken: `csrf-${'c'.repeat(40)}`,
     user: { identityId, accountId, sessionId, scopeCode: 'customer' },
   };
 }
@@ -53,6 +57,19 @@ async function click(container: HTMLElement, text: string) {
   );
   expect(button).toBeTruthy();
   await act(async () => button!.click());
+}
+
+function VerificationNoticeHarness() {
+  const { status, isAuthenticated, signUp } = useCustomer();
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (status !== 'unauthenticated' || started.current) return;
+    started.current = true;
+    void signUp('buyer@example.com', 'password-123');
+  }, [status, signUp]);
+
+  return isAuthenticated ? <CustomerEmailVerificationNotice /> : <p>Preparing account</p>;
 }
 
 describe('customer auth forms', () => {
@@ -80,6 +97,13 @@ describe('customer auth forms', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     window.sessionStorage.clear();
     window.localStorage.clear();
+    document.cookie.split(';').forEach((entry) => {
+      const name = entry.split('=')[0]?.trim();
+      if (!name) return;
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; Secure`;
+    });
+    clearCustomerSessionState();
   });
 
   afterEach(async () => {
@@ -87,6 +111,7 @@ describe('customer auth forms', () => {
     container?.remove();
     queryClient?.clear();
     vi.unstubAllGlobals();
+    clearCustomerSessionState();
   });
 
   it('requests a reset link with a normalized email and renders a non-enumerating acknowledgement', async () => {
@@ -103,6 +128,61 @@ describe('customer auth forms', () => {
     expect(JSON.parse(String(init.body))).toEqual({ email: 'buyer@example.com' });
     expect(container.textContent).toContain('If an account exists for buyer@example.com');
     expect(container.textContent).toContain('expires in 1 hour');
+  });
+
+  it('completes email verification with the link token through the pre-auth endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { verified: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await render(<CustomerVerifyEmailForm token="verification-token" />);
+
+    await click(container, 'Verify email');
+    await act(async () => Promise.resolve());
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      'http://localhost:3000/auth/email/verification/confirm',
+    );
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({ token: 'verification-token' });
+    expect(container.textContent).toContain('Email verified');
+    expect(container.textContent).toContain('account recovery and order notices');
+  });
+
+  it('shows pending verification in the account area and resends with the customer credential', async () => {
+    const registered = authResponse();
+    registered.user.emailVerified = false;
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      const path = String(url);
+      if (path.endsWith('/auth/register')) {
+        return Promise.resolve(jsonResponse(201, registered));
+      }
+      if (path.endsWith('/auth/email/verification/resend')) {
+        return Promise.resolve(jsonResponse(202, { accepted: true, emailVerified: false }));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${path}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await render(<VerificationNoticeHarness />);
+
+    for (let index = 0; index < 4; index += 1) {
+      await act(async () => Promise.resolve());
+    }
+    expect(container.textContent).toContain('Verify your email');
+    expect(container.textContent).toContain('Pending');
+
+    await click(container, 'Resend verification email');
+    await act(async () => Promise.resolve());
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
+      'http://localhost:3000/auth/email/verification/resend',
+    );
+    const init = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    // Cookie transport: the customer credential rides in HttpOnly cookies,
+    // never in a JavaScript-readable Authorization header.
+    expect(init.credentials).toBe('include');
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(container.textContent).toContain('A new verification link was sent');
   });
 
   it('validates sign-up fields accessibly before calling the API', async () => {
@@ -144,8 +224,13 @@ describe('customer auth forms', () => {
       email: 'new@example.com',
       password: 'password-123',
       scopeCode: 'customer',
+      credentialTransport: 'cookie',
     });
-    expect(window.sessionStorage.getItem('sf.refreshToken')).toBeTruthy();
+    // Cookie transport: no token is ever persisted in JavaScript-readable storage.
+    expect(window.sessionStorage.getItem('sf.refreshToken')).toBeNull();
+    expect(window.sessionStorage.getItem('sf.accessToken')).toBeNull();
+    expect(window.localStorage.getItem('sf.refreshToken')).toBeNull();
+    expect(window.localStorage.getItem('sf.accessToken')).toBeNull();
   });
 
   it('shows a generic sign-in credential failure without exposing backend details', async () => {
