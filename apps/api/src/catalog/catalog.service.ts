@@ -482,7 +482,7 @@ export class CatalogService {
       publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
       description: product.description,
       tags: product.tags || [],
-      taxonomyIds: product.taxonomyIds || [],
+      taxonomyIds: deriveTaxonomyIds(product),
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };
@@ -1282,4 +1282,19 @@ function normalizeProductIdsFilter(raw: string | string[] | undefined): string[]
     throw new BadRequestException('At most 50 product ids are allowed per lookup');
   }
   return deduped;
+}
+
+/**
+ * Derives taxonomy assignments from the included join relation.
+ *
+ * @remarks The Product model carries no scalar taxonomyIds column; the
+ * assignments live in the ProductTaxonomy join rows included by the read
+ * queries. Falls back to a pre-projected taxonomyIds field when a caller
+ * already shaped one.
+ */
+function deriveTaxonomyIds(product: { taxonomyIds?: string[]; taxonomy?: Array<{ taxonomyId: string }> }): string[] {
+  if (Array.isArray(product.taxonomy)) {
+    return product.taxonomy.map((entry) => entry.taxonomyId);
+  }
+  return product.taxonomyIds ?? [];
 }
