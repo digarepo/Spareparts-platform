@@ -32,6 +32,33 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  *   once cookies exist the same rule applies uniformly, which also bounds
  *   login-CSRF style fixation against active sessions.
  */
+/**
+ * Pre-auth endpoints that establish or replace credentials rather than act
+ * on existing cookie authority.
+ *
+ * @remarks
+ * No cookie-carried authority is exercised on these paths, so there is
+ * nothing for the double-submit check to protect. Login-CSRF fixation is
+ * bounded independently: the API accepts only JSON bodies (cross-site form
+ * posts arrive form-encoded and fail validation) and the credentialed CORS
+ * origin policy refuses untrusted origins before routing. On shared
+ * development hosts, customer cookies are host-wide across ports, so
+ * enforcing here collaterally broke bearer-client sign-in on the merchant
+ * and admin dashboards.
+ */
+const PRE_AUTH_CSRF_EXEMPT_PATHS = new Set([
+  '/auth/register',
+  '/auth/register/tenant',
+  '/auth/login',
+  '/auth/mfa/verify',
+  '/auth/invite/accept',
+  '/auth/refresh',
+  '/auth/password/reset',
+  '/auth/password/reset/confirm',
+  '/auth/email/verification/resend',
+  '/auth/email/verification/confirm',
+]);
+
 @Injectable()
 export class CustomerCsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
@@ -40,6 +67,9 @@ export class CustomerCsrfGuard implements CanActivate {
 
     const authorization = request.headers.authorization;
     if (typeof authorization === 'string' && authorization.length > 0) return true;
+
+    const path = (request.originalUrl ?? request.url ?? '').split('?')[0] ?? '';
+    if (PRE_AUTH_CSRF_EXEMPT_PATHS.has(path)) return true;
 
     if (!hasCustomerSessionCookies(request)) return true;
 
