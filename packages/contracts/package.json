@@ -37,6 +37,11 @@
       "require": "./dist/customer/index.js",
       "default": "./dist/customer/index.js"
     },
+    "./fitment": {
+      "types": "./dist/fitment/index.d.ts",
+      "require": "./dist/fitment/index.js",
+      "default": "./dist/fitment/index.js"
+    },
     "./iam": {
       "types": "./dist/iam/index.d.ts",
       "require": "./dist/iam/index.js",

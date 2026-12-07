@@ -43,6 +43,7 @@ import {
 } from '../components/page';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { ProductMediaSection } from '../components/catalog/product-media-section';
+import { ProductFitmentSection } from '../components/catalog/product-fitment-section';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
@@ -547,6 +548,17 @@ export default function ProductDetailRoute() {
             <ProductMediaSection
               productId={product.id}
               media={product.media}
+              canEdit={canEdit}
+              mutationsSuppressed={mutationsSuppressed}
+            />
+          </MerchantSection>
+
+          <MerchantSection
+            title="Vehicle fitment"
+            description="Declared compatibility with shared vehicle definitions. Declarations are yours alone: buyers see a declared fit, a declared exclusion, or compatibility not confirmed. Absence of a declaration is never shown as incompatibility."
+          >
+            <ProductFitmentSection
+              productId={product.id}
               canEdit={canEdit}
               mutationsSuppressed={mutationsSuppressed}
             />

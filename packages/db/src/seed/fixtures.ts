@@ -44,6 +44,19 @@ export const developmentFixtures = {
     accountId: fixtureId(82),
     email: 'buyer@spareparts-development.test',
   },
+  /**
+   * Shared platform vehicle reference rows (Domain AO). They are reference
+   * data, not tenant records; fixtures only provide the local development
+   * copy a merchant selector can browse.
+   */
+  vehicles: [
+    { id: fixtureId(41), make: 'Toyota', model: 'Corolla', generation: 'E140', yearStart: 2006, yearEnd: 2013, marketVariant: '' },
+    { id: fixtureId(42), make: 'Toyota', model: 'Corolla', generation: 'E170', yearStart: 2013, yearEnd: 2019, marketVariant: '' },
+    { id: fixtureId(43), make: 'Toyota', model: 'Hilux', generation: 'AN120', yearStart: 2015, yearEnd: 2100, marketVariant: '' },
+    { id: fixtureId(44), make: 'Nissan', model: 'Patrol', generation: 'Y61', yearStart: 1997, yearEnd: 2010, marketVariant: '' },
+    { id: fixtureId(45), make: 'Hyundai', model: 'Tucson', generation: 'TL', yearStart: 2015, yearEnd: 2020, marketVariant: '' },
+    { id: fixtureId(46), make: 'Suzuki', model: 'Jimny', generation: 'JB74', yearStart: 2018, yearEnd: 2100, marketVariant: '' },
+  ] as const,
 };
 
 async function nextId(tx: Prisma.TransactionClient): Promise<string> {
@@ -84,6 +97,7 @@ export async function seedDevelopmentFixtures(
     taxonomies: 0,
     classifications: 0,
     classificationChanges: 0,
+    vehicles: 0,
   };
   const reason = 'Explicit development fixture initialization; not commercial activity';
   const [bootstrap] = await tx.$queryRaw<{ ready: boolean }[]>`
@@ -262,6 +276,22 @@ export async function seedDevelopmentFixtures(
     counts.identities++;
     counts.accounts++;
     counts.credentials++;
+  }
+  for (const vehicle of developmentFixtures.vehicles) {
+    const existing = await tx.vehicle.findUnique({ where: { id: vehicle.id } });
+    if (existing) continue;
+    await tx.vehicle.create({
+      data: {
+        id: vehicle.id,
+        make: vehicle.make,
+        model: vehicle.model,
+        generation: vehicle.generation,
+        yearStart: vehicle.yearStart,
+        yearEnd: vehicle.yearEnd,
+        marketVariant: vehicle.marketVariant,
+      },
+    });
+    counts.vehicles++;
   }
   return counts;
 }
