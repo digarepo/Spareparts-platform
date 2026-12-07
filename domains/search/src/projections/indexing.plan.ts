@@ -53,6 +53,43 @@ const FORBIDDEN_DOCUMENT_KEYS = new Set([
   'revenue',
 ]);
 
+/**
+ * Unambiguous commercial terms forbidden as whole tokens inside compound
+ * keys. Exact-match enumeration alone cannot catch `unit_price` or
+ * `paymentTerms`, yet substring matching would exclude legitimate part
+ * attributes. Token matching is the middle boundary: `unit_price` yields
+ * the token `price` and is excluded, while `conversion_kit` survives
+ * because `conversion` — a genuine part attribute in this domain — is
+ * deliberately absent here and enforced only as an exact key. `quantity`
+ * is likewise excluded from tokens because `quantity_per_pack` is a
+ * legitimate part attribute; its inventory compounds stay exact-matched.
+ * The filter remains heuristic defense-in-depth over freeform merchant
+ * input, not a proof; the structural boundary is that commercial truth
+ * never enters the projection from authoritative fields.
+ */
+const FORBIDDEN_KEY_TOKENS = new Set([
+  'price',
+  'pricing',
+  'inventory',
+  'stock',
+  'payment',
+  'escrow',
+  'revenue',
+]);
+
+function keyTokens(key: string): string[] {
+  return key
+    .split(/[_\-\s]+|(?<=[a-z0-9])(?=[A-Z])/)
+    .map((token) => token.toLowerCase())
+    .filter(Boolean);
+}
+
+export function isForbiddenIndexableKey(key: string): boolean {
+  const normalized = key.replace(/[_\-\s]/g, '').toLowerCase();
+  if (FORBIDDEN_DOCUMENT_KEYS.has(normalized)) return true;
+  return keyTokens(key).some((token) => FORBIDDEN_KEY_TOKENS.has(token));
+}
+
 export function planSearchProjection(input: {
   trigger: SearchProjectionTrigger;
   tenantId: string;
@@ -245,8 +282,7 @@ export function assertSafeSearchDocument(document: SearchIndexingDocument): void
     }
     if (!value || typeof value !== 'object') return;
     for (const [key, child] of Object.entries(value)) {
-      const normalized = key.replace(/[_-]/g, '').toLowerCase();
-      if (FORBIDDEN_DOCUMENT_KEYS.has(normalized)) {
+      if (isForbiddenIndexableKey(key)) {
         throw new Error(`Forbidden non-indexable field in search document: ${path}${key}`);
       }
       visit(child, `${path}${key}.`);
@@ -280,8 +316,7 @@ function collectAttributeText(
   }
   if (typeof input === 'object') {
     for (const [key, value] of Object.entries(input)) {
-      const normalized = key.replace(/[_-]/g, '').toLowerCase();
-      if (FORBIDDEN_DOCUMENT_KEYS.has(normalized)) {
+      if (isForbiddenIndexableKey(key)) {
         // Financial, inventory, and commercial-outcome data must never be
         // indexed (Domain T section 9). Source attributes may legitimately
         // carry such keys — the platform's own interim pricing reads

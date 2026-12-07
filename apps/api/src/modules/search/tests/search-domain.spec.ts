@@ -141,17 +141,47 @@ describe('search projection plan', () => {
     expect(document.attributeText).toContain('BP-2201');
   });
 
-  it('documents exact-match enumeration: compound keys are not the bare forbidden key', () => {
+  it('excludes compound keys carrying forbidden commercial tokens', () => {
     const document = buildProductSearchDocument({
       ...product,
-      variants: [{ ...product.variants[0]!, attributes: { unit_price: 42 } }],
+      variants: [
+        {
+          ...product.variants[0]!,
+          attributes: { unit_price: 42, paymentTerms: 'net30', 'stock-level': 7 },
+        },
+      ],
     });
 
-    // unit_price normalizes to unitprice, which is not the enumerated key
-    // price. Compound-key evasion is a known boundary limitation: exact
-    // enumeration avoids false positives on legitimate part attributes
-    // (for example conversion kits) that substring matching would exclude.
-    expect(document.attributeText).toContain('42');
+    // Token-aware enforcement closes the exact-match evasion: unit_price,
+    // paymentTerms, and stock-level all carry forbidden commercial tokens
+    // even though none is the bare enumerated key.
+    expect(document.attributeText).not.toContain('42');
+    expect(document.attributeText).not.toContain('net30');
+    expect(document.attributeText).not.toContain('7');
+    expect(document.attributes).not.toHaveProperty('unit_price');
+    expect(document.attributes).not.toHaveProperty('paymentTerms');
+  });
+
+  it('keeps legitimate part attributes whose tokens are not commercial terms', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [
+        {
+          ...product.variants[0]!,
+          attributes: { conversion_kit: 'yes', quantity_per_pack: 4, part_number: 'BP-9' },
+        },
+      ],
+    });
+
+    // conversion is forbidden only as an exact key because conversion kits
+    // are genuine part attributes in this domain; quantity is never a
+    // forbidden token because quantity_per_pack describes the part, not
+    // inventory. Token matching must not become substring matching.
+    expect(document.attributeText).toContain('yes');
+    expect(document.attributeText).toContain('4');
+    expect(document.attributeText).toContain('BP-9');
+    expect(document.attributes).toHaveProperty('conversion_kit');
+    expect(document.attributes).toHaveProperty('quantity_per_pack');
   });
 
   it('excludes exact forbidden keys regardless of separator style', () => {
