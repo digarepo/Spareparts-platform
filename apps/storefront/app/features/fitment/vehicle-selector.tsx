@@ -62,7 +62,7 @@ export function VehicleSelector() {
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 gap-1.5 sm:min-h-9"
+            className="min-h-11 gap-1.5 px-3 text-sm sm:min-h-9"
             aria-label={selection ? `Your vehicle: ${selection.label}` : 'Select your vehicle'}
           >
             <CarFront className="size-4" aria-hidden />

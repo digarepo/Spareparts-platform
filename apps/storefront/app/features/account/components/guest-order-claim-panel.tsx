@@ -97,7 +97,7 @@ export function GuestOrderClaimPanel() {
             your email, as long as the checkout used the same email address. Verification is how we
             confirm those orders belong to you.
           </p>
-          <Button asChild variant="outline" size="sm" className="mt-3 min-h-11 sm:min-h-9">
+          <Button asChild variant="outline" size="sm" className="text-sm mt-3 min-h-11 sm:min-h-9">
             <Link to={ROUTES.account}>Go to account verification</Link>
           </Button>
         </div>
@@ -130,7 +130,7 @@ export function GuestOrderClaimPanel() {
             type="button"
             variant="outline"
             size="sm"
-            className="mt-3 min-h-11 sm:min-h-9"
+            className="text-sm mt-3 min-h-11 sm:min-h-9"
             disabled={retrying}
             aria-busy={retrying}
             onClick={() => {
@@ -173,7 +173,7 @@ export function GuestOrderClaimPanel() {
           type="button"
           variant="outline"
           size="sm"
-          className="mt-3 min-h-11 sm:min-h-9"
+          className="text-sm mt-3 min-h-11 sm:min-h-9"
           disabled={retrying}
           aria-busy={retrying}
           onClick={() => {

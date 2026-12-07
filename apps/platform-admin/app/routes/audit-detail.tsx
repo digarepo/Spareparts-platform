@@ -120,7 +120,7 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Occurred at</dt>
-                <dd className="mt-1 text-sm">
+                <dd className="mt-1 text-xs">
                   <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>
                 </dd>
               </div>
@@ -136,12 +136,12 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Reason</dt>
-                <dd className="mt-1 break-words text-sm">{event.reason ?? 'Not recorded'}</dd>
+                <dd className="mt-1 break-words text-xs">{event.reason ?? 'Not recorded'}</dd>
               </div>
               {event.entityType ? (
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Entity type</dt>
-                  <dd className="mt-1 text-sm">{event.entityType}</dd>
+                  <dd className="mt-1 text-xs">{event.entityType}</dd>
                 </div>
               ) : null}
               {event.entityReference ? (
@@ -155,7 +155,7 @@ export default function AuditDetailRoute() {
               {data?.fields.map((field) => (
                 <div key={field.key} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                  <dd className="mt-1 break-words text-sm">{field.value}</dd>
+                  <dd className="mt-1 break-words text-xs">{field.value}</dd>
                 </div>
               ))}
             </dl>

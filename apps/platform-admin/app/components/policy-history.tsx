@@ -41,8 +41,8 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
       ) : null}
       {error ? (
         <div role="alert">
-          <p className="font-medium">{error.title}</p>
-          <p className="text-sm text-muted-foreground">{error.description}</p>
+          <p className="text-sm font-medium">{error.title}</p>
+          <p className="text-xs text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
             <p className="text-xs">
               Reference: <CopyableId value={error.correlationId} label="correlation ID" />
@@ -56,7 +56,7 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
         </div>
       ) : null}
       {data && entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           No deployment snapshots recorded. Earlier policy changes are not available.
         </p>
       ) : null}
@@ -74,12 +74,12 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
                   <p className="break-words text-xs text-muted-foreground">
                     Recorded by {entry.actor} · <ActivityTimestamp value={entry.recordedAt} />
                   </p>
-                  <p className="break-words text-sm">{entry.reason}</p>
+                  <p className="break-words text-xs">{entry.reason}</p>
                   <dl className="grid gap-2 sm:grid-cols-2">
                     {entry.snapshot.settings.map((setting) => (
                       <div key={setting.key}>
                         <dt className="text-xs text-muted-foreground">{setting.label}</dt>
-                        <dd className="text-sm font-medium tabular-nums">
+                        <dd className="text-xs font-medium tabular-nums">
                           {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
                           {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
                         </dd>

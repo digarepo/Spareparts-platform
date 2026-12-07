@@ -106,7 +106,7 @@ export function PolicyComparison({
         ))}
       </div>
       {!valid ? (
-        <FieldError id={`${id}-error`} className="text-sm text-destructive">
+        <FieldError id={`${id}-error`} className="text-xs text-destructive">
           Select two different valid versions.
         </FieldError>
       ) : null}
@@ -125,8 +125,8 @@ export function PolicyComparison({
       ) : null}
       {error ? (
         <div role="alert">
-          <p className="font-medium">{error.title}</p>
-          <p className="text-sm text-muted-foreground">{error.description}</p>
+          <p className="text-sm font-medium">{error.title}</p>
+          <p className="text-xs text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
             <p className="text-xs">
               Reference: <CopyableId value={error.correlationId} label="correlation ID" />
@@ -162,7 +162,7 @@ export function PolicyComparison({
             ))}
           </dl>
           {data.changes.length === 0 ? (
-            <p role="status" className="text-sm">
+            <p role="status" className="text-xs">
               No policy differences between these selections.
             </p>
           ) : (
@@ -194,7 +194,7 @@ export function PolicyComparison({
                         <dt className="text-xs text-muted-foreground">
                           {index === 0 ? 'Before' : 'After'}
                         </dt>
-                        <dd className="mt-1 break-words text-sm">{display(value)}</dd>
+                        <dd className="mt-1 break-words text-xs">{display(value)}</dd>
                       </div>
                     ))}
                   </dl>

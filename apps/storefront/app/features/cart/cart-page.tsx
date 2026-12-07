@@ -47,7 +47,7 @@ export function CartPage() {
         <p className="text-sm text-muted-foreground">
           Browse the catalog and add parts to get started.
         </p>
-        <Button asChild className="mt-2">
+        <Button asChild className="mt-2 min-h-10 px-4 text-sm">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
       </div>
@@ -105,7 +105,7 @@ export function CartPage() {
           </div>
           <Button
             size="sm"
-            className="min-h-10 w-full sm:min-h-9 sm:w-auto"
+            className="text-sm min-h-10 w-full sm:min-h-9 sm:w-auto"
             onClick={reconcile}
             disabled={!serverReady || checking}
           >

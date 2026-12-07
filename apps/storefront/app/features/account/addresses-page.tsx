@@ -107,7 +107,7 @@ function AddressCard({
               disabled={pending || editing}
               aria-busy={defaultMutation.isPending}
               onClick={() => void defaultMutation.mutateAsync().catch(() => undefined)}
-              className="min-h-11 sm:min-h-9"
+              className="text-sm min-h-11 sm:min-h-9"
             >
               {defaultMutation.isPending ? (
                 <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
@@ -121,7 +121,7 @@ function AddressCard({
             size="sm"
             disabled={pending || editing}
             onClick={onEdit}
-            className="min-h-11 sm:min-h-9"
+            className="text-sm min-h-11 sm:min-h-9"
           >
             Edit
           </Button>
@@ -131,7 +131,7 @@ function AddressCard({
             size="sm"
             disabled={pending || editing}
             onClick={() => setConfirmingArchive((current) => !current)}
-            className="min-h-11 sm:min-h-9"
+            className="text-sm min-h-11 sm:min-h-9"
           >
             Archive
           </Button>
@@ -152,7 +152,7 @@ function AddressCard({
               size="sm"
               disabled={archiveMutation.isPending}
               onClick={() => setConfirmingArchive(false)}
-              className="min-h-11 sm:min-h-9"
+              className="text-sm min-h-11 sm:min-h-9"
             >
               Cancel
             </Button>
@@ -163,7 +163,7 @@ function AddressCard({
               disabled={archiveMutation.isPending}
               aria-busy={archiveMutation.isPending}
               onClick={() => void archiveMutation.mutateAsync().catch(() => undefined)}
-              className="min-h-11 sm:min-h-9"
+              className="text-sm min-h-11 sm:min-h-9"
             >
               {archiveMutation.isPending ? (
                 <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />

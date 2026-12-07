@@ -113,7 +113,7 @@ export default function OrderDetailRoute() {
         }
       />
       {query.isPending && !order ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading order detail.
         </div>
       ) : null}

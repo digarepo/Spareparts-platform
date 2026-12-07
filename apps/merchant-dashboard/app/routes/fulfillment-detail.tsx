@@ -486,7 +486,7 @@ export default function FulfillmentDetailRoute() {
         }
       />
       {query.isPending && !fulfillment ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading fulfillment detail.
         </div>
       ) : null}
@@ -584,11 +584,11 @@ export default function FulfillmentDetailRoute() {
           </MerchantSection>
           <MerchantSection title="Shipments">
             {shipmentsQuery.isPending ? (
-              <p className="text-sm text-muted-foreground" role="status">
+              <p className="text-xs text-muted-foreground" role="status">
                 Loading shipments.
               </p>
             ) : shipments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {fulfillment.method === 'in_store_pickup'
                   ? 'In-store pickup fulfillments do not use carrier shipments.'
                   : fulfillment.status === 'packed'

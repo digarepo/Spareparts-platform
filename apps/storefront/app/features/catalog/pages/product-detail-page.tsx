@@ -254,7 +254,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <Field className="space-y-2">
+            <Field className="items-start gap-2 *:w-auto sm:w-auto sm:shrink-0">
               <FieldLabel
                 htmlFor="product-quantity"
                 className="text-sm font-medium text-foreground"

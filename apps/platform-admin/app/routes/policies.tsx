@@ -123,7 +123,7 @@ export default function PoliciesRoute() {
       {data ? (
         policies.length === 0 ? (
           <AdminCard title="No policies available">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               No operating rules are available to display.
             </p>
           </AdminCard>
@@ -173,7 +173,7 @@ export default function PoliciesRoute() {
                     </dl>
                     <div className="mt-5 space-y-2 border-t pt-4">
                       <h3 className="text-sm font-medium">Applies to</h3>
-                      <p className="text-sm text-muted-foreground">{selected.scope}</p>
+                      <p className="text-xs text-muted-foreground">{selected.scope}</p>
                       <p className="text-xs text-muted-foreground">
                         Changes to these rules require a platform configuration update. Editing is
                         not available here.
@@ -184,7 +184,7 @@ export default function PoliciesRoute() {
                 </div>
               ) : (
                 <AdminCard title="Policy not found">
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Select an available policy from the list.
                   </p>
                 </AdminCard>

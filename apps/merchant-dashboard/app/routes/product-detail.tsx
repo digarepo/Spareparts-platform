@@ -377,15 +377,15 @@ export default function ProductDetailRoute() {
       ) : null}
 
       {detailQuery.isPending && !product ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading product…
         </div>
       ) : null}
 
       {detailQuery.isError && !product ? (
         <div className="rounded-xl border bg-card p-6 text-center" role="alert">
-          <p className="font-medium">Product not available</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm font-medium">Product not available</p>
+          <p className="mt-1 text-xs text-muted-foreground">
             The product does not exist in your store, or the service is temporarily unavailable.
           </p>
           <MerchantButton

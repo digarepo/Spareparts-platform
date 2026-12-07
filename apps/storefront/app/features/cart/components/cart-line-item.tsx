@@ -95,7 +95,7 @@ export function CartLineItem({
           variant="destructive"
           size="sm"
           onClick={() => onRemove(line.lineId)}
-          className="min-h-9 px-3"
+          className="text-sm min-h-9 px-3"
         >
           <Trash2 className="size-4" aria-hidden />
           Remove

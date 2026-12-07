@@ -126,7 +126,7 @@ export function CompleteProfileForm({ onCompleted }: { onCompleted: () => void }
       </FieldLabel>
       {input}
       {errors[key] ? (
-        <FieldError id={`setup-${key}-error`} className="text-sm text-destructive">
+        <FieldError id={`setup-${key}-error`} className="text-xs text-destructive">
           {errors[key]}
         </FieldError>
       ) : null}

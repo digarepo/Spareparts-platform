@@ -90,7 +90,7 @@ export function CustomerEmailVerificationNotice() {
             type="button"
             variant="outline"
             size="sm"
-            className="mt-3 min-h-11 sm:min-h-9"
+            className="text-sm mt-3 min-h-11 sm:min-h-9"
             disabled={pending}
             aria-busy={pending}
             onClick={() => void resend()}

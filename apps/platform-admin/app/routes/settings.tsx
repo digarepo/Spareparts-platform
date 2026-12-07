@@ -92,15 +92,15 @@ export default function SettingsRoute() {
               <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Name</dt>
-                  <dd className="mt-1 text-sm">{profile.displayName}</dd>
+                  <dd className="mt-1 text-xs">{profile.displayName}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Email</dt>
-                  <dd className="mt-1 truncate text-sm">{profile.email}</dd>
+                  <dd className="mt-1 truncate text-xs">{profile.email}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Phone</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {formatPhone(profile.phone) ?? (
                       <span className="text-muted-foreground">Not set</span>
                     )}
@@ -108,7 +108,7 @@ export default function SettingsRoute() {
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Job title</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {profile.jobTitle ?? <span className="text-muted-foreground">Not set</span>}
                   </dd>
                 </div>
@@ -133,12 +133,12 @@ export default function SettingsRoute() {
                 <AdminCard title="Sessions" description="Where your account is signed in.">
                   <dl className="grid gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <dt className="text-sm">This session</dt>
-                      <dd className="text-sm text-muted-foreground">Current device</dd>
+                      <dt className="text-xs">This session</dt>
+                      <dd className="text-xs text-muted-foreground">Current device</dd>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <dt className="text-sm">Last sign-in</dt>
-                      <dd className="text-sm">
+                      <dt className="text-xs">Last sign-in</dt>
+                      <dd className="text-xs">
                         {profile.lastLoginAt ? (
                           <ActivityTimestamp value={profile.lastLoginAt} />
                         ) : (

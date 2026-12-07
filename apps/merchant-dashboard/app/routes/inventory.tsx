@@ -381,7 +381,7 @@ export default function InventoryRoute() {
             }}
           />
           {degradation.mode !== 'none' && hasInventoryPermission ? (
-            <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">
+            <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground">
               Stock adjustments are unavailable until current inventory data is verified again.
             </p>
           ) : null}

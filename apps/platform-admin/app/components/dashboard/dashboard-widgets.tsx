@@ -78,7 +78,7 @@ function WidgetMessage({
       )}
       data-slot="dashboard-widget-message"
     >
-      <p className="font-medium text-foreground">{title}</p>
+      <p className="text-sm font-medium text-foreground">{title}</p>
       <p className="mt-1 leading-5">{description}</p>
     </div>
   );

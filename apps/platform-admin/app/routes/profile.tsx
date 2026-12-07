@@ -342,11 +342,11 @@ export default function ProfileRoute() {
               <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Email</dt>
-                  <dd className="mt-1 truncate text-sm">{profile.email}</dd>
+                  <dd className="mt-1 truncate text-xs">{profile.email}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Phone</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {formatPhone(profile.phone) ?? (
                       <span className="text-muted-foreground">Not set</span>
                     )}
@@ -362,13 +362,13 @@ export default function ProfileRoute() {
                         </Badge>
                       ))
                     ) : (
-                      <span className="text-sm text-muted-foreground">No roles assigned</span>
+                      <span className="text-xs text-muted-foreground">No roles assigned</span>
                     )}
                   </dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Last sign-in</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {profile.lastLoginAt ? (
                       <ActivityTimestamp value={profile.lastLoginAt} />
                     ) : (

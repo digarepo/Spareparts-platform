@@ -370,7 +370,7 @@ export function CheckoutPage() {
       <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
         <h1 className="text-xl font-semibold text-foreground">Your cart is empty</h1>
         <p className="text-sm text-muted-foreground">Add parts before checking out.</p>
-        <Button asChild className="mt-2">
+        <Button asChild className="mt-2 min-h-10 px-4 text-sm">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
       </div>
@@ -401,7 +401,7 @@ export function CheckoutPage() {
             Some items changed or could not be synchronized. Return to the cart and confirm the
             update before placing an order.
           </p>
-          <Button asChild size="sm" variant="outline" className="mt-3">
+          <Button asChild size="sm" variant="outline" className="text-sm mt-3">
             <Link to={ROUTES.cart}>Review cart</Link>
           </Button>
         </div>

@@ -102,7 +102,7 @@ function errorView(error: unknown, retry: () => void) {
   return (
     <div role="alert">
       <p className="text-sm font-medium">{view.title}</p>
-      <p className="text-sm text-muted-foreground">{view.description}</p>
+      <p className="text-xs text-muted-foreground">{view.description}</p>
       {view.correlationId ? (
         <p className="text-xs">
           Reference: <CopyableId value={view.correlationId} label="correlation ID" />
@@ -251,9 +251,9 @@ export default function AuditRoute() {
               applyFilters();
             }}
           >
-            <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+            <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-row xl:flex-wrap xl:items-end">
               <FieldSet className="min-w-0 gap-1.5 sm:col-span-2 xl:w-80">
-                <FieldLegend variant="label" className="text-xs text-muted-foreground">
+                <FieldLegend variant="label" className="mb-0 text-xs text-muted-foreground">
                   Time range
                 </FieldLegend>
                 <DateTimeRangePicker
@@ -436,7 +436,7 @@ export default function AuditRoute() {
         {events.data ? (
           (events.data.pages.flatMap((page) => page.events) ?? []).length === 0 ? (
             <AdminCard title="No audit events">
-              <p className="text-sm text-muted-foreground">No events match the current filters.</p>
+              <p className="text-xs text-muted-foreground">No events match the current filters.</p>
             </AdminCard>
           ) : (
             <ul className="space-y-2" aria-label="Audit events">
@@ -444,7 +444,7 @@ export default function AuditRoute() {
                 page.events.map((event) => (
                   <li key={event.ref}>
                     <Link
-                      className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm"
+                      className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-xs"
                       to={`/audit/${encodeURIComponent(event.ref)}`}
                     >
                       <Badge variant="neutral">{event.source}</Badge>
@@ -453,7 +453,7 @@ export default function AuditRoute() {
                       <span className="max-w-40 truncate font-mono text-xs text-muted-foreground">
                         {event.actor}
                       </span>
-                      <span className="ml-auto text-muted-foreground">
+                      <span className="ml-auto tabular-nums text-muted-foreground">
                         <ActivityTimestamp value={event.occurredAt} />
                       </span>
                     </Link>

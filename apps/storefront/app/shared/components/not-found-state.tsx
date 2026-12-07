@@ -21,7 +21,7 @@ export function NotFoundState({
       <p className="text-4xl font-bold tracking-tight text-muted-foreground">404</p>
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       <p className="text-sm text-muted-foreground">{message}</p>
-      <Button asChild className="mt-2">
+      <Button asChild className="mt-2 min-h-10 px-4 text-sm">
         <Link to="/">Back to shop</Link>
       </Button>
     </div>

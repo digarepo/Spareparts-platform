@@ -130,7 +130,7 @@ function TenantLifecycleBanner() {
 
   return (
     <div className="border-b border-warning-border bg-warning px-4 py-2.5" role="status">
-      <p className="mx-auto max-w-5xl text-sm">
+      <p className="mx-auto max-w-5xl text-xs">
         <span className="font-medium text-warning-foreground">{copy.title}. </span>
         <span className="text-warning-foreground/90">{copy.body}</span>
       </p>

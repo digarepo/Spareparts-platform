@@ -71,7 +71,7 @@ export function SearchPage({ query }: { query: string }) {
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {query ? `Results for “${query}”` : 'Browse parts'}
         </h1>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           {taxonomies.data && <SearchFilters taxonomies={taxonomies.data.taxonomies} />}
           <SearchSort />
         </div>

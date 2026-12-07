@@ -63,7 +63,7 @@ export function SignInPage() {
             type="button"
             variant="outline"
             size="sm"
-            className="mt-3"
+            className="text-sm mt-3"
             disabled={retrying}
             onClick={() => {
               if (retrying) return;

@@ -89,7 +89,7 @@ function AuthenticatorGuide() {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {AUTHENTICATOR_GUIDES.map((guide) => (
           <div key={guide.app}>
-            <p className="font-medium">{guide.app}</p>
+            <p className="text-sm font-medium">{guide.app}</p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-muted-foreground">
               {guide.steps.map((item) => (
                 <li key={item}>{item}</li>

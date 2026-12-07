@@ -80,7 +80,7 @@ function VerificationNextStep({ email, checkoutEmail }: { email: string; checkou
               cannot be added to this account.
             </p>
           ) : null}
-          <Button asChild variant="outline" className="mt-3 min-h-11 sm:min-h-9" size="sm">
+          <Button asChild variant="outline" className="text-sm mt-3 min-h-11 sm:min-h-9" size="sm">
             <Link to={ROUTES.account}>Go to your account</Link>
           </Button>
         </div>

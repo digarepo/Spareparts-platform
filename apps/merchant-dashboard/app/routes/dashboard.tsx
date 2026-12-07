@@ -101,7 +101,7 @@ function WidgetFrame({ title, period, icon, tone = 'default', children }: Widget
 
 function WidgetLoading() {
   return (
-    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status">
+    <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground" role="status">
       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
       Loading…
     </div>
@@ -112,7 +112,7 @@ function BigNumber({ value, label }: { value: number; label: string }) {
   return (
     <div>
       <span className="text-2xl font-semibold tabular-nums">{value}</span>
-      <span className="ml-1.5 text-sm text-muted-foreground">{label}</span>
+      <span className="ml-1.5 text-xs text-muted-foreground">{label}</span>
     </div>
   );
 }
@@ -142,14 +142,14 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
                 value={orders.openCount}
                 label={orders.openCount === 1 ? 'order' : 'orders'}
               />
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {orders.openCount > 0
                   ? 'Waiting for confirmation or processing.'
                   : 'Nothing waiting. New orders appear here.'}
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               No orders yet. Orders placed in the storefront appear here the moment they arrive.
             </p>
           )}
@@ -165,7 +165,7 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
             value={fulfillment.awaitingProcessingCount}
             label={fulfillment.awaitingProcessingCount === 1 ? 'awaiting' : 'awaiting'}
           />
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             {fulfillment.inProgressCount > 0
               ? `${fulfillment.inProgressCount} more being picked or packed.`
               : fulfillment.awaitingProcessingCount > 0
@@ -183,13 +183,13 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           }
         >
           {inventory.lowStockCount === 0 && inventory.outOfStockCount === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Stock levels are healthy. Items below their low-stock threshold appear here.
             </p>
           ) : (
             <>
               <BigNumber value={inventory.lowStockCount} label="low stock" />
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {inventory.outOfStockCount > 0
                   ? `${inventory.outOfStockCount} out of stock. Restock to keep selling.`
                   : 'Restock soon to avoid running out.'}
@@ -222,9 +222,9 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           {revenueTodayText ? (
             <span className="text-2xl font-semibold tabular-nums">{revenueTodayText}</span>
           ) : (
-            <p className="text-sm text-muted-foreground">No completed sales yet today.</p>
+            <p className="text-xs text-muted-foreground">No completed sales yet today.</p>
           )}
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             {revenueWeekText
               ? `${revenueWeekText} over the last 7 days.`
               : 'No sales in the last 7 days.'}
@@ -243,14 +243,14 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           }
         >
           {paymentsRate === null ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               No payment attempts yet. Success and failure rates appear once customers pay.
             </p>
           ) : (
             <>
               <span className="text-2xl font-semibold tabular-nums">{paymentsRate}%</span>
-              <span className="ml-1.5 text-sm text-muted-foreground">success rate</span>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <span className="ml-1.5 text-xs text-muted-foreground">success rate</span>
+              <p className="mt-1 text-xs text-muted-foreground">
                 {payments.succeededLast7dCount} succeeded
                 {payments.failedLast7dCount > 0 ? `, ${payments.failedLast7dCount} failed` : ''}.
               </p>
@@ -266,14 +266,14 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           {orders.inTransitCount > 0 ? (
             <>
               <BigNumber value={orders.inTransitCount} label="in transit" />
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {orders.deliveredLast7dCount > 0
                   ? `${orders.deliveredLast7dCount} delivered in the last 7 days.`
                   : 'On the way to customers.'}
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {orders.deliveredLast7dCount > 0
                 ? `${orders.deliveredLast7dCount} delivered in the last 7 days. Nothing currently in transit.`
                 : 'Nothing in transit. Shipped orders track here until delivery.'}
@@ -335,14 +335,14 @@ export default function DashboardRoute() {
 
       {operationsLocked ? (
         <div className="rounded-xl border bg-card p-6">
-          <h2 className="font-medium">
+          <h2 className="text-sm font-medium">
             {lifecycleStatus === 'pending'
               ? 'Your store is awaiting platform approval'
               : lifecycleStatus === 'suspended'
                 ? 'This store is suspended'
                 : 'This registration was rejected'}
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
             {lifecycleStatus === 'pending'
               ? 'The platform reviews your compliance profile and license documents before activating the store. Complete every section in settings so reviewers can decide without follow-up. Orders, inventory, catalog, and fulfillment unlock the moment approval is granted.'
               : lifecycleStatus === 'suspended'
@@ -378,8 +378,8 @@ export default function DashboardRoute() {
 
       {!operationsLocked && dashboardQuery.isError && !dashboardQuery.data ? (
         <div className="rounded-xl border bg-card p-6 text-center" role="alert">
-          <p className="font-medium">The dashboard could not be loaded</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm font-medium">The dashboard could not be loaded</p>
+          <p className="mt-1 text-xs text-muted-foreground">
             The service may be temporarily unavailable. Your data is safe; retry in a moment.
           </p>
           <MerchantButton

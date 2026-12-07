@@ -97,7 +97,7 @@ export default function ProfileRoute() {
           title="Profile unavailable"
           description={describeAdminError(query.error).description}
         >
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Your profile could not be loaded. Refresh to try again.
           </p>
         </MerchantSection>

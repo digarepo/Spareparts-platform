@@ -25,7 +25,7 @@ export function UntrackedInventoryList({
 }: UntrackedInventoryListProps) {
   if (isPending && !data) {
     return (
-      <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">
+      <p className="rounded-lg border px-3 py-4 text-xs text-muted-foreground">
         Loading untracked variants…
       </p>
     );
@@ -34,7 +34,7 @@ export function UntrackedInventoryList({
   if (error) {
     const view = describeAdminError(error);
     return (
-      <div className="rounded-lg border px-3 py-4 text-sm" role="status">
+      <div className="rounded-lg border px-3 py-4 text-xs" role="status">
         <div className="flex items-start gap-2">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 text-muted-foreground" />
           <div className="space-y-1">
@@ -54,7 +54,7 @@ export function UntrackedInventoryList({
   const items = data?.items ?? [];
   if (items.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+      <div className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
         <div className="flex items-start gap-2">
           <SearchX aria-hidden="true" className="mt-0.5 size-4" />
           <p>All catalog variants currently have inventory records.</p>

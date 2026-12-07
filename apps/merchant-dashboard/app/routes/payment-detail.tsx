@@ -42,7 +42,7 @@ export default function PaymentDetailRoute() {
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !payment ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading payment detail.
         </div>
       ) : null}

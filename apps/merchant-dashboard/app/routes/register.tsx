@@ -135,7 +135,7 @@ export default function RegisterRoute() {
               <CardDescription>{registeredName} is now pending platform review.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Our team reviews every new merchant before activation. Once approved, you can sign
                 in with your email and password to complete your store profile, upload licensing
                 documents, and start selling.

@@ -94,7 +94,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
             <ListChecks aria-hidden="true" className="size-5 text-primary" />
             Start selling on the storefront
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Your store is approved. Complete these steps to make your first product visible to
             customers. Progress is measured from your live store data.
           </p>
@@ -130,7 +130,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
                     {step.complete ? <Badge variant="success">Complete</Badge> : null}
                     {!step.complete && isNext ? <Badge variant="secondary">Next step</Badge> : null}
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{step.description}</p>
                 </div>
               </div>
               {!step.complete ? (

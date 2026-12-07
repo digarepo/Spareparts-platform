@@ -115,7 +115,7 @@ export function ChangePasswordForm({
   return (
     <form noValidate onSubmit={onSubmit} className="grid max-w-md gap-4">
       <FieldGroup>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
         <Field data-invalid={Boolean(fieldErrors.currentPassword)}>
           <FieldLabel htmlFor={`${formId}-current`}>Current password</FieldLabel>
           <Input
@@ -130,7 +130,7 @@ export function ChangePasswordForm({
             onChange={(event) => setCurrentPassword(event.target.value)}
           />
           {fieldErrors.currentPassword ? (
-            <FieldError id={`${formId}-current-error`} className="text-sm text-destructive">
+            <FieldError id={`${formId}-current-error`} className="text-xs text-destructive">
               {fieldErrors.currentPassword}
             </FieldError>
           ) : null}
@@ -151,7 +151,7 @@ export function ChangePasswordForm({
             onChange={(event) => setNewPassword(event.target.value)}
           />
           {fieldErrors.newPassword ? (
-            <FieldError id={`${formId}-new-error`} className="text-sm text-destructive">
+            <FieldError id={`${formId}-new-error`} className="text-xs text-destructive">
               {fieldErrors.newPassword}
             </FieldError>
           ) : (
@@ -174,13 +174,13 @@ export function ChangePasswordForm({
             onChange={(event) => setConfirmPassword(event.target.value)}
           />
           {fieldErrors.confirmPassword ? (
-            <FieldError id={`${formId}-confirm-error`} className="text-sm text-destructive">
+            <FieldError id={`${formId}-confirm-error`} className="text-xs text-destructive">
               {fieldErrors.confirmPassword}
             </FieldError>
           ) : null}
         </Field>
         {errorMessage ? (
-          <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
+          <FieldError className="text-xs text-destructive">{errorMessage}</FieldError>
         ) : null}
         <div>
           <MerchantButton disabled={pending} type="submit">

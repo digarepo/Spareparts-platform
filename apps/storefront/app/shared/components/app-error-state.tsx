@@ -36,7 +36,7 @@ export function AppErrorState({
         <p className="font-mono text-xs text-muted-foreground">Reference: {correlationId}</p>
       )}
       {onRetry && (
-        <Button type="button" onClick={onRetry} className="mt-2">
+        <Button type="button" onClick={onRetry} className="mt-2 min-h-10 px-4 text-sm">
           Try again
         </Button>
       )}

@@ -146,7 +146,7 @@ export default function SystemHealthRoute() {
                     </Badge>
                   </div>
                   {dependency.detail ? (
-                    <p className="mt-3 text-sm text-muted-foreground">{dependency.detail}</p>
+                    <p className="mt-3 text-xs text-muted-foreground">{dependency.detail}</p>
                   ) : null}
                 </AdminCard>
               </li>

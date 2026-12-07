@@ -92,7 +92,7 @@ export default function SearchGovernanceRoute() {
     return (
       <div role="alert">
         <p className="text-sm font-medium">{view.title}</p>
-        <p className="text-sm text-muted-foreground">{view.description}</p>
+        <p className="text-xs text-muted-foreground">{view.description}</p>
         {view.correlationId ? (
           <p className="mt-2 text-xs">
             Reference: <CopyableId value={view.correlationId} label="correlation ID" />
@@ -153,14 +153,14 @@ export default function SearchGovernanceRoute() {
             {healthData.warnings.length ? (
               <p
                 role="status"
-                className="rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200"
+                className="rounded-lg border border-warning-border bg-warning p-3 text-xs text-warning-foreground"
               >
                 Search availability could not be verified. Index records below are the last recorded
                 state.
               </p>
             ) : null}
             {healthData.indexes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No product indexes have been recorded.
               </p>
             ) : (
@@ -201,12 +201,12 @@ export default function SearchGovernanceRoute() {
               </ul>
             )}
             <div className="flex flex-col items-start gap-3 border-t pt-4">
-              <p className="break-all text-sm">
+              <p className="break-all text-xs">
                 Next rebuild:{' '}
                 <span className="font-mono">{healthData.reindexTarget.physicalIndexName}</span>
               </p>
               {healthData.reindexTarget.building ? (
-                <p role="status" className="text-sm text-muted-foreground">
+                <p role="status" className="text-xs text-muted-foreground">
                   A rebuild is already in progress. Refresh to check its status.
                 </p>
               ) : null}
@@ -320,7 +320,7 @@ export default function SearchGovernanceRoute() {
               </div>
             ) : null}
             {!configData.configurations.length ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No overrides are recorded for this scope. Inherited or default search settings
                 apply.
               </p>
@@ -334,7 +334,7 @@ export default function SearchGovernanceRoute() {
                       </p>
                       <Badge variant="secondary">Version {item.version}</Badge>
                     </div>
-                    <p className="break-words text-sm">
+                    <p className="break-words text-xs">
                       {item.configType === 'synonym'
                         ? item.terms.join(', ')
                         : Object.entries(item.weights)
@@ -365,7 +365,7 @@ export default function SearchGovernanceRoute() {
               </ul>
             )}
             {configData.hasMore ? (
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" className="text-xs text-muted-foreground">
                 Showing the first 100 configuration groups for this scope.
               </p>
             ) : null}

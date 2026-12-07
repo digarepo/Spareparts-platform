@@ -154,7 +154,7 @@ export function PaymentRecoveryPanel({
         )}
 
       {session?.clientAction?.type === 'redirect' && session.clientAction.url && (
-        <Button asChild size="sm" className="mt-3">
+        <Button asChild size="sm" className="text-sm mt-3">
           <a href={session.clientAction.url} rel="noopener noreferrer">
             Continue payment
           </a>
@@ -162,7 +162,13 @@ export function PaymentRecoveryPanel({
       )}
 
       {retryable && (
-        <Button size="sm" variant="outline" className="mt-3" disabled={retrying} onClick={retry}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-sm mt-3"
+          disabled={retrying}
+          onClick={retry}
+        >
           {retrying ? 'Starting payment…' : session ? 'Retry payment' : 'Start payment'}
         </Button>
       )}

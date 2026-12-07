@@ -227,7 +227,7 @@ export default function StaffDetailRoute() {
 
       {detailQuery.isError ? (
         <MerchantSection>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             The staff detail could not be loaded. It may have been removed, or the service is
             unavailable. Return to the staff directory and retry.
           </p>
@@ -282,7 +282,7 @@ export default function StaffDetailRoute() {
                       key={role.code}
                       className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
                     >
-                      <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                         <span className="font-medium">{role.name}</span>
                         <code className="text-xs text-muted-foreground">{role.code}</code>
                       </span>
@@ -307,7 +307,7 @@ export default function StaffDetailRoute() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   No roles assigned. This account has no store permissions beyond sign-in.
                 </p>
               )}

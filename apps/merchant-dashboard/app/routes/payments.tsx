@@ -86,7 +86,7 @@ export default function PaymentsRoute() {
       />
       <MerchantSection title="Outcomes summary">
         {summaryQuery.isPending ? (
-          <p className="text-sm text-muted-foreground" role="status">
+          <p className="text-xs text-muted-foreground" role="status">
             Loading summary.
           </p>
         ) : summary ? (
@@ -115,7 +115,7 @@ export default function PaymentsRoute() {
             ) : null}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground" role="alert">
+          <p className="text-xs text-muted-foreground" role="alert">
             Summary is unavailable.
           </p>
         )}

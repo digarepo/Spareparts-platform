@@ -80,7 +80,7 @@ export default function AuditDetailRoute() {
         }
       />
       {query.isPending && !event ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading audit detail.
         </div>
       ) : null}
@@ -88,7 +88,7 @@ export default function AuditDetailRoute() {
         <p role="alert">Audit detail is unavailable. Unverified information is not shown.</p>
       ) : null}
       {exportState === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           The PDF export failed. The evidence on this page remains authoritative.
         </p>
       ) : null}
@@ -169,7 +169,7 @@ export default function AuditDetailRoute() {
             description="Source-specific before and after evidence captured at write time."
           >
             {Object.keys(event.detail).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No additional detail recorded.</p>
+              <p className="text-xs text-muted-foreground">No additional detail recorded.</p>
             ) : (
               <dl className="grid gap-3 sm:grid-cols-2">
                 {Object.entries(event.detail).map(([key, value]) => (

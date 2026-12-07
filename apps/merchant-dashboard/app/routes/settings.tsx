@@ -221,7 +221,7 @@ export default function SettingsRoute() {
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !settings ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading settings.
         </div>
       ) : null}
@@ -380,7 +380,7 @@ export default function SettingsRoute() {
               </form>
             ) : null}
             {uploadError ? (
-              <FieldError className="mb-3 text-sm text-destructive">{uploadError}</FieldError>
+              <FieldError className="mb-3 text-xs text-destructive">{uploadError}</FieldError>
             ) : null}
             {documentsQuery.data?.documents.length ? (
               <ul className="space-y-2">
@@ -452,7 +452,7 @@ export default function SettingsRoute() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No license documents uploaded yet. Platform reviewers use these documents when
                 verifying your licensing profile.
               </p>
