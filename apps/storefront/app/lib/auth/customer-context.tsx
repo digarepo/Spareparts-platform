@@ -47,7 +47,11 @@ interface CustomerContextValue {
   isAuthenticated: boolean;
   isResolving: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (
+    email: string,
+    password: string,
+    profile?: { displayName?: string; phone?: string },
+  ) => Promise<void>;
   signOut: () => Promise<void>;
   retryAuthResolution: () => Promise<void>;
   setEmailVerificationState: (emailVerified: boolean) => void;
@@ -131,8 +135,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string) => {
-      completeAuthentication(await registerCustomer(email, password), email);
+    async (email: string, password: string, profile?: { displayName?: string; phone?: string }) => {
+      completeAuthentication(await registerCustomer(email, password, profile), email);
     },
     [completeAuthentication],
   );

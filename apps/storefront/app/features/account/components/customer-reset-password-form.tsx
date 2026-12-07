@@ -3,9 +3,18 @@ import { useNavigate } from 'react-router';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, FieldDescription, Input, Label } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
+import { PasswordStrengthMeter } from './password-strength-meter';
 import { confirmCustomerPasswordReset } from '../../../lib/auth/customer-auth';
 
 const resetPasswordSchema = z
@@ -48,6 +57,7 @@ export function CustomerResetPasswordForm({ token }: { token: string }) {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [pending, setPending] = useState(false);
   const passwordHintId = `${formId}-password-hint`;
+  const passwordMeterId = `${formId}-password-meter`;
   const passwordErrorId = `${formId}-password-error`;
   const confirmPasswordErrorId = `${formId}-confirm-password-error`;
 
@@ -84,93 +94,98 @@ export function CustomerResetPasswordForm({ token }: { token: string }) {
       onSubmit={onSubmit}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-password`}>New password</Label>
-        <div className="relative">
+      <FieldGroup>
+        <Field data-invalid={Boolean(fieldErrors.password)}>
+          <FieldLabel htmlFor={`${formId}-password`}>New password</FieldLabel>
+          <div className="relative">
+            <Input
+              ref={passwordRef}
+              id={`${formId}-password`}
+              className="min-h-11 pr-11 sm:min-h-9"
+              type={showPasswords ? 'text' : 'password'}
+              autoComplete="new-password"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                [
+                  passwordMeterId,
+                  passwordHintId,
+                  fieldErrors.password ? passwordErrorId : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              disabled={pending}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+              aria-pressed={showPasswords}
+              onClick={() => setShowPasswords((current) => !current)}
+              className="absolute right-1 top-1/2 -translate-y-1/2"
+            >
+              {showPasswords ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </Button>
+          </div>
+          <PasswordStrengthMeter password={password} id={passwordMeterId} />
+          <FieldDescription id={passwordHintId}>Use at least 8 characters.</FieldDescription>
+          {fieldErrors.password ? (
+            <FieldError id={passwordErrorId} className="text-xs text-destructive">
+              {fieldErrors.password}
+            </FieldError>
+          ) : null}
+        </Field>
+
+        <Field data-invalid={Boolean(fieldErrors.confirmPassword)}>
+          <FieldLabel htmlFor={`${formId}-confirm-password`}>Confirm new password</FieldLabel>
           <Input
-            ref={passwordRef}
-            id={`${formId}-password`}
-            className="min-h-11 pr-11 sm:min-h-9"
+            ref={confirmPasswordRef}
+            id={`${formId}-confirm-password`}
+            className="min-h-11 sm:min-h-9"
             type={showPasswords ? 'text' : 'password'}
             autoComplete="new-password"
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={
-              [passwordHintId, fieldErrors.password ? passwordErrorId : undefined]
-                .filter(Boolean)
-                .join(' ') || undefined
-            }
+            aria-invalid={Boolean(fieldErrors.confirmPassword)}
+            aria-describedby={fieldErrors.confirmPassword ? confirmPasswordErrorId : undefined}
             disabled={pending}
-            value={password}
+            value={confirmPassword}
             onChange={(event) => {
-              setPassword(event.target.value);
-              if (fieldErrors.password) {
-                setFieldErrors((prev) => ({ ...prev, password: undefined }));
+              setConfirmPassword(event.target.value);
+              if (fieldErrors.confirmPassword) {
+                setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
               }
             }}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
-            aria-pressed={showPasswords}
-            onClick={() => setShowPasswords((current) => !current)}
-            className="absolute right-1 top-1/2 -translate-y-1/2"
-          >
-            {showPasswords ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </Button>
-        </div>
-        <FieldDescription id={passwordHintId}>Use at least 8 characters.</FieldDescription>
-        {fieldErrors.password ? (
-          <p id={passwordErrorId} role="alert" className="text-xs text-destructive">
-            {fieldErrors.password}
-          </p>
-        ) : null}
-      </div>
+          {fieldErrors.confirmPassword ? (
+            <FieldError id={confirmPasswordErrorId} className="text-xs text-destructive">
+              {fieldErrors.confirmPassword}
+            </FieldError>
+          ) : null}
+        </Field>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-confirm-password`}>Confirm new password</Label>
-        <Input
-          ref={confirmPasswordRef}
-          id={`${formId}-confirm-password`}
-          className="min-h-11 sm:min-h-9"
-          type={showPasswords ? 'text' : 'password'}
-          autoComplete="new-password"
-          aria-invalid={Boolean(fieldErrors.confirmPassword)}
-          aria-describedby={fieldErrors.confirmPassword ? confirmPasswordErrorId : undefined}
+        {errorMessage ? (
+          <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
+        ) : null}
+
+        <Button
+          type="submit"
           disabled={pending}
-          value={confirmPassword}
-          onChange={(event) => {
-            setConfirmPassword(event.target.value);
-            if (fieldErrors.confirmPassword) {
-              setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
-            }
-          }}
-        />
-        {fieldErrors.confirmPassword ? (
-          <p id={confirmPasswordErrorId} role="alert" className="text-xs text-destructive">
-            {fieldErrors.confirmPassword}
-          </p>
-        ) : null}
-      </div>
-
-      {errorMessage ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-
-      <Button
-        type="submit"
-        disabled={pending}
-        aria-busy={pending}
-        className="mt-1 min-h-11 sm:min-h-10"
-      >
-        {pending ? (
-          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-        ) : null}
-        <span role="status">{pending ? 'Resetting password…' : 'Reset password'}</span>
-      </Button>
+          aria-busy={pending}
+          className="mt-1 min-h-11 sm:min-h-10"
+        >
+          {pending ? (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span>{pending ? 'Resetting password…' : 'Reset password'}</span>
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

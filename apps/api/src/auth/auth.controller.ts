@@ -18,6 +18,8 @@ import { AuthService } from './auth.service';
 import { AuthGuard } from './guards/auth.guard';
 import {
   PasswordAuthRequestSchema,
+  CustomerRegisterRequestSchema,
+  type CustomerRegisterRequest,
   TenantRegistrationRequestSchema,
   RefreshTokenRequestSchema,
   LogoutRequestSchema,
@@ -158,12 +160,12 @@ export class AuthController {
     description: 'Email already exists',
   })
   async register(
-    @Body() body: PasswordAuthRequest,
+    @Body() body: CustomerRegisterRequest,
     @Request() req: AuthRequest,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<AuthResponse | CookieAuthResponse> {
     // Validate request using contract schema
-    const validatedBody = PasswordAuthRequestSchema.parse(body);
+    const validatedBody = CustomerRegisterRequestSchema.parse(body);
     const transport = validatedBody.credentialTransport ?? 'bearer';
     if (transport === 'cookie') assertCookieTransportScope(validatedBody.scopeCode);
 
@@ -172,6 +174,8 @@ export class AuthController {
       password: validatedBody.password,
       scope: validatedBody.scopeCode,
       tenantId: validatedBody.tenantId,
+      displayName: validatedBody.displayName,
+      phone: validatedBody.phone,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
     });

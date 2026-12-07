@@ -1,0 +1,120 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { LoaderCircle } from 'lucide-react';
+
+import { Button } from '@spareparts/ui';
+import { useCustomer } from '../../lib/auth/customer-context';
+import { ROUTES } from '../../shell/nav';
+import { safeInternalPath, signUpPathFor } from './auth-navigation';
+import { CustomerSignInForm } from './components/customer-sign-in-form';
+
+/**
+ * Dedicated customer sign-in (STOREUI12-100).
+ *
+ * @remarks
+ * Renders inside the focused auth shell, outside the storefront navigation:
+ * authentication is a single-task page. Guests remain first-class; the page
+ * always offers the guest path back to the cart.
+ */
+export function SignInPage() {
+  const { status, isAuthenticated, retryAuthResolution } = useCustomer();
+  const [searchParams] = useSearchParams();
+  const [retrying, setRetrying] = useState(false);
+  const nextParam = searchParams.get('next');
+  const next = safeInternalPath(nextParam);
+
+  if (status === 'loading') {
+    return (
+      <div className="mx-auto flex max-w-sm flex-1 flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+        <LoaderCircle aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+        <p className="text-sm text-muted-foreground">Checking your session…</p>
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return (
+      <div className="mx-auto flex max-w-sm flex-1 flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+        <h1 className="text-xl font-semibold text-foreground">You are already signed in</h1>
+        <p className="text-sm text-muted-foreground">Your customer account is ready to use.</p>
+        <Button asChild className="mt-2 min-h-11 sm:min-h-10">
+          <Link to={next}>Continue</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 px-4 py-10">
+      <div>
+        <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Optional: you can browse and check out as a guest. An account keeps your order history and
+          details.
+        </p>
+      </div>
+
+      {status === 'unavailable' ? (
+        <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-3">
+          <p className="text-sm text-foreground">
+            We could not check your session. You can continue shopping as a guest.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            disabled={retrying}
+            onClick={() => {
+              if (retrying) return;
+              setRetrying(true);
+              void retryAuthResolution().finally(() => setRetrying(false));
+            }}
+          >
+            {retrying ? 'Checking…' : 'Try again'}
+          </Button>
+        </div>
+      ) : null}
+
+      {searchParams.get('reset') === 'success' ? (
+        <p
+          role="status"
+          className="rounded-lg border border-success/50 bg-success/10 p-3 text-sm text-foreground"
+        >
+          Your password was reset. Sign in with your new password.
+        </p>
+      ) : null}
+
+      <CustomerSignInForm next={next} />
+
+      <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
+        <p>
+          <Link
+            to={ROUTES.forgotPassword}
+            className="inline-flex min-h-7 items-center font-medium text-foreground underline underline-offset-4"
+          >
+            Forgot your password?
+          </Link>
+        </p>
+        <p>
+          New here?{' '}
+          <Link
+            to={signUpPathFor(nextParam ?? undefined)}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Create an account
+          </Link>
+        </p>
+        <p>
+          Shopping as a guest?{' '}
+          <Link
+            to={ROUTES.cart}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Continue to your cart
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}

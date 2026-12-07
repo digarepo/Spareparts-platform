@@ -13,6 +13,7 @@ export const ROUTES = {
   checkoutSuccess: '/checkout/success',
   checkoutFailure: '/checkout/failure',
   account: '/account',
+  signIn: '/account/sign-in',
   signUp: '/account/sign-up',
   forgotPassword: '/account/forgot-password',
   resetPassword: '/account/reset-password',

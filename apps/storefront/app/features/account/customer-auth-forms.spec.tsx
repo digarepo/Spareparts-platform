@@ -190,6 +190,7 @@ describe('customer auth forms', () => {
     vi.stubGlobal('fetch', fetchMock);
     await render(<CustomerSignUpForm next="/account" />);
 
+    input(container, 'Full name', 'Aster Bekele');
     input(container, 'Email', 'new@example.com');
     input(container, 'Password', 'password-123');
     input(container, 'Confirm password', 'different-123');
@@ -212,7 +213,9 @@ describe('customer auth forms', () => {
     vi.stubGlobal('fetch', fetchMock);
     await render(<CustomerSignUpForm next="/account" />);
 
+    input(container, 'Full name', 'Aster Bekele');
     input(container, 'Email', '  New@Example.COM  ');
+    input(container, 'Phone (optional)', '0922334455');
     input(container, 'Password', 'password-123');
     input(container, 'Confirm password', 'password-123');
     await click(container, 'Create account');
@@ -225,6 +228,8 @@ describe('customer auth forms', () => {
       password: 'password-123',
       scopeCode: 'customer',
       credentialTransport: 'cookie',
+      displayName: 'Aster Bekele',
+      phone: '+251922334455',
     });
     // Cookie transport: no token is ever persisted in JavaScript-readable storage.
     expect(window.sessionStorage.getItem('sf.refreshToken')).toBeNull();

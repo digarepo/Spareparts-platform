@@ -163,6 +163,60 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
       expect(res.status).toBe(409);
       expect(res.body.error?.message).toBe('Registration could not be completed');
     });
+
+    it('persists initial profile preferences atomically with registration', async () => {
+      const email = `profile-${RUN}@example.com`;
+      const res = await request(app.getHttpServer()).post('/auth/register').send({
+        email,
+        password: PASSWORD,
+        scopeCode: 'customer',
+        displayName: 'Abebe Kebede',
+        phone: '0911223344',
+      });
+      expect(res.status).toBe(201);
+
+      const profile = await adminPrisma.customerProfile.findFirst({
+        where: { account: { identity: { email } } },
+      });
+      expect(profile?.displayName).toBe('Abebe Kebede');
+      expect(profile?.phone).toBe('+251911223344');
+    });
+
+    it('creates no profile row when registration carries no preferences', async () => {
+      const email = `no-profile-${RUN}@example.com`;
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email, password: PASSWORD, scopeCode: 'customer' });
+      expect(res.status).toBe(201);
+
+      const profile = await adminPrisma.customerProfile.findFirst({
+        where: { account: { identity: { email } } },
+      });
+      expect(profile).toBeNull();
+    });
+
+    it('rejects malformed phone numbers before any write', async () => {
+      const email = `bad-phone-${RUN}@example.com`;
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({ email, password: PASSWORD, scopeCode: 'customer', phone: '12345' });
+      expect(res.status).toBe(400);
+
+      const identity = await adminPrisma.identity.findUnique({ where: { email } });
+      expect(identity).toBeNull();
+    });
+
+    it('rejects unexpected registration fields under the strict contract', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          email: `strict-${RUN}@example.com`,
+          password: PASSWORD,
+          scopeCode: 'customer',
+          role: 'platform_admin',
+        });
+      expect(res.status).toBe(400);
+    });
   });
 
   describe('login', () => {

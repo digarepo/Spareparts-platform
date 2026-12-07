@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { Bell, ChevronRight, LoaderCircle, MapPin, PackageSearch, UserRound } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
-import { safeInternalPath, signUpPathFor } from './auth-navigation';
+import { safeInternalPath, signInPathFor } from './auth-navigation';
 import { CustomerEmailVerificationNotice } from './components/customer-email-verification-notice';
-import { CustomerSignInForm } from './components/customer-sign-in-form';
 
 /**
  * Account entry (STOREUI12-100): optional sign-in.
@@ -17,10 +16,9 @@ import { CustomerSignInForm } from './components/customer-sign-in-form';
  * benefits only. Checkout remains available without it.
  */
 export function AccountPage() {
-  const { status, isAuthenticated, session, signOut, retryAuthResolution } = useCustomer();
+  const { status, isAuthenticated, session, signOut } = useCustomer();
   const [searchParams] = useSearchParams();
   const [signingOut, setSigningOut] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const nextParam = searchParams.get('next');
   const next = safeInternalPath(nextParam);
 
@@ -105,77 +103,8 @@ export function AccountPage() {
     );
   }
 
-  return (
-    <div className="mx-auto flex max-w-sm flex-col gap-4 py-10">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Optional: you can browse and check out as a guest. An account keeps your order history and
-          details.
-        </p>
-      </div>
-
-      {status === 'unavailable' ? (
-        <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-3">
-          <p className="text-sm text-foreground">
-            We could not check your session. You can continue shopping as a guest.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-3"
-            disabled={retrying}
-            onClick={() => {
-              if (retrying) return;
-              setRetrying(true);
-              void retryAuthResolution().finally(() => setRetrying(false));
-            }}
-          >
-            {retrying ? 'Checking…' : 'Try again'}
-          </Button>
-        </div>
-      ) : null}
-
-      {searchParams.get('reset') === 'success' ? (
-        <p
-          role="status"
-          className="rounded-lg border border-success/50 bg-success/10 p-3 text-sm text-foreground"
-        >
-          Your password was reset. Sign in with your new password.
-        </p>
-      ) : null}
-
-      <CustomerSignInForm next={next} />
-
-      <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
-        <p>
-          <Link
-            to={ROUTES.forgotPassword}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Forgot your password?
-          </Link>
-        </p>
-        <p>
-          New here?{' '}
-          <Link
-            to={signUpPathFor(nextParam ?? undefined)}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Create an account
-          </Link>
-        </p>
-        <p>
-          Shopping as a guest?{' '}
-          <Link
-            to={ROUTES.cart}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Continue to your cart
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
+  // Account management lives inside the storefront shell; authentication is
+  // a single-task page in the focused auth shell. Unauthenticated visitors
+  // are forwarded with their intended destination preserved.
+  return <Navigate to={signInPathFor(nextParam ?? undefined)} replace />;
 }

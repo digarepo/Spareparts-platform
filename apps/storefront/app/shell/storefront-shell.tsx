@@ -1,9 +1,11 @@
 import { Link, Outlet, useNavigation } from 'react-router';
 import { ShoppingCart, UserRound } from 'lucide-react';
-import { Badge, Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { useCart } from '../lib/cart';
 import { useCustomer } from '../lib/auth/customer-context';
+import { signInPathFor } from '../features/account/auth-navigation';
 import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { VehicleSelector } from '../features/fitment/vehicle-selector';
 import { SearchBox } from './search-box';
@@ -42,7 +44,10 @@ export default function StorefrontShell() {
             className="order-2 col-start-3 flex items-center gap-1 sm:order-3"
           >
             <Button asChild variant="ghost" className={actionLinkClass}>
-              <Link to={ROUTES.account} aria-label={isAuthenticated ? 'Account' : 'Sign in'}>
+              <Link
+                to={isAuthenticated ? ROUTES.account : signInPathFor()}
+                aria-label={isAuthenticated ? 'Account' : 'Sign in'}
+              >
                 <UserRound className="size-4" aria-hidden />
                 <span className="hidden md:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
               </Link>

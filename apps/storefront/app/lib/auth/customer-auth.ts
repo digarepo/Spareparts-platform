@@ -44,10 +44,7 @@ const ValidateResponseSchema = z.object({
 });
 
 /** Login in the cookie posture resolves to a cookie session or an MFA challenge. */
-const CookieLoginResponseSchema = z.union([
-  CookieAuthResponseSchema,
-  MfaChallengeResponseSchema,
-]);
+const CookieLoginResponseSchema = z.union([CookieAuthResponseSchema, MfaChallengeResponseSchema]);
 
 export interface CustomerSessionProof {
   identityId: string;
@@ -127,20 +124,25 @@ export function persistCustomerAuthResponse(response: CookieAuthResponse): Custo
 export async function registerCustomer(
   email: string,
   password: string,
+  profile?: { displayName?: string; phone?: string },
 ): Promise<CookieAuthResponse> {
   const response = await api.post(
     '/auth/register',
-    { email, password, scopeCode: 'customer', credentialTransport: 'cookie' },
+    {
+      email,
+      password,
+      scopeCode: 'customer',
+      credentialTransport: 'cookie',
+      ...(profile?.displayName ? { displayName: profile.displayName } : {}),
+      ...(profile?.phone ? { phone: profile.phone } : {}),
+    },
     preAuthRequestOptions,
     CookieAuthResponseSchema,
   );
   return assertCustomerCookieResponse(response);
 }
 
-export async function loginCustomer(
-  email: string,
-  password: string,
-): Promise<CookieAuthResponse> {
+export async function loginCustomer(email: string, password: string): Promise<CookieAuthResponse> {
   const response = await api.post(
     '/auth/login',
     { email, password, scopeCode: 'customer', credentialTransport: 'cookie' },

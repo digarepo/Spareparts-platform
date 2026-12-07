@@ -9,8 +9,8 @@ export function safeInternalPath(
 }
 
 export function signInPathFor(next?: string): string {
-  if (!next) return ROUTES.account;
-  return `${ROUTES.account}?next=${encodeURIComponent(next)}`;
+  if (!next) return ROUTES.signIn;
+  return `${ROUTES.signIn}?next=${encodeURIComponent(next)}`;
 }
 
 export function signUpPathFor(next?: string): string {

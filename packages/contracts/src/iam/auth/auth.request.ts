@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ScopeSchema } from '../../scope';
+import { EthiopianPhoneSchema } from '../../checkout/value-objects';
 
 /**
  * Authentication request contracts.
@@ -41,6 +42,25 @@ export const PasswordAuthRequestSchema = z.object({
   credentialTransport: CredentialTransportSchema.optional(),
 });
 export type PasswordAuthRequest = z.infer<typeof PasswordAuthRequestSchema>;
+
+/**
+ * Validates a customer self-registration request.
+ *
+ * @remarks
+ *  - Extends password authentication with optional initial profile data
+ *  - `displayName` is the customer's present-day contact preference, never
+ *    an order snapshot; orders keep immutable recipient copies at checkout
+ *  - `phone` normalizes to canonical E.164 through the shared Ethiopian
+ *    mobile contract; omitting it stays valid because a meaningful share of
+ *    buyers will not hand a phone number to an online store
+ *  - Both fields are honored for customer-scope registration only; other
+ *    scopes reject them rather than silently dropping caller intent
+ */
+export const CustomerRegisterRequestSchema = PasswordAuthRequestSchema.extend({
+  displayName: z.string().trim().min(1).max(120).optional(),
+  phone: EthiopianPhoneSchema.optional(),
+}).strict();
+export type CustomerRegisterRequest = z.infer<typeof CustomerRegisterRequestSchema>;
 
 /**
  * Validates a session refresh request.

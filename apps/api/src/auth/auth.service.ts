@@ -78,6 +78,8 @@ export class AuthService {
     password: string;
     scope: string;
     tenantId?: string;
+    displayName?: string;
+    phone?: string;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<AuthResponse> {
@@ -169,6 +171,8 @@ export class AuthService {
     password: string;
     scope: string;
     tenantId?: string;
+    displayName?: string;
+    phone?: string;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<AuthResponse> {
@@ -219,7 +223,9 @@ export class AuthService {
           ${identityId},
           ${params.email},
           ${passwordHash},
-          ${accountId}
+          ${accountId},
+          ${params.displayName ?? null},
+          ${params.phone ?? null}
         )
       `;
       const row = created[0];
