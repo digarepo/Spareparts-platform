@@ -1,0 +1,33 @@
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { PublicFitmentQuerySchema, VehicleListQuerySchema } from '@spareparts/contracts';
+
+import { FitmentService } from './fitment.service';
+
+/**
+ * Public fitment reads (Domain AO).
+ *
+ * @remarks No authentication: reads run in the bounded public context where
+ * RLS exposes edges only for published products. The evaluation semantics
+ * are the contract's three states; unconfirmed absence is never evidence of
+ * incompatibility. Vehicle reference definitions are shared platform data
+ * readable by every actor.
+ */
+@Controller('catalog/fitment')
+export class PublicFitmentController {
+  constructor(private readonly fitmentService: FitmentService) {}
+
+  @Get('vehicles')
+  async listVehicles(@Query() query: Record<string, string>) {
+    const parsed = VehicleListQuerySchema.parse(query);
+    return await this.fitmentService.listVehicles(parsed);
+  }
+
+  @Get('products/:productId')
+  async productFitment(
+    @Param('productId') productId: string,
+    @Query() query: Record<string, string>,
+  ) {
+    const parsed = PublicFitmentQuerySchema.parse(query);
+    return await this.fitmentService.evaluatePublic(productId, parsed);
+  }
+}

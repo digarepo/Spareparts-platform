@@ -11,6 +11,7 @@ export * from './inventory';
 export * from './payments';
 export * from './fulfillment-delivery';
 export * from './search';
+export * from './fitment';
 export * from './admin';
 
 // Explicit re-exports for checkout to avoid naming conflicts

@@ -29,6 +29,7 @@ import { SearchAdminModule } from './modules/search-admin/search-admin.module';
 import { StaffAdminModule } from './modules/staff-admin/staff-admin.module';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 import { TenantStaffModule } from './modules/tenant-staff/tenant-staff.module';
+import { FitmentModule } from './modules/fitment/fitment.module';
 import { TenantSettingsModule } from './modules/tenant-settings/tenant-settings.module';
 import { TenantAuditModule } from './modules/tenant-audit/tenant-audit.module';
 import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
@@ -68,6 +69,7 @@ import { CustomerModule } from './modules/customer/customer.module';
     StaffAdminModule,
     TenantAdminModule,
     TenantStaffModule,
+    FitmentModule,
     TenantSettingsModule,
     TenantAuditModule,
     TenantDashboardModule,

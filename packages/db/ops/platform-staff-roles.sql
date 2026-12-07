@@ -14,7 +14,11 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('act:support-tools', 'platform', 'act',
    'Bounded staff assist actions: revoke sessions, reset password, reset MFA', now(), now()),
   ('view:fulfillment', 'platform', 'view',
-   'Read-only cross-tenant fulfillment and shipment observability', now(), now())
+   'Read-only cross-tenant fulfillment and shipment observability', now(), now()),
+  ('view:fitment-reference', 'platform', 'view',
+   'View shared vehicle reference definitions (Domain AO)', now(), now()),
+  ('act:fitment-reference', 'platform', 'act',
+   'Create and refine shared vehicle reference definitions (Domain AO)', now(), now())
 ON CONFLICT (code, "scopeCode") DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
@@ -67,6 +71,13 @@ WITH grants(role_code, permission_code) AS (
     ('platform_operations', 'view:system-health'),
     ('platform_operations', 'act:tenants'),
     ('platform_operations', 'act:search-governance'),
+    -- Vehicle reference governance: operations maintains definitions,
+    -- admin retains full control, auditor reads for compliance review.
+    ('platform_operations', 'view:fitment-reference'),
+    ('platform_operations', 'act:fitment-reference'),
+    ('platform_admin', 'view:fitment-reference'),
+    ('platform_admin', 'act:fitment-reference'),
+    ('platform_auditor', 'view:fitment-reference'),
     ('platform_admin', 'act:support-tools'),
     -- Personal profile surfaces for every platform role.
     ('platform_admin', 'view:profile'),

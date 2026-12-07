@@ -246,6 +246,11 @@ const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>
   // is enforced by the tenant_public_read_active RLS policy and column
   // selection stays bounded at the service layer.
   Tenant: ['findUnique', 'findFirst'],
+  // Domain AO: shared vehicle reference definitions are readable by every
+  // actor, and fitment edges mirror the catalog visibility posture through
+  // the fitment_edges_published_select RLS policy (published products only).
+  Vehicle: ['findUnique', 'findFirst', 'findMany', 'count'],
+  FitmentEdge: ['findUnique', 'findFirst', 'findMany', 'count'],
 };
 
 function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
