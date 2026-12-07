@@ -179,7 +179,7 @@ async function seedTenants(
       data: {
         description: `${tenant.city} automotive parts seller`,
         legalName: tenant.legalName,
-        businessForm: 'plc',
+        businessForm: 'private_limited_company',
         tinNumber: tin,
         commercialRegistrationNumber: `CR/AA/1${String(100000 + Math.floor(Math.random() * 899999))}`,
         businessLicenseNumber: `BL/AA/2${String(100000 + Math.floor(Math.random() * 899999))}`,
