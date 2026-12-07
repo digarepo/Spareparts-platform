@@ -71,7 +71,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
   if (isError) return <AppErrorState error={error} onRetry={() => refetch()} />;
   if (isPending) {
-    return <p className="text-sm text-muted-foreground">Loading product details...</p>;
+    return <p className="text-sm text-muted-foreground">Loading product details…</p>;
   }
   if (!data) return <NotFoundState title="Product not found" />;
 

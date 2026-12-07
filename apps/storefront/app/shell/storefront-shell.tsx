@@ -87,13 +87,13 @@ export default function StorefrontShell() {
           <nav aria-label="Shop" className="space-y-2 text-sm">
             <p className="font-medium text-foreground">Shop</p>
             <div className="grid gap-2 text-muted-foreground">
-              <Link to={ROUTES.home} className="hover:text-foreground">
+              <Link to={ROUTES.home} className="py-1 hover:text-foreground">
                 Home
               </Link>
-              <Link to={ROUTES.search} className="hover:text-foreground">
+              <Link to={ROUTES.search} className="py-1 hover:text-foreground">
                 Search parts
               </Link>
-              <Link to={ROUTES.cart} className="hover:text-foreground">
+              <Link to={ROUTES.cart} className="py-1 hover:text-foreground">
                 Cart
               </Link>
             </div>
@@ -101,16 +101,16 @@ export default function StorefrontShell() {
           <nav aria-label="Account" className="space-y-2 text-sm">
             <p className="font-medium text-foreground">Account</p>
             <div className="grid gap-2 text-muted-foreground">
-              <Link to={ROUTES.account} className="hover:text-foreground">
+              <Link to={ROUTES.account} className="py-1 hover:text-foreground">
                 Sign in
               </Link>
-              <Link to={ROUTES.signUp} className="hover:text-foreground">
+              <Link to={ROUTES.signUp} className="py-1 hover:text-foreground">
                 Create account
               </Link>
-              <Link to={ROUTES.orders} className="hover:text-foreground">
+              <Link to={ROUTES.orders} className="py-1 hover:text-foreground">
                 Orders
               </Link>
-              <Link to={ROUTES.notifications} className="hover:text-foreground">
+              <Link to={ROUTES.notifications} className="py-1 hover:text-foreground">
                 Notifications
               </Link>
             </div>
@@ -119,7 +119,7 @@ export default function StorefrontShell() {
             <p className="font-medium text-foreground">Support</p>
             <div className="grid gap-2 text-muted-foreground">
               {footerLinks.map((route) => (
-                <Link key={route.id} to={route.path} className="hover:text-foreground">
+                <Link key={route.id} to={route.path} className="py-1 hover:text-foreground">
                   {route.title}
                 </Link>
               ))}

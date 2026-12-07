@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Form, useNavigate } from 'react-router';
+import { Form, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Input } from '@spareparts/ui';
 
@@ -20,6 +20,7 @@ import { ROUTES } from './nav';
  */
 export function SearchBox() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -42,6 +43,15 @@ export function SearchBox() {
   });
 
   const items = useMemo(() => suggestions.data?.products ?? [], [suggestions.data]);
+
+  // Reflect the committed search in the input: deep links, browser
+  // navigation, and submitted searches keep the box coherent with the page
+  // the buyer is actually looking at. Syncing only on URL change never
+  // fights in-progress typing.
+  const urlQuery = searchParams.get('q') ?? '';
+  useEffect(() => {
+    setQuery(urlQuery);
+  }, [urlQuery]);
 
   // Close on outside interaction.
   useEffect(() => {

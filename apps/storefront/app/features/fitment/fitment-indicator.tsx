@@ -39,7 +39,7 @@ export function FitmentIndicator({ productId }: FitmentIndicatorProps) {
     return (
       <div className="flex items-start gap-2.5 rounded-xl border bg-card px-3.5 py-3 text-sm">
         <CarFront className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <p className="text-muted-foreground">Checking declared compatibility for your vehicle...</p>
+        <p className="text-muted-foreground">Checking declared compatibility for your vehicle…</p>
       </div>
     );
   }

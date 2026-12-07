@@ -105,7 +105,7 @@ export function VehicleSelector() {
                   <li key={vehicle.id}>
                     <button
                       type="button"
-                      className="min-h-11 w-full rounded-lg border bg-card px-3 py-2 text-left text-sm hover:bg-accent sm:min-h-9"
+                      className="min-h-11 w-full rounded-lg border bg-card px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:min-h-9"
                       onClick={() => setPicked(vehicle)}
                     >
                       {formatVehicleLabel(vehicle)}

@@ -91,7 +91,6 @@ export function SearchPage({ query }: { query: string }) {
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               {total} {total === 1 ? 'result' : 'results'}
-              {query ? ` for “${query}”` : ''}
             </p>
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {products.map((p) => (

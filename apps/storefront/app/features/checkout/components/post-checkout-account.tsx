@@ -151,7 +151,12 @@ export function PostCheckoutAccountPanel() {
         password: errors.password?.[0],
         confirmPassword: errors.confirmPassword?.[0],
       });
-      (errors.email ? emailRef : errors.password ? passwordRef : confirmPasswordRef).current?.focus();
+      (errors.email
+        ? emailRef
+        : errors.password
+          ? passwordRef
+          : confirmPasswordRef
+      ).current?.focus();
       return;
     }
 
@@ -191,6 +196,7 @@ export function PostCheckoutAccountPanel() {
             id={`${formId}-email`}
             className="min-h-11 sm:min-h-9"
             type="email"
+            spellCheck={false}
             autoComplete="email"
             inputMode="email"
             aria-invalid={Boolean(fieldErrors.email)}

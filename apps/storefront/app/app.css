@@ -17,6 +17,28 @@ body {
   @apply bg-background text-foreground font-sans;
 }
 
+/* Interactive elements skip the double-tap zoom delay on touch devices;
+   zoom itself stays enabled for accessibility. */
+a,
+button,
+[role='button'],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* Headings balance their lines so multi-line titles avoid widowed words. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  text-wrap: balance;
+}
+
 :root {
   color-scheme: light;
 

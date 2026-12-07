@@ -85,6 +85,7 @@ export function CustomerSignInForm({ next }: { next: string }) {
           id={`${formId}-email`}
           className="min-h-11 sm:min-h-9"
           type="email"
+          spellCheck={false}
           autoComplete="email"
           inputMode="email"
           aria-invalid={Boolean(fieldErrors.email)}

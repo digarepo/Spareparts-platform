@@ -12,10 +12,10 @@
   ],
   "scripts": {
     "nx": "nx",
-    "dev": "nx run-many -t dev --projects=@spareparts/storefront,@spareparts/admin-panel,@spareparts/tenant-dashboard,@spareparts/api --parallel=4",
+    "dev": "nx run-many -t dev --projects=@spareparts/storefront,@spareparts/admin-panel,@spareparts/merchant-dashboard,@spareparts/api --parallel=4",
     "dev:storefront": "nx dev @spareparts/storefront",
     "dev:admin-panel": "nx dev @spareparts/admin-panel",
-    "dev:tenant-dashboard": "nx dev @spareparts/tenant-dashboard",
+    "dev:tenant-dashboard": "nx dev @spareparts/merchant-dashboard",
     "dev:api": "nx dev @spareparts/api",
     "build": "nx run-many -t build --all",
     "typecheck": "nx run-many -t typecheck --all",

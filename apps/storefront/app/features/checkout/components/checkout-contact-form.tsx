@@ -80,6 +80,7 @@ export function CheckoutContactForm({
         <Input
           id="email"
           type="email"
+          spellCheck={false}
           required
           autoComplete="email"
           placeholder="you@example.com"
