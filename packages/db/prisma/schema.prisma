@@ -1846,6 +1846,11 @@ model SearchIndexMetadata {
   active        Boolean   @default(false)
   rebuildState  String    @default("building") @map("rebuild_state")
   lastRebuildAt DateTime? @map("last_rebuild_at")
+  /// Set once when the physical index is dropped by governed cleanup; never
+  /// cleared. The registry row is permanent operational history because the
+  /// append-only posture is more truthful than deletion: what remains is
+  /// exactly what happened, including that the projection was dropped.
+  droppedAt     DateTime? @map("dropped_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 

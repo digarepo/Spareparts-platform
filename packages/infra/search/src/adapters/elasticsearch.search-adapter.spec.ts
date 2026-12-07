@@ -39,6 +39,7 @@ function fakeClient(searchResponse?: unknown) {
     ping: vi.fn().mockResolvedValue(true),
     indices: {
       create: vi.fn().mockResolvedValue({ acknowledged: true }),
+      exists: vi.fn().mockResolvedValue(false),
       existsAlias: vi.fn().mockResolvedValue(false),
       updateAliases: vi.fn().mockResolvedValue({ acknowledged: true }),
       delete: vi.fn().mockResolvedValue({ acknowledged: true }),

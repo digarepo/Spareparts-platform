@@ -52,6 +52,16 @@ export class SearchAdminController {
     return await this.service.reindex(body, requirePlatformAuth(request), context);
   }
 
+  @Post('indexes/drop')
+  @Scopes('platform')
+  async dropIndex(
+    @Body() body: unknown,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    return await this.service.dropIndex(body, requirePlatformAuth(request), context);
+  }
+
   @Get('index-status')
   @Scopes('platform')
   async indexStatus(@Req() request: Request & { auth?: AuthContext }) {

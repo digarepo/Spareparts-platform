@@ -177,6 +177,18 @@ export class ElasticsearchSearchAdapter {
     await this.client.indices.updateAliases({ actions } as never);
   }
 
+  /**
+   * Drops a physical index. Missing indices are tolerated so the governed
+   * cleanup stays retryable when a previous attempt partially completed.
+   */
+  async deleteIndex(indexName: string): Promise<void> {
+    const exists = (await this.client.indices
+      .exists({ index: indexName } as never)
+      .catch(() => false)) as boolean;
+    if (!exists) return;
+    await this.client.indices.delete({ index: indexName } as never);
+  }
+
   async countIndexDocuments(indexName: string): Promise<number> {
     const response = (await this.client.count({ index: indexName } as never)) as any;
     return Number(response?.count ?? 0);
