@@ -90,12 +90,80 @@ describe('search projection plan', () => {
     expect(document).not.toHaveProperty('inventory');
   });
 
-  it('rejects forbidden payment and inventory data in projection input attributes', () => {
-    expect(() =>
-      buildProductSearchDocument({
-        ...product,
-        variants: [{ ...product.variants[0]!, attributes: { inventoryQuantity: 3 } }],
-      }),
-    ).toThrow('Forbidden');
+  it('excludes forbidden financial and inventory keys from indexed content', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [
+        {
+          ...product.variants[0]!,
+          attributes: { material: 'ceramic', inventoryQuantity: 3, price: 1500, stock: 8 },
+        },
+      ],
+    });
+
+    // Forbidden keys never become searchable attributes, and their values
+    // never leak into free-text attribute content.
+    expect(document.attributes.material).toEqual(['ceramic']);
+    expect(document.attributes).not.toHaveProperty('inventoryQuantity');
+    expect(document.attributes).not.toHaveProperty('price');
+    expect(document.attributes).not.toHaveProperty('stock');
+    expect(document.attributeText).not.toContain('3');
+    expect(document.attributeText).not.toContain('1500');
+    expect(document.attributeText).not.toContain('8');
+  });
+
+  it('excludes forbidden keys nested inside otherwise safe attributes', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [
+        {
+          ...product.variants[0]!,
+          attributes: { specs: { material: 'ceramic', price: 99 } },
+        },
+      ],
+    });
+
+    const flattened = JSON.stringify(document.attributes);
+    expect(flattened).not.toContain('99');
+  });
+
+  it('keeps unsafe-key values discoverable as text without a structured field', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [
+        { ...product.variants[0]!, attributes: { 'Part Number': 'BP-2201', material: 'ceramic' } },
+      ],
+    });
+
+    expect(document.attributes).not.toHaveProperty('Part Number');
+    expect(document.attributes.material).toEqual(['ceramic']);
+    expect(document.attributeText).toContain('BP-2201');
+  });
+
+  it('documents exact-match enumeration: compound keys are not the bare forbidden key', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [{ ...product.variants[0]!, attributes: { unit_price: 42 } }],
+    });
+
+    // unit_price normalizes to unitprice, which is not the enumerated key
+    // price. Compound-key evasion is a known boundary limitation: exact
+    // enumeration avoids false positives on legitimate part attributes
+    // (for example conversion kits) that substring matching would exclude.
+    expect(document.attributeText).toContain('42');
+  });
+
+  it('excludes exact forbidden keys regardless of separator style', () => {
+    const document = buildProductSearchDocument({
+      ...product,
+      variants: [
+        { ...product.variants[0]!, attributes: { 'inventory_quantity': 3, stockquantity: 5 } },
+      ],
+    });
+
+    expect(document.attributeText).not.toContain('3');
+    expect(document.attributeText).not.toContain('5');
+    expect(document.attributes).not.toHaveProperty('inventory_quantity');
+    expect(document.attributes).not.toHaveProperty('stockquantity');
   });
 });

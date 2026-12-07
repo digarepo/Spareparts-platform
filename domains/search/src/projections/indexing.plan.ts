@@ -32,6 +32,7 @@ const FORBIDDEN_DOCUMENT_KEYS = new Set([
   'pricing',
   'inventory',
   'inventoryquantity',
+  'stock',
   'stockquantity',
   'quantityavailable',
   'payment',
@@ -138,10 +139,26 @@ function collectAttributeText(
     for (const [key, value] of Object.entries(input)) {
       const normalized = key.replace(/[_-]/g, '').toLowerCase();
       if (FORBIDDEN_DOCUMENT_KEYS.has(normalized)) {
-        throw new Error(`Forbidden non-indexable attribute: ${key}`);
+        // Financial, inventory, and commercial-outcome data must never be
+        // indexed (Domain T section 9). Source attributes may legitimately
+        // carry such keys — the platform's own interim pricing reads
+        // attributes.price, and the public catalog already exposes them —
+        // so the boundary is enforced by excluding both the key and its
+        // values from indexable content rather than by rejecting the whole
+        // document. assertSafeSearchDocument remains as the fail-closed
+        // backstop proving nothing forbidden reaches the document.
+        continue;
       }
       if (!/^[a-z0-9_]+$/.test(key)) {
-        throw new Error(`Unsafe search attribute key: ${key}`);
+        // Structurally unsafe keys cannot become filterable index fields
+        // (the query contract only supports lowercase keys), but nothing
+        // about an unusual key makes its values unsafe as discovery text.
+        // Collect values into free-text attribute content with no
+        // structured key rather than rejecting the whole document: one
+        // merchant's unconventional key must never take down platform-wide
+        // indexing.
+        collectAttributeText(value, output, undefined, undefined);
+        continue;
       }
       collectAttributeText(value, output, attributes, key);
     }
