@@ -378,9 +378,16 @@ export async function seedDemoMarketplace(
           counts.classifications++;
           counts.classificationChanges++;
         }
+        // Deterministic publication spread across the past month so
+        // published-at ordering interleaves sellers instead of reflecting
+        // seed execution order.
+        const jitterSeconds = (productId.charCodeAt(0) * 7919 + productId.charCodeAt(5) * 131) % 2592000;
         await tx.product.update({
           where: { id: productId },
-          data: { status: 'published', publishedAt: new Date() },
+          data: {
+            status: 'published',
+            publishedAt: new Date(Date.now() - jitterSeconds * 1000),
+          },
         });
         await tx.productStatusHistory.create({
           data: {
