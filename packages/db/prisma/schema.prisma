@@ -386,6 +386,8 @@ model Product {
   media          ProductMedia[]
   taxonomy       ProductTaxonomy[]
   variants       Variant[]
+  partNumbers    PartNumber[]
+  fitmentEdges   FitmentEdge[]
 
   @@index([tenantId, status])
   @@unique([tenantId, slug])
@@ -428,6 +430,7 @@ model Variant {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  partNumbers PartNumber[]
 
   @@unique([tenantId, sku])
   @@index([tenantId, sku])
@@ -674,6 +677,7 @@ model Account {
   staffProfile          StaffProfile?
   customerProfile       CustomerProfile?
   customerAddresses     CustomerAddress[]
+  customerVehicles      CustomerVehicle[]
 }
 
 /// *
@@ -2123,4 +2127,123 @@ model ProductMedia {
   @@unique([productId, position])
   @@index([tenantId, productId])
   @@map("product_media")
+}
+
+/// *
+///  * Platform-governed shared vehicle reference data (Domain AO).
+///  *
+///  * Notes:
+///  * - Vehicles are reference definitions, never tenant-owned rows
+///  * - generation/marketVariant use empty-string sentinels so the
+///    uniqueness constraint treats "unspecified" as one value
+///  * - Corrections create refined definitions rather than rewriting
+///    history that fitment edges already reference
+model Vehicle {
+  id               String           @id
+  make             String
+  model            String
+  /// Generation or chassis code (e.g. E120). Empty string means unspecified.
+  generation       String           @default("")
+  yearStart        Int              @map("year_start")
+  yearEnd          Int              @map("year_end")
+  /// Market or regional variant where it changes compatibility. Empty means unspecified.
+  marketVariant    String           @default("") @map("market_variant")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  fitmentEdges     FitmentEdge[]
+  customerVehicles CustomerVehicle[]
+
+  @@unique([make, model, generation, yearStart, yearEnd, marketVariant])
+  @@index([make, model])
+  @@map("vehicles")
+}
+
+/// *
+///  * Merchant-asserted part number attached to a product or variant (Domain AO).
+///  *
+///  * Notes:
+///  * - value is stored exactly as asserted for accountability;
+///    normalizedValue (uppercase, separators stripped) drives comparison
+///  * - kind is one of: oem | aftermarket | interchange
+///  * - uniqueness is enforced by partial indexes in the migration because
+///    variantId is nullable
+model PartNumber {
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  productId       String   @map("product_id")
+  variantId       String?  @map("variant_id")
+  /// One of: oem | aftermarket | interchange.
+  kind            String
+  /// The part number exactly as asserted by the merchant.
+  value           String
+  /// Uppercase with separators stripped; the comparison form.
+  normalizedValue String   @map("normalized_value")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant         Variant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, productId])
+  @@index([normalizedValue])
+  @@map("part_numbers")
+}
+
+/// *
+///  * Declared compatibility assertion between a product and a vehicle (Domain AO).
+///  *
+///  * Notes:
+///  * - Every edge has exactly one accountable asserting actor
+///  * - kind fit declares compatibility; kind exclusion declares an explicit
+///    exception and wins over overlapping positive edges
+///  * - year subranges must never silently broaden beyond the vehicle span
+///  * - Edges are never created by inference, matching, or behavior analysis
+model FitmentEdge {
+  id         String   @id
+  tenantId   String   @map("tenant_id")
+  productId  String   @map("product_id")
+  vehicleId  String   @map("vehicle_id")
+  /// One of: fit | exclusion.
+  kind       String
+  /// Optional year subrange within the vehicle definition span.
+  yearStart  Int?     @map("year_start")
+  yearEnd    Int?     @map("year_end")
+  /// One of: merchant | platform.
+  source     String
+  /// Account id of the asserting identity.
+  assertedBy String   @map("asserted_by")
+  /// Optional bounded evidence note. Free-text marketing is not evidence.
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, productId])
+  @@index([vehicleId, kind])
+  @@map("fitment_edges")
+}
+
+/// *
+///  * Customer-saved vehicle selection (Domain AO).
+///  *
+///  * Notes:
+///  * - Convenience state referencing shared vehicle definitions, never a
+///    new vehicle type and never compatibility evidence
+///  * - year optionally narrows within the definition range
+///  * - Guest selections are browser-bound client state and are never
+///    persisted server-side
+model CustomerVehicle {
+  id        String   @id
+  accountId String   @map("account_id")
+  vehicleId String   @map("vehicle_id")
+  /// Optional specific year within the vehicle definition range.
+  year      Int?
+  label     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@map("customer_vehicles")
 }
