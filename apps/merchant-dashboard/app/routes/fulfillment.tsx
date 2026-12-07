@@ -5,7 +5,12 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/fulfillment';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantFulfillmentListTable } from '../components/fulfillment';
-import { MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import {
   defaultMerchantFulfillmentPageSize,
   merchantFulfillmentsQueryOptions,
@@ -65,40 +70,46 @@ export default function FulfillmentRoute() {
     setSearchParams(next);
   }
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Fulfillment"
-      description="Fulfillment preparation, shipment execution, and delivery state for your orders."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-    />
-    <MerchantSection title="Fulfillments">
-      <div className="space-y-3">
-        <MerchantFilterBar
-          search={{ key: 'q', label: 'Search fulfillments', placeholder: 'Search by fulfillment or order ID' }}
-          filters={[
-            {
-              type: 'select',
-              key: 'status',
-              label: 'Status',
-              allLabel: 'All statuses',
-              options: fulfillmentStatusOptions.map(([value, label]) => ({ value, label })),
-            },
-          ]}
-        />
-        <MerchantFulfillmentListTable
-          data={query.data}
-          dataUpdatedAt={query.dataUpdatedAt}
-          error={query.error}
-          hasActiveFilters={Boolean(listState.search ?? listState.status)}
-          isError={query.isError}
-          isPending={query.isPending}
-          onOpenFulfillment={(fulfillment) => void navigate(`/fulfillment/${fulfillment.id}`)}
-          onPaginationChange={updatePagination}
-          onRetry={() => void query.refetch()}
-          pageIndex={listState.pageIndex}
-          pageSize={listState.pageSize}
-        />
-      </div>
-    </MerchantSection>
-  </MerchantPage>;
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Fulfillment"
+        description="Fulfillment preparation, shipment execution, and delivery state for your orders."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+      />
+      <MerchantSection title="Fulfillments">
+        <div className="space-y-3">
+          <MerchantFilterBar
+            search={{
+              key: 'q',
+              label: 'Search fulfillments',
+              placeholder: 'Search by fulfillment or order ID',
+            }}
+            filters={[
+              {
+                type: 'select',
+                key: 'status',
+                label: 'Status',
+                allLabel: 'All statuses',
+                options: fulfillmentStatusOptions.map(([value, label]) => ({ value, label })),
+              },
+            ]}
+          />
+          <MerchantFulfillmentListTable
+            data={query.data}
+            dataUpdatedAt={query.dataUpdatedAt}
+            error={query.error}
+            hasActiveFilters={Boolean(listState.search ?? listState.status)}
+            isError={query.isError}
+            isPending={query.isPending}
+            onOpenFulfillment={(fulfillment) => void navigate(`/fulfillment/${fulfillment.id}`)}
+            onPaginationChange={updatePagination}
+            onRetry={() => void query.refetch()}
+            pageIndex={listState.pageIndex}
+            pageSize={listState.pageSize}
+          />
+        </div>
+      </MerchantSection>
+    </MerchantPage>
+  );
 }

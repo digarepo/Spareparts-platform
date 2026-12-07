@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { Button, Label, Textarea } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import { confirmOrderReceipt } from '../../../lib/customer/order-access';
 import { ApiError, normalizeApiError } from '../../../lib/api';
@@ -48,7 +50,9 @@ export function ReceiptConfirmationPanel({
     onSuccess: () => {
       setConfirming(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.order(customerKey, orderId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.orderTracking(customerKey, orderId) });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orderTracking(customerKey, orderId),
+      });
     },
   });
 
@@ -100,16 +104,16 @@ export function ReceiptConfirmationPanel({
     <div className="rounded-lg border border-border px-4 py-3">
       <p className="text-sm font-medium text-foreground">Confirm you received this order</p>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        Confirming tells the platform the order reached you and releases payment to the seller.
-        This step is final and cannot be undone. If something is wrong, contact the seller before
+        Confirming tells the platform the order reached you and releases payment to the seller. This
+        step is final and cannot be undone. If something is wrong, contact the seller before
         confirming.
       </p>
       {confirming ? (
         <div className="mt-3 flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`receipt-note-${orderId}`} className="text-xs">
+          <Field>
+            <FieldLabel htmlFor={`receipt-note-${orderId}`} className="text-xs">
               Note for the record (optional)
-            </Label>
+            </FieldLabel>
             <Textarea
               id={`receipt-note-${orderId}`}
               value={note}
@@ -119,12 +123,12 @@ export function ReceiptConfirmationPanel({
               placeholder="Everything arrived as expected"
               disabled={mutation.isPending}
             />
-          </div>
+          </Field>
           {mutation.isError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <FieldError className="text-xs text-destructive">
               {errorMessage ??
                 'Receipt could not be confirmed yet. The seller may not have finished the handover.'}
-            </p>
+            </FieldError>
           ) : null}
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button

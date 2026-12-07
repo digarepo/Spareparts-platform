@@ -58,7 +58,9 @@ export function formatVehicleLabel(vehicle: {
   marketVariant: string;
 }): string {
   const years =
-    vehicle.yearEnd >= 2100 ? `${vehicle.yearStart} to present` : `${vehicle.yearStart} to ${vehicle.yearEnd}`;
+    vehicle.yearEnd >= 2100
+      ? `${vehicle.yearStart} to present`
+      : `${vehicle.yearStart} to ${vehicle.yearEnd}`;
   const generation = vehicle.generation ? ` ${vehicle.generation}` : '';
   const market = vehicle.marketVariant ? ` (${vehicle.marketVariant})` : '';
   return `${vehicle.make} ${vehicle.model}${generation}, ${years}${market}`;
@@ -89,7 +91,10 @@ export function merchantVehicleSearchQueryOptions(filters: MerchantVehicleSearch
 }
 
 /** Subscribes to the shared vehicle reference search. */
-export function useMerchantVehicleSearchQuery(filters: MerchantVehicleSearchFilters, enabled: boolean) {
+export function useMerchantVehicleSearchQuery(
+  filters: MerchantVehicleSearchFilters,
+  enabled: boolean,
+) {
   return useQuery({ ...merchantVehicleSearchQueryOptions(filters), enabled });
 }
 
@@ -134,7 +139,9 @@ async function invalidateFitmentQueries(
   productId: string,
 ) {
   await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.productFitment(productId) });
-  await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.productPartNumbers(productId) });
+  await queryClient.invalidateQueries({
+    queryKey: merchantQueryKeys.productPartNumbers(productId),
+  });
 }
 
 /** Declares a fitment edge for one product. */

@@ -149,6 +149,7 @@ describe('SearchGovernanceRoute', () => {
         active: true,
         rebuildState: 'ready',
         lastRebuildAt: '2026-11-30T10:00:00.000Z',
+        droppedAt: null,
         createdAt: '2026-11-30T10:00:00.000Z',
       },
     ],

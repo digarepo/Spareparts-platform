@@ -12,7 +12,17 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw, UserPlus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge, Checkbox, FieldDescription, Input, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/staff';
 
@@ -21,7 +31,13 @@ import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
-import { AdminLastRefreshed, AdminPage, AdminPageHeader, AdminSection, AdminButton } from '../components/page';
+import {
+  AdminLastRefreshed,
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+  AdminButton,
+} from '../components/page';
 import { AdminStaffListTable } from '../components/staff';
 import { ApiError } from '../lib/api';
 import { can, usePlatformAuth } from '../lib/auth';
@@ -218,7 +234,9 @@ export default function StaffRoute() {
                 Invite staff
               </AdminButton>
             ) : null}
-            <AdminButton disabled={staffQuery.isFetching} onClick={() => void staffQuery.refetch()}
+            <AdminButton
+              disabled={staffQuery.isFetching}
+              onClick={() => void staffQuery.refetch()}
               type="button"
               variant="outline"
             >
@@ -312,17 +330,18 @@ export default function StaffRoute() {
             },
             {
               label: 'Data effect',
-              value: 'A new identity, account, invitation token, and role assignments are created; no credential exists until the link is accepted',
+              value:
+                'A new identity, account, invitation token, and role assignments are created; no credential exists until the link is accepted',
             },
           ]}
           layout="columns"
           title="Invite platform staff"
         >
           {inviteOutcome?.status === 'success' && invitationLink ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-invite-accept-link">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-invite-accept-link">
                 Invitation link
-              </label>
+              </FieldLabel>
               <Input
                 className="font-mono text-xs"
                 id="staff-invite-accept-link"
@@ -330,16 +349,16 @@ export default function StaffRoute() {
                 value={invitationLink}
               />
               <p className="text-xs text-muted-foreground">
-                Copy this link now and share it with the staff member through a secure channel.
-                The link expires in 7 days and cannot be retrieved again after this dialog closes.
+                Copy this link now and share it with the staff member through a secure channel. The
+                link expires in 7 days and cannot be retrieved again after this dialog closes.
               </p>
-            </div>
+            </Field>
           ) : (
             <div className="space-y-4">
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="staff-invite-email">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="staff-invite-email">
                   Staff email
-                </label>
+                </FieldLabel>
                 <Input
                   autoComplete="off"
                   className="min-h-11 sm:min-h-7"
@@ -350,13 +369,13 @@ export default function StaffRoute() {
                   type="email"
                   value={inviteEmail}
                 />
-              </div>
-              <fieldset className="grid gap-2">
-                <legend className="text-xs font-medium">Platform roles</legend>
+              </Field>
+              <FieldSet className="grid gap-2">
+                <FieldLegend className="text-xs font-medium">Platform roles</FieldLegend>
                 {roleOptions.length > 0 ? (
                   <div className="grid gap-1 rounded-lg border bg-muted/40 p-3">
                     {roleOptions.map((role) => (
-                      <label
+                      <FieldLabel
                         className="flex min-h-11 sm:min-h-8 cursor-pointer flex-wrap items-center gap-2 text-xs"
                         key={role.code}
                       >
@@ -367,7 +386,7 @@ export default function StaffRoute() {
                         />
                         <span>{role.name}</span>
                         <code className="text-muted-foreground">{role.code}</code>
-                      </label>
+                      </FieldLabel>
                     ))}
                   </div>
                 ) : (
@@ -375,11 +394,11 @@ export default function StaffRoute() {
                     Platform roles are still loading or unavailable. At least one role is required.
                   </p>
                 )}
-              </fieldset>
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="staff-invite-reason">
+              </FieldSet>
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="staff-invite-reason">
                   Governance reason
-                </label>
+                </FieldLabel>
                 <Textarea
                   aria-describedby="staff-invite-reason-help"
                   className="min-h-24"
@@ -392,7 +411,7 @@ export default function StaffRoute() {
                 <FieldDescription id="staff-invite-reason-help">
                   At least 8 characters. Saved in the audit log.
                 </FieldDescription>
-              </div>
+              </Field>
             </div>
           )}
         </GovernanceActionDialog>

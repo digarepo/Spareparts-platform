@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import { api } from '../lib/api';
 import { ProductListViewSchema, type ProductListView } from '../lib/contracts';
@@ -73,9 +75,9 @@ export function SearchBox() {
   return (
     <div ref={boxRef} className="relative flex-1">
       <Form action={ROUTES.search} method="get" role="search" onSubmit={() => setOpen(false)}>
-        <label htmlFor="header-search" className="sr-only">
+        <FieldLabel htmlFor="header-search" className="sr-only">
           Search parts
-        </label>
+        </FieldLabel>
         <Input
           id="header-search"
           name="q"

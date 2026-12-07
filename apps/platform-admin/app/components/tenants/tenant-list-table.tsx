@@ -10,7 +10,7 @@
 import type { PaginationState } from '@tanstack/react-table';
 import { Building2, SearchX } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import { statusVariant } from '../../lib/status';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
@@ -113,7 +113,9 @@ function TenantTableEmptyState({
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );

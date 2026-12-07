@@ -30,9 +30,10 @@ export type MerchantInventoryAdjustmentInput = {
   notes?: string;
 };
 
-
 /** Builds the canonical adjustment request body. Tenant identity is never client-supplied. */
-export function createMerchantInventoryAdjustmentRequestBody(input: MerchantInventoryAdjustmentInput) {
+export function createMerchantInventoryAdjustmentRequestBody(
+  input: MerchantInventoryAdjustmentInput,
+) {
   return {
     catalogVariantId: input.catalogVariantId,
     adjustment: {
@@ -79,12 +80,16 @@ export type MerchantInventoryInitializationInput = {
 };
 
 /** Builds the canonical inventory initialization request body. */
-export function createMerchantInventoryInitializationRequestBody(input: MerchantInventoryInitializationInput) {
+export function createMerchantInventoryInitializationRequestBody(
+  input: MerchantInventoryInitializationInput,
+) {
   return {
     catalogVariantId: input.catalogVariantId,
     openingQuantity: input.openingQuantity,
     isSellable: input.isSellable,
-    ...(input.lowStockThreshold !== undefined ? { lowStockThreshold: input.lowStockThreshold } : {}),
+    ...(input.lowStockThreshold !== undefined
+      ? { lowStockThreshold: input.lowStockThreshold }
+      : {}),
     reason: input.reason,
     metadata: {
       initiatedBy: 'merchant-dashboard',
@@ -112,7 +117,6 @@ export function useMerchantInventoryInitializationMutation() {
   });
 }
 
-
 export const MerchantInventorySellabilityResponseSchema = z.object({
   success: z.boolean(),
   inventoryId: z.string().min(1),
@@ -136,7 +140,9 @@ export type MerchantInventorySellabilityInput = {
 };
 
 /** Builds the canonical sellability mutation request body. */
-export function createMerchantInventorySellabilityRequestBody(input: MerchantInventorySellabilityInput) {
+export function createMerchantInventorySellabilityRequestBody(
+  input: MerchantInventorySellabilityInput,
+) {
   return {
     catalogVariantId: input.catalogVariantId,
     isSellable: input.isSellable,
@@ -165,7 +171,6 @@ export function useMerchantInventorySellabilityMutation() {
     },
   });
 }
-
 
 /** Executes a governed stock adjustment and invalidates inventory reads. */
 export function useMerchantInventoryAdjustmentMutation() {

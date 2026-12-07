@@ -15,7 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/dropdown-menu';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminButton } from '@/components/page';
@@ -76,7 +76,13 @@ export function AdminDataTableRowActions<TData extends object>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <AdminButton aria-label={triggerLabel} className="size-11 sm:size-8" size="icon" type="button" variant="ghost">
+        <AdminButton
+          aria-label={triggerLabel}
+          className="size-11 sm:size-8"
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
           <MoreHorizontal aria-hidden="true" />
         </AdminButton>
       </DropdownMenuTrigger>

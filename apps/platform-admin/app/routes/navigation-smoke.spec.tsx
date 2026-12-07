@@ -100,7 +100,14 @@ describe('Navigation smoke profiles', () => {
   it('governance profile sees governance surfaces but not payments or audit', () => {
     const ids = getVisibleAdminNavigationItems(PROFILES.governance).map((item) => item.id);
     expect(ids).toEqual(
-      expect.arrayContaining(['dashboard', 'tenants', 'staff', 'roles', 'policies', 'system-health']),
+      expect.arrayContaining([
+        'dashboard',
+        'tenants',
+        'staff',
+        'roles',
+        'policies',
+        'system-health',
+      ]),
     );
     expect(ids).not.toContain('payments');
     expect(ids).not.toContain('audit');

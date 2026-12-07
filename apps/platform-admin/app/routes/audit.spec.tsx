@@ -86,9 +86,7 @@ async function render(
               csv: 'ref,occurred_at\nx,y',
             }
           : eventsPage;
-    const status = target.includes('/audit/events')
-      ? (options.eventsStatus ?? 200)
-      : 200;
+    const status = target.includes('/audit/events') ? (options.eventsStatus ?? 200) : 200;
     void init;
     return new Response(JSON.stringify(body), {
       status,

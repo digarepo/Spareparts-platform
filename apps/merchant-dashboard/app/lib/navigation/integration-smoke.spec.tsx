@@ -127,7 +127,14 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
       section.items.map((item) => item.path),
     );
 
-    expect(hrefs).toEqual(['/dashboard', '/inventory', '/orders', '/fulfillment', '/payments', '/products']);
+    expect(hrefs).toEqual([
+      '/dashboard',
+      '/inventory',
+      '/orders',
+      '/fulfillment',
+      '/payments',
+      '/products',
+    ]);
     expect(hrefs).not.toContain('/staff');
     expect(hrefs).not.toContain('/settings');
     expect(hrefs).not.toContain('/audit');
@@ -168,10 +175,16 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
 
   it('sidebar renders exactly the profile-visible links for each profile', () => {
     const viewer = renderNavigation(VIEWER_PERMISSIONS);
-    expect(Array.from(viewer.container.querySelectorAll('nav a, a')).map((link) => link.getAttribute('href')).filter((href) => href?.startsWith('/'))).not.toContain('/staff');
+    expect(
+      Array.from(viewer.container.querySelectorAll('nav a, a'))
+        .map((link) => link.getAttribute('href'))
+        .filter((href) => href?.startsWith('/')),
+    ).not.toContain('/staff');
 
     const admin = renderNavigation(ADMIN_PERMISSIONS);
-    const adminHrefs = Array.from(admin.container.querySelectorAll('a')).map((link) => link.getAttribute('href'));
+    const adminHrefs = Array.from(admin.container.querySelectorAll('a')).map((link) =>
+      link.getAttribute('href'),
+    );
     expect(adminHrefs).toContain('/staff');
     expect(adminHrefs).toContain('/settings');
     expect(adminHrefs).toContain('/audit');
@@ -214,7 +227,9 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
   });
 
   it('detail routes never appear as navigation items', () => {
-    const items = getMerchantNavigationSections(ADMIN_PERMISSIONS).flatMap((section) => section.items);
+    const items = getMerchantNavigationSections(ADMIN_PERMISSIONS).flatMap(
+      (section) => section.items,
+    );
     for (const item of items) {
       expect(item.path).not.toContain(':');
     }
@@ -222,9 +237,21 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
 });
 
 describe('TENANTUI11-202 degraded mode smoke', () => {
-  const networkError = new ApiError({ status: 0, code: 'NETWORK_ERROR', message: 'Network request failed' });
-  const serverError = new ApiError({ status: 503, code: 'HTTP_503', message: 'Service unavailable' });
-  const contractError = new ApiError({ status: 200, code: 'CONTRACT_VALIDATION_FAILED', message: 'Response contract validation failed' });
+  const networkError = new ApiError({
+    status: 0,
+    code: 'NETWORK_ERROR',
+    message: 'Network request failed',
+  });
+  const serverError = new ApiError({
+    status: 503,
+    code: 'HTTP_503',
+    message: 'Service unavailable',
+  });
+  const contractError = new ApiError({
+    status: 200,
+    code: 'CONTRACT_VALIDATION_FAILED',
+    message: 'Response contract validation failed',
+  });
   const forbiddenError = new ApiError({ status: 403, code: 'HTTP_403', message: 'Forbidden' });
 
   it('network failure without verified data is unavailable and shows no replacement data', () => {

@@ -19,11 +19,15 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+} from '@spareparts/ui/components/ui/card';
+import {
+  Field,
   FieldDescription,
-  Input,
-  Label,
-  toast,
-} from '@spareparts/ui';
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { toast } from '@spareparts/ui/components/ui/sonner';
 import { InviteAcceptRequestSchema } from '@spareparts/contracts/iam';
 
 import type { Route } from './+types/invite-accept';
@@ -160,52 +164,59 @@ export default function InviteAcceptRoute() {
               <CardHeader>
                 <CardTitle>Set your password</CardTitle>
                 <CardDescription>
-                  Choose a password to activate your staff account. You will use it to sign in
-                  with your email.
+                  Choose a password to activate your staff account. You will use it to sign in with
+                  your email.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form noValidate onSubmit={onSubmit} className="grid gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor={`${formId}-password`}>Password</Label>
-                    <Input
-                      ref={passwordRef}
-                      id={`${formId}-password`}
-                      type="password"
-                      autoComplete="new-password"
-                      aria-invalid={errors.password ? true : undefined}
-                      aria-describedby={errors.password ? passwordErrorId : undefined}
+                  <FieldGroup>
+                    <Field data-invalid={Boolean(errors.password)}>
+                      <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+                      <Input
+                        ref={passwordRef}
+                        id={`${formId}-password`}
+                        type="password"
+                        autoComplete="new-password"
+                        aria-invalid={errors.password ? true : undefined}
+                        aria-describedby={errors.password ? passwordErrorId : undefined}
+                        disabled={pending}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                      />
+                      {errors.password ? (
+                        <FieldDescription className="text-destructive" id={passwordErrorId}>
+                          {errors.password}
+                        </FieldDescription>
+                      ) : null}
+                    </Field>
+                    <Field data-invalid={Boolean(errors.confirmPassword)}>
+                      <FieldLabel htmlFor={`${formId}-confirm`}>Confirm password</FieldLabel>
+                      <Input
+                        id={`${formId}-confirm`}
+                        type="password"
+                        autoComplete="new-password"
+                        aria-invalid={errors.confirmPassword ? true : undefined}
+                        aria-describedby={errors.confirmPassword ? confirmErrorId : undefined}
+                        disabled={pending}
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                      />
+                      {errors.confirmPassword ? (
+                        <FieldDescription className="text-destructive" id={confirmErrorId}>
+                          {errors.confirmPassword}
+                        </FieldDescription>
+                      ) : null}
+                    </Field>
+                    <AdminButton
+                      type="submit"
+                      className="w-full"
                       disabled={pending}
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                    />
-                    {errors.password ? (
-                      <FieldDescription className="text-destructive" id={passwordErrorId}>
-                        {errors.password}
-                      </FieldDescription>
-                    ) : null}
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor={`${formId}-confirm`}>Confirm password</Label>
-                    <Input
-                      id={`${formId}-confirm`}
-                      type="password"
-                      autoComplete="new-password"
-                      aria-invalid={errors.confirmPassword ? true : undefined}
-                      aria-describedby={errors.confirmPassword ? confirmErrorId : undefined}
-                      disabled={pending}
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                    />
-                    {errors.confirmPassword ? (
-                      <FieldDescription className="text-destructive" id={confirmErrorId}>
-                        {errors.confirmPassword}
-                      </FieldDescription>
-                    ) : null}
-                  </div>
-                  <AdminButton type="submit" className="w-full" disabled={pending} aria-busy={pending}>
-                    {pending ? 'Setting password…' : 'Set password'}
-                  </AdminButton>
+                      aria-busy={pending}
+                    >
+                      {pending ? 'Setting password…' : 'Set password'}
+                    </AdminButton>
+                  </FieldGroup>
                 </form>
               </CardContent>
             </>

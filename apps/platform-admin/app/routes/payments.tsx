@@ -9,7 +9,9 @@
 
 import { useSearchParams } from 'react-router';
 import { RefreshCw } from 'lucide-react';
-import { ActivityTimestamp, Badge, Skeleton } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import type { AdminPaymentMetricsWindow } from '@spareparts/contracts/admin';
 import type { Route } from './+types/payments';
 import {
@@ -17,8 +19,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -57,7 +61,9 @@ function errorView(error: unknown, retry: () => void) {
       <p className="text-sm font-medium">{view.title}</p>
       <p className="text-sm text-muted-foreground">{view.description}</p>
       {view.correlationId ? (
-        <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+        <p className="text-xs">
+          Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+        </p>
       ) : null}
       {view.retryable ? (
         <AdminButton className="mt-3" variant="outline" onClick={retry}>
@@ -117,7 +123,12 @@ export default function PaymentsRoute() {
         }
         actions={
           !metricsDenied ? (
-            <AdminButton disabled={metrics.isFetching || events.isFetching} onClick={refresh} type="button" variant="outline">
+            <AdminButton
+              disabled={metrics.isFetching || events.isFetching}
+              onClick={refresh}
+              type="button"
+              variant="outline"
+            >
               <RefreshCw
                 aria-hidden="true"
                 className={metrics.isFetching ? 'animate-spin' : undefined}
@@ -136,13 +147,13 @@ export default function PaymentsRoute() {
       ) : null}
 
       <AdminSection title="Aggregate metrics">
-        <div
-          className="mb-4 flex flex-wrap gap-2"
-          role="group"
-          aria-label="Metrics window"
-        >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Metrics window">
           {WINDOWS.map((option) => (
-            <AdminButton key={option.id} variant={window === option.id ? 'secondary' : 'outline'} aria-pressed={window === option.id} onClick={() => {
+            <AdminButton
+              key={option.id}
+              variant={window === option.id ? 'secondary' : 'outline'}
+              aria-pressed={window === option.id}
+              onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set('window', option.id);
                 setParams(next);
@@ -280,7 +291,11 @@ export default function PaymentsRoute() {
               </ul>
             )}
             {events.hasNextPage ? (
-              <AdminButton className="mt-3" variant="outline" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}
+              <AdminButton
+                className="mt-3"
+                variant="outline"
+                disabled={events.isFetchingNextPage}
+                onClick={() => void events.fetchNextPage()}
               >
                 {events.isFetchingNextPage ? 'Loading…' : 'Load more events'}
               </AdminButton>

@@ -51,10 +51,7 @@ async function settleQueries(client: ReturnType<typeof createAdminQueryClient>) 
   expect(client.isFetching()).toBe(0);
 }
 
-async function render(
-  permissions: string[],
-  options: { body?: unknown; status?: number } = {},
-) {
+async function render(permissions: string[], options: { body?: unknown; status?: number } = {}) {
   window.sessionStorage.setItem('pa.accessToken', 'test-platform-token');
   const fetchMock = vi.fn().mockImplementation(
     async () =>

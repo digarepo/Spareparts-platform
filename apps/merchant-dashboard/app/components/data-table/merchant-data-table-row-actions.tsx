@@ -15,7 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/dropdown-menu';
 
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantButton } from '@/components/page';
@@ -76,7 +76,13 @@ export function MerchantDataTableRowActions<TData extends object>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <MerchantButton aria-label={triggerLabel} className="size-11 sm:size-8" size="icon" type="button" variant="ghost">
+        <MerchantButton
+          aria-label={triggerLabel}
+          className="size-11 sm:size-8"
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
           <MoreHorizontal aria-hidden="true" />
         </MerchantButton>
       </DropdownMenuTrigger>

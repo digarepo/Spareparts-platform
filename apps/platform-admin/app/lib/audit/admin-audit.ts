@@ -18,7 +18,15 @@ export const AUDIT_ACT_PERMISSION = 'act:audit';
 
 export function auditFiltersToSearchParams(filters: AdminAuditFilters): URLSearchParams {
   const params = new URLSearchParams();
-  for (const key of ['from', 'to', 'actor', 'action', 'outcome', 'correlationId', 'source'] as const) {
+  for (const key of [
+    'from',
+    'to',
+    'actor',
+    'action',
+    'outcome',
+    'correlationId',
+    'source',
+  ] as const) {
     const value = filters[key];
     if (value) params.set(key, value);
   }

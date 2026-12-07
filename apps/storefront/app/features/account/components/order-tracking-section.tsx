@@ -130,8 +130,8 @@ export function OrderTrackingSection({ tracking }: { tracking: OrderTrackingView
   if (tracking.fulfillments.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        The seller has not started preparing this order yet. Tracking appears here once
-        fulfillment begins.
+        The seller has not started preparing this order yet. Tracking appears here once fulfillment
+        begins.
       </p>
     );
   }

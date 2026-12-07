@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import type { TaxonomyView } from '../../../lib/contracts';
 import { ROUTES } from '../../../shell/nav';

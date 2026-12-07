@@ -80,7 +80,9 @@ describe('storefront accessibility', () => {
         ),
       ),
     );
-    const { container } = render(<RelatedItemsSection taxonomyId="tax-1" heading="More in Braking" />);
+    const { container } = render(
+      <RelatedItemsSection taxonomyId="tax-1" heading="More in Braking" />,
+    );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });

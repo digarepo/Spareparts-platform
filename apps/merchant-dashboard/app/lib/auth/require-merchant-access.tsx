@@ -10,9 +10,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
-
-
-import { AuthLoadingState, ForbiddenState, OperationalState } from '@/components/states';
+import { AuthLoadingState } from '@/components/states/auth-access-state';
+import { ForbiddenState } from '@/components/states/app-error-state';
+import { OperationalState } from '@/components/states/operational-state';
 import { logAdminTelemetry } from '../telemetry';
 import { useMerchantAuth } from './merchant-auth-context';
 import { evaluateRouteAccess, type MerchantAccessRequirement } from './route-access';
@@ -103,7 +103,9 @@ export function RequireMerchantAccess({ children, requirement }: RequireMerchant
             : `Diagnostic: ${decision.reason}`
         }
         action={
-          <MerchantButton type="button" onClick={() => void refreshAuth()}
+          <MerchantButton
+            type="button"
+            onClick={() => void refreshAuth()}
             className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
           >
             Try again

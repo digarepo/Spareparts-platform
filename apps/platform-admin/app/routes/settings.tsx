@@ -10,17 +10,17 @@
 import type { Route } from './+types/settings';
 
 import { Link } from 'react-router';
-import {
-  ActivityTimestamp,
-  Badge,
-  Skeleton,
-} from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton } from '../components/page';
+  AdminSection,
+  AdminButton,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { ChangePasswordForm } from '../components/states/change-password-form';
 import { MfaSettings } from '../components/states/mfa-settings';
@@ -109,18 +109,13 @@ export default function SettingsRoute() {
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Job title</dt>
                   <dd className="mt-1 text-sm">
-                    {profile.jobTitle ?? (
-                      <span className="text-muted-foreground">Not set</span>
-                    )}
+                    {profile.jobTitle ?? <span className="text-muted-foreground">Not set</span>}
                   </dd>
                 </div>
               </dl>
             </AdminCard>
           </AdminSection>
-          <AdminSection
-            title="Security"
-            description="Protect access to your account."
-          >
+          <AdminSection title="Security" description="Protect access to your account.">
             <div className="grid gap-4 lg:grid-cols-2">
               <AdminCard
                 title="Password"
@@ -135,10 +130,7 @@ export default function SettingsRoute() {
                 >
                   <MfaSettings mfa={profile.mfa} />
                 </AdminCard>
-                <AdminCard
-                  title="Sessions"
-                  description="Where your account is signed in."
-                >
+                <AdminCard title="Sessions" description="Where your account is signed in.">
                   <dl className="grid gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <dt className="text-sm">This session</dt>
@@ -156,8 +148,8 @@ export default function SettingsRoute() {
                     </div>
                   </dl>
                   <p className="mt-4 text-xs text-muted-foreground">
-                    Sign out from the account menu to end this session. An administrator can
-                    revoke all sessions from the staff directory.
+                    Sign out from the account menu to end this session. An administrator can revoke
+                    all sessions from the staff directory.
                   </p>
                 </AdminCard>
               </div>

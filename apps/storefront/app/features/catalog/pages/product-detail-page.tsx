@@ -10,7 +10,10 @@ import {
   Truck,
 } from 'lucide-react';
 
-import { Button, Input, toast } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { toast } from '@spareparts/ui/components/ui/sonner';
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
 import { useCart } from '../../../lib/cart';
 import type { VariantView } from '../../../lib/contracts';
 import { formatMoney } from '../../../lib/format';
@@ -130,6 +133,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 src={activeImage.url}
                 alt={activeImage.alt ?? product.name}
                 className="aspect-[4/3] h-full w-full object-cover"
+                decoding="async"
+                fetchPriority="high"
+                width={1200}
+                height={900}
               />
             ) : (
               <div className="flex aspect-[4/3] items-center justify-center text-muted-foreground">
@@ -156,6 +163,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                     alt=""
                     className="aspect-square w-full rounded-sm object-cover"
                     loading="lazy"
+                    decoding="async"
+                    width={160}
+                    height={160}
                   />
                 </Button>
               ))}
@@ -198,8 +208,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           <FitmentIndicator productId={product.id} />
 
           {variants.length > 0 && (
-            <fieldset className="space-y-3">
-              <legend className="text-sm font-medium text-foreground">Choose an option</legend>
+            <FieldSet className="space-y-3">
+              <FieldLegend className="text-sm font-medium text-foreground">
+                Choose an option
+              </FieldLegend>
               <div className="flex flex-wrap gap-2">
                 {variants.map((variant) => {
                   const active = selected?.id === variant.id;
@@ -218,7 +230,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                   );
                 })}
               </div>
-            </fieldset>
+            </FieldSet>
           )}
 
           <div className="space-y-1 rounded-lg border border-border bg-card p-4">
@@ -242,10 +254,13 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="space-y-2">
-              <label htmlFor="product-quantity" className="text-sm font-medium text-foreground">
+            <Field className="space-y-2">
+              <FieldLabel
+                htmlFor="product-quantity"
+                className="text-sm font-medium text-foreground"
+              >
                 Quantity
-              </label>
+              </FieldLabel>
               <div className="flex w-fit items-center gap-1 rounded-md border border-input bg-background p-1">
                 <Button
                   type="button"
@@ -283,7 +298,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                   <Plus className="size-4" aria-hidden />
                 </Button>
               </div>
-            </div>
+            </Field>
 
             <div className="flex flex-1 flex-col gap-2 sm:flex-row">
               <Button

@@ -118,7 +118,11 @@ export function useMerchantClassificationUnassignMutation(productId: string) {
         `/catalog/products/${encodeURIComponent(productId)}/classifications/${encodeURIComponent(input.taxonomyId)}`,
         {
           body: { reason: input.reason },
-          schema: z.object({ message: z.string().min(1), auditReference: z.string().min(1), correlationReference: z.string().min(1) }),
+          schema: z.object({
+            message: z.string().min(1),
+            auditReference: z.string().min(1),
+            correlationReference: z.string().min(1),
+          }),
           auth: 'required',
         },
       );

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantFilterBar } from '../filter-bar/merchant-filter-bar';
@@ -190,7 +190,11 @@ const columnHelper = createMerchantDataTableColumnHelper<PreviewRow>();
  * @param props.variant - Operational table domain represented by the fixture copy.
  * @returns A responsive synthetic table example for local visual and interaction review.
  */
-export function MerchantDataTablePreview({ variant }: { variant: MerchantDataTablePreviewVariant }) {
+export function MerchantDataTablePreview({
+  variant,
+}: {
+  variant: MerchantDataTablePreviewVariant;
+}) {
   const copy = copyByVariant[variant];
   const [governanceRow, setGovernanceRow] = useState<PreviewRow | null>(null);
   const [governanceOutcome, setGovernanceOutcome] = useState<GovernanceActionOutcome | null>(null);

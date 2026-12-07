@@ -132,9 +132,9 @@ describe('MerchantAppShell', () => {
     );
     expect(container.querySelector('[data-slot="sidebar"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Toggle navigation"]')).not.toBeNull();
-    expect(container.querySelector('header a[href="/"]')?.className).toContain(
-      'max-[399px]:hidden',
-    );
+    const workspaceLink = container.querySelector('header a[href="/"]');
+    expect(workspaceLink?.textContent).toContain('Merchant');
+    expect(workspaceLink?.className).not.toContain('max-[399px]:hidden');
     expect(container.textContent).toContain('Store scope');
   });
 

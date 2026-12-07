@@ -1,5 +1,5 @@
 import { formatMoney } from '../../lib/format';
-import { cn } from '@spareparts/ui';
+import { cn } from '@spareparts/ui/lib/utils';
 
 /**
  * Consistent price rendering (Domain J display convention).

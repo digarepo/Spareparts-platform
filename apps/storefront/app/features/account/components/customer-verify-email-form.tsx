@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CheckCircle2, LoaderCircle } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { FieldError, FieldGroup } from '@spareparts/ui/components/ui/field';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
 import { confirmCustomerEmailVerification } from '../../../lib/auth/customer-auth';
@@ -69,20 +70,25 @@ export function CustomerVerifyEmailForm({ token }: { token: string }) {
       onSubmit={onSubmit}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <p className="text-sm text-muted-foreground">
-        Choose Verify email to confirm this address for account recovery and order notices.
-      </p>
-      {errorMessage ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage}
+      <FieldGroup>
+        <p className="text-sm text-muted-foreground">
+          Choose Verify email to confirm this address for account recovery and order notices.
         </p>
-      ) : null}
-      <Button type="submit" disabled={pending} aria-busy={pending} className="min-h-11 sm:min-h-10">
-        {pending ? (
-          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+        {errorMessage ? (
+          <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
         ) : null}
-        <span role="status">{pending ? 'Verifying email…' : 'Verify email'}</span>
-      </Button>
+        <Button
+          type="submit"
+          disabled={pending}
+          aria-busy={pending}
+          className="min-h-11 sm:min-h-10"
+        >
+          {pending ? (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span>{pending ? 'Verifying email…' : 'Verify email'}</span>
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

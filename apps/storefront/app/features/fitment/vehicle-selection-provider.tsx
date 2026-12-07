@@ -40,5 +40,7 @@ export function VehicleSelectionProvider({ children }: { children: ReactNode }) 
     [selection, select, clear, hydrated],
   );
 
-  return <VehicleSelectionContext.Provider value={value}>{children}</VehicleSelectionContext.Provider>;
+  return (
+    <VehicleSelectionContext.Provider value={value}>{children}</VehicleSelectionContext.Provider>
+  );
 }

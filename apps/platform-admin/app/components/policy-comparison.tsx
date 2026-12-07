@@ -4,17 +4,17 @@ import {
   AdminPolicyDiffQuerySchema,
   type AdminPolicyHistoryEntry,
 } from '@spareparts/contracts/admin';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldError, FieldLabel } from '@spareparts/ui/components/ui/field';
 import {
-  ActivityTimestamp,
-  Badge,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { AdminDataDegradedBanner } from './states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -78,8 +78,10 @@ export function PolicyComparison({
       </p>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         {(['from', 'to'] as const).map((side) => (
-          <div key={side} className="min-w-0 space-y-2">
-            <Label htmlFor={`${id}-${side}`}>{side === 'from' ? 'Before' : 'After'}</Label>
+          <Field key={side} className="min-w-0" data-invalid={!valid || undefined}>
+            <FieldLabel htmlFor={`${id}-${side}`}>
+              {side === 'from' ? 'Before' : 'After'}
+            </FieldLabel>
             <Select
               value={side === 'from' ? from : to}
               onValueChange={(value) => select(side, value)}
@@ -100,13 +102,13 @@ export function PolicyComparison({
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
         ))}
       </div>
       {!valid ? (
-        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+        <FieldError id={`${id}-error`} className="text-sm text-destructive">
           Select two different valid versions.
-        </p>
+        </FieldError>
       ) : null}
       {valid && query.isPending ? (
         <div role="status" aria-label="Comparing snapshots">
@@ -126,7 +128,9 @@ export function PolicyComparison({
           <p className="font-medium">{error.title}</p>
           <p className="text-sm text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
-            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
+            <p className="text-xs">
+              Reference: <CopyableId value={error.correlationId} label="correlation ID" />
+            </p>
           ) : null}
           {error.retryable ? (
             <AdminButton className="mt-3" variant="outline" onClick={() => void query.refetch()}>
@@ -198,7 +202,10 @@ export function PolicyComparison({
               ))}
             </ul>
           )}
-          <AdminButton variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}
+          <AdminButton
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
           >
             {query.isFetching ? 'Refreshing…' : 'Refresh comparison'}
           </AdminButton>

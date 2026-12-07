@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { NotificationListViewSchema, type NotificationListView } from '../../lib/contracts';

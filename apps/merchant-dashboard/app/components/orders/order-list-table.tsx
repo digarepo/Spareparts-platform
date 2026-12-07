@@ -4,7 +4,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { TenantOrderSummary } from '@spareparts/contracts/checkout';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -73,7 +73,13 @@ export interface MerchantOrderListTableProps {
   onOpenOrder: (order: TenantOrderSummary) => void;
 }
 
-function OrdersTableEmptyState({ error, hasActiveFilters }: { error: unknown; hasActiveFilters: boolean }) {
+function OrdersTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
   if (error) {
     const view = describeAdminError(error);
     return (
@@ -82,7 +88,9 @@ function OrdersTableEmptyState({ error, hasActiveFilters }: { error: unknown; ha
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -119,28 +127,43 @@ export function MerchantOrderListTable({
   return (
     <MerchantDataTable
       ariaLabel="Store orders"
-      banner={degradation.mode === 'stale' ? (
-        <MerchantDataDegradedBanner degradation={degradation} dataUpdatedAt={dataUpdatedAt} onRetry={onRetry} />
-      ) : undefined}
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
       caption="Store orders"
       columnVisibility
       columns={merchantOrderListColumns}
       data={data?.orders ?? []}
       density="comfortable"
-      emptyState={<OrdersTableEmptyState error={isError ? error : undefined} hasActiveFilters={hasActiveFilters} />}
+      emptyState={
+        <OrdersTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
       onRowClick={onOpenOrder}
-      pagination={isError && !data ? false : {
-        mode: 'server',
-        pageIndex,
-        pageSize,
-        pageCount: data?.pagination.totalPages ?? -1,
-        rowCount: data?.pagination.total ?? -1,
-        onPaginationChange,
-        pageSizeOptions: [10, 20, 50],
-      }}
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
       rowClickLabel={(order) => `Open order detail for order ${order.id}`}
       search={false}
       sorting={false}

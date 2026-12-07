@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 import { PaymentRecoveryPanel } from './components/payment-recovery-panel';

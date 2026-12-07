@@ -1,4 +1,4 @@
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 /** Truthful product badge for supported listing metadata. */
 export function ProductBadge({ kind }: { kind: 'new' | 'sale' | 'unavailable' }) {

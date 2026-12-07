@@ -5,10 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  resolveBackendSort,
-  searchResultsQueryOptions,
-} from './search-queries';
+import { resolveBackendSort, searchResultsQueryOptions } from './search-queries';
 import { SearchPage } from './pages/search-page';
 import { VehicleSelectionProvider } from '../fitment/vehicle-selection-provider';
 
@@ -101,7 +98,9 @@ describe('search migration query', () => {
   it('hydrates hits from the authoritative catalog in ranking order', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, envelopeFixture([hit('p-1'), hit('p-2')])));
     // Catalog returns them in reverse order; rendering must follow ranking.
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, productListBody([product('p-2', 'B'), product('p-1', 'A')])));
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, productListBody([product('p-2', 'B'), product('p-1', 'A')])),
+    );
 
     const result = await runQuery(baseParams);
 
@@ -112,7 +111,9 @@ describe('search migration query', () => {
   });
 
   it('drops hits the authoritative catalog no longer confirms', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, envelopeFixture([hit('p-1'), hit('p-stale')])));
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, envelopeFixture([hit('p-1'), hit('p-stale')])),
+    );
     fetchMock.mockResolvedValueOnce(jsonResponse(200, productListBody([product('p-1', 'A')])));
 
     const result = await runQuery(baseParams);
@@ -150,7 +151,9 @@ describe('search migration query', () => {
   });
 
   it('propagates search failure without touching the catalog', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(503, { message: 'Search is temporarily unavailable' }));
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(503, { message: 'Search is temporarily unavailable' }),
+    );
 
     await expect(runQuery(baseParams)).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -216,12 +219,20 @@ describe('SearchPage migration rendering', () => {
       const url = new URL(input);
       if (url.pathname === '/search/products') {
         return Promise.resolve(
-          jsonResponse(200, envelopeFixture([hit('p-2'), hit('p-1')], { pagination: { page: 1, limit: 24, total: 42, totalPages: 2 } })),
+          jsonResponse(
+            200,
+            envelopeFixture([hit('p-2'), hit('p-1')], {
+              pagination: { page: 1, limit: 24, total: 42, totalPages: 2 },
+            }),
+          ),
         );
       }
       if (url.pathname === '/catalog/products' && url.searchParams.get('ids')) {
         return Promise.resolve(
-          jsonResponse(200, productListBody([product('p-1', 'Alpha pads'), product('p-2', 'Beta discs')])),
+          jsonResponse(
+            200,
+            productListBody([product('p-1', 'Alpha pads'), product('p-2', 'Beta discs')]),
+          ),
         );
       }
       if (url.pathname === '/catalog/taxonomies') {

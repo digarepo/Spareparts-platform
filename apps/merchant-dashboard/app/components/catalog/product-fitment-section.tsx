@@ -13,9 +13,17 @@
 import { useMemo, useState } from 'react';
 import { CarFront, CircleAlert, Plus, Trash2, Wrench } from 'lucide-react';
 
-import { Badge, Input } from '@spareparts/ui';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@spareparts/ui';
-import { Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@spareparts/ui/components/ui/select';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
+import { Field, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import {
   GovernanceActionDialog,
@@ -120,10 +128,15 @@ export function ProductFitmentSection({
     const [first, ...rest] = trimmed.split(/\s+/);
     return rest.length > 0 ? { make: first, model: rest.join(' ') } : { make: first };
   }, [vehicleQuery]);
-  const vehicleSearchQuery = useMerchantVehicleSearchQuery(searchFilters, action?.kind === 'declare-edge');
+  const vehicleSearchQuery = useMerchantVehicleSearchQuery(
+    searchFilters,
+    action?.kind === 'declare-edge',
+  );
   const vehicleResults = vehicleSearchQuery.data ?? [];
 
-  const yearStartValue = yearStartInput.trim() ? Number.parseInt(yearStartInput.trim(), 10) : undefined;
+  const yearStartValue = yearStartInput.trim()
+    ? Number.parseInt(yearStartInput.trim(), 10)
+    : undefined;
   const yearEndValue = yearEndInput.trim() ? Number.parseInt(yearEndInput.trim(), 10) : undefined;
   const yearsPaired = (yearStartValue === undefined) === (yearEndValue === undefined);
   const yearsOrdered =
@@ -135,7 +148,9 @@ export function ProductFitmentSection({
     yearsOrdered;
 
   const declareReady =
-    selectedVehicle !== null && yearsValid && (noteInput.trim() === '' || noteInput.trim().length <= 500);
+    selectedVehicle !== null &&
+    yearsValid &&
+    (noteInput.trim() === '' || noteInput.trim().length <= 500);
   const partNumberReady = partNumberInput.trim().length > 0;
 
   const mutationPending =
@@ -240,13 +255,17 @@ export function ProductFitmentSection({
     <>
       <MerchantCard icon={<CarFront aria-hidden="true" />} title="Declared vehicle fitment">
         {conflicts.length > 0 ? (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-xs">
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-orange-600" />
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning-border bg-warning text-warning-foreground px-3 py-2 text-xs">
+            <CircleAlert
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0 text-warning-foreground"
+            />
             <p>
               {conflicts.length === 1
                 ? 'One vehicle has overlapping fit and exclusion declarations.'
                 : `${conflicts.length} vehicles have overlapping fit and exclusion declarations.`}{' '}
-              The exclusion takes precedence for buyers. Retract one declaration to resolve each conflict.
+              The exclusion takes precedence for buyers. Retract one declaration to resolve each
+              conflict.
             </p>
           </div>
         ) : null}
@@ -292,7 +311,11 @@ export function ProductFitmentSection({
         </ul>
         {editable ? (
           <div className="mt-4 border-t pt-4">
-            <MerchantButton type="button" variant="outline" onClick={() => setAction({ kind: 'declare-edge' })}>
+            <MerchantButton
+              type="button"
+              variant="outline"
+              onClick={() => setAction({ kind: 'declare-edge' })}
+            >
               <Plus aria-hidden="true" /> Declare fitment
             </MerchantButton>
           </div>
@@ -338,8 +361,8 @@ export function ProductFitmentSection({
           ))}
           {partNumbers.length === 0 ? (
             <li className="text-xs text-muted-foreground">
-              No part numbers declared. OEM and interchange numbers help buyers find this product
-              by the number they already know.
+              No part numbers declared. OEM and interchange numbers help buyers find this product by
+              the number they already know.
             </li>
           ) : null}
         </ul>
@@ -402,10 +425,10 @@ export function ProductFitmentSection({
           <div className="space-y-4">
             {action.kind === 'declare-edge' ? (
               <>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="fitment-vehicle-search">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="fitment-vehicle-search">
                     Vehicle
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={mutationPending}
@@ -434,7 +457,9 @@ export function ProductFitmentSection({
                           </button>
                         </li>
                       ))}
-                      {vehicleQuery.trim() && vehicleResults.length === 0 && !vehicleSearchQuery.isPending ? (
+                      {vehicleQuery.trim() &&
+                      vehicleResults.length === 0 &&
+                      !vehicleSearchQuery.isPending ? (
                         <li className="text-xs text-muted-foreground">
                           No shared vehicle definition matches. Vehicle definitions are platform
                           reference data; contact support if a common vehicle is missing.
@@ -442,11 +467,11 @@ export function ProductFitmentSection({
                       ) : null}
                     </ul>
                   )}
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="fitment-kind-select">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="fitment-kind-select">
                     Declaration kind
-                  </label>
+                  </FieldLabel>
                   <Select
                     value={kindInput}
                     onValueChange={(value) => setKindInput(value as 'fit' | 'exclusion')}
@@ -459,12 +484,12 @@ export function ProductFitmentSection({
                       <SelectItem value="exclusion">Does not fit this vehicle</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="grid gap-2">
-                    <label className="text-xs font-medium" htmlFor="fitment-year-start">
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="fitment-year-start">
                       Subrange start year
-                    </label>
+                    </FieldLabel>
                     <Input
                       className="min-h-11 sm:min-h-7"
                       disabled={mutationPending}
@@ -474,11 +499,11 @@ export function ProductFitmentSection({
                       placeholder="Optional"
                       value={yearStartInput}
                     />
-                  </div>
-                  <div className="grid gap-2">
-                    <label className="text-xs font-medium" htmlFor="fitment-year-end">
+                  </Field>
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="fitment-year-end">
                       Subrange end year
-                    </label>
+                    </FieldLabel>
                     <Input
                       className="min-h-11 sm:min-h-7"
                       disabled={mutationPending}
@@ -488,7 +513,7 @@ export function ProductFitmentSection({
                       placeholder="Optional"
                       value={yearEndInput}
                     />
-                  </div>
+                  </Field>
                 </div>
                 {!yearsValid ? (
                   <p className="text-xs text-destructive">
@@ -496,10 +521,10 @@ export function ProductFitmentSection({
                     year. The subrange must stay inside the vehicle definition years.
                   </p>
                 ) : null}
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="fitment-note-input">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="fitment-note-input">
                     Evidence note
-                  </label>
+                  </FieldLabel>
                   <Textarea
                     className="min-h-16"
                     disabled={mutationPending}
@@ -508,15 +533,15 @@ export function ProductFitmentSection({
                     placeholder="Optional, for example the OEM catalog reference behind this declaration"
                     value={noteInput}
                   />
-                </div>
+                </Field>
               </>
             ) : null}
             {action.kind === 'declare-part-number' ? (
               <>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="part-number-input">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="part-number-input">
                     Part number
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7 font-mono"
                     disabled={mutationPending}
@@ -525,12 +550,12 @@ export function ProductFitmentSection({
                     placeholder="For example 04465-02220"
                     value={partNumberInput}
                   />
-                </div>
+                </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="grid gap-2">
-                    <label className="text-xs font-medium" htmlFor="part-kind-select">
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="part-kind-select">
                       Number kind
-                    </label>
+                    </FieldLabel>
                     <Select
                       value={partKindInput}
                       onValueChange={(value) =>
@@ -546,7 +571,7 @@ export function ProductFitmentSection({
                         <SelectItem value="interchange">Interchange</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Field>
                 </div>
               </>
             ) : null}

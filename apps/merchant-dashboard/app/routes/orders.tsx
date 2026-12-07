@@ -5,7 +5,12 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/orders';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantOrderListTable } from '../components/orders';
-import { MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import {
   defaultMerchantOrdersPageSize,
   merchantOrdersQueryOptions,
@@ -64,46 +69,51 @@ export default function OrdersRoute() {
     const next = new URLSearchParams(searchParams);
     if (pagination.pageIndex > 0) next.set('page', String(pagination.pageIndex + 1));
     else next.delete('page');
-    if (pagination.pageSize !== defaultMerchantOrdersPageSize) next.set('page_size', String(pagination.pageSize));
+    if (pagination.pageSize !== defaultMerchantOrdersPageSize)
+      next.set('page_size', String(pagination.pageSize));
     else next.delete('page_size');
     setSearchParams(next);
   }
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Orders"
-      description="Tenant-scoped orders, payment outcomes, and fulfillment state."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-    />
-    <MerchantSection title="Orders">
-      <div className="space-y-3">
-        <MerchantFilterBar
-          search={{ key: 'q', label: 'Search orders', placeholder: 'Search by order ID' }}
-          filters={[
-            {
-              type: 'select',
-              key: 'status',
-              label: 'Status',
-              allLabel: 'All statuses',
-              options: orderStatusOptions.map(([value, label]) => ({ value, label })),
-            },
-            { type: 'date-range', key: 'created', label: 'Created' },
-          ]}
-        />
-        <MerchantOrderListTable
-          data={query.data}
-          dataUpdatedAt={query.dataUpdatedAt}
-          error={query.error}
-          hasActiveFilters={Boolean(listState.search ?? listState.status ?? listState.dateFrom ?? listState.dateTo)}
-          isError={query.isError}
-          isPending={query.isPending}
-          onOpenOrder={(order) => void navigate(`/orders/${order.id}`)}
-          onPaginationChange={updatePagination}
-          onRetry={() => void query.refetch()}
-          pageIndex={listState.pageIndex}
-          pageSize={listState.pageSize}
-        />
-      </div>
-    </MerchantSection>
-  </MerchantPage>;
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Orders"
+        description="Tenant-scoped orders, payment outcomes, and fulfillment state."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+      />
+      <MerchantSection title="Orders">
+        <div className="space-y-3">
+          <MerchantFilterBar
+            search={{ key: 'q', label: 'Search orders', placeholder: 'Search by order ID' }}
+            filters={[
+              {
+                type: 'select',
+                key: 'status',
+                label: 'Status',
+                allLabel: 'All statuses',
+                options: orderStatusOptions.map(([value, label]) => ({ value, label })),
+              },
+              { type: 'date-range', key: 'created', label: 'Created' },
+            ]}
+          />
+          <MerchantOrderListTable
+            data={query.data}
+            dataUpdatedAt={query.dataUpdatedAt}
+            error={query.error}
+            hasActiveFilters={Boolean(
+              listState.search ?? listState.status ?? listState.dateFrom ?? listState.dateTo,
+            )}
+            isError={query.isError}
+            isPending={query.isPending}
+            onOpenOrder={(order) => void navigate(`/orders/${order.id}`)}
+            onPaginationChange={updatePagination}
+            onRetry={() => void query.refetch()}
+            pageIndex={listState.pageIndex}
+            pageSize={listState.pageSize}
+          />
+        </div>
+      </MerchantSection>
+    </MerchantPage>
+  );
 }

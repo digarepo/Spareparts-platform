@@ -69,7 +69,9 @@ function MerchantSidebarBrand() {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold">Spareparts</span>
-        <span className="block truncate text-[0.625rem] text-muted-foreground">Merchant workspace</span>
+        <span className="block truncate text-[0.625rem] text-muted-foreground">
+          Merchant workspace
+        </span>
       </span>
     </Link>
   );
@@ -110,9 +112,7 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
         <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
           <MerchantSidebarBrand />
           <div className="space-y-2 pt-2 lg:hidden">
-            <p className="text-xs text-muted-foreground">
-              Navigate store operational areas.
-            </p>
+            <p className="text-xs text-muted-foreground">Navigate store operational areas.</p>
             <TenantScopeBadge />
           </div>
         </SidebarHeader>

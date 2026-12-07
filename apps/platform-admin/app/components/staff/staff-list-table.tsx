@@ -10,7 +10,8 @@
 import type { PaginationState } from '@tanstack/react-table';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { ActivityTimestamp, Badge } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import { statusVariant } from '../../lib/status';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
@@ -131,7 +132,9 @@ function StaffTableEmptyState({
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );

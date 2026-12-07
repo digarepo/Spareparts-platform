@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 /**
  * Explicit 404 surface (STOREUI12-009).

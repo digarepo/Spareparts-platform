@@ -83,7 +83,10 @@ export function useVehicleSelection(): VehicleSelectionContextValue {
 
 /** Formats a vehicle reference row for buyer-facing display. */
 export function formatVehicleLabel(vehicle: Vehicle): string {
-  const years = vehicle.yearEnd >= 2100 ? `${vehicle.yearStart}+` : `${vehicle.yearStart} to ${vehicle.yearEnd}`;
+  const years =
+    vehicle.yearEnd >= 2100
+      ? `${vehicle.yearStart}+`
+      : `${vehicle.yearStart} to ${vehicle.yearEnd}`;
   const generation = vehicle.generation ? ` ${vehicle.generation}` : '';
   return `${vehicle.make} ${vehicle.model}${generation} (${years})`;
 }
@@ -113,12 +116,16 @@ export function vehicleSearchQueryOptions(search: string) {
 }
 
 /** Creates query options for the three-state evaluation of one product. */
-export function productFitmentQueryOptions(
-  productId: string,
-  selection: VehicleSelection | null,
-) {
+export function productFitmentQueryOptions(productId: string, selection: VehicleSelection | null) {
   return queryOptions({
-    queryKey: ['storefront', 'fitment', 'evaluation', productId, selection?.vehicleId ?? 'none', selection?.year ?? 0] as const,
+    queryKey: [
+      'storefront',
+      'fitment',
+      'evaluation',
+      productId,
+      selection?.vehicleId ?? 'none',
+      selection?.year ?? 0,
+    ] as const,
     queryFn: async (): Promise<PublicProductFitment> => {
       const params = new URLSearchParams();
       if (selection) {

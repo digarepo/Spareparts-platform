@@ -4,13 +4,32 @@ import { useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { Badge, FieldDescription, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@spareparts/ui/components/ui/select';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 import type { Route } from './+types/inventory';
 import type { InventoryUntrackedVariant } from '@spareparts/contracts/inventory';
 import { MerchantFilterBar } from '../components/filter-bar';
-import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
+import {
+  GovernanceActionDialog,
+  type GovernanceActionOutcome,
+} from '../components/governance/governance-action-dialog';
 import { MerchantInventoryListTable, UntrackedInventoryList } from '../components/inventory';
-import { MerchantButton, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  MerchantButton,
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -44,7 +63,15 @@ export function meta(_: Route.MetaArgs) {
 export const clientLoader = createMerchantPrefetchLoader((args) => {
   const searchParams = new URL(args.request.url).searchParams;
   const state = parseMerchantInventoryListSearchParams(searchParams);
-  return { warmup: [merchantInventoryListQueryOptions({ page: state.pageIndex + 1, pageSize: state.pageSize, search: state.search })] };
+  return {
+    warmup: [
+      merchantInventoryListQueryOptions({
+        page: state.pageIndex + 1,
+        pageSize: state.pageSize,
+        search: state.search,
+      }),
+    ],
+  };
 });
 
 function adjustmentFailure(error: unknown): GovernanceActionOutcome {
@@ -52,29 +79,40 @@ function adjustmentFailure(error: unknown): GovernanceActionOutcome {
     return {
       status: 'error',
       title: 'Adjustment failed',
-      description: error.status === 403
-        ? 'Your account does not have the required inventory action permission.'
-        : error.status === 409
-          ? `${error.message} No stock was changed.`
-          : 'The inventory adjustment could not be completed. No stock change should be assumed.',
+      description:
+        error.status === 403
+          ? 'Your account does not have the required inventory action permission.'
+          : error.status === 409
+            ? `${error.message} No stock was changed.`
+            : 'The inventory adjustment could not be completed. No stock change should be assumed.',
       correlationId: error.correlationId,
     };
   }
-  return { status: 'error', title: 'Adjustment failed', description: 'The request could not be completed. No stock change should be assumed.' };
+  return {
+    status: 'error',
+    title: 'Adjustment failed',
+    description: 'The request could not be completed. No stock change should be assumed.',
+  };
 }
 
 export default function InventoryRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseMerchantInventoryListSearchParams(searchParams);
-  const inventoryQuery = useMerchantInventoryListQuery({ page: listState.pageIndex + 1, pageSize: listState.pageSize, search: listState.search });
+  const inventoryQuery = useMerchantInventoryListQuery({
+    page: listState.pageIndex + 1,
+    pageSize: listState.pageSize,
+    search: listState.search,
+  });
   const untrackedQuery = useMerchantUntrackedVariantsQuery(listState.search);
   const adjustmentMutation = useMerchantInventoryAdjustmentMutation();
   const initializationMutation = useMerchantInventoryInitializationMutation();
   const sellabilityMutation = useMerchantInventorySellabilityMutation();
   const { state: authState } = useMerchantAuth();
   const [selectedItem, setSelectedItem] = useState<MerchantInventoryItem | null>(null);
-  const [selectedUntrackedItem, setSelectedUntrackedItem] = useState<InventoryUntrackedVariant | null>(null);
-  const [selectedSellabilityItem, setSelectedSellabilityItem] = useState<MerchantInventoryItem | null>(null);
+  const [selectedUntrackedItem, setSelectedUntrackedItem] =
+    useState<InventoryUntrackedVariant | null>(null);
+  const [selectedSellabilityItem, setSelectedSellabilityItem] =
+    useState<MerchantInventoryItem | null>(null);
   const [sellabilityTarget, setSellabilityTarget] = useState(false);
   const [adjustmentType, setAdjustmentType] = useState<'increase' | 'decrease'>('increase');
   const [quantityInput, setQuantityInput] = useState('');
@@ -90,28 +128,45 @@ export default function InventoryRoute() {
   const [sellabilityReasonInput, setSellabilityReasonInput] = useState('');
   const [sellabilityNotesInput, setSellabilityNotesInput] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
-  const [initializationOutcome, setInitializationOutcome] = useState<GovernanceActionOutcome | null>(null);
-  const [sellabilityOutcome, setSellabilityOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [initializationOutcome, setInitializationOutcome] =
+    useState<GovernanceActionOutcome | null>(null);
+  const [sellabilityOutcome, setSellabilityOutcome] = useState<GovernanceActionOutcome | null>(
+    null,
+  );
 
-  const degradation = evaluateAdminDataDegradation(inventoryQuery.isError ? inventoryQuery.error : undefined, Boolean(inventoryQuery.data));
-  const hasInventoryPermission = authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
+  const degradation = evaluateAdminDataDegradation(
+    inventoryQuery.isError ? inventoryQuery.error : undefined,
+    Boolean(inventoryQuery.data),
+  );
+  const hasInventoryPermission =
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
   const canAdjust = hasInventoryPermission && degradation.mode === 'none';
   const quantity = Number.parseInt(quantityInput, 10);
-  const adjustmentValid = Boolean(selectedItem) && Number.isInteger(quantity) && quantity > 0 && reasonInput.trim().length >= 3;
+  const adjustmentValid =
+    Boolean(selectedItem) &&
+    Number.isInteger(quantity) &&
+    quantity > 0 &&
+    reasonInput.trim().length >= 3;
   const openingQuantity = Number.parseInt(openingQuantityInput, 10);
-  const lowStockThreshold = lowStockThresholdInput.trim() ? Number.parseInt(lowStockThresholdInput, 10) : undefined;
-  const initializationValid = Boolean(selectedUntrackedItem)
-    && Number.isInteger(openingQuantity)
-    && openingQuantity >= 0
-    && initializationReasonInput.trim().length >= 10
-    && (lowStockThreshold === undefined || (Number.isInteger(lowStockThreshold) && lowStockThreshold >= 0));
-  const sellabilityValid = Boolean(selectedSellabilityItem) && sellabilityReasonInput.trim().length >= 10;
+  const lowStockThreshold = lowStockThresholdInput.trim()
+    ? Number.parseInt(lowStockThresholdInput, 10)
+    : undefined;
+  const initializationValid =
+    Boolean(selectedUntrackedItem) &&
+    Number.isInteger(openingQuantity) &&
+    openingQuantity >= 0 &&
+    initializationReasonInput.trim().length >= 10 &&
+    (lowStockThreshold === undefined ||
+      (Number.isInteger(lowStockThreshold) && lowStockThreshold >= 0));
+  const sellabilityValid =
+    Boolean(selectedSellabilityItem) && sellabilityReasonInput.trim().length >= 10;
 
   function updatePagination(pagination: PaginationState) {
     const next = new URLSearchParams(searchParams);
     if (pagination.pageIndex > 0) next.set('page', String(pagination.pageIndex + 1));
     else next.delete('page');
-    if (pagination.pageSize !== defaultMerchantInventoryPageSize) next.set('page_size', String(pagination.pageSize));
+    if (pagination.pageSize !== defaultMerchantInventoryPageSize)
+      next.set('page_size', String(pagination.pageSize));
     else next.delete('page_size');
     setSearchParams(next);
   }
@@ -158,37 +213,46 @@ export default function InventoryRoute() {
       return {
         status: 'error',
         title: 'Inventory initialization failed',
-        description: error.status === 403
-          ? 'Your account does not have the required inventory action permission.'
-          : error.status === 409
-            ? `${error.message} No inventory record was created.`
-            : 'Inventory initialization could not be completed. No inventory record should be assumed.',
+        description:
+          error.status === 403
+            ? 'Your account does not have the required inventory action permission.'
+            : error.status === 409
+              ? `${error.message} No inventory record was created.`
+              : 'Inventory initialization could not be completed. No inventory record should be assumed.',
         correlationId: error.correlationId,
       };
     }
-    return { status: 'error', title: 'Inventory initialization failed', description: 'The request could not be completed. No inventory record should be assumed.' };
+    return {
+      status: 'error',
+      title: 'Inventory initialization failed',
+      description: 'The request could not be completed. No inventory record should be assumed.',
+    };
   }
 
   function confirmInitialization() {
     if (!selectedUntrackedItem || !initializationValid) return;
-    initializationMutation.mutate({
-      catalogVariantId: selectedUntrackedItem.catalogVariantId,
-      openingQuantity,
-      isSellable: initialSellable === 'yes',
-      lowStockThreshold,
-      reason: initializationReasonInput.trim(),
-      reasonCode: initializationReasonCode,
-      notes: initializationNotesInput.trim() || undefined,
-    }, {
-      onSuccess: (result) => setInitializationOutcome({
-        status: 'success',
-        title: 'Inventory tracking started',
-        description: `${selectedUntrackedItem.sku} is now tracked with ${result.quantities.onHand.toLocaleString()} on hand.`,
-        auditReference: result.auditReference,
-        correlationId: result.correlationReference,
-      }),
-      onError: (error) => setInitializationOutcome(initializationFailure(error)),
-    });
+    initializationMutation.mutate(
+      {
+        catalogVariantId: selectedUntrackedItem.catalogVariantId,
+        openingQuantity,
+        isSellable: initialSellable === 'yes',
+        lowStockThreshold,
+        reason: initializationReasonInput.trim(),
+        reasonCode: initializationReasonCode,
+        notes: initializationNotesInput.trim() || undefined,
+      },
+      {
+        onSuccess: (result) =>
+          setInitializationOutcome({
+            status: 'success',
+            title: 'Inventory tracking started',
+            description: `${selectedUntrackedItem.sku} is now tracked with ${result.quantities.onHand.toLocaleString()} on hand.`,
+            auditReference: result.auditReference,
+            correlationId: result.correlationReference,
+          }),
+        onError: (error) => setInitializationOutcome(initializationFailure(error)),
+      },
+    );
   }
 
   function openSellability(item: MerchantInventoryItem) {
@@ -212,55 +276,68 @@ export default function InventoryRoute() {
       return {
         status: 'error',
         title: 'Sellability update failed',
-        description: error.status === 403
-          ? 'Your account does not have the required inventory action permission.'
-          : error.status === 409
-            ? `${error.message} Sellability was not changed.`
-            : 'The sellability update could not be completed. No sellability change should be assumed.',
+        description:
+          error.status === 403
+            ? 'Your account does not have the required inventory action permission.'
+            : error.status === 409
+              ? `${error.message} Sellability was not changed.`
+              : 'The sellability update could not be completed. No sellability change should be assumed.',
         correlationId: error.correlationId,
       };
     }
-    return { status: 'error', title: 'Sellability update failed', description: 'The request could not be completed. No sellability change should be assumed.' };
+    return {
+      status: 'error',
+      title: 'Sellability update failed',
+      description: 'The request could not be completed. No sellability change should be assumed.',
+    };
   }
 
   function confirmSellability() {
     if (!selectedSellabilityItem || !sellabilityValid) return;
-    sellabilityMutation.mutate({
-      catalogVariantId: selectedSellabilityItem.catalogVariantId,
-      isSellable: sellabilityTarget,
-      reason: sellabilityReasonInput.trim(),
-      notes: sellabilityNotesInput.trim() || undefined,
-    }, {
-      onSuccess: (result) => setSellabilityOutcome({
-        status: 'success',
-        title: 'Sellability updated',
-        description: `${selectedSellabilityItem.sku} is now ${result.isSellable ? 'sellable' : 'not sellable'}.`,
-        auditReference: result.auditReference,
-        correlationId: result.correlationReference,
-      }),
-      onError: (error) => setSellabilityOutcome(sellabilityFailure(error)),
-    });
+    sellabilityMutation.mutate(
+      {
+        catalogVariantId: selectedSellabilityItem.catalogVariantId,
+        isSellable: sellabilityTarget,
+        reason: sellabilityReasonInput.trim(),
+        notes: sellabilityNotesInput.trim() || undefined,
+      },
+      {
+        onSuccess: (result) =>
+          setSellabilityOutcome({
+            status: 'success',
+            title: 'Sellability updated',
+            description: `${selectedSellabilityItem.sku} is now ${result.isSellable ? 'sellable' : 'not sellable'}.`,
+            auditReference: result.auditReference,
+            correlationId: result.correlationReference,
+          }),
+        onError: (error) => setSellabilityOutcome(sellabilityFailure(error)),
+      },
+    );
   }
 
   function confirmAdjustment() {
     if (!selectedItem || !adjustmentValid) return;
-    adjustmentMutation.mutate({
-      catalogVariantId: selectedItem.catalogVariantId,
-      adjustmentType,
-      quantity,
-      reason: reasonInput.trim(),
-      reasonCode,
-      notes: notesInput.trim() || undefined,
-    }, {
-      onSuccess: (result) => setOutcome({
-        status: 'success',
-        title: 'Inventory adjusted',
-        description: `Available stock is now ${result.quantities.available.toLocaleString()} for ${selectedItem.sku}.`,
-        auditReference: result.auditReference,
-        correlationId: result.correlationReference,
-      }),
-      onError: (error) => setOutcome(adjustmentFailure(error)),
-    });
+    adjustmentMutation.mutate(
+      {
+        catalogVariantId: selectedItem.catalogVariantId,
+        adjustmentType,
+        quantity,
+        reason: reasonInput.trim(),
+        reasonCode,
+        notes: notesInput.trim() || undefined,
+      },
+      {
+        onSuccess: (result) =>
+          setOutcome({
+            status: 'success',
+            title: 'Inventory adjusted',
+            description: `Available stock is now ${result.quantities.available.toLocaleString()} for ${selectedItem.sku}.`,
+            auditReference: result.auditReference,
+            correlationId: result.correlationReference,
+          }),
+        onError: (error) => setOutcome(adjustmentFailure(error)),
+      },
+    );
   }
 
   return (
@@ -269,13 +346,45 @@ export default function InventoryRoute() {
         eyebrow="Operations"
         title="Inventory"
         description="Track stock controlled by your store and record explicit quantity adjustments."
-        metadata={<><Badge variant="secondary">Store scope</Badge><MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} /></>}
-        actions={<MerchantButton disabled={inventoryQuery.isFetching} onClick={() => void inventoryQuery.refetch()} type="button" variant="outline"><RefreshCw aria-hidden="true" className={inventoryQuery.isFetching ? 'animate-spin' : undefined} />{inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}</MerchantButton>}
+        metadata={
+          <>
+            <Badge variant="secondary">Store scope</Badge>
+            <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />
+          </>
+        }
+        actions={
+          <MerchantButton
+            disabled={inventoryQuery.isFetching}
+            onClick={() => void inventoryQuery.refetch()}
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={inventoryQuery.isFetching ? 'animate-spin' : undefined}
+            />
+            {inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}
+          </MerchantButton>
+        }
       />
-      <MerchantSection title="Stock list" description="Product, SKU, and current quantity breakdown for tracked inventory.">
+      <MerchantSection
+        title="Stock list"
+        description="Product, SKU, and current quantity breakdown for tracked inventory."
+      >
         <div className="space-y-3">
-          <MerchantFilterBar filters={[]} search={{ key: 'q', label: 'Search inventory', placeholder: 'Search by product, variant, or SKU' }} />
-          {degradation.mode !== 'none' && hasInventoryPermission ? <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">Stock adjustments are unavailable until current inventory data is verified again.</p> : null}
+          <MerchantFilterBar
+            filters={[]}
+            search={{
+              key: 'q',
+              label: 'Search inventory',
+              placeholder: 'Search by product, variant, or SKU',
+            }}
+          />
+          {degradation.mode !== 'none' && hasInventoryPermission ? (
+            <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">
+              Stock adjustments are unavailable until current inventory data is verified again.
+            </p>
+          ) : null}
           <MerchantInventoryListTable
             canAdjust={canAdjust}
             data={inventoryQuery.data}
@@ -293,7 +402,10 @@ export default function InventoryRoute() {
           />
         </div>
       </MerchantSection>
-      <MerchantSection title="Untracked variants" description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action.">
+      <MerchantSection
+        title="Untracked variants"
+        description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
+      >
         <UntrackedInventoryList
           canInitialize={hasInventoryPermission}
           data={untrackedQuery.data}
@@ -319,16 +431,97 @@ export default function InventoryRoute() {
             { label: 'Product', value: selectedItem.productName },
             { label: 'Variant', value: selectedItem.variantName },
             { label: 'SKU', value: selectedItem.sku, mono: true },
-            { label: 'Current available', value: selectedItem.quantities.available.toLocaleString() },
+            {
+              label: 'Current available',
+              value: selectedItem.quantities.available.toLocaleString(),
+            },
           ]}
           title="Adjust inventory"
         >
           <div className="grid gap-3">
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-adjustment-type">Adjustment</label><Select value={adjustmentType} onValueChange={(value) => setAdjustmentType(value as 'increase' | 'decrease')}><SelectTrigger className="min-h-11 w-full sm:min-h-7" id="inventory-adjustment-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="increase">Increase stock</SelectItem><SelectItem value="decrease">Decrease stock</SelectItem></SelectContent></Select></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-adjustment-quantity">Quantity</label><Input className="h-11 sm:h-7" id="inventory-adjustment-quantity" inputMode="numeric" min="1" onChange={(event) => setQuantityInput(event.target.value)} placeholder="Quantity" type="number" value={quantityInput} /><FieldDescription>Enter a whole quantity greater than zero.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-reason-code">Reason code</label><Select value={reasonCode} onValueChange={(value) => setReasonCode(value as ReasonCode)}><SelectTrigger className="min-h-11 w-full sm:min-h-7" id="inventory-reason-code"><SelectValue /></SelectTrigger><SelectContent>{reasonCodes.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-adjustment-reason">Reason</label><Textarea id="inventory-adjustment-reason" onChange={(event) => setReasonInput(event.target.value)} placeholder="Explain why this stock change is needed" rows={3} value={reasonInput} /><FieldDescription>Required. This reason is stored with the stock movement.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-adjustment-notes">Notes</label><Input className="h-11 sm:h-7" id="inventory-adjustment-notes" onChange={(event) => setNotesInput(event.target.value)} placeholder="Optional operational note" value={notesInput} /></div>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-adjustment-type">
+                Adjustment
+              </FieldLabel>
+              <Select
+                value={adjustmentType}
+                onValueChange={(value) => setAdjustmentType(value as 'increase' | 'decrease')}
+              >
+                <SelectTrigger
+                  className="min-h-11 w-full sm:min-h-7"
+                  id="inventory-adjustment-type"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="increase">Increase stock</SelectItem>
+                  <SelectItem value="decrease">Decrease stock</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-adjustment-quantity">
+                Quantity
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-adjustment-quantity"
+                inputMode="numeric"
+                min="1"
+                onChange={(event) => setQuantityInput(event.target.value)}
+                placeholder="Quantity"
+                type="number"
+                value={quantityInput}
+              />
+              <FieldDescription>Enter a whole quantity greater than zero.</FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-reason-code">
+                Reason code
+              </FieldLabel>
+              <Select
+                value={reasonCode}
+                onValueChange={(value) => setReasonCode(value as ReasonCode)}
+              >
+                <SelectTrigger className="min-h-11 w-full sm:min-h-7" id="inventory-reason-code">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {reasonCodes.map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-adjustment-reason">
+                Reason
+              </FieldLabel>
+              <Textarea
+                id="inventory-adjustment-reason"
+                onChange={(event) => setReasonInput(event.target.value)}
+                placeholder="Explain why this stock change is needed"
+                rows={3}
+                value={reasonInput}
+              />
+              <FieldDescription>
+                Required. This reason is stored with the stock movement.
+              </FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-adjustment-notes">
+                Notes
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-adjustment-notes"
+                onChange={(event) => setNotesInput(event.target.value)}
+                placeholder="Optional operational note"
+                value={notesInput}
+              />
+            </Field>
           </div>
         </GovernanceActionDialog>
       ) : null}
@@ -354,8 +547,33 @@ export default function InventoryRoute() {
           title="Change sellability"
         >
           <div className="grid gap-3">
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-sellability-reason">Reason</label><Textarea id="inventory-sellability-reason" onChange={(event) => setSellabilityReasonInput(event.target.value)} placeholder="Explain this sellability decision" rows={3} value={sellabilityReasonInput} /><FieldDescription>Required. Use at least 10 characters. This reason is stored with the audit evidence.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-sellability-notes">Notes</label><Input className="h-11 sm:h-7" id="inventory-sellability-notes" onChange={(event) => setSellabilityNotesInput(event.target.value)} placeholder="Optional operational note" value={sellabilityNotesInput} /></div>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-sellability-reason">
+                Reason
+              </FieldLabel>
+              <Textarea
+                id="inventory-sellability-reason"
+                onChange={(event) => setSellabilityReasonInput(event.target.value)}
+                placeholder="Explain this sellability decision"
+                rows={3}
+                value={sellabilityReasonInput}
+              />
+              <FieldDescription>
+                Required. Use at least 10 characters. This reason is stored with the audit evidence.
+              </FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-sellability-notes">
+                Notes
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-sellability-notes"
+                onChange={(event) => setSellabilityNotesInput(event.target.value)}
+                placeholder="Optional operational note"
+                value={sellabilityNotesInput}
+              />
+            </Field>
           </div>
         </GovernanceActionDialog>
       ) : null}
@@ -381,12 +599,115 @@ export default function InventoryRoute() {
           title="Start tracking inventory"
         >
           <div className="grid gap-3">
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-opening-quantity">Opening quantity</label><Input className="h-11 sm:h-7" id="inventory-opening-quantity" inputMode="numeric" min="0" onChange={(event) => setOpeningQuantityInput(event.target.value)} placeholder="0" type="number" value={openingQuantityInput} /><FieldDescription>Use zero when the variant is tracked before stock arrives.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-initial-sellable">Sellable when created</label><Select value={initialSellable} onValueChange={(value) => setInitialSellable(value as 'yes' | 'no')}><SelectTrigger className="min-h-11 w-full sm:min-h-7" id="inventory-initial-sellable"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="no">No, keep unavailable for purchase</SelectItem><SelectItem value="yes">Yes, allow purchase attempts</SelectItem></SelectContent></Select><FieldDescription>This is an explicit availability decision and can be governed separately later.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-low-stock-threshold">Low stock threshold</label><Input className="h-11 sm:h-7" id="inventory-low-stock-threshold" inputMode="numeric" min="0" onChange={(event) => setLowStockThresholdInput(event.target.value)} placeholder="Optional" type="number" value={lowStockThresholdInput} /></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-initialization-reason-code">Reason code</label><Select value={initializationReasonCode} onValueChange={(value) => setInitializationReasonCode(value as ReasonCode)}><SelectTrigger className="min-h-11 w-full sm:min-h-7" id="inventory-initialization-reason-code"><SelectValue /></SelectTrigger><SelectContent>{reasonCodes.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-initialization-reason">Reason</label><Textarea id="inventory-initialization-reason" onChange={(event) => setInitializationReasonInput(event.target.value)} placeholder="Explain why inventory tracking is starting" rows={3} value={initializationReasonInput} /><FieldDescription>Required. Use at least 10 characters. This reason is stored with the audit evidence.</FieldDescription></div>
-            <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="inventory-initialization-notes">Notes</label><Input className="h-11 sm:h-7" id="inventory-initialization-notes" onChange={(event) => setInitializationNotesInput(event.target.value)} placeholder="Optional operational note" value={initializationNotesInput} /></div>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-opening-quantity">
+                Opening quantity
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-opening-quantity"
+                inputMode="numeric"
+                min="0"
+                onChange={(event) => setOpeningQuantityInput(event.target.value)}
+                placeholder="0"
+                type="number"
+                value={openingQuantityInput}
+              />
+              <FieldDescription>
+                Use zero when the variant is tracked before stock arrives.
+              </FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-initial-sellable">
+                Sellable when created
+              </FieldLabel>
+              <Select
+                value={initialSellable}
+                onValueChange={(value) => setInitialSellable(value as 'yes' | 'no')}
+              >
+                <SelectTrigger
+                  className="min-h-11 w-full sm:min-h-7"
+                  id="inventory-initial-sellable"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="no">No, keep unavailable for purchase</SelectItem>
+                  <SelectItem value="yes">Yes, allow purchase attempts</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                This is an explicit availability decision and can be governed separately later.
+              </FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-low-stock-threshold">
+                Low stock threshold
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-low-stock-threshold"
+                inputMode="numeric"
+                min="0"
+                onChange={(event) => setLowStockThresholdInput(event.target.value)}
+                placeholder="Optional"
+                type="number"
+                value={lowStockThresholdInput}
+              />
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel
+                className="text-xs font-medium"
+                htmlFor="inventory-initialization-reason-code"
+              >
+                Reason code
+              </FieldLabel>
+              <Select
+                value={initializationReasonCode}
+                onValueChange={(value) => setInitializationReasonCode(value as ReasonCode)}
+              >
+                <SelectTrigger
+                  className="min-h-11 w-full sm:min-h-7"
+                  id="inventory-initialization-reason-code"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {reasonCodes.map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-initialization-reason">
+                Reason
+              </FieldLabel>
+              <Textarea
+                id="inventory-initialization-reason"
+                onChange={(event) => setInitializationReasonInput(event.target.value)}
+                placeholder="Explain why inventory tracking is starting"
+                rows={3}
+                value={initializationReasonInput}
+              />
+              <FieldDescription>
+                Required. Use at least 10 characters. This reason is stored with the audit evidence.
+              </FieldDescription>
+            </Field>
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="inventory-initialization-notes">
+                Notes
+              </FieldLabel>
+              <Input
+                className="h-11 sm:h-7"
+                id="inventory-initialization-notes"
+                onChange={(event) => setInitializationNotesInput(event.target.value)}
+                placeholder="Optional operational note"
+                value={initializationNotesInput}
+              />
+            </Field>
           </div>
         </GovernanceActionDialog>
       ) : null}

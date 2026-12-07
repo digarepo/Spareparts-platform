@@ -94,9 +94,7 @@ export function classifyGuestOrderClaimError(error: unknown): GuestOrderClaimFai
     if (reason === 'conversion_conflict') return 'conflict';
 
     if (error.isUnauthorized) {
-      return error.message.toLowerCase().includes('cart session')
-        ? 'invalid-token'
-        : 'unavailable';
+      return error.message.toLowerCase().includes('cart session') ? 'invalid-token' : 'unavailable';
     }
     if (error.isForbidden) return 'forbidden';
     if (error.status === 409) return 'conflict';

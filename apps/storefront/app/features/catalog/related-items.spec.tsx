@@ -69,7 +69,11 @@ describe('RelatedItemsSection', () => {
       }),
     );
 
-    await renderSection({ taxonomyId: 'tax-1', excludeProductId: 'p-9', heading: 'More in Braking' });
+    await renderSection({
+      taxonomyId: 'tax-1',
+      excludeProductId: 'p-9',
+      heading: 'More in Braking',
+    });
 
     const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
     // Authoritative catalog read, never the search API — the module must
@@ -98,10 +102,18 @@ describe('RelatedItemsSection', () => {
 
   it('over-fetches by one when an exclusion is needed so the row stays full', async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse(200, { products: [], pagination: { page: 0, limit: 6, total: 0, totalPages: 0 } }),
+      jsonResponse(200, {
+        products: [],
+        pagination: { page: 0, limit: 6, total: 0, totalPages: 0 },
+      }),
     );
 
-    await renderSection({ taxonomyId: 'tax-1', excludeProductId: 'p-1', heading: 'More', limit: 5 });
+    await renderSection({
+      taxonomyId: 'tax-1',
+      excludeProductId: 'p-1',
+      heading: 'More',
+      limit: 5,
+    });
 
     const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
     expect(url.searchParams.get('limit')).toBe('6');
@@ -109,7 +121,10 @@ describe('RelatedItemsSection', () => {
 
   it('renders nothing when there are no siblings', async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse(200, { products: [], pagination: { page: 0, limit: 5, total: 0, totalPages: 0 } }),
+      jsonResponse(200, {
+        products: [],
+        pagination: { page: 0, limit: 5, total: 0, totalPages: 0 },
+      }),
     );
 
     await renderSection({ taxonomyId: 'tax-1', heading: 'More in Braking' });

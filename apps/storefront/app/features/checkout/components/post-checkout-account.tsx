@@ -3,7 +3,15 @@ import { Link } from 'react-router';
 import { LoaderCircle, MailCheck } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, FieldDescription, Input, Label } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
 import { useCustomer } from '../../../lib/auth/customer-context';
@@ -189,125 +197,125 @@ export function PostCheckoutAccountPanel() {
       </div>
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-email`}>Email</Label>
-          <Input
-            ref={emailRef}
-            id={`${formId}-email`}
-            className="min-h-11 sm:min-h-9"
-            type="email"
-            spellCheck={false}
-            autoComplete="email"
-            inputMode="email"
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? emailErrorId : undefined}
-            disabled={pending}
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
-            }}
-          />
-          {email.trim().toLowerCase() !== continuity.email.trim().toLowerCase() &&
-          email.trim() !== '' ? (
-            <FieldDescription>
-              This order used {continuity.email} at checkout. Use the same email if you want the
-              order added to this account after verification.
-            </FieldDescription>
-          ) : null}
-          {fieldErrors.email ? (
-            <p id={emailErrorId} role="alert" className="text-xs text-destructive">
-              {fieldErrors.email}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-password`}>Password</Label>
+        <FieldGroup>
+          <Field data-invalid={Boolean(fieldErrors.email)}>
+            <FieldLabel htmlFor={`${formId}-email`}>Email</FieldLabel>
             <Input
-              ref={passwordRef}
-              id={`${formId}-password`}
+              ref={emailRef}
+              id={`${formId}-email`}
               className="min-h-11 sm:min-h-9"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={
-                fieldErrors.password ? `${passwordHintId} ${passwordErrorId}` : passwordHintId
-              }
+              type="email"
+              spellCheck={false}
+              autoComplete="email"
+              inputMode="email"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? emailErrorId : undefined}
               disabled={pending}
-              value={password}
+              value={email}
               onChange={(event) => {
-                setPassword(event.target.value);
-                if (fieldErrors.password) {
-                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                }
+                setEmail(event.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
               }}
             />
-            <FieldDescription id={passwordHintId}>Use at least 8 characters.</FieldDescription>
-            {fieldErrors.password ? (
-              <p id={passwordErrorId} role="alert" className="text-xs text-destructive">
-                {fieldErrors.password}
-              </p>
+            {email.trim().toLowerCase() !== continuity.email.trim().toLowerCase() &&
+            email.trim() !== '' ? (
+              <FieldDescription>
+                This order used {continuity.email} at checkout. Use the same email if you want the
+                order added to this account after verification.
+              </FieldDescription>
             ) : null}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-confirm-password`}>Confirm password</Label>
-            <Input
-              ref={confirmPasswordRef}
-              id={`${formId}-confirm-password`}
-              className="min-h-11 sm:min-h-9"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(fieldErrors.confirmPassword)}
-              aria-describedby={fieldErrors.confirmPassword ? confirmPasswordErrorId : undefined}
-              disabled={pending}
-              value={confirmPassword}
-              onChange={(event) => {
-                setConfirmPassword(event.target.value);
-                if (fieldErrors.confirmPassword) {
-                  setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+            {fieldErrors.email ? (
+              <FieldError id={emailErrorId} className="text-xs text-destructive">
+                {fieldErrors.email}
+              </FieldError>
+            ) : null}
+          </Field>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field data-invalid={Boolean(fieldErrors.password)}>
+              <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+              <Input
+                ref={passwordRef}
+                id={`${formId}-password`}
+                className="min-h-11 sm:min-h-9"
+                type="password"
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  fieldErrors.password ? `${passwordHintId} ${passwordErrorId}` : passwordHintId
                 }
-              }}
-            />
-            {fieldErrors.confirmPassword ? (
-              <p id={confirmPasswordErrorId} role="alert" className="text-xs text-destructive">
-                {fieldErrors.confirmPassword}
-              </p>
-            ) : null}
+                disabled={pending}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }
+                }}
+              />
+              <FieldDescription id={passwordHintId}>Use at least 8 characters.</FieldDescription>
+              {fieldErrors.password ? (
+                <FieldError id={passwordErrorId} className="text-xs text-destructive">
+                  {fieldErrors.password}
+                </FieldError>
+              ) : null}
+            </Field>
+            <Field data-invalid={Boolean(fieldErrors.confirmPassword)}>
+              <FieldLabel htmlFor={`${formId}-confirm-password`}>Confirm password</FieldLabel>
+              <Input
+                ref={confirmPasswordRef}
+                id={`${formId}-confirm-password`}
+                className="min-h-11 sm:min-h-9"
+                type="password"
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={fieldErrors.confirmPassword ? confirmPasswordErrorId : undefined}
+                disabled={pending}
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                  if (fieldErrors.confirmPassword) {
+                    setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                  }
+                }}
+              />
+              {fieldErrors.confirmPassword ? (
+                <FieldError id={confirmPasswordErrorId} className="text-xs text-destructive">
+                  {fieldErrors.confirmPassword}
+                </FieldError>
+              ) : null}
+            </Field>
           </div>
-        </div>
 
-        {errorMessage ? (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage}
-          </p>
-        ) : null}
+          {errorMessage ? (
+            <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
+          ) : null}
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Button
-            type="submit"
-            disabled={pending}
-            aria-busy={pending}
-            className="min-h-11 sm:min-h-10"
-          >
-            {pending ? (
-              <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-            ) : null}
-            <span role="status">{pending ? 'Creating account…' : 'Create account'}</span>
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Already have an account?{' '}
-            <Link
-              to={signInPathFor(
-                `${ROUTES.checkoutSuccess}${typeof window !== 'undefined' ? window.location.search : ''}`,
-              )}
-              className="font-medium text-foreground underline underline-offset-4"
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button
+              type="submit"
+              disabled={pending}
+              aria-busy={pending}
+              className="min-h-11 sm:min-h-10"
             >
-              Sign in
-            </Link>
-          </p>
-        </div>
+              {pending ? (
+                <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+              ) : null}
+              <span>{pending ? 'Creating account…' : 'Create account'}</span>
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Already have an account?{' '}
+              <Link
+                to={signInPathFor(
+                  `${ROUTES.checkoutSuccess}${typeof window !== 'undefined' ? window.location.search : ''}`,
+                )}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Sign in
+              </Link>
+            </p>
+          </div>
+        </FieldGroup>
       </form>
     </section>
   );

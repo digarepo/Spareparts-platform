@@ -5,7 +5,9 @@ describe('parseMerchantOrdersSearchParams', () => {
   it('parses shareable filter, pagination, and date-range state', () => {
     expect(
       parseMerchantOrdersSearchParams(
-        new URLSearchParams('page=2&page_size=50&q=01M8&status=confirmed&created_from=2026-12-01&created_to=2026-12-02'),
+        new URLSearchParams(
+          'page=2&page_size=50&q=01M8&status=confirmed&created_from=2026-12-01&created_to=2026-12-02',
+        ),
       ),
     ).toEqual({
       pageIndex: 1,
@@ -26,6 +28,8 @@ describe('parseMerchantOrdersSearchParams', () => {
       dateFrom: undefined,
       dateTo: undefined,
     });
-    expect(parseMerchantOrdersSearchParams(new URLSearchParams('page=abc&page_size=-3')).pageIndex).toBe(0);
+    expect(
+      parseMerchantOrdersSearchParams(new URLSearchParams('page=abc&page_size=-3')).pageIndex,
+    ).toBe(0);
   });
 });

@@ -48,8 +48,8 @@ export function FitmentIndicator({ productId }: FitmentIndicatorProps) {
 
   if (evaluation === 'fit') {
     return (
-      <div className="flex items-start gap-2.5 rounded-xl border border-emerald-600/40 bg-emerald-600/10 px-3.5 py-3 text-sm">
-        <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden />
+      <div className="flex items-start gap-2.5 rounded-xl border border-status-success/40 bg-status-success/10 px-3.5 py-3 text-sm">
+        <CircleCheck className="mt-0.5 size-4 shrink-0 text-status-success" aria-hidden />
         <p>
           <span className="font-medium">Declared fit for your vehicle.</span>{' '}
           <span className="text-muted-foreground">
@@ -80,8 +80,8 @@ export function FitmentIndicator({ productId }: FitmentIndicatorProps) {
       <HelpCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <p className="text-muted-foreground">
         <span className="font-medium text-foreground">Compatibility not confirmed.</span> No seller
-        declaration covers your {selection.label}. This is not evidence of incompatibility: the
-        part may still fit. Verify the part number with your vehicle documentation before ordering.
+        declaration covers your {selection.label}. This is not evidence of incompatibility: the part
+        may still fit. Verify the part number with your vehicle documentation before ordering.
       </p>
     </div>
   );

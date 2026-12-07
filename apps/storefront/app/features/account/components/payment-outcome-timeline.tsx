@@ -34,7 +34,10 @@ function CoverageLine({ order }: { order: OrderView }) {
     return (
       <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">
         Paid in full ·{' '}
-        {formatMoneyInCurrency(minorToDecimalString(coverage.amountCoveredMinor), coverage.currency) ?? 'Not available'}
+        {formatMoneyInCurrency(
+          minorToDecimalString(coverage.amountCoveredMinor),
+          coverage.currency,
+        ) ?? 'Not available'}
       </p>
     );
   }
@@ -42,9 +45,13 @@ function CoverageLine({ order }: { order: OrderView }) {
     return (
       <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
         Partially paid ·{' '}
-        {formatMoneyInCurrency(minorToDecimalString(coverage.amountCoveredMinor), coverage.currency) ?? 'Not available'}{' '}
+        {formatMoneyInCurrency(
+          minorToDecimalString(coverage.amountCoveredMinor),
+          coverage.currency,
+        ) ?? 'Not available'}{' '}
         of{' '}
-        {formatMoneyInCurrency(minorToDecimalString(coverage.amountDueMinor), coverage.currency) ?? 'Not available'}{' '}
+        {formatMoneyInCurrency(minorToDecimalString(coverage.amountDueMinor), coverage.currency) ??
+          'Not available'}{' '}
         covered
       </p>
     );

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Badge, Button, toast } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { toast } from '@spareparts/ui/components/ui/sonner';
 import type { CustomerAddress } from '@spareparts/contracts/customer';
 import { normalizeApiError } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';

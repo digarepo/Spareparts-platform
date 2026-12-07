@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Info, LoaderCircle } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { useCustomer } from '../../../lib/auth/customer-context';
 import { peekCartSessionToken } from '../../../lib/cart/server-cart';

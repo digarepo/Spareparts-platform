@@ -18,7 +18,9 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Badge, Skeleton, cn } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import { cn } from '@spareparts/ui/lib/utils';
 
 import {
   usePaymentsReliabilityQuery,

@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { ROUTES } from '../../shell/nav';
 import { CustomerVerifyEmailForm } from './components/customer-verify-email-form';
 

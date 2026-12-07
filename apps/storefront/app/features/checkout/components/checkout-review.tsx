@@ -1,4 +1,4 @@
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import type { TenantCartGroup } from '../../../lib/cart';
 import { PriceDisplay } from '../../../shared/components/price-display';

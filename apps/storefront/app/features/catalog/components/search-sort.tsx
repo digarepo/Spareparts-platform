@@ -1,5 +1,11 @@
 import { useSearchParams } from 'react-router';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@spareparts/ui';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@spareparts/ui/components/ui/select';
 
 /** URL-backed result ordering control. */
 const OPTIONS = [

@@ -2,7 +2,9 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, Input, Label } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
 import { requestCustomerPasswordReset } from '../../../lib/auth/customer-auth';
@@ -77,49 +79,49 @@ export function CustomerForgotPasswordForm() {
       onSubmit={onSubmit}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-email`}>Email</Label>
-        <Input
-          ref={emailRef}
-          id={`${formId}-email`}
-          className="min-h-11 sm:min-h-9"
-          type="email"
-          spellCheck={false}
-          autoComplete="email"
-          inputMode="email"
-          aria-invalid={Boolean(fieldError)}
-          aria-describedby={fieldError ? emailErrorId : undefined}
+      <FieldGroup>
+        <Field data-invalid={Boolean(fieldError)}>
+          <FieldLabel htmlFor={`${formId}-email`}>Email</FieldLabel>
+          <Input
+            ref={emailRef}
+            id={`${formId}-email`}
+            className="min-h-11 sm:min-h-9"
+            type="email"
+            spellCheck={false}
+            autoComplete="email"
+            inputMode="email"
+            aria-invalid={Boolean(fieldError)}
+            aria-describedby={fieldError ? emailErrorId : undefined}
+            disabled={pending}
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (fieldError) setFieldError(undefined);
+            }}
+          />
+          {fieldError ? (
+            <FieldError id={emailErrorId} className="text-xs text-destructive">
+              {fieldError}
+            </FieldError>
+          ) : null}
+        </Field>
+
+        {errorMessage ? (
+          <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
+        ) : null}
+
+        <Button
+          type="submit"
           disabled={pending}
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (fieldError) setFieldError(undefined);
-          }}
-        />
-        {fieldError ? (
-          <p id={emailErrorId} role="alert" className="text-xs text-destructive">
-            {fieldError}
-          </p>
-        ) : null}
-      </div>
-
-      {errorMessage ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-
-      <Button
-        type="submit"
-        disabled={pending}
-        aria-busy={pending}
-        className="mt-1 min-h-11 sm:min-h-10"
-      >
-        {pending ? (
-          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-        ) : null}
-        <span role="status">{pending ? 'Sending link…' : 'Send reset link'}</span>
-      </Button>
+          aria-busy={pending}
+          className="mt-1 min-h-11 sm:min-h-10"
+        >
+          {pending ? (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span>{pending ? 'Sending link…' : 'Send reset link'}</span>
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

@@ -1,7 +1,7 @@
 import { CheckCircle2, Circle, ListChecks } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import type { TenantDashboardActivation } from '@spareparts/contracts/tenant';
 
 import { MerchantButton } from '../page';
@@ -117,7 +117,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
               <div className="flex min-w-0 gap-3">
                 <div className="mt-0.5 shrink-0">
                   {step.complete ? (
-                    <CheckCircle2 aria-hidden="true" className="size-5 text-emerald-600" />
+                    <CheckCircle2 aria-hidden="true" className="size-5 text-status-success" />
                   ) : (
                     <Circle aria-hidden="true" className="size-5 text-muted-foreground" />
                   )}

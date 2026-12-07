@@ -1,3 +1,4 @@
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
 import { Banknote, Landmark, Smartphone } from 'lucide-react';
 
 /**
@@ -40,13 +41,13 @@ export function CheckoutPaymentSection({
   onChange: (value: PaymentMethod) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <legend className="text-sm font-semibold text-foreground">Payment</legend>
+    <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <FieldLegend className="text-sm font-semibold text-foreground">Payment</FieldLegend>
       <div className="flex flex-col gap-2">
         {OPTIONS.map((opt) => {
           const Icon = opt.icon;
           return (
-            <label
+            <FieldLabel
               key={opt.value}
               className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm ${
                 value === opt.value ? 'border-primary bg-accent/50' : 'border-border bg-card'
@@ -75,13 +76,13 @@ export function CheckoutPaymentSection({
                   <span className="block text-xs leading-5 text-muted-foreground">{opt.hint}</span>
                 </span>
               </span>
-            </label>
+            </FieldLabel>
           );
         })}
         <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
           Card payments aren't available yet. They'll appear here when the shop enables them.
         </p>
       </div>
-    </fieldset>
+    </FieldSet>
   );
 }

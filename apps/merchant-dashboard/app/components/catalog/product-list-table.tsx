@@ -10,14 +10,12 @@
 import { SearchX, ShieldCheck } from 'lucide-react';
 import type { PaginationState } from '@tanstack/react-table';
 
-import { ActivityTimestamp, Badge } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
-import type {
-  MerchantProductListItem,
-  MerchantProductListResponse,
-} from '../../lib/catalog';
+import type { MerchantProductListItem, MerchantProductListResponse } from '../../lib/catalog';
 import { formatMoney } from '../../lib/format';
 import { statusVariant } from '../../lib/status';
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
@@ -34,9 +32,7 @@ function formatStatusLabel(status: string) {
 function formatProductPrice(price: number | null) {
   if (price === null) return <span className="text-muted-foreground">Not priced</span>;
   return (
-    <span className="tabular-nums">
-      {formatMoney(price.toFixed(2), 'ETB') ?? price.toFixed(2)}
-    </span>
+    <span className="tabular-nums">{formatMoney(price.toFixed(2), 'ETB') ?? price.toFixed(2)}</span>
   );
 }
 

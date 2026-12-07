@@ -24,7 +24,11 @@ export function UntrackedInventoryList({
   onInitialize,
 }: UntrackedInventoryListProps) {
   if (isPending && !data) {
-    return <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">Loading untracked variants…</p>;
+    return (
+      <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">
+        Loading untracked variants…
+      </p>
+    );
   }
 
   if (error) {
@@ -36,7 +40,11 @@ export function UntrackedInventoryList({
           <div className="space-y-1">
             <p className="font-medium text-foreground">{view.title}</p>
             <p className="text-muted-foreground">{view.description}</p>
-            {view.correlationId ? <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p> : null}
+            {view.correlationId ? (
+              <p className="text-xs">
+                Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -59,14 +67,24 @@ export function UntrackedInventoryList({
     <div className="space-y-2">
       <ul className="divide-y rounded-lg border" aria-label="Variants not tracked in inventory">
         {items.map((item) => (
-          <li className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between" key={item.catalogVariantId}>
+          <li
+            className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+            key={item.catalogVariantId}
+          >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-foreground">{item.productName}</p>
               <p className="truncate text-xs text-muted-foreground">{item.variantName}</p>
-              <code className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{item.sku}</code>
+              <code className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                {item.sku}
+              </code>
             </div>
             {canInitialize ? (
-              <MerchantButton className="shrink-0" onClick={() => onInitialize(item)} type="button" variant="outline">
+              <MerchantButton
+                className="shrink-0"
+                onClick={() => onInitialize(item)}
+                type="button"
+                variant="outline"
+              >
                 <PackagePlus aria-hidden="true" />
                 Start tracking
               </MerchantButton>
@@ -75,7 +93,10 @@ export function UntrackedInventoryList({
         ))}
       </ul>
       {data?.truncated ? (
-        <p className="text-xs text-muted-foreground">Showing the first bounded set of untracked variants. Narrow the search to find a specific variant.</p>
+        <p className="text-xs text-muted-foreground">
+          Showing the first bounded set of untracked variants. Narrow the search to find a specific
+          variant.
+        </p>
       ) : null}
     </div>
   );

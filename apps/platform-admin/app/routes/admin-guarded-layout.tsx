@@ -9,12 +9,16 @@
 
 import { Outlet, useLocation } from 'react-router';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@spareparts/ui';
-import { AdminAppShell } from '../components/layout';
 import {
-  AdminShellRouteErrorBoundary,
-  ChangePasswordForm,
-} from '../components/states';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@spareparts/ui/components/ui/card';
+import { AdminAppShell } from '../components/layout';
+import { AdminShellRouteErrorBoundary } from '../components/states/admin-route-error-boundary';
+import { ChangePasswordForm } from '../components/states/change-password-form';
 import { CompleteProfileForm } from '../components/states/complete-profile-form';
 import { MfaSettings } from '../components/states/mfa-settings';
 import { RequirePlatformAccess, usePlatformAuth } from '../lib/auth';
@@ -71,8 +75,8 @@ function ForcedPasswordChangeGuard({ children }: { children: React.ReactNode }) 
           <CardHeader>
             <CardTitle>Set a new password</CardTitle>
             <CardDescription>
-              Your current password was issued by an administrator and must be replaced before
-              you continue.
+              Your current password was issued by an administrator and must be replaced before you
+              continue.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -107,8 +111,8 @@ function ForcedProfileCompletionGuard({ children }: { children: React.ReactNode 
           <CardHeader>
             <CardTitle>Complete your profile</CardTitle>
             <CardDescription>
-              Tell us your name before you continue. Administrators see it in the staff
-              directory and it appears in the audit trail.
+              Tell us your name before you continue. Administrators see it in the staff directory
+              and it appears in the audit trail.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -142,8 +146,8 @@ function ForcedMfaEnrollmentGuard({ children }: { children: React.ReactNode }) {
           <CardHeader>
             <CardTitle>Set up two-factor authentication</CardTitle>
             <CardDescription>
-              Your account can perform administrative actions, so multi-factor authentication
-              is required before you continue.
+              Your account can perform administrative actions, so multi-factor authentication is
+              required before you continue.
             </CardDescription>
           </CardHeader>
           <CardContent>

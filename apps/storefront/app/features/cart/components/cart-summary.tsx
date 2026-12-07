@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { formatMoney } from '../../../lib/format';
 import { ROUTES } from '../../../shell/nav';
 

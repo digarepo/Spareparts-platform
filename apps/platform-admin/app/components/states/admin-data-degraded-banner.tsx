@@ -7,8 +7,6 @@
  * - **Invariants:** hidden or absent degradation renders nothing; stale timestamps are never fabricated.
  */
 
-
-
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '@/lib/audit';
 import { degradedBannerDescription, type AdminDataDegradation } from '@/lib/errors/degraded-data';
 import { DegradedDataBanner } from './degraded-data-banner';
@@ -56,7 +54,12 @@ export function AdminDataDegradedBanner({
       staleLabel={degradation.mode === 'stale' ? updated?.label : undefined}
       action={
         degradation.view.retryable && onRetry ? (
-          <AdminButton type="button" variant="outline" onClick={onRetry} className="w-full px-4 whitespace-normal sm:w-auto">
+          <AdminButton
+            type="button"
+            variant="outline"
+            onClick={onRetry}
+            className="w-full px-4 whitespace-normal sm:w-auto"
+          >
             Retry
           </AdminButton>
         ) : undefined

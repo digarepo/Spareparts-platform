@@ -3,14 +3,12 @@
 import type { PaginationState } from '@tanstack/react-table';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { ActivityTimestamp, Badge } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
-import type {
-  MerchantInventoryItem,
-  MerchantInventoryListResponse,
-} from '../../lib/inventory';
+import type { MerchantInventoryItem, MerchantInventoryListResponse } from '../../lib/inventory';
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantDataTable } from '../data-table/merchant-data-table';
 import { createMerchantDataTableRowActionsColumn } from '../data-table/merchant-data-table-row-actions';
@@ -70,7 +68,9 @@ export const merchantInventoryListColumns = columnHelper.columns([
   columnHelper.accessor((row) => row.quantities.available, {
     id: 'available',
     header: 'Available',
-    cell: ({ getValue }) => <span className="font-medium tabular-nums">{getValue().toLocaleString()}</span>,
+    cell: ({ getValue }) => (
+      <span className="font-medium tabular-nums">{getValue().toLocaleString()}</span>
+    ),
     meta: { label: 'Available', mobilePriority: 'primary', align: 'end', minWidth: '7rem' },
   }),
   columnHelper.display({
@@ -105,7 +105,13 @@ export interface MerchantInventoryListTableProps {
   canAdjust: boolean;
 }
 
-function InventoryTableEmptyState({ error, hasActiveFilters }: { error: unknown; hasActiveFilters: boolean }) {
+function InventoryTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
   if (error) {
     const view = describeAdminError(error);
     return (
@@ -114,7 +120,9 @@ function InventoryTableEmptyState({ error, hasActiveFilters }: { error: unknown;
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -172,32 +180,49 @@ export function MerchantInventoryListTable({
     ],
     triggerLabel: 'Open inventory actions',
   });
-  const columns = canAdjust ? [...merchantInventoryListColumns, actionColumn] : merchantInventoryListColumns;
+  const columns = canAdjust
+    ? [...merchantInventoryListColumns, actionColumn]
+    : merchantInventoryListColumns;
 
   return (
     <MerchantDataTable
       ariaLabel="Store inventory"
-      banner={degradation.mode === 'stale' ? (
-        <MerchantDataDegradedBanner degradation={degradation} dataUpdatedAt={dataUpdatedAt} onRetry={onRetry} />
-      ) : undefined}
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
       caption="Store inventory"
       columnVisibility
       columns={columns}
       data={data?.items ?? []}
       density="comfortable"
-      emptyState={<InventoryTableEmptyState error={isError ? error : undefined} hasActiveFilters={hasActiveFilters} />}
+      emptyState={
+        <InventoryTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
-      pagination={isError && !data ? false : {
-        mode: 'server',
-        pageIndex,
-        pageSize,
-        pageCount: data?.pagination.totalPages ?? -1,
-        rowCount: data?.pagination.total ?? -1,
-        onPaginationChange,
-        pageSizeOptions: [10, 20, 50],
-      }}
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
       search={false}
       sorting={false}
     />

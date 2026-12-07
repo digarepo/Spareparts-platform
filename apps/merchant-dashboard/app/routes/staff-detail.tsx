@@ -9,10 +9,28 @@
  */
 
 import { useState } from 'react';
-import { ArrowLeft, KeyRound, ShieldCheck, ShieldMinus, ShieldPlus, UserRound, UserX, UserCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  KeyRound,
+  ShieldCheck,
+  ShieldMinus,
+  ShieldPlus,
+  UserRound,
+  UserX,
+  UserCheck,
+} from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
-import { Badge, Checkbox, FieldDescription, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@spareparts/ui/components/ui/field';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/staff-detail';
 
@@ -31,7 +49,7 @@ import {
   MerchantButton,
 } from '../components/page';
 import { MerchantRouteErrorBoundary } from '../components/states/merchant-route-error-boundary';
-import { ActivityTimestamp } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { getMerchantRouteMeta } from '../lib/navigation';
@@ -72,9 +90,18 @@ function actionFailureOutcome(error: unknown, verb: string): GovernanceActionOut
           : error.status === 404
             ? 'This staff member no longer exists in the store.'
             : `The ${verb} could not be completed.`;
-    return { status: 'error', title: 'Action failed', description, correlationId: error.correlationId };
+    return {
+      status: 'error',
+      title: 'Action failed',
+      description,
+      correlationId: error.correlationId,
+    };
   }
-  return { status: 'error', title: 'Action failed', description: 'The request could not be completed.' };
+  return {
+    status: 'error',
+    title: 'Action failed',
+    description: 'The request could not be completed.',
+  };
 }
 
 function formatStatusLabel(status: string) {
@@ -127,9 +154,19 @@ export default function StaffDetailRoute() {
     if (pendingAction.kind === 'assign-role' && !assignRoleCode) return;
     const mutationInput =
       pendingAction.kind === 'assign-role'
-        ? { kind: 'assign-role' as const, staffId: member.id, roleCode: assignRoleCode, reason: actionReason.trim() }
+        ? {
+            kind: 'assign-role' as const,
+            staffId: member.id,
+            roleCode: assignRoleCode,
+            reason: actionReason.trim(),
+          }
         : pendingAction.kind === 'revoke-role'
-          ? { kind: 'revoke-role' as const, staffId: member.id, roleCode: pendingAction.roleCode, reason: actionReason.trim() }
+          ? {
+              kind: 'revoke-role' as const,
+              staffId: member.id,
+              roleCode: pendingAction.roleCode,
+              reason: actionReason.trim(),
+            }
           : pendingAction.kind === 'disable'
             ? { kind: 'disable' as const, staffId: member.id, reason: actionReason.trim() }
             : { kind: 'reactivate' as const, staffId: member.id, reason: actionReason.trim() };
@@ -173,10 +210,16 @@ export default function StaffDetailRoute() {
       <MerchantPageHeader
         eyebrow="Store staff"
         title={member?.displayName ?? member?.email ?? 'Staff member'}
-        description={member?.displayName ? member.email : 'Staff account detail and access governance.'}
+        description={
+          member?.displayName ? member.email : 'Staff account detail and access governance.'
+        }
         metadata={
           <>
-            {member ? <Badge variant={statusVariant(member.status)}>{formatStatusLabel(member.status)}</Badge> : null}
+            {member ? (
+              <Badge variant={statusVariant(member.status)}>
+                {formatStatusLabel(member.status)}
+              </Badge>
+            ) : null}
             <MerchantLastRefreshed refreshedAt={detailQuery.dataUpdatedAt || undefined} />
           </>
         }
@@ -196,20 +239,33 @@ export default function StaffDetailRoute() {
           <MerchantSection title="Identity" description="Account identity and activity.">
             <MerchantCard icon={<UserRound aria-hidden="true" />} title="Staff account">
               <dl className="grid gap-4 sm:grid-cols-2">
-                <DetailItem label="Email" value={<span className="break-all">{member.email}</span>} />
+                <DetailItem
+                  label="Email"
+                  value={<span className="break-all">{member.email}</span>}
+                />
                 <DetailItem
                   label="Name"
-                  value={member.displayName ?? <span className="text-muted-foreground">Not set</span>}
+                  value={
+                    member.displayName ?? <span className="text-muted-foreground">Not set</span>
+                  }
                 />
-                <DetailItem label="Account ID" value={<CopyableId value={member.id} label="account ID" />} />
+                <DetailItem
+                  label="Account ID"
+                  value={<CopyableId value={member.id} label="account ID" />}
+                />
                 <DetailItem
                   label="Status"
                   value={
-                    <Badge variant={statusVariant(member.status)}>{formatStatusLabel(member.status)}</Badge>
+                    <Badge variant={statusVariant(member.status)}>
+                      {formatStatusLabel(member.status)}
+                    </Badge>
                   }
                 />
                 <DetailItem label="Joined" value={<ActivityTimestamp value={member.createdAt} />} />
-                <DetailItem label="Last login" value={<ActivityTimestamp value={member.lastLoginAt} />} />
+                <DetailItem
+                  label="Last login"
+                  value={<ActivityTimestamp value={member.lastLoginAt} />}
+                />
               </dl>
             </MerchantCard>
           </MerchantSection>
@@ -219,48 +275,54 @@ export default function StaffDetailRoute() {
             description="Permissions are the union of all assigned roles. Changes take effect immediately."
           >
             <MerchantCard icon={<ShieldCheck aria-hidden="true" />} title="Assigned roles">
-            {member.roles.length > 0 ? (
-              <ul className="grid gap-2">
-                {member.roles.map((role) => (
-                  <li
-                    key={role.code}
-                    className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+              {member.roles.length > 0 ? (
+                <ul className="grid gap-2">
+                  {member.roles.map((role) => (
+                    <li
+                      key={role.code}
+                      className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                    >
+                      <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">{role.name}</span>
+                        <code className="text-xs text-muted-foreground">{role.code}</code>
+                      </span>
+                      {canAct ? (
+                        <MerchantButton
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            openAction({
+                              kind: 'revoke-role',
+                              roleCode: role.code,
+                              roleName: role.name,
+                            })
+                          }
+                        >
+                          <ShieldMinus aria-hidden="true" />
+                          Revoke
+                        </MerchantButton>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No roles assigned. This account has no store permissions beyond sign-in.
+                </p>
+              )}
+              {canAct && unheldRoles.length > 0 ? (
+                <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
+                  <MerchantButton
+                    className="w-full sm:w-auto"
+                    type="button"
+                    variant="outline"
+                    onClick={() => openAction({ kind: 'assign-role' })}
                   >
-                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium">{role.name}</span>
-                      <code className="text-xs text-muted-foreground">{role.code}</code>
-                    </span>
-                    {canAct ? (
-                      <MerchantButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAction({ kind: 'revoke-role', roleCode: role.code, roleName: role.name })}
-                      >
-                        <ShieldMinus aria-hidden="true" />
-                        Revoke
-                      </MerchantButton>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No roles assigned. This account has no store permissions beyond sign-in.
-              </p>
-            )}
-            {canAct && unheldRoles.length > 0 ? (
-              <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
-                <MerchantButton
-                  className="w-full sm:w-auto"
-                  type="button"
-                  variant="outline"
-                  onClick={() => openAction({ kind: 'assign-role' })}
-                >
-                  <ShieldPlus aria-hidden="true" /> Assign role
-                </MerchantButton>
-              </div>
-            ) : null}
+                    <ShieldPlus aria-hidden="true" /> Assign role
+                  </MerchantButton>
+                </div>
+              ) : null}
             </MerchantCard>
           </MerchantSection>
 
@@ -269,30 +331,30 @@ export default function StaffDetailRoute() {
             description="Disabling suspends the account immediately and revokes every session."
           >
             <MerchantCard icon={<KeyRound aria-hidden="true" />} title="Access control">
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            {member.status === 'suspended' ? (
-              <MerchantButton
-                className="w-full sm:w-auto"
-                type="button"
-                disabled={!canAct}
-                onClick={() => openAction({ kind: 'reactivate' })}
-              >
-                <UserCheck aria-hidden="true" />
-                Reactivate account
-              </MerchantButton>
-            ) : (
-              <MerchantButton
-                className="w-full sm:w-auto"
-                type="button"
-                variant="destructive"
-                disabled={!canAct}
-                onClick={() => openAction({ kind: 'disable' })}
-              >
-                <UserX aria-hidden="true" />
-                Disable account
-              </MerchantButton>
-            )}
-            </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                {member.status === 'suspended' ? (
+                  <MerchantButton
+                    className="w-full sm:w-auto"
+                    type="button"
+                    disabled={!canAct}
+                    onClick={() => openAction({ kind: 'reactivate' })}
+                  >
+                    <UserCheck aria-hidden="true" />
+                    Reactivate account
+                  </MerchantButton>
+                ) : (
+                  <MerchantButton
+                    className="w-full sm:w-auto"
+                    type="button"
+                    variant="destructive"
+                    disabled={!canAct}
+                    onClick={() => openAction({ kind: 'disable' })}
+                  >
+                    <UserX aria-hidden="true" />
+                    Disable account
+                  </MerchantButton>
+                )}
+              </div>
             </MerchantCard>
           </MerchantSection>
         </>
@@ -359,11 +421,11 @@ export default function StaffDetailRoute() {
           {actionOutcome?.status === 'success' ? null : (
             <div className="space-y-4">
               {pendingAction.kind === 'assign-role' ? (
-                <fieldset className="grid gap-2">
-                  <legend className="text-xs font-medium">Role to assign</legend>
+                <FieldSet className="grid gap-2">
+                  <FieldLegend className="text-xs font-medium">Role to assign</FieldLegend>
                   <div className="grid gap-1 rounded-lg border bg-muted/40 p-3">
                     {unheldRoles.map((role) => (
-                      <label
+                      <FieldLabel
                         className="flex min-h-11 sm:min-h-8 cursor-pointer flex-wrap items-center gap-2 text-xs"
                         key={role.code}
                       >
@@ -374,15 +436,15 @@ export default function StaffDetailRoute() {
                         />
                         <span>{role.name}</span>
                         <code className="text-muted-foreground">{role.code}</code>
-                      </label>
+                      </FieldLabel>
                     ))}
                   </div>
-                </fieldset>
+                </FieldSet>
               ) : null}
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="staff-detail-action-reason">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="staff-detail-action-reason">
                   Governance reason
-                </label>
+                </FieldLabel>
                 <Textarea
                   aria-describedby="staff-detail-action-reason-help"
                   className="min-h-24"
@@ -395,7 +457,7 @@ export default function StaffDetailRoute() {
                 <FieldDescription id="staff-detail-action-reason-help">
                   At least 10 characters. Saved in the audit log.
                 </FieldDescription>
-              </div>
+              </Field>
             </div>
           )}
         </GovernanceActionDialog>

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowRight, Package } from 'lucide-react';
-import { Badge, Card, CardContent } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Card, CardContent } from '@spareparts/ui/components/ui/card';
 
 import { ProductBadge } from './product-badge';
 
@@ -60,8 +61,11 @@ export function ProductCard({
             <img
               src={image.url}
               alt={image.alt ?? product.name}
-              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               loading="lazy"
+              decoding="async"
+              width={800}
+              height={600}
             />
           ) : (
             <Package className="size-10" aria-hidden />

@@ -7,7 +7,7 @@ import type {
 } from '@spareparts/contracts/payments';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -47,13 +47,17 @@ export const merchantPaymentListColumns = columnHelper.columns([
     header: 'Amount',
     cell: ({ getValue }) => {
       const amount = getValue();
-      return <span className="tabular-nums">{formatMoney((amount.amountMinor / 100).toFixed(2), amount.currency)}</span>;
+      return (
+        <span className="tabular-nums">
+          {formatMoney((amount.amountMinor / 100).toFixed(2), amount.currency)}
+        </span>
+      );
     },
     meta: { label: 'Amount', mobilePriority: 'primary', align: 'end', minWidth: '9rem' },
   }),
   columnHelper.accessor('latestFailureReason', {
     header: 'Failure reason',
-    cell: ({ getValue }) => getValue() ?? '—',
+    cell: ({ getValue }) => getValue() ?? 'Not available',
     meta: { label: 'Failure reason', mobilePriority: 'secondary', minWidth: '10rem' },
   }),
   columnHelper.accessor('createdAt', {
@@ -77,7 +81,13 @@ export interface MerchantPaymentListTableProps {
   onOpenPayment: (payment: TenantPaymentListItem) => void;
 }
 
-function PaymentTableEmptyState({ error, hasActiveFilters }: { error: unknown; hasActiveFilters: boolean }) {
+function PaymentTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
   if (error) {
     const view = describeAdminError(error);
     return (
@@ -86,7 +96,9 @@ function PaymentTableEmptyState({ error, hasActiveFilters }: { error: unknown; h
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -123,28 +135,43 @@ export function MerchantPaymentListTable({
   return (
     <MerchantDataTable
       ariaLabel="Payment outcomes"
-      banner={degradation.mode === 'stale' ? (
-        <MerchantDataDegradedBanner degradation={degradation} dataUpdatedAt={dataUpdatedAt} onRetry={onRetry} />
-      ) : undefined}
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
       caption="Payment outcomes"
       columnVisibility
       columns={merchantPaymentListColumns}
       data={data?.payments ?? []}
       density="comfortable"
-      emptyState={<PaymentTableEmptyState error={isError ? error : undefined} hasActiveFilters={hasActiveFilters} />}
+      emptyState={
+        <PaymentTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
       onRowClick={onOpenPayment}
-      pagination={isError && !data ? false : {
-        mode: 'server',
-        pageIndex,
-        pageSize,
-        pageCount: data?.pagination.totalPages ?? -1,
-        rowCount: data?.pagination.total ?? -1,
-        onPaginationChange,
-        pageSizeOptions: [10, 20, 50],
-      }}
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
       rowClickLabel={(payment) => `Open payment detail for payment ${payment.id}`}
       search={false}
       sorting={false}

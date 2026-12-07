@@ -12,17 +12,18 @@ import { useSearchParams } from 'react-router';
 import { Search, X } from 'lucide-react';
 
 import { AdminButton } from '@/components/page';
+import { type DateRange } from '@spareparts/ui/components/ui/date-range-picker';
+import { DateRangePicker } from '@spareparts/ui/components/ui/date-range-picker';
+import { Input } from '@spareparts/ui/components/ui/input';
 import {
-  DateRangePicker,
-  Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  cn,
-  type DateRange,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { cn } from '@spareparts/ui/lib/utils';
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
 
 const allSelectValue = '__all';
 
@@ -203,12 +204,12 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
             className="min-w-0 sm:col-span-2 xl:min-w-72 xl:max-w-md xl:flex-1"
             data-slot="admin-filter-bar-search"
           >
-            <label
+            <FieldLabel
               className="mb-1.5 block text-xs font-medium text-muted-foreground"
               htmlFor={`filter-${searchKey}`}
             >
               {search?.label ?? 'Search'}
-            </label>
+            </FieldLabel>
             <div className="relative">
               <Search
                 aria-hidden="true"
@@ -265,14 +266,14 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
           const fromValue = searchParams.get(keys.from) ?? '';
           const toValue = searchParams.get(keys.to) ?? '';
           return (
-            <fieldset
+            <FieldSet
               className="min-w-0 sm:col-span-2 xl:w-72 xl:col-span-auto"
               data-slot="admin-filter-bar-date-range"
               key={filter.key}
             >
-              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+              <FieldLegend className="mb-1.5 text-xs font-medium text-muted-foreground">
                 {filter.label}
-              </legend>
+              </FieldLegend>
               <DateRangePicker
                 aria-label={`${filter.label} range`}
                 className="h-11 sm:h-7"
@@ -280,12 +281,18 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
                 placeholder={`Select ${filter.label.toLowerCase()}`}
                 value={{ from: parseDateParam(fromValue), to: parseDateParam(toValue) }}
               />
-            </fieldset>
+            </FieldSet>
           );
         })}
 
         {hasActiveFilters ? (
-          <AdminButton className="sm:col-span-2 sm:justify-self-end xl:col-span-auto xl:ml-auto" data-slot="admin-filter-bar-reset" onClick={resetFilters} type="button" variant="ghost">
+          <AdminButton
+            className="sm:col-span-2 sm:justify-self-end xl:col-span-auto xl:ml-auto"
+            data-slot="admin-filter-bar-reset"
+            onClick={resetFilters}
+            type="button"
+            variant="ghost"
+          >
             <X aria-hidden="true" />
             Reset
           </AdminButton>

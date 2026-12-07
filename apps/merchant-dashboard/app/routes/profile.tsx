@@ -3,10 +3,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Route } from './+types/profile';
 
-import { Badge, Input, Label } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import { MerchantButton } from '../components/page/merchant-button';
-import { DetailItem, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  DetailItem,
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { formatDateTime } from '../lib/format';
@@ -33,7 +41,13 @@ export default function ProfileRoute() {
   const query = useMerchantProfileQuery();
   const mutation = useMerchantUpdateProfileMutation();
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState<FormState>({ firstName: '', middleName: '', lastName: '', phone: '', jobTitle: '' });
+  const [form, setForm] = useState<FormState>({
+    firstName: '',
+    middleName: '',
+    lastName: '',
+    phone: '',
+    jobTitle: '',
+  });
 
   const profile = query.data?.profile;
 
@@ -79,8 +93,13 @@ export default function ProfileRoute() {
       />
 
       {query.isError ? (
-        <MerchantSection title="Profile unavailable" description={describeAdminError(query.error).description}>
-          <p className="text-sm text-muted-foreground">Your profile could not be loaded. Refresh to try again.</p>
+        <MerchantSection
+          title="Profile unavailable"
+          description={describeAdminError(query.error).description}
+        >
+          <p className="text-sm text-muted-foreground">
+            Your profile could not be loaded. Refresh to try again.
+          </p>
         </MerchantSection>
       ) : null}
 
@@ -99,67 +118,79 @@ export default function ProfileRoute() {
           >
             {editing ? (
               <form className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={onSubmit}>
-                <div className="space-y-1.5">
-                  <Label htmlFor="profile-first-name">First name</Label>
-                  <Input
-                    autoComplete="given-name"
-                    id="profile-first-name"
-                    onChange={(event) => setForm((previous) => ({ ...previous, firstName: event.target.value }))}
-                    value={form.firstName}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="profile-middle-name">Middle name</Label>
-                  <Input
-                    autoComplete="additional-name"
-                    id="profile-middle-name"
-                    onChange={(event) => setForm((previous) => ({ ...previous, middleName: event.target.value }))}
-                    value={form.middleName}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="profile-last-name">Last name</Label>
-                  <Input
-                    autoComplete="family-name"
-                    id="profile-last-name"
-                    onChange={(event) => setForm((previous) => ({ ...previous, lastName: event.target.value }))}
-                    value={form.lastName}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="profile-phone">Phone</Label>
-                  <Input
-                    autoComplete="tel"
-                    id="profile-phone"
-                    inputMode="tel"
-                    onChange={(event) => setForm((previous) => ({ ...previous, phone: event.target.value }))}
-                    placeholder="0911 234 567"
-                    value={form.phone}
-                  />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="profile-job-title">Job title</Label>
-                  <Input
-                    autoComplete="organization-title"
-                    id="profile-job-title"
-                    onChange={(event) => setForm((previous) => ({ ...previous, jobTitle: event.target.value }))}
-                    placeholder="Store manager"
-                    value={form.jobTitle}
-                  />
-                </div>
-                <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
-                  <MerchantButton disabled={mutation.isPending} type="submit">
-                    {mutation.isPending ? 'Saving…' : 'Save changes'}
-                  </MerchantButton>
-                  <MerchantButton
-                    disabled={mutation.isPending}
-                    onClick={() => setEditing(false)}
-                    type="button"
-                    variant="outline"
-                  >
-                    Cancel
-                  </MerchantButton>
-                </div>
+                <FieldGroup className="col-span-full grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="profile-first-name">First name</FieldLabel>
+                    <Input
+                      autoComplete="given-name"
+                      id="profile-first-name"
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, firstName: event.target.value }))
+                      }
+                      value={form.firstName}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="profile-middle-name">Middle name</FieldLabel>
+                    <Input
+                      autoComplete="additional-name"
+                      id="profile-middle-name"
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, middleName: event.target.value }))
+                      }
+                      value={form.middleName}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="profile-last-name">Last name</FieldLabel>
+                    <Input
+                      autoComplete="family-name"
+                      id="profile-last-name"
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, lastName: event.target.value }))
+                      }
+                      value={form.lastName}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="profile-phone">Phone</FieldLabel>
+                    <Input
+                      autoComplete="tel"
+                      id="profile-phone"
+                      inputMode="tel"
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, phone: event.target.value }))
+                      }
+                      placeholder="0911 234 567"
+                      value={form.phone}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="profile-job-title">Job title</FieldLabel>
+                    <Input
+                      autoComplete="organization-title"
+                      id="profile-job-title"
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, jobTitle: event.target.value }))
+                      }
+                      placeholder="Store manager"
+                      value={form.jobTitle}
+                    />
+                  </Field>
+                  <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+                    <MerchantButton disabled={mutation.isPending} type="submit">
+                      {mutation.isPending ? 'Saving…' : 'Save changes'}
+                    </MerchantButton>
+                    <MerchantButton
+                      disabled={mutation.isPending}
+                      onClick={() => setEditing(false)}
+                      type="button"
+                      variant="outline"
+                    >
+                      Cancel
+                    </MerchantButton>
+                  </div>
+                </FieldGroup>
               </form>
             ) : (
               <dl className="grid gap-4 sm:grid-cols-2">
@@ -171,17 +202,26 @@ export default function ProfileRoute() {
             )}
           </MerchantSection>
 
-          <MerchantSection title="Access" description="Your role assignments and sign-in activity. Roles are managed by your store administrator.">
+          <MerchantSection
+            title="Access"
+            description="Your role assignments and sign-in activity. Roles are managed by your store administrator."
+          >
             <div className="grid gap-4">
               <div className="flex flex-wrap gap-2">
                 {profile.roles.map((role) => (
-                  <Badge key={role.code} variant="neutral">{role.name}</Badge>
+                  <Badge key={role.code} variant="neutral">
+                    {role.name}
+                  </Badge>
                 ))}
               </div>
               <dl className="grid gap-4 sm:grid-cols-2">
                 <DetailItem
                   label="Last sign in"
-                  value={profile.lastLoginAt ? formatDateTime(profile.lastLoginAt) : 'No recorded sign in'}
+                  value={
+                    profile.lastLoginAt
+                      ? formatDateTime(profile.lastLoginAt)
+                      : 'No recorded sign in'
+                  }
                 />
                 <DetailItem
                   label="Profile updated"

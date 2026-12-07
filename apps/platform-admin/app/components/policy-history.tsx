@@ -1,6 +1,7 @@
 import { PolicyComparison } from './policy-comparison';
 import { Link } from 'react-router';
-import { ActivityTimestamp, Skeleton } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { AdminCard } from './page';
 import { AdminDataDegradedBanner } from './states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -43,7 +44,9 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
           <p className="font-medium">{error.title}</p>
           <p className="text-sm text-muted-foreground">{error.description}</p>
           {error.correlationId ? (
-            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
+            <p className="text-xs">
+              Reference: <CopyableId value={error.correlationId} label="correlation ID" />
+            </p>
           ) : null}
           {error.retryable ? (
             <AdminButton variant="outline" className="mt-3" onClick={retry}>
@@ -86,7 +89,11 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
                   <p className="text-xs text-muted-foreground">
                     Reference: <CopyableId value={entry.correlationId} label="correlation ID" />
                   </p>
-                  <AdminButton asChild variant="link" className="h-auto max-w-full justify-start whitespace-normal px-0">
+                  <AdminButton
+                    asChild
+                    variant="link"
+                    className="h-auto max-w-full justify-start whitespace-normal px-0"
+                  >
                     <Link
                       to={`/audit/${entry.id}`}
                       aria-label={`View audit record for ${entry.deploymentRef}`}
@@ -103,7 +110,10 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
               {query.isFetching && !query.isFetchingNextPage ? 'Refreshing…' : 'Refresh history'}
             </AdminButton>
             {query.hasNextPage ? (
-              <AdminButton variant="outline" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}
+              <AdminButton
+                variant="outline"
+                disabled={query.isFetching}
+                onClick={() => void query.fetchNextPage()}
               >
                 {query.isFetchingNextPage ? 'Loading…' : 'Load older snapshots'}
               </AdminButton>

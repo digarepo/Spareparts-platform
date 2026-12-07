@@ -10,8 +10,10 @@ import { useState } from 'react';
 import { CarFront, Check, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
-import { Button, Input } from '@spareparts/ui';
-import { Popover, PopoverContent, PopoverTrigger } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@spareparts/ui/components/ui/popover';
+import { Field, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import {
   formatVehicleLabel,
@@ -79,10 +81,10 @@ export function VehicleSelector() {
           </div>
 
           <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <label className="text-xs font-medium" htmlFor="vehicle-search-input">
+            <Field className="grid gap-1.5">
+              <FieldLabel className="text-xs font-medium" htmlFor="vehicle-search-input">
                 Search make or model
-              </label>
+              </FieldLabel>
               <Input
                 id="vehicle-search-input"
                 onChange={(event) => {
@@ -92,11 +94,11 @@ export function VehicleSelector() {
                 placeholder="For example Toyota Corolla"
                 value={search}
               />
-            </div>
+            </Field>
 
             {picked ? (
-              <p className="flex items-center gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600/10 px-3 py-2 text-xs font-medium">
-                <Check className="size-3.5 text-emerald-700 dark:text-emerald-300" aria-hidden />
+              <p className="flex items-center gap-2 rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs font-medium">
+                <Check className="size-3.5 text-status-success" aria-hidden />
                 {formatVehicleLabel(picked)}
               </p>
             ) : (
@@ -121,10 +123,10 @@ export function VehicleSelector() {
               </ul>
             )}
 
-            <div className="grid gap-1.5">
-              <label className="text-xs font-medium" htmlFor="vehicle-year-input">
+            <Field className="grid gap-1.5">
+              <FieldLabel className="text-xs font-medium" htmlFor="vehicle-year-input">
                 Model year (optional)
-              </label>
+              </FieldLabel>
               <Input
                 id="vehicle-year-input"
                 inputMode="numeric"
@@ -136,7 +138,7 @@ export function VehicleSelector() {
               {!yearValid ? (
                 <p className="text-xs text-destructive">Enter a year between 1900 and 2100.</p>
               ) : null}
-            </div>
+            </Field>
 
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" disabled={!picked || !yearValid} onClick={confirm}>

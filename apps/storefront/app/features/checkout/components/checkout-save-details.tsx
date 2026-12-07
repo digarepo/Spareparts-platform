@@ -1,15 +1,20 @@
 import type { CustomerAddress, CustomerProfile } from '@spareparts/contracts/customer';
+import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
 import {
-  Checkbox,
+  Field,
   FieldDescription,
-  Input,
-  Label,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
 
 import {
   analyzeCheckoutPersistence,
@@ -100,8 +105,10 @@ export function CheckoutSaveDetailsPanel({
   const labelInvalid = saveForNext && createsAddress && newAddressLabel.trim().length === 0;
 
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <legend className="text-sm font-semibold text-foreground">Save for next time</legend>
+    <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <FieldLegend className="text-sm font-semibold text-foreground">
+        Save for next time
+      </FieldLegend>
       <div className="flex items-start gap-3">
         <Checkbox
           id="save-checkout-details"
@@ -111,15 +118,15 @@ export function CheckoutSaveDetailsPanel({
           aria-describedby="save-checkout-details-description"
           className="mt-0.5"
         />
-        <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor="save-checkout-details" className="text-sm font-medium">
+        <Field className="min-w-0">
+          <FieldLabel htmlFor="save-checkout-details" className="text-sm font-medium">
             Save this information for next time
-          </Label>
+          </FieldLabel>
           <FieldDescription id="save-checkout-details-description">
             Your account preferences change only after the order is placed. This order keeps the
             details shown in this checkout.
           </FieldDescription>
-        </div>
+        </Field>
       </div>
 
       {savedDetailsLoading ? (
@@ -143,7 +150,7 @@ export function CheckoutSaveDetailsPanel({
                   These checkout details differ from your saved profile. Choose whether checkout
                   should replace the saved details.
                 </p>
-                <Label htmlFor="contact-persistence-choice">Saved contact choice</Label>
+                <FieldLabel htmlFor="contact-persistence-choice">Saved contact choice</FieldLabel>
                 <Select
                   value={contactChoice}
                   onValueChange={(value) =>
@@ -188,7 +195,7 @@ export function CheckoutSaveDetailsPanel({
                   These checkout details differ from {analysis.selectedAddress.label}. Choose
                   whether to keep that saved address unchanged or update it.
                 </p>
-                <Label htmlFor="address-persistence-choice">Saved address choice</Label>
+                <FieldLabel htmlFor="address-persistence-choice">Saved address choice</FieldLabel>
                 <Select
                   value={addressChoice}
                   onValueChange={(value) =>
@@ -216,8 +223,8 @@ export function CheckoutSaveDetailsPanel({
             )}
 
             {createsAddress ? (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="checkout-new-address-label">Address label</Label>
+              <Field>
+                <FieldLabel htmlFor="checkout-new-address-label">Address label</FieldLabel>
                 <Input
                   id="checkout-new-address-label"
                   className="min-h-11 sm:min-h-9"
@@ -233,11 +240,11 @@ export function CheckoutSaveDetailsPanel({
                     ? 'Enter a label to save this address.'
                     : 'Use a short label such as Home or Office.'}
                 </FieldDescription>
-              </div>
+              </Field>
             ) : null}
           </div>
         </div>
       ) : null}
-    </fieldset>
+    </FieldSet>
   );
 }

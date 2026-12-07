@@ -3,7 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, FieldDescription, Input, Label, Textarea } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 import {
   CustomerAddressCreateSchema,
   type CustomerAddress,
@@ -156,282 +165,284 @@ export function CustomerAddressForm({
       onSubmit={(event) => void onSubmit(event)}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-label`}>Address label</Label>
-          <Input
-            ref={labelRef}
-            id={`${formId}-label`}
-            required
-            className="min-h-11 sm:min-h-9"
-            maxLength={60}
-            placeholder="Home"
-            aria-invalid={Boolean(fieldErrors.label)}
-            aria-describedby={fieldErrors.label ? errorId('label') : undefined}
-            disabled={mutation.isPending}
-            value={label}
-            onChange={(event) => {
-              setLabel(event.target.value);
-              clearFieldError('label');
-            }}
-          />
-          {fieldErrors.label ? (
-            <p id={errorId('label')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.label}
-            </p>
-          ) : null}
+      <FieldGroup>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field data-invalid={Boolean(fieldErrors.label)}>
+            <FieldLabel htmlFor={`${formId}-label`}>Address label</FieldLabel>
+            <Input
+              ref={labelRef}
+              id={`${formId}-label`}
+              required
+              className="min-h-11 sm:min-h-9"
+              maxLength={60}
+              placeholder="Home"
+              aria-invalid={Boolean(fieldErrors.label)}
+              aria-describedby={fieldErrors.label ? errorId('label') : undefined}
+              disabled={mutation.isPending}
+              value={label}
+              onChange={(event) => {
+                setLabel(event.target.value);
+                clearFieldError('label');
+              }}
+            />
+            {fieldErrors.label ? (
+              <FieldError id={errorId('label')} className="text-xs text-destructive">
+                {fieldErrors.label}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors.recipientName)}>
+            <FieldLabel htmlFor={`${formId}-recipientName`}>Recipient name</FieldLabel>
+            <Input
+              ref={recipientNameRef}
+              id={`${formId}-recipientName`}
+              required
+              className="min-h-11 sm:min-h-9"
+              autoComplete="name"
+              maxLength={120}
+              aria-invalid={Boolean(fieldErrors.recipientName)}
+              aria-describedby={fieldErrors.recipientName ? errorId('recipientName') : undefined}
+              disabled={mutation.isPending}
+              value={recipientName}
+              onChange={(event) => {
+                setRecipientName(event.target.value);
+                clearFieldError('recipientName');
+              }}
+            />
+            {fieldErrors.recipientName ? (
+              <FieldError id={errorId('recipientName')} className="text-xs text-destructive">
+                {fieldErrors.recipientName}
+              </FieldError>
+            ) : null}
+          </Field>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-recipientName`}>Recipient name</Label>
-          <Input
-            ref={recipientNameRef}
-            id={`${formId}-recipientName`}
-            required
-            className="min-h-11 sm:min-h-9"
-            autoComplete="name"
-            maxLength={120}
-            aria-invalid={Boolean(fieldErrors.recipientName)}
-            aria-describedby={fieldErrors.recipientName ? errorId('recipientName') : undefined}
-            disabled={mutation.isPending}
-            value={recipientName}
-            onChange={(event) => {
-              setRecipientName(event.target.value);
-              clearFieldError('recipientName');
-            }}
-          />
-          {fieldErrors.recipientName ? (
-            <p id={errorId('recipientName')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.recipientName}
-            </p>
-          ) : null}
-        </div>
-      </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-recipientPhone`}>Recipient phone</Label>
-        <Input
-          ref={recipientPhoneRef}
-          id={`${formId}-recipientPhone`}
-          required
-          className="min-h-11 sm:min-h-9"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          aria-invalid={Boolean(fieldErrors.recipientPhone)}
-          aria-describedby={
-            fieldErrors.recipientPhone
-              ? `${formId}-phone-hint ${errorId('recipientPhone')}`
-              : `${formId}-phone-hint`
-          }
-          disabled={mutation.isPending}
-          value={recipientPhone}
-          onChange={(event) => {
-            setRecipientPhone(event.target.value);
-            clearFieldError('recipientPhone');
-          }}
-        />
-        <FieldDescription id={`${formId}-phone-hint`}>
-          Use an Ethiopian mobile number such as 0911223344. It is saved in international format.
-        </FieldDescription>
-        {fieldErrors.recipientPhone ? (
-          <p id={errorId('recipientPhone')} role="alert" className="text-xs text-destructive">
-            {fieldErrors.recipientPhone}
-          </p>
+        <Field data-invalid={Boolean(fieldErrors.recipientPhone)}>
+          <FieldLabel htmlFor={`${formId}-recipientPhone`}>Recipient phone</FieldLabel>
+          <Input
+            ref={recipientPhoneRef}
+            id={`${formId}-recipientPhone`}
+            required
+            className="min-h-11 sm:min-h-9"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            aria-invalid={Boolean(fieldErrors.recipientPhone)}
+            aria-describedby={
+              fieldErrors.recipientPhone
+                ? `${formId}-phone-hint ${errorId('recipientPhone')}`
+                : `${formId}-phone-hint`
+            }
+            disabled={mutation.isPending}
+            value={recipientPhone}
+            onChange={(event) => {
+              setRecipientPhone(event.target.value);
+              clearFieldError('recipientPhone');
+            }}
+          />
+          <FieldDescription id={`${formId}-phone-hint`}>
+            Use an Ethiopian mobile number such as 0911223344. It is saved in international format.
+          </FieldDescription>
+          {fieldErrors.recipientPhone ? (
+            <FieldError id={errorId('recipientPhone')} className="text-xs text-destructive">
+              {fieldErrors.recipientPhone}
+            </FieldError>
+          ) : null}
+        </Field>
+
+        <Field data-invalid={Boolean(fieldErrors.street)}>
+          <FieldLabel htmlFor={`${formId}-street`}>Street address</FieldLabel>
+          <Input
+            ref={streetRef}
+            id={`${formId}-street`}
+            required
+            className="min-h-11 sm:min-h-9"
+            autoComplete="street-address"
+            maxLength={200}
+            aria-invalid={Boolean(fieldErrors.street)}
+            aria-describedby={fieldErrors.street ? errorId('street') : undefined}
+            disabled={mutation.isPending}
+            value={street}
+            onChange={(event) => {
+              setStreet(event.target.value);
+              clearFieldError('street');
+            }}
+          />
+          {fieldErrors.street ? (
+            <FieldError id={errorId('street')} className="text-xs text-destructive">
+              {fieldErrors.street}
+            </FieldError>
+          ) : null}
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field data-invalid={Boolean(fieldErrors.city)}>
+            <FieldLabel htmlFor={`${formId}-city`}>City</FieldLabel>
+            <Input
+              ref={cityRef}
+              id={`${formId}-city`}
+              required
+              className="min-h-11 sm:min-h-9"
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.city)}
+              aria-describedby={fieldErrors.city ? errorId('city') : undefined}
+              disabled={mutation.isPending}
+              value={city}
+              onChange={(event) => {
+                setCity(event.target.value);
+                clearFieldError('city');
+              }}
+            />
+            {fieldErrors.city ? (
+              <FieldError id={errorId('city')} className="text-xs text-destructive">
+                {fieldErrors.city}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors.state)}>
+            <FieldLabel htmlFor={`${formId}-state`}>State or region</FieldLabel>
+            <Input
+              ref={stateRef}
+              id={`${formId}-state`}
+              required
+              className="min-h-11 sm:min-h-9"
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.state)}
+              aria-describedby={fieldErrors.state ? errorId('state') : undefined}
+              disabled={mutation.isPending}
+              value={state}
+              onChange={(event) => {
+                setState(event.target.value);
+                clearFieldError('state');
+              }}
+            />
+            {fieldErrors.state ? (
+              <FieldError id={errorId('state')} className="text-xs text-destructive">
+                {fieldErrors.state}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors.subCity)}>
+            <FieldLabel htmlFor={`${formId}-subCity`}>Sub-city</FieldLabel>
+            <Input
+              ref={subCityRef}
+              id={`${formId}-subCity`}
+              className="min-h-11 sm:min-h-9"
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.subCity)}
+              aria-describedby={fieldErrors.subCity ? errorId('subCity') : undefined}
+              disabled={mutation.isPending}
+              value={subCity}
+              onChange={(event) => {
+                setSubCity(event.target.value);
+                clearFieldError('subCity');
+              }}
+            />
+            {fieldErrors.subCity ? (
+              <FieldError id={errorId('subCity')} className="text-xs text-destructive">
+                {fieldErrors.subCity}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors.woreda)}>
+            <FieldLabel htmlFor={`${formId}-woreda`}>Woreda</FieldLabel>
+            <Input
+              ref={woredaRef}
+              id={`${formId}-woreda`}
+              className="min-h-11 sm:min-h-9"
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.woreda)}
+              aria-describedby={fieldErrors.woreda ? errorId('woreda') : undefined}
+              disabled={mutation.isPending}
+              value={woreda}
+              onChange={(event) => {
+                setWoreda(event.target.value);
+                clearFieldError('woreda');
+              }}
+            />
+            {fieldErrors.woreda ? (
+              <FieldError id={errorId('woreda')} className="text-xs text-destructive">
+                {fieldErrors.woreda}
+              </FieldError>
+            ) : null}
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${formId}-country`}>Country</FieldLabel>
+            <Input
+              id={`${formId}-country`}
+              className="min-h-11 sm:min-h-9"
+              value="Ethiopia"
+              readOnly
+              disabled={mutation.isPending}
+            />
+          </Field>
+        </div>
+
+        <Field data-invalid={Boolean(fieldErrors.deliveryNotes)}>
+          <FieldLabel htmlFor={`${formId}-deliveryNotes`}>Delivery notes (optional)</FieldLabel>
+          <Textarea
+            ref={deliveryNotesRef}
+            id={`${formId}-deliveryNotes`}
+            rows={3}
+            maxLength={500}
+            aria-invalid={Boolean(fieldErrors.deliveryNotes)}
+            aria-describedby={fieldErrors.deliveryNotes ? errorId('deliveryNotes') : undefined}
+            disabled={mutation.isPending}
+            value={deliveryNotes}
+            onChange={(event) => {
+              setDeliveryNotes(event.target.value);
+              clearFieldError('deliveryNotes');
+            }}
+            className="min-h-20 bg-transparent text-sm"
+            placeholder="Landmark, gate instructions, or preferred delivery time"
+          />
+          {fieldErrors.deliveryNotes ? (
+            <FieldError id={errorId('deliveryNotes')} className="text-xs text-destructive">
+              {fieldErrors.deliveryNotes}
+            </FieldError>
+          ) : null}
+        </Field>
+
+        {mutation.error ? (
+          <FieldError className="text-sm text-destructive">
+            {addressErrorMessage(mutation.error)}
+          </FieldError>
         ) : null}
-      </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-street`}>Street address</Label>
-        <Input
-          ref={streetRef}
-          id={`${formId}-street`}
-          required
-          className="min-h-11 sm:min-h-9"
-          autoComplete="street-address"
-          maxLength={200}
-          aria-invalid={Boolean(fieldErrors.street)}
-          aria-describedby={fieldErrors.street ? errorId('street') : undefined}
-          disabled={mutation.isPending}
-          value={street}
-          onChange={(event) => {
-            setStreet(event.target.value);
-            clearFieldError('street');
-          }}
-        />
-        {fieldErrors.street ? (
-          <p id={errorId('street')} role="alert" className="text-xs text-destructive">
-            {fieldErrors.street}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-city`}>City</Label>
-          <Input
-            ref={cityRef}
-            id={`${formId}-city`}
-            required
-            className="min-h-11 sm:min-h-9"
-            maxLength={100}
-            aria-invalid={Boolean(fieldErrors.city)}
-            aria-describedby={fieldErrors.city ? errorId('city') : undefined}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
             disabled={mutation.isPending}
-            value={city}
-            onChange={(event) => {
-              setCity(event.target.value);
-              clearFieldError('city');
-            }}
-          />
-          {fieldErrors.city ? (
-            <p id={errorId('city')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.city}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-state`}>State or region</Label>
-          <Input
-            ref={stateRef}
-            id={`${formId}-state`}
-            required
-            className="min-h-11 sm:min-h-9"
-            maxLength={100}
-            aria-invalid={Boolean(fieldErrors.state)}
-            aria-describedby={fieldErrors.state ? errorId('state') : undefined}
+            className="min-h-11 sm:min-h-10"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
             disabled={mutation.isPending}
-            value={state}
-            onChange={(event) => {
-              setState(event.target.value);
-              clearFieldError('state');
-            }}
-          />
-          {fieldErrors.state ? (
-            <p id={errorId('state')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.state}
-            </p>
-          ) : null}
+            aria-busy={mutation.isPending}
+            className="min-h-11 sm:min-h-10"
+          >
+            {mutation.isPending ? (
+              <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+            ) : null}
+            <span role="status">
+              {mutation.isPending
+                ? editing
+                  ? 'Saving address…'
+                  : 'Adding address…'
+                : editing
+                  ? 'Save address'
+                  : 'Add address'}
+            </span>
+          </Button>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-subCity`}>Sub-city</Label>
-          <Input
-            ref={subCityRef}
-            id={`${formId}-subCity`}
-            className="min-h-11 sm:min-h-9"
-            maxLength={100}
-            aria-invalid={Boolean(fieldErrors.subCity)}
-            aria-describedby={fieldErrors.subCity ? errorId('subCity') : undefined}
-            disabled={mutation.isPending}
-            value={subCity}
-            onChange={(event) => {
-              setSubCity(event.target.value);
-              clearFieldError('subCity');
-            }}
-          />
-          {fieldErrors.subCity ? (
-            <p id={errorId('subCity')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.subCity}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-woreda`}>Woreda</Label>
-          <Input
-            ref={woredaRef}
-            id={`${formId}-woreda`}
-            className="min-h-11 sm:min-h-9"
-            maxLength={100}
-            aria-invalid={Boolean(fieldErrors.woreda)}
-            aria-describedby={fieldErrors.woreda ? errorId('woreda') : undefined}
-            disabled={mutation.isPending}
-            value={woreda}
-            onChange={(event) => {
-              setWoreda(event.target.value);
-              clearFieldError('woreda');
-            }}
-          />
-          {fieldErrors.woreda ? (
-            <p id={errorId('woreda')} role="alert" className="text-xs text-destructive">
-              {fieldErrors.woreda}
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-country`}>Country</Label>
-          <Input
-            id={`${formId}-country`}
-            className="min-h-11 sm:min-h-9"
-            value="Ethiopia"
-            readOnly
-            disabled={mutation.isPending}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-deliveryNotes`}>Delivery notes (optional)</Label>
-        <Textarea
-          ref={deliveryNotesRef}
-          id={`${formId}-deliveryNotes`}
-          rows={3}
-          maxLength={500}
-          aria-invalid={Boolean(fieldErrors.deliveryNotes)}
-          aria-describedby={fieldErrors.deliveryNotes ? errorId('deliveryNotes') : undefined}
-          disabled={mutation.isPending}
-          value={deliveryNotes}
-          onChange={(event) => {
-            setDeliveryNotes(event.target.value);
-            clearFieldError('deliveryNotes');
-          }}
-          className="min-h-20 bg-transparent text-sm"
-          placeholder="Landmark, gate instructions, or preferred delivery time"
-        />
-        {fieldErrors.deliveryNotes ? (
-          <p id={errorId('deliveryNotes')} role="alert" className="text-xs text-destructive">
-            {fieldErrors.deliveryNotes}
-          </p>
-        ) : null}
-      </div>
-
-      {mutation.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {addressErrorMessage(mutation.error)}
-        </p>
-      ) : null}
-
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={mutation.isPending}
-          className="min-h-11 sm:min-h-10"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={mutation.isPending}
-          aria-busy={mutation.isPending}
-          className="min-h-11 sm:min-h-10"
-        >
-          {mutation.isPending ? (
-            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-          ) : null}
-          <span role="status">
-            {mutation.isPending
-              ? editing
-                ? 'Saving address…'
-                : 'Adding address…'
-              : editing
-                ? 'Save address'
-                : 'Add address'}
-          </span>
-        </Button>
-      </div>
+      </FieldGroup>
     </form>
   );
 }

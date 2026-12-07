@@ -143,7 +143,11 @@ describe('guest conversion client', () => {
     ).toBe('forbidden');
     expect(
       classifyGuestOrderClaimError(
-        new ApiError({ status: 401, code: 'UNAUTHORIZED', message: 'Invalid or expired cart session' }),
+        new ApiError({
+          status: 401,
+          code: 'UNAUTHORIZED',
+          message: 'Invalid or expired cart session',
+        }),
       ),
     ).toBe('invalid-token');
     expect(
@@ -162,8 +166,6 @@ describe('guest conversion client', () => {
       ),
     ).toBe('unavailable');
   });
-
-
 
   it('does not depend on human-readable message text when machine-readable reasons are present', () => {
     expect(
@@ -202,7 +204,9 @@ describe('guest conversion client', () => {
     const mock = vi
       .fn()
       .mockImplementation(() =>
-        Promise.resolve(jsonResponse(200, claimBody({ claimedOrderCount: 100, remainingEligibleCount: 500 }))),
+        Promise.resolve(
+          jsonResponse(200, claimBody({ claimedOrderCount: 100, remainingEligibleCount: 500 })),
+        ),
       );
     vi.stubGlobal('fetch', mock);
 
@@ -214,16 +218,19 @@ describe('guest conversion client', () => {
   });
 
   it('stops the loop defensively when an invocation claims nothing but remainder is reported', async () => {
-    const mock = vi
-      .fn()
-      .mockImplementation(() =>
-        Promise.resolve(
-          jsonResponse(
-            200,
-            claimBody({ status: 'noop', claimedOrderIds: [], claimedOrderCount: 0, remainingEligibleCount: 5 }),
-          ),
+    const mock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse(
+          200,
+          claimBody({
+            status: 'noop',
+            claimedOrderIds: [],
+            claimedOrderCount: 0,
+            remainingEligibleCount: 5,
+          }),
         ),
-      );
+      ),
+    );
     vi.stubGlobal('fetch', mock);
 
     const outcome = await claimGuestOrdersBounded('guest-token-1');

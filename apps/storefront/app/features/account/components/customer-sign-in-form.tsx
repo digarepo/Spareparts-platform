@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, Input, Label } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
 import { CustomerMfaRequiredError } from '../../../lib/auth/customer-auth';
@@ -78,88 +80,86 @@ export function CustomerSignInForm({ next }: { next: string }) {
       onSubmit={onSubmit}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-email`}>Email</Label>
-        <Input
-          ref={emailRef}
-          id={`${formId}-email`}
-          className="min-h-11 sm:min-h-9"
-          type="email"
-          spellCheck={false}
-          autoComplete="email"
-          inputMode="email"
-          aria-invalid={Boolean(fieldErrors.email)}
-          aria-describedby={fieldErrors.email ? emailErrorId : undefined}
-          disabled={pending}
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
-          }}
-        />
-        {fieldErrors.email ? (
-          <p id={emailErrorId} role="alert" className="text-xs text-destructive">
-            {fieldErrors.email}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${formId}-password`}>Password</Label>
-        <div className="relative">
+      <FieldGroup>
+        <Field data-invalid={Boolean(fieldErrors.email)}>
+          <FieldLabel htmlFor={`${formId}-email`}>Email</FieldLabel>
           <Input
-            ref={passwordRef}
-            id={`${formId}-password`}
-            className="min-h-11 pr-11 sm:min-h-9"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={fieldErrors.password ? passwordErrorId : undefined}
+            ref={emailRef}
+            id={`${formId}-email`}
+            className="min-h-11 sm:min-h-9"
+            type="email"
+            spellCheck={false}
+            autoComplete="email"
+            inputMode="email"
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? emailErrorId : undefined}
             disabled={pending}
-            value={password}
+            value={email}
             onChange={(event) => {
-              setPassword(event.target.value);
-              if (fieldErrors.password) {
-                setFieldErrors((prev) => ({ ...prev, password: undefined }));
-              }
+              setEmail(event.target.value);
+              if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
             }}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword((current) => !current)}
-            className="absolute right-1 top-1/2 -translate-y-1/2"
-          >
-            {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </Button>
-        </div>
-        {fieldErrors.password ? (
-          <p id={passwordErrorId} role="alert" className="text-xs text-destructive">
-            {fieldErrors.password}
-          </p>
-        ) : null}
-      </div>
+          {fieldErrors.email ? (
+            <FieldError id={emailErrorId} className="text-xs">
+              {fieldErrors.email}
+            </FieldError>
+          ) : null}
+        </Field>
 
-      {errorMessage ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
+        <Field data-invalid={Boolean(fieldErrors.password)}>
+          <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+          <div className="relative">
+            <Input
+              ref={passwordRef}
+              id={`${formId}-password`}
+              className="min-h-11 pr-11 sm:min-h-9"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? passwordErrorId : undefined}
+              disabled={pending}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((current) => !current)}
+              className="absolute right-1 top-1/2 -translate-y-1/2"
+            >
+              {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </Button>
+          </div>
+          {fieldErrors.password ? (
+            <FieldError id={passwordErrorId} className="text-xs">
+              {fieldErrors.password}
+            </FieldError>
+          ) : null}
+        </Field>
 
-      <Button
-        type="submit"
-        disabled={pending}
-        aria-busy={pending}
-        className="mt-1 min-h-11 sm:min-h-10"
-      >
-        {pending ? (
-          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-        ) : null}
-        <span role="status">{pending ? 'Signing in…' : 'Sign in'}</span>
-      </Button>
+        {errorMessage ? <FieldError className="text-sm">{errorMessage}</FieldError> : null}
+
+        <Button
+          type="submit"
+          disabled={pending}
+          aria-busy={pending}
+          className="mt-1 min-h-11 sm:min-h-10"
+        >
+          {pending ? (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span>{pending ? 'Signing in…' : 'Sign in'}</span>
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

@@ -9,7 +9,9 @@ import {
 
 import type { Route } from './+types/root';
 import './app.css';
-import { ThemeProvider, Toaster, UIConfigProvider } from '@spareparts/ui';
+import { Toaster } from '@spareparts/ui/components/ui/sonner';
+import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
+import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { StorefrontQueryProvider } from './lib/query';
 import { CustomerProvider } from './lib/auth/customer-context';
 import { CartProvider } from './lib/cart';

@@ -187,7 +187,11 @@ describe('customer authentication client (cookie transport)', () => {
 
   it('fails closed when login resolves to an MFA challenge', async () => {
     const mock = fetchMock().mockResolvedValue(
-      jsonResponse(200, { mfaRequired: true, mfaTicket: `ticket-${'t'.repeat(48)}`, expiresIn: 300 }),
+      jsonResponse(200, {
+        mfaRequired: true,
+        mfaTicket: `ticket-${'t'.repeat(48)}`,
+        expiresIn: 300,
+      }),
     );
 
     await expect(loginCustomer('buyer@example.com', 'password-123')).rejects.toMatchObject({

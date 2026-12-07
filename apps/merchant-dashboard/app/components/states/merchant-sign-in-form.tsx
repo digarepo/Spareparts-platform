@@ -4,13 +4,19 @@ import { z } from 'zod';
 
 import { AuthResponseSchema, LoginResponseSchema } from '@spareparts/contracts/iam';
 
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
-import { Label } from '@spareparts/ui/components/ui/label';
 
 import { apiClient, ApiError, ContractValidationError } from '../../lib/api';
 import { useMerchantAuth } from '../../lib/auth/merchant-auth-context';
 import { storeAuthTokens } from '../../lib/auth/session-storage';
-import { MerchantButton } from '@/components/page';
+import { MerchantButton } from '@/components/page/merchant-button';
 
 const signInSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')),
@@ -134,142 +140,158 @@ export function MerchantSignInForm({ developmentAction }: { developmentAction?: 
 
   if (mfaTicket) {
     return (
-      <form noValidate onSubmit={onMfaSubmit} className="w-full space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor={`${formId}-mfa`}>Verification code</Label>
-          <Input
-            ref={mfaCodeRef}
-            id={`${formId}-mfa`}
-            name="mfa-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-required="true"
-            disabled={pending}
-            value={mfaCode}
-            onChange={(event) => {
-              setMfaCode(event.target.value);
-              setErrorMessage(undefined);
-            }}
-            className="min-h-11 text-base tracking-[0.35em] sm:text-sm"
-            placeholder="000000"
-          />
-          <p className="text-xs leading-5 text-muted-foreground">
-            Enter the 6-digit code from your authenticator app, or a recovery code.
-          </p>
-        </div>
-        {errorMessage ? (
-          <p role="alert" className="text-xs leading-5 text-destructive">
-            {errorMessage}
-          </p>
-        ) : null}
-        <div className="flex flex-col gap-3">
-          <MerchantButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
-            {pending ? (
-              <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-            ) : null}
-            <span role="status">{pending ? 'Verifying…' : 'Verify and sign in'}</span>
-          </MerchantButton>
-          <MerchantButton type="button" variant="ghost" disabled={pending} onClick={() => {
-              setMfaTicket(undefined);
-              setMfaCode('');
-              setErrorMessage(undefined);
-            }}
-            className="min-h-11 w-full"
-          >
-            Back to sign in
-          </MerchantButton>
-        </div>
+      <form noValidate onSubmit={onMfaSubmit} className="w-full">
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor={`${formId}-mfa`}>Verification code</FieldLabel>
+            <Input
+              ref={mfaCodeRef}
+              id={`${formId}-mfa`}
+              name="mfa-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-required="true"
+              disabled={pending}
+              value={mfaCode}
+              onChange={(event) => {
+                setMfaCode(event.target.value);
+                setErrorMessage(undefined);
+              }}
+              className="min-h-11 text-base tracking-[0.35em] sm:text-sm"
+              placeholder="000000"
+            />
+            <FieldDescription>
+              Enter the 6-digit code from your authenticator app, or a recovery code.
+            </FieldDescription>
+          </Field>
+          {errorMessage ? (
+            <FieldError className="text-xs leading-5">{errorMessage}</FieldError>
+          ) : null}
+          <div className="flex flex-col gap-3">
+            <MerchantButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
+              {pending ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : null}
+              <span>{pending ? 'Verifying…' : 'Verify and sign in'}</span>
+            </MerchantButton>
+            <MerchantButton
+              type="button"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setMfaTicket(undefined);
+                setMfaCode('');
+                setErrorMessage(undefined);
+              }}
+              className="min-h-11 w-full"
+            >
+              Back to sign in
+            </MerchantButton>
+          </div>
+        </FieldGroup>
       </form>
     );
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="w-full space-y-4">
-      <div className="grid gap-4">
-        <div className="space-y-2">
-          <Label htmlFor={`${formId}-email`}>Work email</Label>
-          <Input
-            id={`${formId}-email`}
-            name="email"
-            type="email"
-            autoCapitalize="none"
-            autoComplete="username"
-            autoCorrect="off"
-            inputMode="email"
-            spellCheck={false}
-            ref={emailRef}
-            aria-required="true"
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
-            disabled={pending}
-            value={email}
-            onBlur={() => validateField('email', email)}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setErrorMessage(undefined);
-              if (fieldErrors.email) validateField('email', event.target.value);
-            }}
-            className="min-h-11 text-base sm:text-sm"
-          />
-          {fieldErrors.email ? (
-            <p id={`${formId}-email-error`} role="alert" className="text-xs text-destructive">
-              {fieldErrors.email}
-            </p>
-          ) : null}
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${formId}-password`}>Password</Label>
-          <div className="relative">
+    <form noValidate onSubmit={onSubmit} className="w-full">
+      <FieldGroup>
+        <div className="grid gap-4">
+          <Field data-invalid={Boolean(fieldErrors.email)}>
+            <FieldLabel htmlFor={`${formId}-email`}>Work email</FieldLabel>
             <Input
-              ref={passwordRef}
-              id={`${formId}-password`}
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
+              id={`${formId}-email`}
+              name="email"
+              type="email"
+              autoCapitalize="none"
+              autoComplete="username"
+              autoCorrect="off"
+              inputMode="email"
+              spellCheck={false}
+              ref={emailRef}
               aria-required="true"
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
               disabled={pending}
-              value={password}
-              onBlur={() => validateField('password', password)}
+              value={email}
+              onBlur={() => validateField('email', email)}
               onChange={(event) => {
-                setPassword(event.target.value);
+                setEmail(event.target.value);
                 setErrorMessage(undefined);
-                if (fieldErrors.password) validateField('password', event.target.value);
+                if (fieldErrors.email) validateField('email', event.target.value);
               }}
-              className="min-h-11 pr-12 text-base sm:text-sm"
+              className="min-h-11 text-base sm:text-sm"
             />
-            <MerchantButton type="button" variant="ghost" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} aria-controls={`${formId}-password`} onClick={() => setShowPassword((previous) => !previous)}
-              className="absolute inset-y-0 right-0 h-11 w-11"
-            >
-              {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            </MerchantButton>
-          </div>
-          {fieldErrors.password ? (
-            <p id={`${formId}-password-error`} role="alert" className="text-xs text-destructive">
-              {fieldErrors.password}
-            </p>
-          ) : null}
+            {fieldErrors.email ? (
+              <FieldError id={`${formId}-email-error`} className="text-xs">
+                {fieldErrors.email}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors.password)}>
+            <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+            <div className="relative">
+              <Input
+                ref={passwordRef}
+                id={`${formId}-password`}
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                aria-required="true"
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
+                disabled={pending}
+                value={password}
+                onBlur={() => validateField('password', password)}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setErrorMessage(undefined);
+                  if (fieldErrors.password) validateField('password', event.target.value);
+                }}
+                className="min-h-11 pr-12 text-base sm:text-sm"
+              />
+              <MerchantButton
+                type="button"
+                variant="ghost"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                aria-controls={`${formId}-password`}
+                onClick={() => setShowPassword((previous) => !previous)}
+                className="absolute inset-y-0 right-0 h-11 w-11"
+              >
+                {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              </MerchantButton>
+            </div>
+            {fieldErrors.password ? (
+              <FieldError id={`${formId}-password-error`} className="text-xs">
+                {fieldErrors.password}
+              </FieldError>
+            ) : null}
+          </Field>
         </div>
-      </div>
 
-      {errorMessage ? (
-        <p role="alert" className="text-xs leading-5 text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
+        {errorMessage ? (
+          <FieldError className="text-xs leading-5">{errorMessage}</FieldError>
+        ) : null}
 
-      <div className="flex flex-col gap-3">
-        <MerchantButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
-          {pending ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-          ) : null}
-          <span role="status">{pending ? 'Signing in…' : 'Sign in'}</span>
-        </MerchantButton>
-        {developmentAction}
-      </div>
+        <div className="flex flex-col gap-3">
+          <MerchantButton type="submit" disabled={pending} aria-busy={pending} className="w-full">
+            {pending ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="animate-spin motion-reduce:animate-none"
+              />
+            ) : null}
+            <span>{pending ? 'Signing in…' : 'Sign in'}</span>
+          </MerchantButton>
+          {developmentAction}
+        </div>
+      </FieldGroup>
     </form>
   );
 }

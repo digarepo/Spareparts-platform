@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { toast } from '@spareparts/ui';
+import { toast } from '@spareparts/ui/components/ui/sonner';
 
 import { useCustomer } from '../auth/customer-context';
 import { useCart, type AbsorbableServerLine } from '../cart/cart-context';

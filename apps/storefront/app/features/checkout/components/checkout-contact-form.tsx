@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { FieldDescription, Input, Label } from '@spareparts/ui';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
 
 /**
@@ -37,12 +45,12 @@ export function CheckoutContactForm({
       ? 'Enter a valid email address.'
       : undefined;
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <legend className="text-sm font-semibold text-foreground">Contact</legend>
+    <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <FieldLegend className="text-sm font-semibold text-foreground">Contact</FieldLegend>
       <p className="text-xs text-muted-foreground">We'll use this to reach you about your order.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="fullName">Full name</Label>
+        <Field>
+          <FieldLabel htmlFor="fullName">Full name</FieldLabel>
           <Input
             id="fullName"
             required
@@ -51,9 +59,9 @@ export function CheckoutContactForm({
             value={values.fullName}
             onChange={(e) => onChange({ fullName: e.target.value })}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="phone">Phone</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="phone">Phone</FieldLabel>
           <Input
             id="phone"
             required
@@ -67,16 +75,16 @@ export function CheckoutContactForm({
             onChange={(e) => onChange({ phone: e.target.value })}
           />
           {phoneError ? (
-            <p id="phone-error" role="alert" className="text-xs text-destructive">
+            <FieldError id="phone-error" className="text-xs text-destructive">
               {phoneError}
-            </p>
+            </FieldError>
           ) : (
             <FieldDescription id="phone-hint">E.g. 0911223344 or +251911223344.</FieldDescription>
           )}
-        </div>
+        </Field>
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="email">Email</Label>
+      <Field>
+        <FieldLabel htmlFor="email">Email</FieldLabel>
         <Input
           id="email"
           type="email"
@@ -92,11 +100,11 @@ export function CheckoutContactForm({
           className="min-h-11 sm:min-h-9"
         />
         {emailError && (
-          <p id="email-error" role="alert" className="text-xs text-destructive">
+          <FieldError id="email-error" className="text-xs text-destructive">
             {emailError}
-          </p>
+          </FieldError>
         )}
-      </div>
-    </fieldset>
+      </Field>
+    </FieldSet>
   );
 }

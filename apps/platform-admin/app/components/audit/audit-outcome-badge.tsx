@@ -1,4 +1,4 @@
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { formatAuditOutcomeLabel, getAuditOutcomeTone, type AuditOutcomeTone } from '@/lib/audit';
 

@@ -57,7 +57,10 @@ describe('restrictive fitment search wiring', () => {
           pagination: { page: 1, limit: 24, total: 0, totalPages: 0 },
         });
       }
-      return jsonResponse(200, { products: [], pagination: { page: 0, limit: 50, total: 0, totalPages: 0 } });
+      return jsonResponse(200, {
+        products: [],
+        pagination: { page: 0, limit: 50, total: 0, totalPages: 0 },
+      });
     });
 
     const options = searchResultsQueryOptions(undefined, {
@@ -153,7 +156,10 @@ describe('VehicleFitRelatedItems', () => {
 
   it('renders declared-fit siblings hydrated from the authoritative catalog', async () => {
     writeVehicleSelection(selection);
-    mockFitAndHydration(['prod-a', 'prod-b'], [product('prod-a', 'Oil filter'), product('prod-b', 'Brake pads')]);
+    mockFitAndHydration(
+      ['prod-a', 'prod-b'],
+      [product('prod-a', 'Oil filter'), product('prod-b', 'Brake pads')],
+    );
     await renderSection();
     expect(container.textContent).toContain('Other parts for your vehicle');
     expect(container.textContent).toContain('Oil filter');

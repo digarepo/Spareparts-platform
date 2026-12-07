@@ -11,11 +11,7 @@ import type { MerchantAccessRequirement } from '../auth/route-access';
 import { can } from '../auth/permissions';
 import type { MerchantResource } from '../auth/permissions';
 
-export type MerchantNavigationSectionId =
-  | 'overview'
-  | 'sell'
-  | 'operations'
-  | 'store';
+export type MerchantNavigationSectionId = 'overview' | 'sell' | 'operations' | 'store';
 
 export interface MerchantNavigationSection {
   readonly id: MerchantNavigationSectionId;
@@ -107,9 +103,7 @@ export const MERCHANT_ROUTES: readonly MerchantRouteDefinition[] = [
     resource: 'dashboard',
     access: { action: 'view', resource: 'dashboard' },
     navigation: true,
-    features: [
-      { id: 'store-snapshot', label: 'Store snapshot', kind: 'observability' },
-    ],
+    features: [{ id: 'store-snapshot', label: 'Store snapshot', kind: 'observability' }],
   },
   {
     kind: 'page',
@@ -121,9 +115,7 @@ export const MERCHANT_ROUTES: readonly MerchantRouteDefinition[] = [
     resource: 'catalog',
     access: { action: 'view', resource: 'catalog' },
     navigation: true,
-    features: [
-      { id: 'products-directory', label: 'Products directory', kind: 'read' },
-    ],
+    features: [{ id: 'products-directory', label: 'Products directory', kind: 'read' }],
   },
   {
     kind: 'page',
@@ -331,7 +323,9 @@ function matchesRoutePath(pattern: string, pathname: string): boolean {
   );
 }
 
-export function isMerchantPageRoute(route: MerchantRouteDefinition): route is MerchantPageRouteDefinition {
+export function isMerchantPageRoute(
+  route: MerchantRouteDefinition,
+): route is MerchantPageRouteDefinition {
   return route.kind === 'page';
 }
 
@@ -370,7 +364,8 @@ export function getMerchantPageRouteById(
   routeId: MerchantPageRouteDefinition['id'],
 ): MerchantPageRouteDefinition | undefined {
   return MERCHANT_ROUTES.find(
-    (route): route is MerchantPageRouteDefinition => isMerchantPageRoute(route) && route.id === routeId,
+    (route): route is MerchantPageRouteDefinition =>
+      isMerchantPageRoute(route) && route.id === routeId,
   );
 }
 

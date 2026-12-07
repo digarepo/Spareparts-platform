@@ -7,7 +7,14 @@ import {
   type SearchConfigurationList,
   type SearchIndexStatus,
 } from '@spareparts/contracts/search';
-import { FieldDescription, Input, Label, Textarea } from '@spareparts/ui';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 import { GovernanceActionDialog, type GovernanceActionOutcome } from './governance';
 import { rebuildSearch, saveSearchConfiguration } from '../lib/search-governance';
 import { adminQueryKeys } from '../lib/query/keys';
@@ -154,8 +161,8 @@ export function SearchGovernanceAction({
         ? `${id}-${name}-help`
         : undefined;
     return (
-      <div className="space-y-2" key={name}>
-        <Label htmlFor={`${id}-${name}`}>{label}</Label>
+      <Field>
+        <FieldLabel htmlFor={`${id}-${name}`}>{label}</FieldLabel>
         <Control
           id={`${id}-${name}`}
           value={value}
@@ -174,11 +181,11 @@ export function SearchGovernanceAction({
           autoComplete="off"
         />
         {errors[name] ? (
-          <p id={`${id}-${name}-error`} className="text-xs text-destructive" role="alert">
+          <FieldError id={`${id}-${name}-error`} className="text-xs text-destructive">
             {errors[name]}
-          </p>
+          </FieldError>
         ) : null}
-      </div>
+      </Field>
     );
   };
   return (
@@ -262,9 +269,9 @@ export function SearchGovernanceAction({
               )}
             </div>
             {errors.weights ? (
-              <p id={`${id}-weights-error`} className="text-xs text-destructive" role="alert">
+              <FieldError id={`${id}-weights-error`} className="text-xs text-destructive">
                 {errors.weights}
-              </p>
+              </FieldError>
             ) : null}
           </>
         ) : null}

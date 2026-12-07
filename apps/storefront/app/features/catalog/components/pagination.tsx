@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router';
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 /** URL-backed pagination for catalog result pages. */
 export function Pagination({

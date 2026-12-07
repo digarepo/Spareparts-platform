@@ -10,8 +10,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Download, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import {
-  ActivityTimestamp,
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -19,18 +19,27 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
-  DateTimeRangePicker,
-  Input,
-  Label,
+} from '@spareparts/ui/components/ui/alert-dialog';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { type DateRange } from '@spareparts/ui/components/ui/date-range-picker';
+import { DateTimeRangePicker } from '@spareparts/ui/components/ui/date-time-range-picker';
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-  type DateRange,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import type { AdminAuditFilters, AdminAuditSource } from '@spareparts/contracts/admin';
 import type { Route } from './+types/audit';
 import {
@@ -38,8 +47,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { GovernanceActionDialog } from '../components/governance/governance-action-dialog';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
@@ -93,7 +104,9 @@ function errorView(error: unknown, retry: () => void) {
       <p className="text-sm font-medium">{view.title}</p>
       <p className="text-sm text-muted-foreground">{view.description}</p>
       {view.correlationId ? (
-        <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+        <p className="text-xs">
+          Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+        </p>
       ) : null}
       {view.retryable ? (
         <AdminButton className="mt-3" variant="outline" onClick={retry}>
@@ -200,7 +213,12 @@ export default function AuditRoute() {
         actions={
           !denied ? (
             <>
-              <AdminButton disabled={events.isFetching} onClick={refresh} type="button" variant="outline">
+              <AdminButton
+                disabled={events.isFetching}
+                onClick={refresh}
+                type="button"
+                variant="outline"
+              >
                 <RefreshCw
                   aria-hidden="true"
                   className={events.isFetching ? 'animate-spin' : undefined}
@@ -228,145 +246,149 @@ export default function AuditRoute() {
       <AdminSection title="Filters">
         <AdminCard title="Search filters">
           <form
-            className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end"
             onSubmit={(event) => {
               event.preventDefault();
               applyFilters();
             }}
           >
-            <fieldset className="min-w-0 sm:col-span-2 xl:w-80">
-              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
-                Time range
-              </legend>
-              <DateTimeRangePicker
-                aria-label="Time range"
-                className="h-11 sm:h-7"
-                onChange={(range) =>
-                  setDraft((current) => ({
-                    ...current,
-                    from: range?.from?.toISOString(),
-                    to: range?.to?.toISOString(),
-                  }))
-                }
-                placeholder="Select time range"
-                value={draftRange(draft)}
-              />
-            </fieldset>
-            <div className="min-w-0 xl:w-44">
-              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Source
-              </span>
-              <Select
-                value={draft.source ?? 'all'}
-                onValueChange={(value) =>
-                  setDraftField('source', value === 'all' ? undefined : value)
-                }
-              >
-                <SelectTrigger aria-label="Source" className="min-h-11 w-full sm:min-h-7">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All sources</SelectItem>
-                  {SOURCES.map((source) => (
-                    <SelectItem key={source.id} value={source.id}>
-                      {source.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="min-w-0 xl:w-52">
-              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Action
-              </span>
-              <Select
-                value={draft.action ?? 'all'}
-                onValueChange={(value) =>
-                  setDraftField('action', value === 'all' ? undefined : value)
-                }
-              >
-                <SelectTrigger aria-label="Action" className="min-h-11 w-full sm:min-h-7">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All actions</SelectItem>
-                  {(actions.data?.actions ?? [])
-                    .filter((entry) => !draft.source || entry.source === draft.source)
-                    .map((entry) => (
-                      <SelectItem key={`${entry.source}:${entry.action}`} value={entry.action}>
-                        {entry.action}
+            <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+              <FieldSet className="min-w-0 gap-1.5 sm:col-span-2 xl:w-80">
+                <FieldLegend variant="label" className="text-xs text-muted-foreground">
+                  Time range
+                </FieldLegend>
+                <DateTimeRangePicker
+                  aria-label="Time range"
+                  className="h-11 sm:h-7"
+                  onChange={(range) =>
+                    setDraft((current) => ({
+                      ...current,
+                      from: range?.from?.toISOString(),
+                      to: range?.to?.toISOString(),
+                    }))
+                  }
+                  placeholder="Select time range"
+                  value={draftRange(draft)}
+                />
+              </FieldSet>
+              <Field className="min-w-0 gap-1.5 xl:w-44">
+                <FieldLabel htmlFor="audit-source" className="text-xs text-muted-foreground">
+                  Source
+                </FieldLabel>
+                <Select
+                  value={draft.source ?? 'all'}
+                  onValueChange={(value) =>
+                    setDraftField('source', value === 'all' ? undefined : value)
+                  }
+                >
+                  <SelectTrigger
+                    id="audit-source"
+                    aria-label="Source"
+                    className="min-h-11 w-full sm:min-h-7"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All sources</SelectItem>
+                    {SOURCES.map((source) => (
+                      <SelectItem key={source.id} value={source.id}>
+                        {source.label}
                       </SelectItem>
                     ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="min-w-0 xl:w-36">
-              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Outcome
-              </span>
-              <Select
-                value={draft.outcome ?? 'all'}
-                onValueChange={(value) =>
-                  setDraftField('outcome', value === 'all' ? undefined : value)
-                }
-              >
-                <SelectTrigger aria-label="Outcome" className="min-h-11 w-full sm:min-h-7">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All outcomes</SelectItem>
-                  <SelectItem value="succeeded">Succeeded</SelectItem>
-                  <SelectItem value="failed">Failed</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="min-w-0 xl:w-52">
-              <Label
-                className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                htmlFor="audit-actor"
-              >
-                Actor
-              </Label>
-              <Input
-                className="h-11 sm:h-7"
-                id="audit-actor"
-                autoComplete="off"
-                placeholder="Exact account reference"
-                value={draft.actor ?? ''}
-                onChange={(event) => setDraftField('actor', event.target.value.trim())}
-              />
-            </div>
-            <div className="min-w-0 xl:w-52">
-              <Label
-                className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                htmlFor="audit-correlation"
-              >
-                Correlation reference
-              </Label>
-              <Input
-                className="h-11 sm:h-7"
-                id="audit-correlation"
-                autoComplete="off"
-                placeholder="Correlation or session reference"
-                value={draft.correlationId ?? ''}
-                onChange={(event) => setDraftField('correlationId', event.target.value.trim())}
-              />
-            </div>
-            <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-auto xl:ml-auto">
-              <AdminButton type="submit">
-                Apply filters
-              </AdminButton>
-              <AdminButton type="button" variant="ghost" onClick={clearFilters}>
-                Clear
-              </AdminButton>
-              {canAct ? (
-                <AdminButton type="button" variant="outline" onClick={() => setSaveOpen(true)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="min-w-0 gap-1.5 xl:w-52">
+                <FieldLabel htmlFor="audit-action" className="text-xs text-muted-foreground">
+                  Action
+                </FieldLabel>
+                <Select
+                  value={draft.action ?? 'all'}
+                  onValueChange={(value) =>
+                    setDraftField('action', value === 'all' ? undefined : value)
+                  }
                 >
-                  <Save aria-hidden="true" />
-                  Save view
+                  <SelectTrigger
+                    id="audit-action"
+                    aria-label="Action"
+                    className="min-h-11 w-full sm:min-h-7"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All actions</SelectItem>
+                    {(actions.data?.actions ?? [])
+                      .filter((entry) => !draft.source || entry.source === draft.source)
+                      .map((entry) => (
+                        <SelectItem key={`${entry.source}:${entry.action}`} value={entry.action}>
+                          {entry.action}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="min-w-0 gap-1.5 xl:w-36">
+                <FieldLabel htmlFor="audit-outcome" className="text-xs text-muted-foreground">
+                  Outcome
+                </FieldLabel>
+                <Select
+                  value={draft.outcome ?? 'all'}
+                  onValueChange={(value) =>
+                    setDraftField('outcome', value === 'all' ? undefined : value)
+                  }
+                >
+                  <SelectTrigger
+                    id="audit-outcome"
+                    aria-label="Outcome"
+                    className="min-h-11 w-full sm:min-h-7"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All outcomes</SelectItem>
+                    <SelectItem value="succeeded">Succeeded</SelectItem>
+                    <SelectItem value="failed">Failed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="min-w-0 gap-1.5 xl:w-52">
+                <FieldLabel htmlFor="audit-actor" className="text-xs text-muted-foreground">
+                  Actor
+                </FieldLabel>
+                <Input
+                  className="h-11 sm:h-7"
+                  id="audit-actor"
+                  autoComplete="off"
+                  placeholder="Exact account reference"
+                  value={draft.actor ?? ''}
+                  onChange={(event) => setDraftField('actor', event.target.value.trim())}
+                />
+              </Field>
+              <Field className="min-w-0 gap-1.5 xl:w-52">
+                <FieldLabel htmlFor="audit-correlation" className="text-xs text-muted-foreground">
+                  Correlation reference
+                </FieldLabel>
+                <Input
+                  className="h-11 sm:h-7"
+                  id="audit-correlation"
+                  autoComplete="off"
+                  placeholder="Correlation or session reference"
+                  value={draft.correlationId ?? ''}
+                  onChange={(event) => setDraftField('correlationId', event.target.value.trim())}
+                />
+              </Field>
+              <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-auto xl:ml-auto">
+                <AdminButton type="submit">Apply filters</AdminButton>
+                <AdminButton type="button" variant="ghost" onClick={clearFilters}>
+                  Clear
                 </AdminButton>
-              ) : null}
-            </div>
+                {canAct ? (
+                  <AdminButton type="button" variant="outline" onClick={() => setSaveOpen(true)}>
+                    <Save aria-hidden="true" />
+                    Save view
+                  </AdminButton>
+                ) : null}
+              </div>
+            </FieldGroup>
           </form>
         </AdminCard>
         {views.data && views.data.views.length > 0 ? (
@@ -374,13 +396,20 @@ export default function AuditRoute() {
             <ul className="flex flex-wrap gap-2" aria-label="Saved views">
               {views.data.views.map((view) => (
                 <li key={view.id} className="flex items-center gap-1">
-                  <AdminButton variant="secondary" onClick={() => applyView(view.filters)}
+                  <AdminButton
+                    variant="secondary"
+                    onClick={() => applyView(view.filters)}
                     type="button"
                   >
                     {view.name}
                   </AdminButton>
                   {canAct ? (
-                    <AdminButton aria-label={`Delete saved view ${view.name}`} size="icon" type="button" variant="ghost" onClick={() => void removeView(view.id)}
+                    <AdminButton
+                      aria-label={`Delete saved view ${view.name}`}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                      onClick={() => void removeView(view.id)}
                     >
                       <Trash2 aria-hidden="true" />
                     </AdminButton>
@@ -402,16 +431,12 @@ export default function AuditRoute() {
           </div>
         ) : null}
         {events.isError && !events.data ? (
-          <AdminCard title="Audit events unavailable">
-            {errorView(events.error, refresh)}
-          </AdminCard>
+          <AdminCard title="Audit events unavailable">{errorView(events.error, refresh)}</AdminCard>
         ) : null}
         {events.data ? (
           (events.data.pages.flatMap((page) => page.events) ?? []).length === 0 ? (
             <AdminCard title="No audit events">
-              <p className="text-sm text-muted-foreground">
-                No events match the current filters.
-              </p>
+              <p className="text-sm text-muted-foreground">No events match the current filters.</p>
             </AdminCard>
           ) : (
             <ul className="space-y-2" aria-label="Audit events">
@@ -439,7 +464,11 @@ export default function AuditRoute() {
           )
         ) : null}
         {events.hasNextPage ? (
-          <AdminButton className="mt-3" disabled={events.isFetchingNextPage} variant="outline" onClick={() => void events.fetchNextPage()}
+          <AdminButton
+            className="mt-3"
+            disabled={events.isFetchingNextPage}
+            variant="outline"
+            onClick={() => void events.fetchNextPage()}
           >
             {events.isFetchingNextPage ? 'Loading…' : 'Load more events'}
           </AdminButton>
@@ -454,21 +483,19 @@ export default function AuditRoute() {
               The saved view stores the applied filters, visible only to you.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="audit-view-name">View name</Label>
-            <Input
-              id="audit-view-name"
-              autoComplete="off"
-              maxLength={80}
-              value={viewName}
-              onChange={(event) => setViewName(event.target.value)}
-            />
-            {saveError ? (
-              <p className="text-sm text-destructive" role="alert">
-                {saveError}
-              </p>
-            ) : null}
-          </div>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="audit-view-name">View name</FieldLabel>
+              <Input
+                id="audit-view-name"
+                autoComplete="off"
+                maxLength={80}
+                value={viewName}
+                onChange={(event) => setViewName(event.target.value)}
+              />
+              {saveError ? <FieldError>{saveError}</FieldError> : null}
+            </Field>
+          </FieldGroup>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
             <AdminButton disabled={!viewName.trim()} onClick={() => void saveView()} type="button">
@@ -520,17 +547,19 @@ export default function AuditRoute() {
           );
         }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="audit-export-reason">Reason</Label>
-          <Input
-            id="audit-export-reason"
-            autoComplete="off"
-            maxLength={400}
-            placeholder="Why is this export needed"
-            value={exportReason}
-            onChange={(event) => setExportReason(event.target.value)}
-          />
-        </div>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="audit-export-reason">Reason</FieldLabel>
+            <Input
+              id="audit-export-reason"
+              autoComplete="off"
+              maxLength={400}
+              placeholder="Why is this export needed"
+              value={exportReason}
+              onChange={(event) => setExportReason(event.target.value)}
+            />
+          </Field>
+        </FieldGroup>
       </GovernanceActionDialog>
     </AdminPage>
   );

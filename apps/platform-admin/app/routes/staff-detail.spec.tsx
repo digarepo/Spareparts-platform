@@ -191,10 +191,7 @@ describe('StaffDetailRoute', () => {
   });
 
   it('offers bounded assist actions under act:support-tools without governance actions', async () => {
-    const { container } = await renderRoute(payload, 200, [
-      'view:staff',
-      'act:support-tools',
-    ]);
+    const { container } = await renderRoute(payload, 200, ['view:staff', 'act:support-tools']);
 
     expect(container.textContent).toContain('Revoke sessions');
     expect(container.textContent).toContain('Reset password');
@@ -259,7 +256,7 @@ describe('StaffDetailRoute', () => {
           staff: {
             id: '01M8JBT2VY64A0HG40AY1SN3NF',
             email: 'platform.admin@spareparts.local',
-    displayName: 'Platform Admin',
+            displayName: 'Platform Admin',
             roles: [{ code: 'platform_admin', name: 'Platform administrator' }],
             status: 'suspended',
             createdAt: '2026-11-20T10:20:30.000Z',

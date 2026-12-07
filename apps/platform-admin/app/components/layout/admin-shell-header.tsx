@@ -31,7 +31,7 @@ export function AdminShellHeader() {
 
         <Link
           to="/"
-          className="min-w-0 rounded-md text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-[399px]:hidden lg:hidden"
+          className="min-w-0 rounded-md text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
         >
           <span className="sm:hidden">Admin</span>
           <span className="hidden sm:inline">Platform administration</span>

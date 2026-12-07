@@ -265,7 +265,10 @@ export const apiClient = {
    * @param options - Request options.
    * @returns No content after contract validation succeeds.
    */
-  delete: <T = undefined>(path: string, options: ApiRequestOptions & { schema?: z.ZodType<T> } = {}) =>
+  delete: <T = undefined>(
+    path: string,
+    options: ApiRequestOptions & { schema?: z.ZodType<T> } = {},
+  ) =>
     fetchJson<T | undefined>(
       path,
       { ...options, method: 'DELETE' },

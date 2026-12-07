@@ -116,8 +116,11 @@ export default function HelpRoute() {
       <section aria-label="More help" className="space-y-2 rounded-lg border border-border p-4">
         <h2 className="text-sm font-semibold">Still stuck?</h2>
         <p className="text-sm text-muted-foreground">
-          Review the marketplace <Link to="/policies" className="text-primary underline underline-offset-4">policies</Link> for
-          how purchases, payments, and seller responsibilities work. When contacting support,
+          Review the marketplace{' '}
+          <Link to="/policies" className="text-primary underline underline-offset-4">
+            policies
+          </Link>{' '}
+          for how purchases, payments, and seller responsibilities work. When contacting support,
           include the order or payment reference shown on screen.
         </p>
       </section>

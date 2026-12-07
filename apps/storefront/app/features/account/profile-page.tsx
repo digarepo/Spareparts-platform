@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { useCustomer } from '../../lib/auth/customer-context';
 import { fetchCustomerProfile } from '../../lib/customer/customer-client';

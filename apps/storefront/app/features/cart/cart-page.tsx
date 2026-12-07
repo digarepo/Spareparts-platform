@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { groupLinesByTenant, useCart, useServerCartSync, validationTruthMap } from '../../lib/cart';
 import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';

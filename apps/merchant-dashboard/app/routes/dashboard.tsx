@@ -21,7 +21,7 @@ import {
   Truck,
 } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import type { Route } from './+types/dashboard';
 
@@ -83,7 +83,7 @@ function WidgetFrame({ title, period, icon, tone = 'default', children }: Widget
   return (
     <section
       className={`rounded-xl border bg-card p-4 sm:p-5 ${
-        tone === 'attention' ? 'border-orange-300 dark:border-orange-800' : ''
+        tone === 'attention' ? 'border-warning-border' : ''
       }`}
       aria-label={title}
     >
@@ -236,7 +236,7 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
           period="last 7 days"
           icon={
             paymentsRate !== null && paymentsRate < 90 ? (
-              <AlertTriangle aria-hidden="true" className="size-4 text-orange-500" />
+              <AlertTriangle aria-hidden="true" className="size-4 text-status-warning" />
             ) : (
               <CheckCircle2 aria-hidden="true" className="size-4 text-muted-foreground" />
             )

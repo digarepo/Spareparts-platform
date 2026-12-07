@@ -20,7 +20,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/dropdown-menu';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiClient } from '../../lib/api';
 import { getStoredRefreshToken } from '../../lib/auth/session-storage';
@@ -80,16 +80,13 @@ function AdminUserMenuInner() {
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   const canViewProfile =
-    state.status === 'authenticated' &&
-    state.user.permissions.includes(PROFILE_VIEW_PERMISSION);
+    state.status === 'authenticated' && state.user.permissions.includes(PROFILE_VIEW_PERMISSION);
   const profileQuery = useAdminProfileQuery(canViewProfile);
 
   if (state.status !== 'authenticated') return null;
   const { user } = state;
   const profile = profileQuery.data?.profile;
-  const displayName = profile
-    ? shortName(profile.firstName, profile.lastName)
-    : 'Platform staff';
+  const displayName = profile ? shortName(profile.firstName, profile.lastName) : 'Platform staff';
 
   const signOut = async () => {
     if (signingOut) return;
@@ -115,7 +112,13 @@ function AdminUserMenuInner() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <AdminButton aria-label={`Account menu for ${displayName}`} className="rounded-full" type="button" variant="ghost" size="icon">
+        <AdminButton
+          aria-label={`Account menu for ${displayName}`}
+          className="rounded-full"
+          type="button"
+          variant="ghost"
+          size="icon"
+        >
           <span
             aria-hidden="true"
             className="flex size-7 items-center justify-center rounded-full bg-muted text-xs font-medium sm:size-6 sm:text-[0.6875rem]"

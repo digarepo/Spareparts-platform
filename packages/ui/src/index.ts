@@ -28,5 +28,4 @@ export * from './components/ui/date-time-range-picker';
 export * from './components/ui/skeleton';
 export * from './providers/theme-provider';
 export * from './providers/ui-config-provider';
-export * from './component-example';
 export * from './components/ui/sonner';

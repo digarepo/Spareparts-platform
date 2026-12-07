@@ -48,7 +48,7 @@ vi.mock('./guest-conversion', async (importOriginal) => {
   };
 });
 
-vi.mock('@spareparts/ui', () => ({
+vi.mock('@spareparts/ui/components/ui/sonner', () => ({
   toast: { success: mocks.toastSuccess, warning: mocks.toastWarning },
 }));
 
@@ -74,7 +74,12 @@ function plantGuestToken() {
 function signIn(emailVerified = false) {
   mocks.authState.status = 'authenticated';
   mocks.authState.isAuthenticated = true;
-  mocks.authState.session = { identityId: 'id-1', accountId, accessTokenExpiresAtMs: null, emailVerified };
+  mocks.authState.session = {
+    identityId: 'id-1',
+    accountId,
+    accessTokenExpiresAtMs: null,
+    emailVerified,
+  };
 }
 
 function signOut() {

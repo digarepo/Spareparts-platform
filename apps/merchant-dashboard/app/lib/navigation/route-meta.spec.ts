@@ -27,6 +27,8 @@ describe('merchant dashboard route metadata', () => {
   });
 
   it('fails closed for unknown route identifiers', () => {
-    expect(() => getMerchantRouteMeta('missing-route')).toThrow('Unknown merchant route identifier');
+    expect(() => getMerchantRouteMeta('missing-route')).toThrow(
+      'Unknown merchant route identifier',
+    );
   });
 });

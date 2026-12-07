@@ -37,8 +37,7 @@ export interface SafeAdminErrorView {
 const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | 'description'>> = {
   unauthenticated: {
     title: 'Sign-in required',
-    description:
-      'Authenticate with a store staff account before store information can be shown.',
+    description: 'Authenticate with a store staff account before store information can be shown.',
   },
   forbidden: {
     title: 'Access not permitted',
@@ -55,8 +54,7 @@ const copyByKind: Record<MerchantErrorKind, Pick<SafeAdminErrorView, 'title' | '
   },
   network: {
     title: 'Platform API unavailable',
-    description:
-      'The merchant service cannot be reached. Check connectivity, then try again.',
+    description: 'The merchant service cannot be reached. Check connectivity, then try again.',
   },
   contract: {
     title: 'Data unavailable',

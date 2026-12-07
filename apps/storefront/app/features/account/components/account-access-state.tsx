@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { LoaderCircle } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import type { CustomerAuthStatus } from '../../../lib/auth/customer-context';
 import { signInPathFor } from '../auth-navigation';
 

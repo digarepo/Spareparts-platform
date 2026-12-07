@@ -9,10 +9,17 @@
 
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
-import { FieldDescription, Input, Label } from '@spareparts/ui';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 import { apiClient } from '../../lib/api';
 import { useMerchantAuth } from '../../lib/auth/merchant-auth-context';
-import { MerchantButton } from '@/components/page';
+import { MerchantButton } from '@/components/page/merchant-button';
 
 const changePasswordSchema = z
   .object({
@@ -107,89 +114,83 @@ export function ChangePasswordForm({
 
   return (
     <form noValidate onSubmit={onSubmit} className="grid max-w-md gap-4">
-      {description ? (
-        <p className="text-sm text-muted-foreground">{description}</p>
-      ) : null}
-      <div className="grid gap-2">
-        <Label htmlFor={`${formId}-current`}>Current password</Label>
-        <Input
-          id={`${formId}-current`}
-          ref={currentRef}
-          type="password"
-          autoComplete="current-password"
-          aria-required="true"
-          aria-invalid={Boolean(fieldErrors.currentPassword)}
-          aria-describedby={
-            fieldErrors.currentPassword ? `${formId}-current-error` : undefined
-          }
-          value={currentPassword}
-          onChange={(event) => setCurrentPassword(event.target.value)}
-        />
-        {fieldErrors.currentPassword ? (
-          <p id={`${formId}-current-error`} className="text-sm text-destructive">
-            {fieldErrors.currentPassword}
-          </p>
+      <FieldGroup>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        <Field data-invalid={Boolean(fieldErrors.currentPassword)}>
+          <FieldLabel htmlFor={`${formId}-current`}>Current password</FieldLabel>
+          <Input
+            id={`${formId}-current`}
+            ref={currentRef}
+            type="password"
+            autoComplete="current-password"
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.currentPassword)}
+            aria-describedby={fieldErrors.currentPassword ? `${formId}-current-error` : undefined}
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+          />
+          {fieldErrors.currentPassword ? (
+            <FieldError id={`${formId}-current-error`} className="text-sm text-destructive">
+              {fieldErrors.currentPassword}
+            </FieldError>
+          ) : null}
+        </Field>
+        <Field data-invalid={Boolean(fieldErrors.newPassword)}>
+          <FieldLabel htmlFor={`${formId}-new`}>New password</FieldLabel>
+          <Input
+            id={`${formId}-new`}
+            ref={newRef}
+            type="password"
+            autoComplete="new-password"
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.newPassword)}
+            aria-describedby={
+              fieldErrors.newPassword ? `${formId}-new-error` : `${formId}-new-hint`
+            }
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+          />
+          {fieldErrors.newPassword ? (
+            <FieldError id={`${formId}-new-error`} className="text-sm text-destructive">
+              {fieldErrors.newPassword}
+            </FieldError>
+          ) : (
+            <FieldDescription id={`${formId}-new-hint`}>
+              At least 8 characters; previous passwords cannot be reused.
+            </FieldDescription>
+          )}
+        </Field>
+        <Field data-invalid={Boolean(fieldErrors.confirmPassword)}>
+          <FieldLabel htmlFor={`${formId}-confirm`}>Confirm new password</FieldLabel>
+          <Input
+            id={`${formId}-confirm`}
+            ref={confirmRef}
+            type="password"
+            autoComplete="new-password"
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.confirmPassword)}
+            aria-describedby={fieldErrors.confirmPassword ? `${formId}-confirm-error` : undefined}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+          {fieldErrors.confirmPassword ? (
+            <FieldError id={`${formId}-confirm-error`} className="text-sm text-destructive">
+              {fieldErrors.confirmPassword}
+            </FieldError>
+          ) : null}
+        </Field>
+        {errorMessage ? (
+          <FieldError className="text-sm text-destructive">{errorMessage}</FieldError>
         ) : null}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${formId}-new`}>New password</Label>
-        <Input
-          id={`${formId}-new`}
-          ref={newRef}
-          type="password"
-          autoComplete="new-password"
-          aria-required="true"
-          aria-invalid={Boolean(fieldErrors.newPassword)}
-          aria-describedby={
-            fieldErrors.newPassword ? `${formId}-new-error` : `${formId}-new-hint`
-          }
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-        />
-        {fieldErrors.newPassword ? (
-          <p id={`${formId}-new-error`} className="text-sm text-destructive">
-            {fieldErrors.newPassword}
-          </p>
-        ) : (
-          <FieldDescription id={`${formId}-new-hint`}>
-            At least 8 characters; previous passwords cannot be reused.
-          </FieldDescription>
-        )}
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor={`${formId}-confirm`}>Confirm new password</Label>
-        <Input
-          id={`${formId}-confirm`}
-          ref={confirmRef}
-          type="password"
-          autoComplete="new-password"
-          aria-required="true"
-          aria-invalid={Boolean(fieldErrors.confirmPassword)}
-          aria-describedby={
-            fieldErrors.confirmPassword ? `${formId}-confirm-error` : undefined
-          }
-          value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-        />
-        {fieldErrors.confirmPassword ? (
-          <p id={`${formId}-confirm-error`} className="text-sm text-destructive">
-            {fieldErrors.confirmPassword}
-          </p>
-        ) : null}
-      </div>
-      {errorMessage ? (
-        <p className="text-sm text-destructive" role="alert">
-          {errorMessage}
-        </p>
-      ) : null}
-      <div>
-        <MerchantButton disabled={pending} type="submit">
-          {pending ? 'Changing password…' : 'Change password'}
-        </MerchantButton>
-      </div>
-      <FieldDescription>
-        Changing your password signs out every session on this account.
-      </FieldDescription>
+        <div>
+          <MerchantButton disabled={pending} type="submit">
+            {pending ? 'Changing password…' : 'Change password'}
+          </MerchantButton>
+        </div>
+        <FieldDescription>
+          Changing your password signs out every session on this account.
+        </FieldDescription>
+      </FieldGroup>
     </form>
   );
 }

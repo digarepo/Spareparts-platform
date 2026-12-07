@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { ArrowRight, ClipboardCheck, PackageCheck, ShieldCheck } from 'lucide-react';
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { AppErrorState } from '../../../shared/components/app-error-state';
 import { DegradedBanner } from '../../../shared/components/degraded-banner';

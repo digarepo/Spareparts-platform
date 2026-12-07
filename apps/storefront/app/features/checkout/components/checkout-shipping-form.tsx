@@ -1,4 +1,6 @@
-import { Input, Label, Textarea } from '@spareparts/ui';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 /**
  * Shipping step (STOREUI12-034).
@@ -26,10 +28,10 @@ export function CheckoutShippingForm({
   onChange: (patch: Partial<ShippingFields>) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <legend className="text-sm font-semibold text-foreground">Shipping address</legend>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="street">Street address</Label>
+    <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <FieldLegend className="text-sm font-semibold text-foreground">Shipping address</FieldLegend>
+      <Field>
+        <FieldLabel htmlFor="street">Street address</FieldLabel>
         <Input
           id="street"
           required
@@ -38,10 +40,10 @@ export function CheckoutShippingForm({
           value={values.street}
           onChange={(e) => onChange({ street: e.target.value })}
         />
-      </div>
+      </Field>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="city">City</Label>
+        <Field>
+          <FieldLabel htmlFor="city">City</FieldLabel>
           <Input
             id="city"
             required
@@ -49,9 +51,9 @@ export function CheckoutShippingForm({
             value={values.city}
             onChange={(e) => onChange({ city: e.target.value })}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="state">State / region</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="state">State / region</FieldLabel>
           <Input
             id="state"
             required
@@ -59,34 +61,34 @@ export function CheckoutShippingForm({
             value={values.state}
             onChange={(e) => onChange({ state: e.target.value })}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="subCity">Sub-city</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="subCity">Sub-city</FieldLabel>
           <Input
             id="subCity"
             className="min-h-11 sm:min-h-9"
             value={values.subCity}
             onChange={(e) => onChange({ subCity: e.target.value })}
           />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="woreda">Woreda</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="woreda">Woreda</FieldLabel>
           <Input
             id="woreda"
             className="min-h-11 sm:min-h-9"
             value={values.woreda}
             onChange={(e) => onChange({ woreda: e.target.value })}
           />
-        </div>
+        </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="country">Country</Label>
+        <Field>
+          <FieldLabel htmlFor="country">Country</FieldLabel>
           <Input id="country" value="Ethiopia" readOnly className="min-h-11 sm:min-h-9" />
-        </div>
+        </Field>
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="deliveryNotes">Delivery notes (optional)</Label>
+      <Field>
+        <FieldLabel htmlFor="deliveryNotes">Delivery notes (optional)</FieldLabel>
         <Textarea
           id="deliveryNotes"
           rows={2}
@@ -96,7 +98,7 @@ export function CheckoutShippingForm({
           className="min-h-20 bg-transparent text-sm"
           placeholder="Landmark, gate instructions, or preferred delivery time"
         />
-      </div>
-    </fieldset>
+      </Field>
+    </FieldSet>
   );
 }

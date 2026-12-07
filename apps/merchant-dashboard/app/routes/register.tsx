@@ -15,9 +15,15 @@ import { Link } from 'react-router';
 import { z } from 'zod';
 
 import { TenantRegistrationResponseSchema } from '@spareparts/contracts/iam';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@spareparts/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@spareparts/ui/components/ui/card';
 import { Input } from '@spareparts/ui/components/ui/input';
-import { Label } from '@spareparts/ui/components/ui/label';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import type { Route } from './+types/register';
 
@@ -104,7 +110,11 @@ export default function RegisterRoute() {
     try {
       const response = await apiClient.post(
         '/auth/register/tenant',
-        { tenantName: parsed.data.tenantName, email: parsed.data.email, password: parsed.data.password },
+        {
+          tenantName: parsed.data.tenantName,
+          email: parsed.data.email,
+          password: parsed.data.password,
+        },
         { auth: 'none', schema: TenantRegistrationResponseSchema },
       );
       setRegisteredName(response.tenantName);
@@ -122,17 +132,18 @@ export default function RegisterRoute() {
           <Card>
             <CardHeader>
               <CardTitle>Registration received</CardTitle>
-              <CardDescription>
-                {registeredName} is now pending platform review.
-              </CardDescription>
+              <CardDescription>{registeredName} is now pending platform review.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
-                Our team reviews every new merchant before activation. Once approved, you can
-                sign in with your email and password to complete your store profile, upload
-                licensing documents, and start selling.
+                Our team reviews every new merchant before activation. Once approved, you can sign
+                in with your email and password to complete your store profile, upload licensing
+                documents, and start selling.
               </p>
-              <Link to="/sign-in" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              <Link
+                to="/sign-in"
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
                 Go to sign in
               </Link>
             </CardContent>
@@ -161,95 +172,113 @@ export default function RegisterRoute() {
           </CardHeader>
           <CardContent>
             <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`${formId}-tenant-name`}>Store name</Label>
-                <Input
-                  ref={tenantNameRef}
-                  aria-describedby={fieldErrors.tenantName ? `${formId}-tenant-name-error` : undefined}
-                  aria-invalid={fieldErrors.tenantName ? true : undefined}
-                  autoComplete="organization"
-                  id={`${formId}-tenant-name`}
-                  onChange={(event) => setTenantName(event.target.value)}
-                  placeholder="Addis Auto Parts"
-                  value={tenantName}
-                />
-                {fieldErrors.tenantName ? (
-                  <p className="text-xs text-destructive" id={`${formId}-tenant-name-error`}>
-                    {fieldErrors.tenantName}
-                  </p>
+              <FieldGroup>
+                <Field data-invalid={Boolean(fieldErrors.tenantName)}>
+                  <FieldLabel htmlFor={`${formId}-tenant-name`}>Store name</FieldLabel>
+                  <Input
+                    ref={tenantNameRef}
+                    aria-describedby={
+                      fieldErrors.tenantName ? `${formId}-tenant-name-error` : undefined
+                    }
+                    aria-invalid={fieldErrors.tenantName ? true : undefined}
+                    autoComplete="organization"
+                    id={`${formId}-tenant-name`}
+                    onChange={(event) => setTenantName(event.target.value)}
+                    placeholder="Addis Auto Parts"
+                    value={tenantName}
+                  />
+                  {fieldErrors.tenantName ? (
+                    <FieldError
+                      className="text-xs text-destructive"
+                      id={`${formId}-tenant-name-error`}
+                    >
+                      {fieldErrors.tenantName}
+                    </FieldError>
+                  ) : undefined}
+                </Field>
+                <Field data-invalid={Boolean(fieldErrors.email)}>
+                  <FieldLabel htmlFor={`${formId}-email`}>Email</FieldLabel>
+                  <Input
+                    ref={emailRef}
+                    aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
+                    aria-invalid={fieldErrors.email ? true : undefined}
+                    autoComplete="email"
+                    id={`${formId}-email`}
+                    inputMode="email"
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="owner@example.com"
+                    type="email"
+                    value={email}
+                  />
+                  {fieldErrors.email ? (
+                    <FieldError className="text-xs text-destructive" id={`${formId}-email-error`}>
+                      {fieldErrors.email}
+                    </FieldError>
+                  ) : undefined}
+                </Field>
+                <Field data-invalid={Boolean(fieldErrors.password)}>
+                  <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+                  <Input
+                    ref={passwordRef}
+                    aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
+                    aria-invalid={fieldErrors.password ? true : undefined}
+                    autoComplete="new-password"
+                    id={`${formId}-password`}
+                    onChange={(event) => setPassword(event.target.value)}
+                    type="password"
+                    value={password}
+                  />
+                  {fieldErrors.password ? (
+                    <FieldError
+                      className="text-xs text-destructive"
+                      id={`${formId}-password-error`}
+                    >
+                      {fieldErrors.password}
+                    </FieldError>
+                  ) : undefined}
+                </Field>
+                <Field data-invalid={Boolean(fieldErrors.confirmPassword)}>
+                  <FieldLabel htmlFor={`${formId}-confirm-password`}>Confirm password</FieldLabel>
+                  <Input
+                    ref={confirmPasswordRef}
+                    aria-describedby={
+                      fieldErrors.confirmPassword ? `${formId}-confirm-password-error` : undefined
+                    }
+                    aria-invalid={fieldErrors.confirmPassword ? true : undefined}
+                    autoComplete="new-password"
+                    id={`${formId}-confirm-password`}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    type="password"
+                    value={confirmPassword}
+                  />
+                  {fieldErrors.confirmPassword ? (
+                    <FieldError
+                      className="text-xs text-destructive"
+                      id={`${formId}-confirm-password-error`}
+                    >
+                      {fieldErrors.confirmPassword}
+                    </FieldError>
+                  ) : undefined}
+                </Field>
+                {errorMessage ? (
+                  <FieldError className="text-xs text-destructive">{errorMessage}</FieldError>
                 ) : undefined}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`${formId}-email`}>Email</Label>
-                <Input
-                  ref={emailRef}
-                  aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
-                  aria-invalid={fieldErrors.email ? true : undefined}
-                  autoComplete="email"
-                  id={`${formId}-email`}
-                  inputMode="email"
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="owner@example.com"
-                  type="email"
-                  value={email}
-                />
-                {fieldErrors.email ? (
-                  <p className="text-xs text-destructive" id={`${formId}-email-error`}>
-                    {fieldErrors.email}
-                  </p>
-                ) : undefined}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`${formId}-password`}>Password</Label>
-                <Input
-                  ref={passwordRef}
-                  aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
-                  aria-invalid={fieldErrors.password ? true : undefined}
-                  autoComplete="new-password"
-                  id={`${formId}-password`}
-                  onChange={(event) => setPassword(event.target.value)}
-                  type="password"
-                  value={password}
-                />
-                {fieldErrors.password ? (
-                  <p className="text-xs text-destructive" id={`${formId}-password-error`}>
-                    {fieldErrors.password}
-                  </p>
-                ) : undefined}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`${formId}-confirm-password`}>Confirm password</Label>
-                <Input
-                  ref={confirmPasswordRef}
-                  aria-describedby={fieldErrors.confirmPassword ? `${formId}-confirm-password-error` : undefined}
-                  aria-invalid={fieldErrors.confirmPassword ? true : undefined}
-                  autoComplete="new-password"
-                  id={`${formId}-confirm-password`}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  type="password"
-                  value={confirmPassword}
-                />
-                {fieldErrors.confirmPassword ? (
-                  <p className="text-xs text-destructive" id={`${formId}-confirm-password-error`}>
-                    {fieldErrors.confirmPassword}
-                  </p>
-                ) : undefined}
-              </div>
-              {errorMessage ? (
-                <p className="text-xs text-destructive" role="alert">
-                  {errorMessage}
-                </p>
-              ) : undefined}
-              <MerchantButton className="w-full" disabled={pending} type="submit">
-                {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : undefined}
-                {pending ? 'Registering…' : 'Register store'}
-              </MerchantButton>
+                <MerchantButton className="w-full" disabled={pending} type="submit">
+                  {pending ? (
+                    <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                  ) : undefined}
+                  {pending ? 'Registering…' : 'Register store'}
+                </MerchantButton>
+              </FieldGroup>
             </form>
           </CardContent>
         </Card>
         <p className="text-center text-xs leading-5 text-muted-foreground">
           Already registered?{' '}
-          <Link to="/sign-in" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/sign-in"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
             Sign in
           </Link>
         </p>

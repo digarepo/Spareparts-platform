@@ -10,12 +10,18 @@
 import { LockKeyhole } from 'lucide-react';
 import { Navigate, useSearchParams } from 'react-router';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@spareparts/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@spareparts/ui/components/ui/card';
 
 import type { Route } from './+types/sign-in';
 
-import { PlatformSignInForm } from '../components/states';
-import { AdminButton } from '@/components/page';
+import { PlatformSignInForm } from '../components/states/platform-sign-in-form';
+import { AdminButton } from '@/components/page/admin-button';
 import {
   ADMIN_DEV_PREVIEW_ACCESS_TOKEN,
   isAdminAuthPreviewEnabled,
@@ -62,7 +68,9 @@ export default function SignInRoute() {
   }
 
   const developmentAction = isAdminAuthPreviewEnabled() ? (
-    <AdminButton className="w-full px-4 whitespace-normal" onClick={() => {
+    <AdminButton
+      className="w-full px-4 whitespace-normal"
+      onClick={() => {
         storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
         void refreshAuth();
       }}

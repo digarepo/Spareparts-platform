@@ -11,7 +11,8 @@
 import { useSearchParams } from 'react-router';
 import { CarFront } from 'lucide-react';
 
-import { Checkbox } from '@spareparts/ui';
+import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
+import { Field, FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import { useVehicleSelection } from '../../fitment/fitment-api';
 
@@ -45,25 +46,27 @@ export function FitmentFilter() {
         aria-describedby="fitment-filter-description"
         className="mt-0.5"
       />
-      <div className="grid gap-0.5">
-        <label
+      <Field className="grid gap-0.5">
+        <FieldLabel
           htmlFor="fitment-filter-toggle"
           className="flex items-center gap-1.5 text-sm font-medium leading-none"
         >
           <CarFront className="size-4 text-muted-foreground" aria-hidden />
           Only parts declared to fit my vehicle
-        </label>
+        </FieldLabel>
         <p id="fitment-filter-description" className="text-xs text-muted-foreground">
           {active ? (
             <>
-              Showing only parts sellers declared as fitting your {selection.label}. Parts without
-              a declaration are hidden by this filter, not because they are incompatible.
+              Showing only parts sellers declared as fitting your {selection.label}. Parts without a
+              declaration are hidden by this filter, not because they are incompatible.
             </>
           ) : (
-            <>Narrow results to parts with a seller fitment declaration for your {selection.label}.</>
+            <>
+              Narrow results to parts with a seller fitment declaration for your {selection.label}.
+            </>
           )}
         </p>
-      </div>
+      </Field>
     </div>
   );
 }

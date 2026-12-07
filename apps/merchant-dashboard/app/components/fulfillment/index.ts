@@ -1,1 +1,4 @@
-export { MerchantFulfillmentListTable, merchantFulfillmentListColumns } from './fulfillment-list-table';
+export {
+  MerchantFulfillmentListTable,
+  merchantFulfillmentListColumns,
+} from './fulfillment-list-table';

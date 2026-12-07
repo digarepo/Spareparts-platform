@@ -30,8 +30,7 @@ export function parseMerchantAuditSearchParams(searchParams: URLSearchParams): {
   );
   return {
     pageIndex: Number.isInteger(page) && page > 0 ? page - 1 : 0,
-    pageSize:
-      Number.isInteger(pageSize) && pageSize > 0 ? pageSize : defaultMerchantAuditPageSize,
+    pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : defaultMerchantAuditPageSize,
     source: searchParams.get('source') ?? undefined,
     outcome: searchParams.get('outcome') ?? undefined,
     actor: searchParams.get('actor')?.trim() || undefined,
@@ -60,8 +59,10 @@ function listPath(filters: MerchantAuditFilters) {
   if (filters.outcome) params.set('outcome', filters.outcome);
   if (filters.actor) params.set('actor', filters.actor);
   if (filters.correlationId) params.set('correlationId', filters.correlationId);
-  if (filters.createdFrom) params.set('from', new Date(`${filters.createdFrom}T00:00:00Z`).toISOString());
-  if (filters.createdTo) params.set('to', new Date(`${filters.createdTo}T23:59:59.999Z`).toISOString());
+  if (filters.createdFrom)
+    params.set('from', new Date(`${filters.createdFrom}T00:00:00Z`).toISOString());
+  if (filters.createdTo)
+    params.set('to', new Date(`${filters.createdTo}T23:59:59.999Z`).toISOString());
   return `/tenant/audit?${params}`;
 }
 

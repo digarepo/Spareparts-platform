@@ -1,4 +1,4 @@
-import { cn } from '@spareparts/ui';
+import { cn } from '@spareparts/ui/lib/utils';
 
 type Tone = 'neutral' | 'success' | 'warning' | 'destructive' | 'info';
 

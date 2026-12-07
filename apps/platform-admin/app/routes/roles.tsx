@@ -10,7 +10,8 @@
 import { useState } from 'react';
 import { RefreshCw, ShieldCheck, Users } from 'lucide-react';
 
-import { Badge, Skeleton } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 
 import type { Route } from './+types/roles';
 
@@ -19,8 +20,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -76,7 +79,9 @@ export default function RolesRoute() {
         }
         actions={
           showHeaderRefresh ? (
-            <AdminButton disabled={query.isFetching} onClick={() => void query.refetch()}
+            <AdminButton
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
               type="button"
               variant="outline"
             >
@@ -119,10 +124,14 @@ export default function RolesRoute() {
             icon={<ShieldCheck aria-hidden="true" />}
           >
             {errorView.correlationId ? (
-              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
+              <p className="text-xs">
+                Reference: <CopyableId value={errorView.correlationId} label="correlation ID" />
+              </p>
             ) : null}
             {errorView.retryable ? (
-              <AdminButton className="mt-4" onClick={() => void query.refetch()}
+              <AdminButton
+                className="mt-4"
+                onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
               >

@@ -1,4 +1,4 @@
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { ApiError, ContractValidationError } from '../../lib/api';
 

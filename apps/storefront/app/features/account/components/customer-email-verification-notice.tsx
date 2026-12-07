@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle, MailCheck } from 'lucide-react';
 
-import { Badge, Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import { ApiError, ContractValidationError } from '../../../lib/api';
 import { resendCustomerEmailVerification } from '../../../lib/auth/customer-auth';

@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { LoaderCircle } from 'lucide-react';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
 import { safeInternalPath, signInPathFor } from './auth-navigation';

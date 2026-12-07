@@ -3,7 +3,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
-import { Button, FieldDescription, Input, Label } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 import {
   CustomerProfileUpsertSchema,
   type CustomerProfile,
@@ -95,93 +103,96 @@ export function CustomerProfileForm({
       onSubmit={(event) => void onSubmit(event)}
       className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-display-name`}>Display name</Label>
-          <Input
-            ref={displayNameRef}
-            id={`${formId}-display-name`}
-            className="min-h-11 sm:min-h-9"
-            autoComplete="name"
-            maxLength={120}
-            aria-invalid={Boolean(fieldErrors.displayName)}
-            aria-describedby={fieldErrors.displayName ? displayNameErrorId : undefined}
-            disabled={mutation.isPending}
-            value={displayName}
-            onChange={(event) => {
-              setDisplayName(event.target.value);
-              setSaved(false);
-              if (fieldErrors.displayName) {
-                setFieldErrors((current) => ({ ...current, displayName: undefined }));
-              }
-            }}
-          />
-          {fieldErrors.displayName ? (
-            <p id={displayNameErrorId} role="alert" className="text-xs text-destructive">
-              {fieldErrors.displayName}
-            </p>
-          ) : null}
+      <FieldGroup>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field data-invalid={Boolean(fieldErrors.displayName)}>
+            <FieldLabel htmlFor={`${formId}-display-name`}>Display name</FieldLabel>
+            <Input
+              ref={displayNameRef}
+              id={`${formId}-display-name`}
+              className="min-h-11 sm:min-h-9"
+              autoComplete="name"
+              maxLength={120}
+              aria-invalid={Boolean(fieldErrors.displayName)}
+              aria-describedby={fieldErrors.displayName ? displayNameErrorId : undefined}
+              disabled={mutation.isPending}
+              value={displayName}
+              onChange={(event) => {
+                setDisplayName(event.target.value);
+                setSaved(false);
+                if (fieldErrors.displayName) {
+                  setFieldErrors((current) => ({ ...current, displayName: undefined }));
+                }
+              }}
+            />
+            {fieldErrors.displayName ? (
+              <FieldError id={displayNameErrorId} className="text-xs text-destructive">
+                {fieldErrors.displayName}
+              </FieldError>
+            ) : null}
+          </Field>
+
+          <Field data-invalid={Boolean(fieldErrors.phone)}>
+            <FieldLabel htmlFor={`${formId}-phone`}>Phone</FieldLabel>
+            <Input
+              ref={phoneRef}
+              id={`${formId}-phone`}
+              className="min-h-11 sm:min-h-9"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? `${phoneHintId} ${phoneErrorId}` : phoneHintId}
+              disabled={mutation.isPending}
+              value={phone}
+              onChange={(event) => {
+                setPhone(event.target.value);
+                setSaved(false);
+                if (fieldErrors.phone) {
+                  setFieldErrors((current) => ({ ...current, phone: undefined }));
+                }
+              }}
+            />
+            <FieldDescription id={phoneHintId}>
+              Use an Ethiopian mobile number such as 0911223344. It is saved in international
+              format.
+            </FieldDescription>
+            {fieldErrors.phone ? (
+              <FieldError id={phoneErrorId} className="text-xs text-destructive">
+                {fieldErrors.phone}
+              </FieldError>
+            ) : null}
+          </Field>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${formId}-phone`}>Phone</Label>
-          <Input
-            ref={phoneRef}
-            id={`${formId}-phone`}
-            className="min-h-11 sm:min-h-9"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            aria-invalid={Boolean(fieldErrors.phone)}
-            aria-describedby={fieldErrors.phone ? `${phoneHintId} ${phoneErrorId}` : phoneHintId}
-            disabled={mutation.isPending}
-            value={phone}
-            onChange={(event) => {
-              setPhone(event.target.value);
-              setSaved(false);
-              if (fieldErrors.phone) {
-                setFieldErrors((current) => ({ ...current, phone: undefined }));
-              }
-            }}
-          />
-          <FieldDescription id={phoneHintId}>
-            Use an Ethiopian mobile number such as 0911223344. It is saved in international format.
-          </FieldDescription>
-          {fieldErrors.phone ? (
-            <p id={phoneErrorId} role="alert" className="text-xs text-destructive">
-              {fieldErrors.phone}
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      <p className="text-xs text-muted-foreground">
-        These details can prefill checkout. Changing them does not change details on orders you
-        already placed.
-      </p>
-
-      {mutation.error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {profileErrorMessage(mutation.error)}
+        <p className="text-xs text-muted-foreground">
+          These details can prefill checkout. Changing them does not change details on orders you
+          already placed.
         </p>
-      ) : null}
-      {saved && !mutation.isPending ? (
-        <p role="status" className="text-sm text-success">
-          Profile saved.
-        </p>
-      ) : null}
 
-      <Button
-        type="submit"
-        disabled={mutation.isPending}
-        aria-busy={mutation.isPending}
-        className="min-h-11 w-full sm:min-h-10 sm:w-fit"
-      >
-        {mutation.isPending ? (
-          <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+        {mutation.error ? (
+          <FieldError className="text-sm text-destructive">
+            {profileErrorMessage(mutation.error)}
+          </FieldError>
         ) : null}
-        <span role="status">{mutation.isPending ? 'Saving profile…' : 'Save profile'}</span>
-      </Button>
+        {saved && !mutation.isPending ? (
+          <p role="status" className="text-sm text-success">
+            Profile saved.
+          </p>
+        ) : null}
+
+        <Button
+          type="submit"
+          disabled={mutation.isPending}
+          aria-busy={mutation.isPending}
+          className="min-h-11 w-full sm:min-h-10 sm:w-fit"
+        >
+          {mutation.isPending ? (
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+          ) : null}
+          <span role="status">{mutation.isPending ? 'Saving profile…' : 'Save profile'}</span>
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

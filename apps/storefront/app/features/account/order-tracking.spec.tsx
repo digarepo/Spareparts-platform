@@ -89,9 +89,7 @@ function orderFixture(overrides: Record<string, unknown> = {}) {
 function trackingFixture(overrides: Record<string, unknown> = {}) {
   return {
     orderId,
-    fulfillments: [
-      { id: 'ful-1', method: 'carrier_delivery', status: 'dispatched' },
-    ],
+    fulfillments: [{ id: 'ful-1', method: 'carrier_delivery', status: 'dispatched' }],
     shipments: [
       {
         id: 'ship-1',
@@ -265,9 +263,7 @@ describe('order tracking surfaces', () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       const path = String(url);
       if (path.includes(`/orders/${orderId}/tracking`)) {
-        return Promise.resolve(
-          jsonResponse(200, { orderId, fulfillments: [], shipments: [] }),
-        );
+        return Promise.resolve(jsonResponse(200, { orderId, fulfillments: [], shipments: [] }));
       }
       if (path.includes(`/orders/${orderId}`)) {
         return Promise.resolve(jsonResponse(200, orderFixture()));
@@ -501,9 +497,9 @@ describe('order tracking surfaces', () => {
   it('shows an honest not-found surface for private or expired guest access', async () => {
     unauthenticated();
     storeGuestToken();
-    const fetchMock = vi.fn().mockImplementation(() =>
-      Promise.resolve(jsonResponse(404, { message: 'Order not found' })),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(jsonResponse(404, { message: 'Order not found' })));
     vi.stubGlobal('fetch', fetchMock);
 
     await render(<OrderDetailPage orderId={orderId} />);

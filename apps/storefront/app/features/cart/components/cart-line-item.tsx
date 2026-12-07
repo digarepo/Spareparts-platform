@@ -1,5 +1,7 @@
 import { Minus, Package, Plus, Trash2 } from 'lucide-react';
-import { Button, Input } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import type { CartLine, StaleLineDiff } from '../../../lib/cart';
 import { PriceDisplay } from '../../../shared/components/price-display';
@@ -58,9 +60,9 @@ export function CartLineItem({
           >
             <Minus className="size-4" aria-hidden />
           </Button>
-          <label className="sr-only" htmlFor={`qty-${line.lineId}`}>
+          <FieldLabel className="sr-only" htmlFor={`qty-${line.lineId}`}>
             Quantity
-          </label>
+          </FieldLabel>
           <Input
             id={`qty-${line.lineId}`}
             type="text"

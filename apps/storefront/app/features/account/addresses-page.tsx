@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { LoaderCircle, MapPin, Plus } from 'lucide-react';
 
-import { Badge, Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
 import type { CustomerAddress } from '@spareparts/contracts/customer';
 
 import { ApiError, ContractValidationError } from '../../lib/api';

@@ -9,17 +9,12 @@
  */
 
 import { useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  ImagePlus,
-  Loader2,
-  Pencil,
-  Trash2,
-  Images,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Pencil, Trash2, Images } from 'lucide-react';
 
-import { Badge, FieldDescription, Input, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import {
   GovernanceActionDialog,
@@ -244,7 +239,8 @@ export function ProductMediaSection({
       : action?.kind === 'alt'
         ? 'Edit alt text'
         : 'Remove media';
-  const isSubmitting = uploadMutation.isPending || updateMutation.isPending || detachMutation.isPending;
+  const isSubmitting =
+    uploadMutation.isPending || updateMutation.isPending || detachMutation.isPending;
 
   return (
     <MerchantCard icon={<Images aria-hidden="true" />} title="Media">
@@ -260,8 +256,8 @@ export function ProductMediaSection({
 
       {sorted.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          No media yet. Product photos and videos appear in the storefront in this order; the
-          first image is the primary visual.
+          No media yet. Product photos and videos appear in the storefront in this order; the first
+          image is the primary visual.
         </p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -271,7 +267,7 @@ export function ProductMediaSection({
                 {entry.asset.kind === 'image' && entry.asset.url ? (
                   <img
                     src={entry.asset.url}
-                    alt={entry.altText ?? entry.asset.altText ?? ''}
+                    alt={entry.altText ?? entry.asset.altText ?? `Product image ${index + 1}`}
                     className="aspect-square w-full object-cover"
                   />
                 ) : entry.asset.kind === 'video' && entry.asset.url ? (
@@ -290,7 +286,14 @@ export function ProductMediaSection({
               <div className="mt-1.5 flex items-center justify-between gap-1">
                 <div className="flex min-w-0 items-center gap-1">
                   {index === 0 ? (
-                    <Badge variant="secondary" className="text-[10px]">Primary</Badge>
+                    <Badge variant="secondary" className="text-[10px]">
+                      Primary
+                    </Badge>
+                  ) : null}
+                  {entry.asset.kind === 'image' && !(entry.altText ?? entry.asset.altText) ? (
+                    <Badge variant="warning" className="text-[10px]">
+                      Alt text missing
+                    </Badge>
                   ) : null}
                   <Badge variant="outline" className="text-[10px]">
                     {entry.asset.kind === 'image' ? 'Image' : 'Video'}
@@ -357,12 +360,19 @@ export function ProductMediaSection({
       )}
 
       {reorderReason ? (
-        <p className="mt-2 text-xs text-destructive" role="alert">{reorderReason}</p>
+        <p className="mt-2 text-xs text-destructive" role="alert">
+          {reorderReason}
+        </p>
       ) : null}
 
       {editable ? (
         <div className="mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap">
-          <MerchantButton className="w-full sm:w-auto" type="button" variant="outline" onClick={pickFile}>
+          <MerchantButton
+            className="w-full sm:w-auto"
+            type="button"
+            variant="outline"
+            onClick={pickFile}
+          >
             <ImagePlus aria-hidden="true" /> Add media
           </MerchantButton>
           <p className="text-xs text-muted-foreground sm:ml-2 sm:self-center">
@@ -374,7 +384,11 @@ export function ProductMediaSection({
       {dialogOpen ? (
         <GovernanceActionDialog
           actionLabel={
-            action.kind === 'upload' ? 'Upload media' : action.kind === 'alt' ? 'Save alt text' : 'Remove media'
+            action.kind === 'upload'
+              ? 'Upload media'
+              : action.kind === 'alt'
+                ? 'Save alt text'
+                : 'Remove media'
           }
           confirmDisabled={!reasonValid || (action.kind !== 'remove' && !altValid)}
           description={
@@ -387,7 +401,11 @@ export function ProductMediaSection({
           destructive={action.kind === 'remove'}
           isSubmitting={isSubmitting}
           onConfirm={
-            action.kind === 'upload' ? confirmUpload : action.kind === 'alt' ? confirmAltEdit : confirmRemove
+            action.kind === 'upload'
+              ? confirmUpload
+              : action.kind === 'alt'
+                ? confirmAltEdit
+                : confirmRemove
           }
           onOpenChange={closeDialog}
           open
@@ -401,15 +419,21 @@ export function ProductMediaSection({
                   { label: 'Size', value: `${(pendingFile.size / (1024 * 1024)).toFixed(2)} MB` },
                 ]
               : []),
-            { label: 'Result', value: action.kind === 'remove' ? 'Media detached from product' : 'Media updated immediately' },
+            {
+              label: 'Result',
+              value:
+                action.kind === 'remove'
+                  ? 'Media detached from product'
+                  : 'Media updated immediately',
+            },
           ]}
           title={dialogTitle}
         >
           {action.kind !== 'remove' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="media-alt-input">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="media-alt-input">
                 Alt text{altRequired ? '' : ' (optional for video)'}
-              </label>
+              </FieldLabel>
               <Input
                 className="min-h-11 sm:min-h-7"
                 disabled={isSubmitting}
@@ -419,14 +443,16 @@ export function ProductMediaSection({
                 value={altInput}
               />
               {altRequired ? (
-                <FieldDescription>Required for images so the catalog stays accessible.</FieldDescription>
+                <FieldDescription>
+                  Required for images so the catalog stays accessible.
+                </FieldDescription>
               ) : null}
-            </div>
+            </Field>
           ) : null}
-          <div className="mt-4 grid gap-2">
-            <label className="text-xs font-medium" htmlFor="media-reason-input">
+          <Field className="mt-4 grid gap-2">
+            <FieldLabel className="text-xs font-medium" htmlFor="media-reason-input">
               Governance reason
-            </label>
+            </FieldLabel>
             <Textarea
               aria-describedby="media-reason-help"
               className="min-h-24"
@@ -439,7 +465,7 @@ export function ProductMediaSection({
             <FieldDescription id="media-reason-help">
               At least 10 characters. Saved in the audit trail.
             </FieldDescription>
-          </div>
+          </Field>
           {isSubmitting && phase ? (
             <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" role="status">
               <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
