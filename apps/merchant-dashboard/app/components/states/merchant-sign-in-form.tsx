@@ -83,16 +83,18 @@ export function MerchantSignInForm({ developmentAction }: { developmentAction?: 
         { ...parsed.data, scopeCode: 'tenant' },
         { auth: 'none', schema: LoginResponseSchema },
       );
-      if (!('accessToken' in response)) {
+      if ('mfaRequired' in response) {
         setMfaTicket(response.mfaTicket);
         setErrorMessage(undefined);
         setTimeout(() => mfaCodeRef.current?.focus(), 0);
         return;
       }
-      storeAuthTokens({
-        accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
-      });
+      if ('accessToken' in response) {
+        storeAuthTokens({
+          accessToken: response.accessToken,
+          refreshToken: response.refreshToken,
+        });
+      }
       await refreshAuth();
     } catch (error) {
       setErrorMessage(signInErrorMessage(error));
