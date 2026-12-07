@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 /** URL-backed result ordering control. */
 const OPTIONS = [
   { value: 'relevance', label: 'Relevance' },
+  { value: 'newest', label: 'Newest' },
   { value: 'name-asc', label: 'Name A to Z' },
   { value: 'name-desc', label: 'Name Z to A' },
 ] as const;

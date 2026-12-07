@@ -8,6 +8,7 @@ import {
   taxonomiesQueryOptions,
   type ProductFilters,
 } from './queries';
+import { searchResultsQueryOptions, type SearchParams } from './search-queries';
 
 /**
  * Catalog data hooks — validated at the boundary (STOREUI12-003/004).
@@ -40,4 +41,9 @@ export function useProduct(productId: string) {
 export function useTaxonomies() {
   const tenantId = useStorefrontTenant();
   return useQuery(taxonomiesQueryOptions(tenantId));
+}
+
+export function useSearchResults(params: SearchParams) {
+  const tenantId = useStorefrontTenant();
+  return useQuery(searchResultsQueryOptions(tenantId, params));
 }

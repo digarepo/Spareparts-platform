@@ -243,6 +243,7 @@ export class CatalogService {
       status?: string;
       taxonomyId?: string;
       search?: string;
+      ids?: string | string[];
     };
     const normalized: CatalogListQuery = {
       pagination: {
@@ -254,6 +255,7 @@ export class CatalogService {
         taxonomyId: (q.filter?.taxonomyId ??
           q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
         search: q.filter?.search ?? q.search,
+        ids: normalizeProductIdsFilter(q.filter?.ids ?? q.ids),
       },
     };
 
@@ -1255,4 +1257,29 @@ export class CatalogService {
 
     this.logger.debug(`Variant hard deleted: ${variantId} in tenant: ${ctx.tenantId!}`);
   }
+}
+
+/**
+ * Normalizes the flat HTTP `ids` batch filter into a bounded deduplicated list.
+ *
+ * @remarks
+ * Accepts comma-separated single params or repeated params, drops empty
+ * segments, and caps the result at 50 entries — over-long identity segments
+ * are rejected by the caller-visible bound rather than silently truncated.
+ */
+function normalizeProductIdsFilter(raw: string | string[] | undefined): string[] | undefined {
+  if (!raw) return undefined;
+  const parts = (Array.isArray(raw) ? raw : [raw])
+    .flatMap((entry) => entry.split(','))
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (parts.length === 0) return undefined;
+  for (const part of parts) {
+    if (part.length > 64) throw new BadRequestException('Product id filter entries are too long');
+  }
+  const deduped = [...new Set(parts)];
+  if (deduped.length > 50) {
+    throw new BadRequestException('At most 50 product ids are allowed per lookup');
+  }
+  return deduped;
 }

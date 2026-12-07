@@ -390,6 +390,7 @@ export class CatalogRepository {
         where: {
           tenantId: ctx.tenantId ?? undefined,
           status: criteria.status,
+          id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
           taxonomy: criteria.taxonomyIds
             ? {
                 some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } },
@@ -1216,6 +1217,7 @@ export class CatalogRepository {
     const where = {
       tenantId: ctx.tenantId ?? undefined,
       status: criteria.status,
+      id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
       taxonomy: criteria.taxonomyIds
         ? { some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } } }
         : undefined,

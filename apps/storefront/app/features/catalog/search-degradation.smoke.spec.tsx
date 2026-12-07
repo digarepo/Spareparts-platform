@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '../../lib/api';
 
 vi.mock('./hooks', () => ({
-  useProducts: () => ({
+  useSearchResults: () => ({
     isError: true,
     error: new ApiError({ status: 503, code: 'SEARCH_UNAVAILABLE', message: 'Search unavailable' }),
     refetch: vi.fn(),

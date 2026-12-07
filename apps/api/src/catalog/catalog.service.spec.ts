@@ -27,6 +27,7 @@ describe('CatalogService', () => {
       findBySlug: vi.fn(),
       findBySku: vi.fn(),
       list: vi.fn(),
+      count: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
       publish: vi.fn(),
@@ -318,6 +319,56 @@ describe('CatalogService', () => {
           ConflictException,
         );
       });
+    });
+  });
+
+  describe('listProducts ids batch filter', () => {
+    beforeEach(() => {
+      (repository.list as any).mockResolvedValue([]);
+      (repository.count as any).mockResolvedValue(0);
+    });
+
+    it('passes comma-separated ids to the repository as a bounded identity set', async () => {
+      await service.listProducts({ ids: 'p-1,p-2, p-1 ' } as any, mockContext);
+
+      expect(repository.list).toHaveBeenCalledWith(
+        expect.objectContaining({ productIds: new Set(['p-1', 'p-2']) }),
+        mockContext,
+      );
+    });
+
+    it('accepts repeated ids params', async () => {
+      await service.listProducts({ ids: ['p-1', 'p-2,p-3'] } as any, mockContext);
+
+      expect(repository.list).toHaveBeenCalledWith(
+        expect.objectContaining({ productIds: new Set(['p-1', 'p-2', 'p-3']) }),
+        mockContext,
+      );
+    });
+
+    it('omits the identity filter when ids are absent or empty', async () => {
+      await service.listProducts({} as any, mockContext);
+
+      const criteria = (repository.list as any).mock.calls[0][0];
+      expect(criteria).not.toHaveProperty('productIds');
+    });
+
+    it('rejects more than 50 distinct ids', async () => {
+      const ids = Array.from({ length: 51 }, (_, i) => `p-${i}`).join(',');
+
+      await expect(service.listProducts({ ids } as any, mockContext)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repository.list).not.toHaveBeenCalled();
+    });
+
+    it('rejects over-long identity segments rather than truncating them', async () => {
+      const ids = 'x'.repeat(65);
+
+      await expect(service.listProducts({ ids } as any, mockContext)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repository.list).not.toHaveBeenCalled();
     });
   });
 

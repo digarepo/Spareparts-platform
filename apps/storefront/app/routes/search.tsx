@@ -4,11 +4,11 @@ import type { Route } from './+types/search';
 
 import { prefetchForRoute } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
+import { taxonomiesQueryOptions } from '../features/catalog/queries';
 import {
-  productsQueryOptions,
-  taxonomiesQueryOptions,
-  toCatalogApiPage,
-} from '../features/catalog/queries';
+  searchResultsQueryOptions,
+  type SearchSortParam,
+} from '../features/catalog/search-queries';
 import { SearchPage } from '../features/catalog/pages/search-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 import { canonicalQueryString, canonicalStorefrontUrl, storefrontMetadata } from '../lib/seo';
@@ -37,13 +37,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   const tenantId = resolveTenantId(url.search);
   const q = url.searchParams.get('q') ?? '';
   const category = url.searchParams.get('category') ?? undefined;
+  const sort = (url.searchParams.get('sort') as SearchSortParam) ?? 'relevance';
   const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
   const dehydratedState = await prefetchForRoute([
-    productsQueryOptions(tenantId, {
-      status: 'published',
-      search: q || undefined,
-      taxonomyId: category,
-      page: toCatalogApiPage(page),
+    searchResultsQueryOptions(tenantId, {
+      query: q,
+      categoryId: category,
+      sort,
+      page,
       limit: PAGE_SIZE,
     }),
     taxonomiesQueryOptions(tenantId),
@@ -51,6 +52,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const canonicalPath = `/search${canonicalQueryString([
     ['q', q],
     ['category', category],
+    ['sort', sort !== 'relevance' ? sort : undefined],
     ['page', page > 1 ? page : undefined],
   ])}`;
   return {

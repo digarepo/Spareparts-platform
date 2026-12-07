@@ -43,6 +43,12 @@ export const CatalogFilterSchema = z.object({
   status: ProductStatusSchema.default('published'),
   taxonomyId: TaxonomyIdSchema.optional(),
   search: z.string().max(255).optional(),
+  /**
+   * Bounded batch lookup by product identity, used to hydrate non-authoritative
+   * discovery hits (search) with authoritative catalog data. Bounded at 50 to
+   * match the maximum search page size; unmatched ids simply return no rows.
+   */
+  ids: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
 export type CatalogFilter = z.infer<typeof CatalogFilterSchema>;
 
@@ -72,6 +78,7 @@ export interface CatalogFilterCriteria {
   status: ProductStatus;
   taxonomyIds?: Set<TaxonomyId>;
   searchText?: string;
+  productIds?: Set<string>;
   pagination: {
     offset: number;
     limit: number;
