@@ -6,6 +6,8 @@ import {
   Prisma,
   Order,
   OrderItem,
+  OrderStatusHistory,
+  PaymentCoverageProjection,
   Cart,
   CartItem as PrismaCartItem,
 } from '@prisma/client';
@@ -269,7 +271,7 @@ export class OrderRepository {
     tenantId: string,
     customerId?: string,
     tx?: PrismaClient,
-  ): Promise<(Order & { items: OrderItem[] }) | null> {
+  ): Promise<OrderWithCustomerTruth | null> {
     const client = tx || this.prisma;
 
     const whereClause: Prisma.OrderWhereInput = {
@@ -289,6 +291,11 @@ export class OrderRepository {
             createdAt: 'asc',
           },
         },
+        statusHistory: {
+          select: { newStatus: true, changedAt: true },
+          orderBy: { changedAt: 'asc' },
+        },
+        paymentCoverageProjection: true,
       },
     });
 
@@ -298,7 +305,10 @@ export class OrderRepository {
     }
 
     this.logger.debug(`Found order: ${id} in tenant: ${tenantId}`);
-    return Object.assign(order, { items: order.items || [] });
+    return Object.assign(order, {
+      items: order.items || [],
+      statusHistory: order.statusHistory || [],
+    });
   }
 
   /**
@@ -354,6 +364,11 @@ export class OrderRepository {
               createdAt: 'asc',
             },
           },
+          statusHistory: {
+            select: { newStatus: true, changedAt: true },
+            orderBy: { changedAt: 'asc' },
+          },
+          paymentCoverageProjection: true,
         },
         orderBy: {
           createdAt: 'desc',
@@ -370,9 +385,10 @@ export class OrderRepository {
       `Found ${orders.length} orders for customer: ${customerId} (page ${page}/${totalPages})`,
     );
 
-    const ordersWithItems = orders.map((order: Order & { items: OrderItem[] }) => ({
+    const ordersWithItems = orders.map((order) => ({
       ...order,
       items: order.items ?? [],
+      statusHistory: order.statusHistory ?? [],
     }));
 
     return {
@@ -978,8 +994,22 @@ interface OrderTotals {
   totalAmount: string;
 }
 
+/**
+ * Customer-facing order truth relations.
+ *
+ * @remarks Status history is the authoritative state-transition evidence;
+ * the coverage projection is the reconstructable payment-coverage fact.
+ * Both are readable by the owning customer under RLS and are safe to
+ * project into customer responses after actor/reason stripping.
+ */
+export type OrderWithCustomerTruth = Order & {
+  items: OrderItem[];
+  statusHistory: Pick<OrderStatusHistory, 'newStatus' | 'changedAt'>[];
+  paymentCoverageProjection?: PaymentCoverageProjection | null;
+};
+
 interface OrderListResult {
-  orders: (Order & { items: OrderItem[] })[];
+  orders: OrderWithCustomerTruth[];
   pagination: {
     page: number;
     limit: number;

@@ -22,4 +22,6 @@ export const queryKeys = {
     [...queryKeys.all, 'customer-addresses', customerId] as const,
   order: (customerId: string, orderId: string) =>
     [...queryKeys.all, 'order', customerId, orderId] as const,
+  orderTracking: (customerId: string, orderId: string) =>
+    [...queryKeys.all, 'order-tracking', customerId, orderId] as const,
 };

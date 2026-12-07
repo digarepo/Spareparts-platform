@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/guards/auth.guard';
+import { CustomerContextGuard } from '../carts/customer-context.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
@@ -42,10 +43,15 @@ import { getRequestContext } from '../../infrastructure/request-context';
  * - GET /orders - Customer order listing with pagination
  * - GET /tenant/orders/:id - Tenant order retrieval (staff scope)
  * - GET /tenant/orders - Tenant order listing (staff scope)
+ *
+ * Customer endpoints authenticate through {@link CustomerContextGuard}:
+ * a customer cookie/bearer credential or a guest cart-session possession
+ * token. Ownership is enforced per-customer in the query and again at RLS,
+ * so a guest only ever sees the orders placed under its own synthetic
+ * customer context.
  */
 @ApiTags('orders')
 @Controller('orders')
-@UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
 export class OrdersController {
   private readonly logger = new Logger(OrdersController.name);
 
@@ -61,6 +67,7 @@ export class OrdersController {
    * @returns Promise<OrderResponseDto> Order details
    */
   @Get(':id')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
   @Scopes('customer')
   @ApiOperation({
     summary: 'Get customer order',
@@ -114,6 +121,7 @@ export class OrdersController {
    * @returns Promise<ListOrdersResponseDto> Paginated order list
    */
   @Get()
+  @UseGuards(CustomerContextGuard, ScopesGuard)
   @Scopes('customer')
   @ApiOperation({
     summary: 'List customer orders',
@@ -195,6 +203,7 @@ export class OrdersController {
    * @returns Promise<OrderResponseDto> Order details (tenant-scoped)
    */
   @Get('tenant/orders/:id')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('view:orders')
   @ApiOperation({
@@ -236,6 +245,7 @@ export class OrdersController {
    * @returns Promise<ListOrdersResponseDto> Paginated order list (tenant-scoped)
    */
   @Get('tenant/orders')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('view:orders')
   @ApiOperation({
@@ -313,6 +323,7 @@ export class OrdersController {
 
   /** Executes a bounded tenant order transition with durable status-history audit evidence. */
   @Patch('tenant/orders/:id/status')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
   @RequiresPermission('act:orders')
   async transitionTenantOrder(

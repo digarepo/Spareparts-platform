@@ -6,6 +6,7 @@ import { Button } from '@spareparts/ui';
 import { api } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { OrderListViewSchema, type OrderListView } from '../../lib/contracts';
+import { hasOrderAccess, orderAccessHeaders } from '../../lib/customer/order-access';
 import { formatDate, formatMoney } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
 import { AppErrorState } from '../../shared/components/app-error-state';
@@ -18,25 +19,34 @@ import { GuestOrderClaimPanel } from './components/guest-order-claim-panel';
  * Order history (STOREUI12-101).
  *
  * @remarks
- * Requires sign-in — unauthenticated visitors get a sign-in prompt,
- * never a hard error.
+ * Signed-in customers read through their session cookie. Guests read
+ * through the cart-session possession token that owns their checkout —
+ * the same credential that placed the order. Only visitors with no
+ * credential at all get the sign-in prompt, never a hard error.
  */
 export function OrdersPage() {
   const { status, isAuthenticated, session } = useCustomer();
+  const customerKey = session?.accountId ?? 'guest';
+  const canAccess = hasOrderAccess(isAuthenticated);
 
   const query = useQuery({
-    queryKey: queryKeys.orders(session?.accountId ?? 'me'),
-    enabled: isAuthenticated,
-    queryFn: () => api.get<OrderListView>('/orders', {}, OrderListViewSchema),
+    queryKey: queryKeys.orders(customerKey),
+    enabled: canAccess,
+    queryFn: () =>
+      api.get<OrderListView>(
+        '/orders',
+        { headers: orderAccessHeaders(isAuthenticated) },
+        OrderListViewSchema,
+      ),
   });
 
-  if (!isAuthenticated) {
+  if (!canAccess) {
     return (
       <AccountAccessState
         status={status}
         next={ROUTES.orders}
         title="Sign in to see your orders"
-        body="Order history is tied to your account."
+        body="Order history is tied to your account or to a guest checkout made in this browser."
       />
     );
   }
@@ -48,7 +58,14 @@ export function OrdersPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-xl font-semibold tracking-tight text-foreground">Orders</h1>
-      <GuestOrderClaimPanel />
+      {isAuthenticated ? (
+        <GuestOrderClaimPanel />
+      ) : (
+        <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+          You are viewing guest orders tied to this browser. Create an account after checkout to
+          keep access to your orders even if this browser session is lost.
+        </p>
+      )}
       {query.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : query.data && query.data.orders.length > 0 ? (

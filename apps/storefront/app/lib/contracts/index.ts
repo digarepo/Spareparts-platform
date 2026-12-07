@@ -5,3 +5,4 @@ export * from './payment.views';
 export * from './merchant.views';
 export { parseOrThrow } from './parse';
 export * from './notification.views';
+export * from './tracking.views';
