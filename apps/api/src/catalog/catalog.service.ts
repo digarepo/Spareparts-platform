@@ -717,7 +717,13 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    const variants = (product.variants ?? []).map(this.mapToVariantResponse);
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const variants = (product.variants ?? []).map((variant: unknown) =>
+      this.mapToVariantResponse(
+        variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+        this.projectVariantImages(mediaByProduct.get(product.id), (variant as { id: string }).id),
+      ),
+    );
 
     this.logger.debug(
       `Listed ${variants.length} variants for product: ${productId} in tenant: ${ctx.tenantId ?? 'public'}`,
