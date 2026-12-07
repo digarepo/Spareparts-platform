@@ -20,6 +20,7 @@ import { StatusPill } from '../../../shared/components/status-pill';
 import { useProduct, useTaxonomies } from '../hooks';
 import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
 import { RelatedItemsSection } from '../components/related-items';
+import { FitmentIndicator } from '../../fitment/fitment-indicator';
 
 const DETAIL_ASSURANCES = [
   {
@@ -192,6 +193,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               </Link>
             </p>
           ) : null}
+
+          <FitmentIndicator productId={product.id} />
 
           {variants.length > 0 && (
             <fieldset className="space-y-3">

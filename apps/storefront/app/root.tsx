@@ -13,6 +13,7 @@ import { ThemeProvider, Toaster, UIConfigProvider } from '@spareparts/ui';
 import { StorefrontQueryProvider } from './lib/query';
 import { CustomerProvider } from './lib/auth/customer-context';
 import { CartProvider } from './lib/cart';
+import { VehicleSelectionProvider } from './features/fitment/vehicle-selection-provider';
 import { GuestConversionEffects } from './lib/customer/guest-conversion-effects';
 
 export const links: Route.LinksFunction = () => [
@@ -48,8 +49,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <StorefrontQueryProvider>
               <CustomerProvider>
                 <CartProvider>
-                  <GuestConversionEffects />
-                  {children}
+                  <VehicleSelectionProvider>
+                    <GuestConversionEffects />
+                    {children}
+                  </VehicleSelectionProvider>
                 </CartProvider>
               </CustomerProvider>
             </StorefrontQueryProvider>

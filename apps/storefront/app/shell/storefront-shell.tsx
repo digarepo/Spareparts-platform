@@ -5,6 +5,7 @@ import { Badge, Button } from '@spareparts/ui';
 import { useCart } from '../lib/cart';
 import { useCustomer } from '../lib/auth/customer-context';
 import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
+import { VehicleSelector } from '../features/fitment/vehicle-selector';
 import { SearchBox } from './search-box';
 import { ThemeToggle } from './theme-toggle';
 
@@ -57,6 +58,7 @@ export default function StorefrontShell() {
                 )}
               </Link>
             </Button>
+            <VehicleSelector />
             <ThemeToggle />
           </nav>
         </div>
