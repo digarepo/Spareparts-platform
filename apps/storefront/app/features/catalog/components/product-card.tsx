@@ -30,8 +30,22 @@ function priceSummary(product: ProductView): { label: string; value: number } | 
   return { label: minimum === maximum ? 'Price' : 'From', value: minimum };
 }
 
-/** Product discovery card linking to the authoritative detail and variant selection surface. */
-export function ProductCard({ product }: { product: ProductView }) {
+/**
+ * Product discovery card linking to the authoritative detail and variant selection surface.
+ *
+ * @remarks The product name is a heading so screen-reader buyers can jump
+ * between results, but the correct level depends on the host page outline:
+ * grids directly under an h1 need h2, while sections that already carry an
+ * h2 (home, related items) need h3. Call sites pass the level explicitly so
+ * the composed page never skips a rank.
+ */
+export function ProductCard({
+  product,
+  headingAs: Heading = 'h3',
+}: {
+  product: ProductView;
+  headingAs?: 'h2' | 'h3';
+}) {
   const price = priceSummary(product);
   const image = primaryImage(product);
 
@@ -61,9 +75,9 @@ export function ProductCard({ product }: { product: ProductView }) {
             {product.tenantName && (
               <p className="truncate text-xs text-muted-foreground">{product.tenantName}</p>
             )}
-            <h3 className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
+            <Heading className="line-clamp-2 text-sm font-medium leading-snug text-foreground">
               {product.name}
-            </h3>
+            </Heading>
           </div>
           <div className="mt-auto flex items-end justify-between gap-3">
             <div>
