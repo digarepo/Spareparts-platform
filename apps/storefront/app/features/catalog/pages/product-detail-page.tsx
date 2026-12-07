@@ -19,6 +19,7 @@ import { NotFoundState } from '../../../shared/components/not-found-state';
 import { StatusPill } from '../../../shared/components/status-pill';
 import { useProduct, useTaxonomies } from '../hooks';
 import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
+import { RelatedItemsSection } from '../components/related-items';
 
 const DETAIL_ASSURANCES = [
   {
@@ -330,6 +331,14 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </div>
         </div>
       </div>
+
+      {primaryTaxonomy && (
+        <RelatedItemsSection
+          taxonomyId={primaryTaxonomy.id}
+          excludeProductId={product.id}
+          heading={`More in ${primaryTaxonomy.label}`}
+        />
+      )}
     </div>
   );
 }

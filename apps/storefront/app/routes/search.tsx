@@ -4,7 +4,7 @@ import type { Route } from './+types/search';
 
 import { prefetchForRoute } from '../lib/query';
 import { resolveTenantId } from '../lib/tenant/tenant-context';
-import { taxonomiesQueryOptions } from '../features/catalog/queries';
+import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
 import {
   searchResultsQueryOptions,
   type SearchSortParam,
@@ -48,6 +48,15 @@ export async function loader({ request }: Route.LoaderArgs) {
       limit: PAGE_SIZE,
     }),
     taxonomiesQueryOptions(tenantId),
+    // Empty-state helpful alternatives: category siblings when a filter is
+    // active, newest published parts otherwise. Independent of the search
+    // backend, so it dehydrates even when search is degraded.
+    productsQueryOptions(tenantId, {
+      status: 'published',
+      taxonomyId: category,
+      page: 0,
+      limit: 5,
+    }),
   ]);
   const canonicalPath = `/search${canonicalQueryString([
     ['q', q],

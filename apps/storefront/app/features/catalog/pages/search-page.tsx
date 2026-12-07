@@ -10,6 +10,7 @@ import { CategoryNav } from '../components/category-nav';
 import { SearchFilters } from '../components/search-filters';
 import { SearchSort } from '../components/search-sort';
 import { Pagination } from '../components/pagination';
+import { RelatedItemsSection } from '../components/related-items';
 
 const PAGE_SIZE = 24;
 
@@ -92,7 +93,11 @@ export function SearchPage({ query }: { query: string }) {
           />
         </>
       ) : (
-        <EmptySearchState query={query} taxonomies={taxonomies.data?.taxonomies ?? []} />
+        <EmptySearchState
+          query={query}
+          taxonomies={taxonomies.data?.taxonomies ?? []}
+          categoryId={category}
+        />
       )}
     </div>
   );
@@ -102,10 +107,15 @@ export function SearchPage({ query }: { query: string }) {
 function EmptySearchState({
   query,
   taxonomies,
+  categoryId,
 }: {
   query: string;
   taxonomies: { id: string; label: string }[];
+  categoryId?: string;
 }) {
+  const activeCategory = categoryId
+    ? taxonomies.find((taxonomy) => taxonomy.id === categoryId)
+    : undefined;
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border border-dashed border-border px-6 py-10 text-center">
@@ -121,6 +131,10 @@ function EmptySearchState({
           <CategoryNav taxonomies={taxonomies as Parameters<typeof CategoryNav>[0]['taxonomies']} />
         </div>
       )}
+      <RelatedItemsSection
+        taxonomyId={activeCategory?.id}
+        heading={activeCategory ? `More in ${activeCategory.label}` : 'Recently added parts'}
+      />
     </div>
   );
 }
