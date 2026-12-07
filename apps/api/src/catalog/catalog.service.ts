@@ -279,11 +279,20 @@ export class CatalogService {
     this.logger.debug(`Found ${products.length} products for tenant: ${ctx.tenantId!}`);
 
     const limit = filterCriteria.pagination.limit;
+    const mediaByProduct = await this.loadMediaByProduct(
+      products.map((product: ProductEntity) => product.id),
+    );
     return {
       products: products.map((product: ProductEntity & { variants?: unknown[] }) => ({
         ...this.mapToProductResponse(product),
         variants: (product.variants ?? []).map((variant) =>
-          this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+          this.mapToVariantResponse(
+            variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+            this.projectVariantImages(
+              mediaByProduct.get(product.id),
+              (variant as { id: string }).id,
+            ),
+          ),
         ),
       })),
       pagination: {
@@ -366,11 +375,23 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    const media =
-      ctx.tenantId && this.mediaService
-        ? await this.mediaService.listForProduct(product.id, ctx.tenantId)
-        : [];
-    return this.mapToProductDetail(product, media);
+    // Media belongs to the product's own tenant regardless of who reads it;
+    // public serving uses the capability-key posture, so scoping the load by
+    // the product tenant keeps marketplace visitors' reads truthful.
+    const media = this.mediaService
+      ? ctx.tenantId
+        ? await this.mediaService.listForProduct(product.id, product.tenantId)
+        : await this.mediaService.listPublicForProduct(product.id)
+      : [];
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const detail = this.mapToProductDetail(product, media);
+    detail.variants = detail.variants.map((variant) => ({
+      ...variant,
+      ...(this.projectVariantImages(mediaByProduct.get(product.id), variant.id)
+        ? { images: this.projectVariantImages(mediaByProduct.get(product.id), variant.id) }
+        : {}),
+    }));
+    return detail;
   }
 
   private attachAuditReference(
@@ -495,15 +516,42 @@ export class CatalogService {
    * Demo prices/stock are surfaced from `attributes.price`/`attributes.stock`
    * until the dedicated pricing domain lands.
    */
-  private mapToVariantResponse(variant: {
-    id: string;
-    productId: string;
-    sku: string;
-    name: string;
-    attributes?: Record<string, unknown> | null;
-    price?: unknown;
-    quantity?: unknown;
-  }): VariantListResponse['data'][number] {
+
+  /** Batch-loads active image media for a page of products, grouped by product. */
+  private async loadMediaByProduct(
+    productIds: string[],
+  ): Promise<Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>> {
+    if (!this.mediaService) return new Map();
+    return this.mediaService.listActiveImagesForProducts(productIds);
+  }
+
+  /**
+   * Projects product media onto a variant per the catalog contract: media
+   * rows without a variant apply to every variant of the product, while
+   * variant-specific rows apply only to their variant.
+   */
+  private projectVariantImages(
+    images: { variantId: string | null; position: number; url: string; alt: string }[] | undefined,
+    variantId: string,
+  ) {
+    if (!images || images.length === 0) return undefined;
+    const applicable = images.filter((entry) => entry.variantId === null || entry.variantId === variantId);
+    if (applicable.length === 0) return undefined;
+    return applicable.map((entry) => ({ url: entry.url, alt: entry.alt, sortOrder: entry.position }));
+  }
+
+  private mapToVariantResponse(
+    variant: {
+      id: string;
+      productId: string;
+      sku: string;
+      name: string;
+      attributes?: Record<string, unknown> | null;
+      price?: unknown;
+      quantity?: unknown;
+    },
+    images?: { url: string; alt: string; sortOrder: number }[],
+  ): VariantListResponse['data'][number] {
     const attrs = (variant.attributes ?? {}) as Record<string, string>;
     const attrPrice = attrs['price'];
     const attrStock = attrs['stock'];
@@ -517,6 +565,7 @@ export class CatalogService {
       attributes: attrs,
       price: num(variant.price) ?? num(attrPrice),
       quantity: num(variant.quantity) ?? num(attrStock),
+      ...(images ? { images } : {}),
     };
   }
 
