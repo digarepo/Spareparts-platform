@@ -17,13 +17,16 @@ vi.mock('./hooks', () => ({
 }));
 
 import { SearchPage } from './pages/search-page';
+import { VehicleSelectionProvider } from '../fitment/vehicle-selection-provider';
 
 describe('STOREUI12-204 search degradation smoke', () => {
   it('keeps category fallback visible when search discovery fails', () => {
     const html = renderToString(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={['/search?q=brake']}>
-          <SearchPage query="brake" />
+          <VehicleSelectionProvider>
+            <SearchPage query="brake" />
+          </VehicleSelectionProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     );

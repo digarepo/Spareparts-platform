@@ -421,6 +421,40 @@ export class FitmentService {
     return { productId, evaluation: fits ? 'fit' : 'unconfirmed', edges };
   }
 
+  /**
+   * Tier-2 relatedness: products with a declared fit for one vehicle
+   * (Domain AO). The derivation mirrors buyer evaluation exactly —
+   * exclusions win, constrained edges need a buyer year to confirm — and
+   * the output is bounded discovery input, never a fitment statement on
+   * its own. Products are deduplicated in declaration recency order.
+   */
+  async listPublicFitProductsForVehicle(
+    vehicleId: string,
+    query: { year?: number; excludeProductId?: string; limit: number },
+  ): Promise<{ productIds: string[] }> {
+    const rows: EdgeRow[] = await this.repository.listPublicEdgesForVehicle(vehicleId);
+    const byProduct = new Map<string, EdgeRow[]>();
+    for (const row of rows) {
+      if (query.excludeProductId && row.productId === query.excludeProductId) continue;
+      const group = byProduct.get(row.productId) ?? [];
+      group.push(row);
+      byProduct.set(row.productId, group);
+    }
+    const productIds: string[] = [];
+    for (const [productId, productEdges] of byProduct) {
+      const excluded = productEdges.some(
+        (edge) => edge.kind === 'exclusion' && edgeCovers(edge, query.year),
+      );
+      if (excluded) continue;
+      const fits = productEdges.some(
+        (edge) => edge.kind === 'fit' && edgeCovers(edge, query.year),
+      );
+      if (fits) productIds.push(productId);
+      if (productIds.length >= query.limit) break;
+    }
+    return { productIds };
+  }
+
   // --------------------------------------------------------- customer vehicles
 
   async listCustomerVehicles(): Promise<CustomerVehicle[]> {

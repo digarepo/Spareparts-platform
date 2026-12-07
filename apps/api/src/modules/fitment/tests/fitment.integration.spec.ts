@@ -341,6 +341,47 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
     expect(res.body.evaluation).toBe('unconfirmed');
   });
 
+  it('tier-2 relatedness: declared fit products surface for the vehicle', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${vehicleId}/products`);
+    expect(res.status).toBe(200);
+    expect(res.body.productIds).toContain(productAId);
+    // The draft product carries a fit edge for the same vehicle but is not
+    // published, so it can never surface in buyer discovery.
+    expect(res.body.productIds).not.toContain(draftProductId);
+  });
+
+  it('tier-2 relatedness: constrained edges need a buyer year to confirm', async () => {
+    const withoutYear = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products`);
+    expect(withoutYear.status).toBe(200);
+    expect(withoutYear.body.productIds).not.toContain(productAId);
+
+    const withYear = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products?year=2007`);
+    expect(withYear.status).toBe(200);
+    expect(withYear.body.productIds).toContain(productAId);
+  });
+
+  it('tier-2 relatedness: exclusions subtract overlapping coverage', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products?year=2008`);
+    expect(res.status).toBe(200);
+    expect(res.body.productIds).not.toContain(productAId);
+  });
+
+  it('tier-2 relatedness: excludes the host product and bounds the output', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${vehicleId}/products?excludeProductId=${productAId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.productIds).not.toContain(productAId);
+
+    const overLimit = await request(app.getHttpServer())
+      .get(`/catalog/fitment/vehicles/${vehicleId}/products?limit=99`);
+    // The contract caps discovery input at 24 identities.
+    expect(overLimit.status).toBe(400);
+  });
+
   it('public vehicle reference list is readable without authentication', async () => {
     const res = await request(app.getHttpServer()).get('/catalog/fitment/vehicles?make=toyota');
     expect(res.status).toBe(200);

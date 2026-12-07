@@ -428,6 +428,11 @@ export class SearchAdminService {
         include: {
           variants: true,
           taxonomy: { include: { taxonomy: true } },
+          // Domain AO: declared fitment edges project into discovery with
+          // the vehicle span embedded so year coverage is computable at
+          // indexing time. Only explicit declarations are read; nothing is
+          // inferred from taxonomy, text, or behavior.
+          fitmentEdges: { include: { vehicle: true } },
         },
         orderBy: { id: 'asc' },
       });
@@ -449,6 +454,13 @@ export class SearchAdminService {
           name: variant.name,
           description: variant.description,
           attributes: variant.attributes,
+        })),
+        fitment: product.fitmentEdges.map((edge) => ({
+          vehicleId: edge.vehicleId,
+          kind: edge.kind as 'fit' | 'exclusion',
+          yearStart: edge.yearStart,
+          yearEnd: edge.yearEnd,
+          vehicle: { yearStart: edge.vehicle.yearStart, yearEnd: edge.vehicle.yearEnd },
         })),
       }));
     });

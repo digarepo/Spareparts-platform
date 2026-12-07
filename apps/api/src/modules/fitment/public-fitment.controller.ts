@@ -1,5 +1,9 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { PublicFitmentQuerySchema, VehicleListQuerySchema } from '@spareparts/contracts';
+import {
+  PublicFitmentQuerySchema,
+  PublicVehicleFitProductsQuerySchema,
+  VehicleListQuerySchema,
+} from '@spareparts/contracts';
 
 import { FitmentService } from './fitment.service';
 
@@ -20,6 +24,20 @@ export class PublicFitmentController {
   async listVehicles(@Query() query: Record<string, string>) {
     const parsed = VehicleListQuerySchema.parse(query);
     return await this.fitmentService.listVehicles(parsed);
+  }
+
+  /**
+   * Tier-2 relatedness read: identities of products with a declared fit
+   * for one vehicle. Buyers hydrate display truth from the authoritative
+   * catalog, so this endpoint never projects pricing or imagery.
+   */
+  @Get('vehicles/:vehicleId/products')
+  async vehicleFitProducts(
+    @Param('vehicleId') vehicleId: string,
+    @Query() query: Record<string, string>,
+  ) {
+    const parsed = PublicVehicleFitProductsQuerySchema.parse(query);
+    return await this.fitmentService.listPublicFitProductsForVehicle(vehicleId, parsed);
   }
 
   @Get('products/:productId')

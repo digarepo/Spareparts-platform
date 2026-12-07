@@ -1,6 +1,6 @@
 import { PRODUCT_INDEX_ANALYZERS } from './products.analyzers';
 
-export const PRODUCT_INDEX_MAPPING_VERSION = 'product-search-v1';
+export const PRODUCT_INDEX_MAPPING_VERSION = 'product-search-v2';
 
 export const PRODUCT_INDEX_DEFINITION = Object.freeze({
   settings: {
@@ -32,6 +32,15 @@ export const PRODUCT_INDEX_DEFINITION = Object.freeze({
       variant_names: { type: 'text', analyzer: 'catalog_text' },
       attribute_text: { type: 'text', analyzer: 'catalog_text' },
       attributes: { type: 'flattened' },
+      // Domain AO declared fitment projection. Keys expand covered years as
+      // vehicleId:year; exclusion fields keep exclusion-wins filtering a
+      // pure keyword operation. Fitment data is declared compatibility
+      // information, never pricing or inventory.
+      fitment_fit_vehicle_ids: { type: 'keyword' },
+      fitment_fit_keys: { type: 'keyword' },
+      fitment_excluded_vehicle_ids: { type: 'keyword' },
+      fitment_excluded_keys: { type: 'keyword' },
+      fitment_excluded_full_vehicle_ids: { type: 'keyword' },
       published_at: { type: 'date' },
       updated_at: { type: 'date' },
       indexed_at: { type: 'date' },

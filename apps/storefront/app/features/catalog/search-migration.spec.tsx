@@ -10,6 +10,7 @@ import {
   searchResultsQueryOptions,
 } from './search-queries';
 import { SearchPage } from './pages/search-page';
+import { VehicleSelectionProvider } from '../fitment/vehicle-selection-provider';
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -198,7 +199,9 @@ describe('SearchPage migration rendering', () => {
       root.render(
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={[entry]}>
-            <SearchPage query="brake" />
+            <VehicleSelectionProvider>
+              <SearchPage query="brake" />
+            </VehicleSelectionProvider>
           </MemoryRouter>
         </QueryClientProvider>,
       );

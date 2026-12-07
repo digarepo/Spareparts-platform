@@ -34,6 +34,8 @@ function parseHttpSearchQuery(raw: Record<string, unknown>): Record<string, unkn
       typeof raw.query === 'string' ? raw.query : typeof raw.q === 'string' ? raw.q : undefined,
     categoryIds,
     attributes: parseAttributes(raw),
+    fitVehicleId: typeof raw.fitVehicleId === 'string' ? raw.fitVehicleId : undefined,
+    fitYear: raw.fitYear,
     page: raw.page,
     limit: raw.limit,
     sort: typeof raw.sort === 'string' ? raw.sort : undefined,

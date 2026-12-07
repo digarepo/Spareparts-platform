@@ -9,6 +9,8 @@ interface SearchExecutionRequest {
     query: string;
     categoryIds: string[];
     attributes: Record<string, string[]>;
+    fitVehicleId?: string;
+    fitYear?: number;
     page: number;
     limit: number;
     sort: 'relevance' | 'name_asc' | 'name_desc' | 'newest';
@@ -61,6 +63,11 @@ interface SearchIndexingDocument {
   publishedAt?: string | null;
   updatedAt: string;
   indexedAt: string;
+  fitmentFitVehicleIds?: string[];
+  fitmentFitKeys?: string[];
+  fitmentExcludedVehicleIds?: string[];
+  fitmentExcludedKeys?: string[];
+  fitmentExcludedFullVehicleIds?: string[];
 }
 import type { ElasticsearchClientLike } from '../es.client';
 import type { SearchInfrastructureConfig } from '../es.config';
@@ -193,6 +200,28 @@ export class ElasticsearchSearchAdapter {
       });
     }
 
+    // Domain AO restrictive fitment filtering. A positive declaration must
+    // cover the buyer's vehicle (and model year when given) exactly, and
+    // exclusion edges subtract coverage: with a year the exact key must not
+    // be excluded, while a yearless buyer is only protected from products
+    // whose exclusions cover the vehicle's entire span. Partial exclusions
+    // never hide a product from a yearless buyer because it still fits
+    // other years. This filter is restrictive discovery narrowing that the
+    // buyer explicitly requested; absence of fitment data is never treated
+    // as incompatibility anywhere else in the system.
+    const mustNot: Array<Record<string, unknown>> = [];
+    if (request.query.fitVehicleId) {
+      const vehicleId = request.query.fitVehicleId;
+      if (request.query.fitYear !== undefined) {
+        const key = `${vehicleId}:${request.query.fitYear}`;
+        filters.push({ term: { fitment_fit_keys: key } });
+        mustNot.push({ term: { fitment_excluded_keys: key } });
+      } else {
+        filters.push({ term: { fitment_fit_vehicle_ids: vehicleId } });
+        mustNot.push({ term: { fitment_excluded_full_vehicle_ids: vehicleId } });
+      }
+    }
+
     const textQueries = this.buildTextQueries(request);
     return {
       bool: {
@@ -200,6 +229,7 @@ export class ElasticsearchSearchAdapter {
           ? [{ bool: { should: textQueries, minimum_should_match: 1 } }]
           : [],
         filter: filters,
+        ...(mustNot.length > 0 ? { must_not: mustNot } : {}),
       },
     };
   }
@@ -302,6 +332,11 @@ export class ElasticsearchSearchAdapter {
       published_at: document.publishedAt ?? undefined,
       updated_at: document.updatedAt,
       indexed_at: document.indexedAt,
+      fitment_fit_vehicle_ids: document.fitmentFitVehicleIds ?? [],
+      fitment_fit_keys: document.fitmentFitKeys ?? [],
+      fitment_excluded_vehicle_ids: document.fitmentExcludedVehicleIds ?? [],
+      fitment_excluded_keys: document.fitmentExcludedKeys ?? [],
+      fitment_excluded_full_vehicle_ids: document.fitmentExcludedFullVehicleIds ?? [],
     };
   }
 }

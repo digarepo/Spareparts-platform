@@ -34,6 +34,13 @@ export interface SearchParams {
   /** One-based page index, matching both the URL and the search API. */
   page: number;
   limit: number;
+  /**
+   * Domain AO restrictive narrowing: when present, discovery returns only
+   * products with a declared fit for this vehicle (and the model year when
+   * given), minus declared exclusions. The buyer opts in explicitly.
+   */
+  fitVehicleId?: string;
+  fitYear?: number;
 }
 
 export interface SearchResultsView {
@@ -68,6 +75,8 @@ export function searchResultsQueryOptions(tenantId: string | undefined, params: 
     sort: params.sort,
     page: params.page,
     limit: params.limit,
+    fitVehicle: params.fitVehicleId ?? '',
+    fitYear: params.fitYear ?? 0,
   };
   return queryOptions({
     queryKey: queryKeys.search(tenantId ?? 'marketplace', cacheKey),
@@ -75,6 +84,10 @@ export function searchResultsQueryOptions(tenantId: string | undefined, params: 
       const searchParams = new URLSearchParams();
       if (params.query.trim()) searchParams.set('query', params.query.trim());
       if (params.categoryId) searchParams.set('categoryIds', params.categoryId);
+      if (params.fitVehicleId) {
+        searchParams.set('fitVehicleId', params.fitVehicleId);
+        if (params.fitYear !== undefined) searchParams.set('fitYear', String(params.fitYear));
+      }
       searchParams.set('sort', resolveBackendSort(params.sort, params.query));
       searchParams.set('page', String(params.page));
       searchParams.set('limit', String(params.limit));

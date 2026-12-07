@@ -200,6 +200,23 @@ export class FitmentRepository {
     );
   }
 
+  /**
+   * Public read of every declared edge for one vehicle. The RLS boundary
+   * already restricts rows to published products for anonymous traffic.
+   * Tier-2 relatedness derives exclusively from these declared assertions
+   * (Domain AO); the service applies exclusion precedence before any
+   * product id reaches a buyer.
+   */
+  async listPublicEdgesForVehicle(vehicleId: string) {
+    return await this.publicRead(async (db) =>
+      db.fitmentEdge.findMany({
+        where: { vehicleId },
+        include: { vehicle: true },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+    );
+  }
+
   // --------------------------------------------------------- customer vehicles
 
   async listCustomerVehicles() {

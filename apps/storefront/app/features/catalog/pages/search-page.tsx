@@ -11,6 +11,8 @@ import { SearchFilters } from '../components/search-filters';
 import { SearchSort } from '../components/search-sort';
 import { Pagination } from '../components/pagination';
 import { RelatedItemsSection } from '../components/related-items';
+import { FitmentFilter, readFitmentFilterActive } from '../components/fitment-filter';
+import { useVehicleSelection } from '../../fitment/fitment-api';
 
 const PAGE_SIZE = 24;
 
@@ -32,7 +34,17 @@ export function SearchPage({ query }: { query: string }) {
   const sort = (params.get('sort') as SearchSortParam) ?? 'relevance';
   const page = Math.max(1, Number(params.get('page')) || 1);
 
-  const results = useSearchResults({ query, categoryId: category, sort, page, limit: PAGE_SIZE });
+  const { selection, hydrated } = useVehicleSelection();
+  const fitmentActive = hydrated && selection !== null && readFitmentFilterActive(params);
+  const results = useSearchResults({
+    query,
+    categoryId: category,
+    sort,
+    page,
+    limit: PAGE_SIZE,
+    fitVehicleId: fitmentActive ? selection?.vehicleId : undefined,
+    fitYear: fitmentActive ? selection?.year : undefined,
+  });
   const taxonomies = useTaxonomies();
 
   if (results.isError) {
@@ -63,6 +75,7 @@ export function SearchPage({ query }: { query: string }) {
           {taxonomies.data && <SearchFilters taxonomies={taxonomies.data.taxonomies} />}
           <SearchSort />
         </div>
+        <FitmentFilter />
       </div>
 
       {envelope && envelope.warnings.length > 0 && (

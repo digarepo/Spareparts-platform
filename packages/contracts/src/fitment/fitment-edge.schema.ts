@@ -110,6 +110,26 @@ export const PublicProductFitmentSchema = z.object({
 export type PublicProductFitment = z.infer<typeof PublicProductFitmentSchema>;
 
 /**
+ * Tier-2 relatedness query and response (Domain AO). Products with a
+ * declared fit for one vehicle, derived exclusively from explicit edges
+ * with exclusion precedence applied. The response carries identities only:
+ * display truth hydrates from the authoritative catalog exactly like
+ * search hits, and the result is discovery input rather than a fitment
+ * statement.
+ */
+export const PublicVehicleFitProductsQuerySchema = z.object({
+  year: z.coerce.number().int().min(1900).max(2100).optional(),
+  excludeProductId: z.string().trim().min(1).max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(24).optional().default(8),
+});
+export type PublicVehicleFitProductsQuery = z.infer<typeof PublicVehicleFitProductsQuerySchema>;
+
+export const PublicVehicleFitProductsResponseSchema = z.object({
+  productIds: z.array(z.string().min(1)),
+});
+export type PublicVehicleFitProductsResponse = z.infer<typeof PublicVehicleFitProductsResponseSchema>;
+
+/**
  * Public evaluation query: vehicle context for three-state evaluation.
  */
 export const PublicFitmentQuerySchema = z

@@ -21,6 +21,7 @@ import { useProduct, useTaxonomies } from '../hooks';
 import { Breadcrumbs, buildTaxonomyTrail } from '../components/breadcrumbs';
 import { RelatedItemsSection } from '../components/related-items';
 import { FitmentIndicator } from '../../fitment/fitment-indicator';
+import { VehicleFitRelatedItems } from '../../fitment/vehicle-fit-items';
 
 const DETAIL_ASSURANCES = [
   {
@@ -334,6 +335,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </div>
         </div>
       </div>
+
+      <VehicleFitRelatedItems excludeProductId={product.id} />
 
       {primaryTaxonomy && (
         <RelatedItemsSection

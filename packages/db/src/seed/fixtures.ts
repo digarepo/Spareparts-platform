@@ -98,6 +98,7 @@ export async function seedDevelopmentFixtures(
     classifications: 0,
     classificationChanges: 0,
     vehicles: 0,
+    fitmentEdges: 0,
   };
   const reason = 'Explicit development fixture initialization; not commercial activity';
   const [bootstrap] = await tx.$queryRaw<{ ready: boolean }[]>`
@@ -292,6 +293,68 @@ export async function seedDevelopmentFixtures(
       },
     });
     counts.vehicles++;
+  }
+
+  // Declared fitment fixtures (Domain AO): explicit assertions attributed
+  // to the seed operator, mirroring what a merchant would declare through
+  // the governed surface. They make the buyer-facing three-state display,
+  // restrictive filtering, and Tier-2 relatedness demonstrable in dev.
+  // The brake pads fit the Corolla E140 fully but carry a demonstration
+  // exclusion for the first two years; the oil filter fits the same
+  // vehicle without exclusions.
+  const fixtureEdges = [
+    {
+      productId: fixtureId(11),
+      tenantId: fixtureId(1),
+      vehicleId: fixtureId(41),
+      kind: 'fit',
+      yearStart: null,
+      yearEnd: null,
+    },
+    {
+      productId: fixtureId(11),
+      tenantId: fixtureId(1),
+      vehicleId: fixtureId(41),
+      kind: 'exclusion',
+      yearStart: 2006,
+      yearEnd: 2007,
+    },
+    {
+      productId: fixtureId(12),
+      tenantId: fixtureId(2),
+      vehicleId: fixtureId(41),
+      kind: 'fit',
+      yearStart: null,
+      yearEnd: null,
+    },
+  ] as const;
+  for (const edge of fixtureEdges) {
+    const existing = await tx.fitmentEdge.findFirst({
+      where: {
+        productId: edge.productId,
+        vehicleId: edge.vehicleId,
+        kind: edge.kind,
+      },
+    });
+    if (existing) continue;
+    const vehicle = await tx.vehicle.findUnique({ where: { id: edge.vehicleId } });
+    const product = await tx.product.findUnique({ where: { id: edge.productId } });
+    if (!vehicle || !product) continue;
+    await tx.fitmentEdge.create({
+      data: {
+        id: await nextId(tx),
+        tenantId: edge.tenantId,
+        productId: edge.productId,
+        vehicleId: edge.vehicleId,
+        kind: edge.kind,
+        yearStart: edge.yearStart,
+        yearEnd: edge.yearEnd,
+        source: 'merchant',
+        assertedBy: options.operator,
+        note: 'Development fixture declaration; not merchant evidence.',
+      },
+    });
+    counts.fitmentEdges++;
   }
   return counts;
 }

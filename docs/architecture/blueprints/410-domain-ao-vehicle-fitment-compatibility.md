@@ -158,6 +158,17 @@ Buyer-facing fitment displays must carry the standing notice that fitment is sel
 - Fitment filtering is **restrictive, never expansive**: it narrows to declared matches and must label the excluded remainder as unconfirmed rather than incompatible.
 - Search indexing may project declared fitment edges as filterable facets, subject to all Domain T invariants: edges are explicit data, so indexing them reconstructs nothing hidden.
 
+### 6.4 Search Projection Semantics (Implemented Boundary)
+
+The projection translates relational edge truth into keyword-filterable discovery facts under these rules:
+
+- **Year expansion.** Each edge expands into `vehicleId:year` keys for every year it covers within the vehicle definition span. A buyer who supplies a model year therefore filters exactly; subrange edges never broaden silently inside discovery any more than they may in evaluation.
+- **Horizon cap.** Open-ended vehicle spans (the year-2100 sentinel) expand only through a bounded horizon past the indexing date rather than to 2100. Buyers cannot meaningfully filter by model years that do not yet exist, and documents must not inflate. Years beyond the horizon match after future reindexes; PDP evaluation is unaffected because it reads the authoritative rows directly.
+- **Exclusion precedence at projection time.** Year keys covered by both a positive and an exclusion edge are subtracted from the positive projection, so discovery filtering stays a pure keyword operation and can never contradict the evaluation rule that exclusions win.
+- **Yearless exclusion semantics.** A buyer who has not supplied a model year is protected only from products whose exclusion edges cover the vehicle's entire expandable span. Partial exclusions never hide a product from yearless filtering, because it still fits other years of the same vehicle.
+- **Staleness posture.** Restrictive fitment filtering reflects the last completed reindex, exactly like every other discovery fact (Domain T section 6). PDP evaluation, Tier-2 relatedness, and buyer-facing fitment states always read the authoritative relational rows and are correct immediately after a declaration changes.
+- **Restrictive, never expansive.** The filter activates only at the buyer's explicit choice, and its copy states that unconfirmed products are hidden by the filter rather than incompatible.
+
 ---
 
 ## 7. Relationship to Tiered Relatedness
