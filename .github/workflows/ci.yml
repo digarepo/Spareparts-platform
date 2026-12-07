@@ -93,5 +93,8 @@ jobs:
           NX_NO_CLOUD: 'true'
           NX_DAEMON: 'false'
 
+      - name: storefront bundle budget
+        run: npm run check:bundle-size --workspace=@spareparts/storefront
+
       - name: formatting
         run: npm run format:check
