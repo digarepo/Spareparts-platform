@@ -26,6 +26,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import type { AuthContext } from '../../../prisma/auth-context.extension';
 
 import { createMediaStorage, type MediaStorage } from './media-storage';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 const UPLOAD_INTENT_TTL_SECONDS = 15 * 60;
 
@@ -304,6 +305,89 @@ export class TenantMediaService {
       where: { productId, tenantId },
       orderBy: { position: 'asc' },
       include: { mediaAsset: true },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      position: row.position,
+      altText: row.altText,
+      asset: {
+        id: row.mediaAsset.id,
+        kind: row.mediaAsset.kind === 'video' ? ('video' as const) : ('image' as const),
+        status: row.mediaAsset.status as 'pending_upload' | 'active' | 'deleted',
+        contentType: row.mediaAsset.contentType,
+        byteSize: row.mediaAsset.byteSize.toString(),
+        altText: row.mediaAsset.altText,
+        widthPx: row.mediaAsset.widthPx,
+        heightPx: row.mediaAsset.heightPx,
+        durationMs: row.mediaAsset.durationMs,
+        url: row.mediaAsset.status === 'active' ? this.storage.readUrl(row.mediaAsset.objectKey) : null,
+        createdAt: row.mediaAsset.createdAt.toISOString(),
+      },
+    }));
+  }
+
+  /**
+   * Batch-loads active image media for many products in one query, grouped
+   * by product and ordered by position.
+   *
+   * @remarks
+   * Used by public catalog projections where a page spans tenants. Only
+   * active images are returned; the object key itself is the read capability
+   * per the public-serving posture, so no tenant filter applies here.
+   */
+  async listActiveImagesForProducts(
+    productIds: string[],
+  ): Promise<
+    Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>
+  > {
+    const map = new Map<
+      string,
+      { variantId: string | null; position: number; url: string; alt: string }[]
+    >();
+    if (productIds.length === 0) return map;
+    // Associations of active media on catalog products are public
+    // information under the capability-key posture (Domain G2 §4.4); this
+    // read uses the same public-read context as the serving endpoint.
+    const rows = await AuthContextManager.withContext({ isPublicRead: true }, async () => {
+      return await this.prisma.db.productMedia.findMany({
+        where: {
+          productId: { in: productIds },
+          mediaAsset: { status: 'active', kind: 'image', deletedAt: null },
+        },
+        orderBy: { position: 'asc' },
+        include: { mediaAsset: true },
+      });
+    });
+    for (const row of rows) {
+      const entries = map.get(row.productId) ?? [];
+      entries.push({
+        variantId: row.variantId,
+        position: row.position,
+        url: this.storage.readUrl(row.mediaAsset.objectKey),
+        alt: row.altText ?? row.mediaAsset.altText ?? '',
+      });
+      map.set(row.productId, entries);
+    }
+    return map;
+  }
+
+  /**
+   * Public projection of a product's active media in position order.
+   *
+   * @remarks
+   * Reads under the public-read capability posture (Domain G2 §4.4) and
+   * exposes active assets only; pending or deleted media never project.
+   */
+  async listPublicForProduct(productId: string): Promise<TenantProductMediaEntry[]> {
+    const rows = await AuthContextManager.withContext({ isPublicRead: true }, async () => {
+      return await this.prisma.db.productMedia.findMany({
+        where: {
+          productId,
+          mediaAsset: { status: 'active', deletedAt: null },
+        },
+        orderBy: { position: 'asc' },
+        include: { mediaAsset: true },
+      });
     });
     return rows.map((row) => ({
       id: row.id,

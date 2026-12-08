@@ -4,7 +4,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { TenantAuditEvent, TenantAuditListResponse } from '@spareparts/contracts/tenant';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -39,7 +39,9 @@ export const merchantAuditListColumns = columnHelper.columns([
   }),
   columnHelper.accessor('outcome', {
     header: 'Outcome',
-    cell: ({ getValue }) => <Badge variant={outcomeVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>,
+    cell: ({ getValue }) => (
+      <Badge variant={outcomeVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
+    ),
     meta: { label: 'Outcome', mobilePriority: 'primary', minWidth: '7rem' },
   }),
   columnHelper.accessor('actorAccountId', {
@@ -54,7 +56,7 @@ export const merchantAuditListColumns = columnHelper.columns([
     header: 'Target',
     cell: ({ row, getValue }) => {
       const id = getValue();
-      if (!id) return '—';
+      if (!id) return 'Not available';
       return <CopyableId value={id} label={`${row.original.entityType} ID`} />;
     },
     meta: { label: 'Target', mobilePriority: 'secondary', minWidth: '12rem' },
@@ -83,7 +85,13 @@ export interface MerchantAuditListTableProps {
   onOpenEvent: (event: TenantAuditEvent) => void;
 }
 
-function AuditTableEmptyState({ error, hasActiveFilters }: { error: unknown; hasActiveFilters: boolean }) {
+function AuditTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
   if (error) {
     const view = describeAdminError(error);
     return (
@@ -92,7 +100,9 @@ function AuditTableEmptyState({ error, hasActiveFilters }: { error: unknown; has
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -129,28 +139,43 @@ export function MerchantAuditListTable({
   return (
     <MerchantDataTable
       ariaLabel="Audit events"
-      banner={degradation.mode === 'stale' ? (
-        <MerchantDataDegradedBanner degradation={degradation} dataUpdatedAt={dataUpdatedAt} onRetry={onRetry} />
-      ) : undefined}
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
       caption="Audit events"
       columnVisibility
       columns={merchantAuditListColumns}
       data={data?.events ?? []}
       density="comfortable"
-      emptyState={<AuditTableEmptyState error={isError ? error : undefined} hasActiveFilters={hasActiveFilters} />}
+      emptyState={
+        <AuditTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
       onRowClick={onOpenEvent}
-      pagination={isError && !data ? false : {
-        mode: 'server',
-        pageIndex,
-        pageSize,
-        pageCount: data?.pagination.totalPages ?? -1,
-        rowCount: data?.pagination.total ?? -1,
-        onPaginationChange,
-        pageSizeOptions: [10, 20, 50],
-      }}
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
       rowClickLabel={(event) => `Open audit detail for ${event.action}`}
       search={false}
       sorting={false}

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from '../prisma/prisma.module';
+import { MailModule } from '../mail/mail.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -12,6 +13,7 @@ import { AuditService } from './audit.service';
 import { AuthContextInterceptor } from './interceptors/auth-context.interceptor';
 import { PermissionsGuard } from './guards/permissions.guard';
 import { ActiveTenantGuard } from './guards/active-tenant.guard';
+import { CustomerCsrfGuard } from './guards/csrf.guard';
 
 /**
  * Authentication module for IAM functionality.
@@ -23,7 +25,7 @@ import { ActiveTenantGuard } from './guards/active-tenant.guard';
  * - **RLS Integration:** Includes Prisma extension for database context
  */
 @Module({
-  imports: [PrismaModule, TenancyModule],
+  imports: [PrismaModule, TenancyModule, MailModule],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -43,6 +45,13 @@ import { ActiveTenantGuard } from './guards/active-tenant.guard';
     // AUTH_CONTEXT_REQUIRED. APP_INTERCEPTOR registration is global once
     // the module joins the graph, so production behavior is unchanged.
     { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
+    // Double-submit CSRF enforcement for cookie-authenticated mutations.
+    // Registered here for the same reason as the interceptor above: it must
+    // protect every module in the graph, including test harnesses that boot
+    // feature modules without AppModule. The guard only inspects transport
+    // primitives (Authorization header, cookies) and is a no-op for bearer
+    // and cookieless requests.
+    { provide: APP_GUARD, useClass: CustomerCsrfGuard },
   ],
   exports: [
     AuthService,

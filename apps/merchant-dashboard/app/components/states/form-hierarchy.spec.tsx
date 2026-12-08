@@ -1,12 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import {
-  FieldDescription,
-  Input,
-  InputGroupInput,
-  InputGroupTextarea,
-  Textarea,
-} from '@spareparts/ui';
+import { FieldDescription } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { InputGroupInput, InputGroupTextarea } from '@spareparts/ui/components/ui/input-group';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 describe('shared form text hierarchy', () => {
   it.each([Input, Textarea, InputGroupInput, InputGroupTextarea])(

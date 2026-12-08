@@ -3,16 +3,22 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import type { FulfillmentView, ShipmentView } from '@spareparts/contracts/fulfillment-delivery';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import {
-  Badge,
+  Field,
   FieldDescription,
-  Input,
-  Label,
+  FieldError,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+} from '@spareparts/ui/components/ui/select';
+import {
   Table,
   TableBody,
   TableCaption,
@@ -20,11 +26,22 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Textarea,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/table';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
-import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
-import { CopyableId, DetailItem, MerchantButton, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  GovernanceActionDialog,
+  type GovernanceActionOutcome,
+} from '../components/governance/governance-action-dialog';
+import {
+  CopyableId,
+  DetailItem,
+  MerchantButton,
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
@@ -41,7 +58,9 @@ import {
   useMerchantShipmentTransitionMutation,
 } from '../lib/fulfillment';
 
-export function meta() { return getMerchantRouteMeta('fulfillment-detail'); }
+export function meta() {
+  return getMerchantRouteMeta('fulfillment-detail');
+}
 
 /** Explicit carrier-delivery fulfillment transitions per the state machine. */
 const CARRIER_TRANSITIONS: Record<string, string[]> = {
@@ -129,7 +148,13 @@ function ShipmentCard({
         <DetailItem label="Carrier" value={shipment.carrier} />
         <DetailItem
           label="Tracking number"
-          value={shipment.trackingNumber ? <CopyableId value={shipment.trackingNumber} label="Tracking number" /> : 'Not recorded'}
+          value={
+            shipment.trackingNumber ? (
+              <CopyableId value={shipment.trackingNumber} label="Tracking number" />
+            ) : (
+              'Not recorded'
+            )
+          }
         />
         <DetailItem label="Service" value={shipment.shippingService ?? 'Not recorded'} />
         <DetailItem label="Created" value={formatDateTime(shipment.createdAt)} />
@@ -143,18 +168,28 @@ function ShipmentCard({
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                   {entry.fromStatus ? (
                     <>
-                      <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
+                      <Badge variant={statusVariant(entry.fromStatus)}>
+                        {formatStatusLabel(entry.fromStatus)}
+                      </Badge>
                       <span className="text-muted-foreground">to</span>
-                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
+                      <Badge variant={statusVariant(entry.toStatus)}>
+                        {formatStatusLabel(entry.toStatus)}
+                      </Badge>
                     </>
                   ) : (
                     <>
-                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
-                      <span className="text-xs font-normal text-muted-foreground">initial state</span>
+                      <Badge variant={statusVariant(entry.toStatus)}>
+                        {formatStatusLabel(entry.toStatus)}
+                      </Badge>
+                      <span className="text-xs font-normal text-muted-foreground">
+                        initial state
+                      </span>
                     </>
                   )}
                 </div>
-                <div className="text-xs text-muted-foreground">{formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.</div>
+                <div className="text-xs text-muted-foreground">
+                  {formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.
+                </div>
                 {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}
               </li>
             ))}
@@ -164,7 +199,9 @@ function ShipmentCard({
       <div>
         <h4 className="text-xs font-medium text-muted-foreground">Tracking events</h4>
         {trackingQuery.isPending ? (
-          <p className="mt-2 text-xs text-muted-foreground" role="status">Loading tracking events.</p>
+          <p className="mt-2 text-xs text-muted-foreground" role="status">
+            Loading tracking events.
+          </p>
         ) : tracking?.events.length ? (
           <ol className="mt-2 space-y-3">
             {tracking.events.map((event) => (
@@ -175,7 +212,9 @@ function ShipmentCard({
                   </Badge>
                   <span className="text-muted-foreground">{formatDateTime(event.eventTime)}</span>
                 </div>
-                {event.location ? <div className="text-xs text-muted-foreground">{event.location}</div> : null}
+                {event.location ? (
+                  <div className="text-xs text-muted-foreground">{event.location}</div>
+                ) : null}
                 {event.description ? <div className="text-xs">{event.description}</div> : null}
               </li>
             ))}
@@ -189,8 +228,12 @@ function ShipmentCard({
               <Badge variant="success">Delivery confirmed</Badge>
               <span className="text-muted-foreground">{formatDateTime(delivery.deliveredAt)}</span>
             </div>
-            {delivery.recipientName ? <div className="mt-1 text-xs">Received by {delivery.recipientName}.</div> : null}
-            <div className="mt-1 text-xs text-muted-foreground">Delivery confirmation is immutable and cannot be changed.</div>
+            {delivery.recipientName ? (
+              <div className="mt-1 text-xs">Received by {delivery.recipientName}.</div>
+            ) : null}
+            <div className="mt-1 text-xs text-muted-foreground">
+              Delivery confirmation is immutable and cannot be changed.
+            </div>
           </div>
         ) : null}
       </div>
@@ -206,10 +249,14 @@ function ShipmentCard({
             </MerchantButton>
           ))}
           {!isFinal ? (
-            <MerchantButton variant="outline" onClick={onAppendTracking}>Add tracking event</MerchantButton>
+            <MerchantButton variant="outline" onClick={onAppendTracking}>
+              Add tracking event
+            </MerchantButton>
           ) : null}
           {shipment.status === 'delivered' && !delivery ? (
-            <MerchantButton variant="outline" onClick={onRecordDelivery}>Record delivery confirmation</MerchantButton>
+            <MerchantButton variant="outline" onClick={onRecordDelivery}>
+              Record delivery confirmation
+            </MerchantButton>
           ) : null}
         </div>
       ) : null}
@@ -244,16 +291,26 @@ export default function FulfillmentDetailRoute() {
     dialog?.kind === 'record-delivery' ? dialog.shipmentId : 'none',
   );
 
-  const canAct = state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
+  const canAct =
+    state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const fulfillment = query.data;
   const shipments = shipmentsQuery.data ?? [];
 
   function openDialog(next: DialogState) {
     setOutcome(null);
     setReason('');
-    if (next?.kind === 'create-shipment') { setCarrier(''); setTrackingNumber(''); }
-    if (next?.kind === 'append-tracking') { setEventType('in_transit'); setEventLocation(''); setEventDescription(''); }
-    if (next?.kind === 'record-delivery') { setRecipientName(''); }
+    if (next?.kind === 'create-shipment') {
+      setCarrier('');
+      setTrackingNumber('');
+    }
+    if (next?.kind === 'append-tracking') {
+      setEventType('in_transit');
+      setEventLocation('');
+      setEventDescription('');
+    }
+    if (next?.kind === 'record-delivery') {
+      setRecipientName('');
+    }
     fulfillmentMutation.reset();
     shipmentCreateMutation.reset();
     setDialog(next);
@@ -266,7 +323,14 @@ export default function FulfillmentDetailRoute() {
       fulfillmentMutation.mutate(
         { status: dialog.targetStatus as never, reason: trimmedReason || undefined },
         {
-          onSuccess: (result) => setOutcome({ status: 'success', title: 'Fulfillment transition recorded', description: `Fulfillment status changed to ${formatStatusLabel(result.view.status)}.`, auditReference: latestHistoryId(result.view), correlationId: result.correlationId }),
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Fulfillment transition recorded',
+              description: `Fulfillment status changed to ${formatStatusLabel(result.view.status)}.`,
+              auditReference: latestHistoryId(result.view),
+              correlationId: result.correlationId,
+            }),
           onError: (error) => setOutcome(errorOutcome('Fulfillment transition failed', error)),
         },
       );
@@ -276,10 +340,20 @@ export default function FulfillmentDetailRoute() {
           fulfillmentId: fulfillment.id,
           carrier: carrier.trim(),
           trackingNumber: trackingNumber.trim() || undefined,
-          items: fulfillment.items.map((item) => ({ fulfillmentItemId: item.id, quantity: item.quantity })),
+          items: fulfillment.items.map((item) => ({
+            fulfillmentItemId: item.id,
+            quantity: item.quantity,
+          })),
         } as never,
         {
-          onSuccess: (result) => setOutcome({ status: 'success', title: 'Shipment recorded', description: `Shipment ${result.view.id} was created in ${formatStatusLabel(result.view.status)} state.`, auditReference: latestHistoryId(result.view), correlationId: result.correlationId }),
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Shipment recorded',
+              description: `Shipment ${result.view.id} was created in ${formatStatusLabel(result.view.status)} state.`,
+              auditReference: latestHistoryId(result.view),
+              correlationId: result.correlationId,
+            }),
           onError: (error) => setOutcome(errorOutcome('Shipment creation failed', error)),
         },
       );
@@ -287,7 +361,14 @@ export default function FulfillmentDetailRoute() {
       shipmentTransitionMutation.mutate(
         { status: dialog.targetStatus as never, reason: trimmedReason || undefined },
         {
-          onSuccess: (result) => setOutcome({ status: 'success', title: 'Shipment transition recorded', description: `Shipment status changed to ${formatStatusLabel(result.view.status)}.`, auditReference: latestHistoryId(result.view), correlationId: result.correlationId }),
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Shipment transition recorded',
+              description: `Shipment status changed to ${formatStatusLabel(result.view.status)}.`,
+              auditReference: latestHistoryId(result.view),
+              correlationId: result.correlationId,
+            }),
           onError: (error) => setOutcome(errorOutcome('Shipment transition failed', error)),
         },
       );
@@ -299,7 +380,15 @@ export default function FulfillmentDetailRoute() {
           description: eventDescription.trim() || undefined,
         },
         {
-          onSuccess: (result) => setOutcome({ status: 'success', title: 'Tracking event recorded', description: 'The event was appended to the shipment tracking timeline. Tracking events are append-only.', auditReference: result.view.events.at(-1)?.id, correlationId: result.correlationId }),
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Tracking event recorded',
+              description:
+                'The event was appended to the shipment tracking timeline. Tracking events are append-only.',
+              auditReference: result.view.events.at(-1)?.id,
+              correlationId: result.correlationId,
+            }),
           onError: (error) => setOutcome(errorOutcome('Tracking event failed', error)),
         },
       );
@@ -307,7 +396,15 @@ export default function FulfillmentDetailRoute() {
       recordDeliveryMutation.mutate(
         { recipientName: recipientName.trim() || undefined },
         {
-          onSuccess: (result) => setOutcome({ status: 'success', title: 'Delivery confirmation recorded', description: 'Delivery confirmation is immutable and cannot be changed or recorded again.', auditReference: result.view.deliveryConfirmation?.id, correlationId: result.correlationId }),
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Delivery confirmation recorded',
+              description:
+                'Delivery confirmation is immutable and cannot be changed or recorded again.',
+              auditReference: result.view.deliveryConfirmation?.id,
+              correlationId: result.correlationId,
+            }),
           onError: (error) => setOutcome(errorOutcome('Delivery confirmation failed', error)),
         },
       );
@@ -315,219 +412,377 @@ export default function FulfillmentDetailRoute() {
   }
 
   const transitions = fulfillment
-    ? (fulfillment.method === 'in_store_pickup' ? PICKUP_TRANSITIONS : CARRIER_TRANSITIONS)[fulfillment.status] ?? []
+    ? ((fulfillment.method === 'in_store_pickup' ? PICKUP_TRANSITIONS : CARRIER_TRANSITIONS)[
+        fulfillment.status
+      ] ?? [])
     : [];
   const canCreateShipment = Boolean(
-    fulfillment && fulfillment.method === 'carrier_delivery' && fulfillment.status === 'packed' && shipments.length === 0,
+    fulfillment &&
+    fulfillment.method === 'carrier_delivery' &&
+    fulfillment.status === 'packed' &&
+    shipments.length === 0,
   );
   const isPending =
-    fulfillmentMutation.isPending || shipmentCreateMutation.isPending || shipmentTransitionMutation.isPending || appendTrackingMutation.isPending || recordDeliveryMutation.isPending;
+    fulfillmentMutation.isPending ||
+    shipmentCreateMutation.isPending ||
+    shipmentTransitionMutation.isPending ||
+    appendTrackingMutation.isPending ||
+    recordDeliveryMutation.isPending;
   const isDestructive =
     (dialog?.kind === 'fulfillment-transition' && dialog.targetStatus === 'cancelled') ||
     (dialog?.kind === 'shipment-transition' && dialog.targetStatus === 'failed');
   const needsReason = isDestructive;
   const dialogTitle =
-    dialog?.kind === 'create-shipment' ? 'Record shipment'
-      : dialog?.kind === 'shipment-transition' ? `Mark shipment ${formatStatusLabel(dialog.targetStatus)}`
-        : dialog?.kind === 'fulfillment-transition' ? `Mark fulfillment ${formatStatusLabel(dialog.targetStatus)}`
-          : dialog?.kind === 'append-tracking' ? 'Add tracking event'
-            : dialog?.kind === 'record-delivery' ? 'Record delivery confirmation'
+    dialog?.kind === 'create-shipment'
+      ? 'Record shipment'
+      : dialog?.kind === 'shipment-transition'
+        ? `Mark shipment ${formatStatusLabel(dialog.targetStatus)}`
+        : dialog?.kind === 'fulfillment-transition'
+          ? `Mark fulfillment ${formatStatusLabel(dialog.targetStatus)}`
+          : dialog?.kind === 'append-tracking'
+            ? 'Add tracking event'
+            : dialog?.kind === 'record-delivery'
+              ? 'Record delivery confirmation'
               : 'Fulfillment action';
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Fulfillment detail"
-      description="Fulfillment composition, progression timeline, shipments, and governed logistics actions."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-      actions={fulfillment && canAct ? <>
-        {transitions.filter((target) => target !== 'cancelled').map((target) => (
-          <MerchantButton key={target} onClick={() => openDialog({ kind: 'fulfillment-transition', targetStatus: target })}>
-            Mark {formatStatusLabel(target)}
-          </MerchantButton>
-        ))}
-        {canCreateShipment ? (
-          <MerchantButton onClick={() => openDialog({ kind: 'create-shipment' })}>Record shipment</MerchantButton>
-        ) : null}
-        {transitions.includes('cancelled') ? (
-          <MerchantButton variant="destructive" onClick={() => openDialog({ kind: 'fulfillment-transition', targetStatus: 'cancelled' })}>Cancel fulfillment</MerchantButton>
-        ) : null}
-      </> : undefined}
-    />
-    {query.isPending && !fulfillment ? (
-      <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">Loading fulfillment detail.</div>
-    ) : null}
-    {query.isError ? <p role="alert">Fulfillment detail is unavailable. Unverified information is not shown.</p> : null}
-    {fulfillment ? <>
-      <MerchantSection title="Fulfillment summary">
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <DetailItem label="Fulfillment ID" value={<CopyableId value={fulfillment.id} label="Fulfillment ID" />} />
-          <DetailItem label="Order" value={<CopyableId value={fulfillment.orderId} label="Order ID" />} />
-          <DetailItem label="Method" value={formatStatusLabel(fulfillment.method)} />
-          <DetailItem label="Status" value={<Badge variant={statusVariant(fulfillment.status)}>{formatStatusLabel(fulfillment.status)}</Badge>} />
-          <DetailItem label="Created" value={formatDateTime(fulfillment.createdAt)} />
-          <DetailItem label="Updated" value={formatDateTime(fulfillment.updatedAt)} />
-          <DetailItem label="Lines" value={String(fulfillment.items.length)} />
-        </dl>
-      </MerchantSection>
-      <MerchantSection title="Items">
-        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
-          <Table className="text-xs">
-            <TableCaption className="sr-only">Fulfillment line items</TableCaption>
-            <TableHeader className="bg-muted/45">
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Order line</TableHead>
-                <TableHead className="text-right">Quantity</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {fulfillment.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium"><CopyableId value={item.orderItemId} label="Order item ID" /></TableCell>
-                  <TableCell className="text-right tabular-nums">{item.quantity}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </MerchantSection>
-      <MerchantSection title="Timeline">
-        {fulfillment.statusHistory.length ? (
-          <ol className="space-y-3">
-            {fulfillment.statusHistory.map((entry) => (
-              <li key={entry.id} className="border-l pl-3">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                  {entry.fromStatus ? (
-                    <>
-                      <Badge variant={statusVariant(entry.fromStatus)}>{formatStatusLabel(entry.fromStatus)}</Badge>
-                      <span className="text-muted-foreground">to</span>
-                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
-                    </>
-                  ) : (
-                    <>
-                      <Badge variant={statusVariant(entry.toStatus)}>{formatStatusLabel(entry.toStatus)}</Badge>
-                      <span className="text-xs font-normal text-muted-foreground">initial state</span>
-                    </>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground">{formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.</div>
-                {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}
-              </li>
-            ))}
-          </ol>
-        ) : <p>No status history is recorded.</p>}
-      </MerchantSection>
-      <MerchantSection title="Shipments">
-        {shipmentsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground" role="status">Loading shipments.</p>
-        ) : shipments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {fulfillment.method === 'in_store_pickup'
-              ? 'In-store pickup fulfillments do not use carrier shipments.'
-              : fulfillment.status === 'packed'
-                ? 'This fulfillment is packed. Record a shipment to hand it to a carrier.'
-                : 'No shipment recorded yet. Shipments can be recorded once the fulfillment is packed.'}
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {shipments.map((shipment) => (
-              <ShipmentCard
-                key={shipment.id}
-                canAct={canAct}
-                onAppendTracking={() => openDialog({ kind: 'append-tracking', shipmentId: shipment.id })}
-                onRecordDelivery={() => openDialog({ kind: 'record-delivery', shipmentId: shipment.id })}
-                onTransition={(targetStatus) => openDialog({ kind: 'shipment-transition', shipmentId: shipment.id, targetStatus })}
-                shipment={shipment}
-              />
-            ))}
-          </div>
-        )}
-      </MerchantSection>
-    </> : null}
-    <GovernanceActionDialog
-      actionLabel={dialog?.kind === 'create-shipment' ? 'Record shipment' : dialog?.kind === 'append-tracking' ? 'Add event' : dialog?.kind === 'record-delivery' ? 'Record confirmation' : 'Confirm transition'}
-      confirmDisabled={!outcome && needsReason && reason.trim().length < 10}
-      destructive={isDestructive}
-      description={
-        dialog?.kind === 'create-shipment'
-          ? 'Records a carrier shipment for every packed fulfillment line. The shipment starts in created state and progresses through explicit governed transitions.'
-          : dialog?.kind === 'shipment-transition'
-            ? `Transitions this shipment to ${formatStatusLabel(dialog.targetStatus)}. ${dialog.targetStatus === 'delivered' ? 'Marking delivered does not record the immutable delivery confirmation; confirm delivery separately.' : 'Shipment transitions are recorded in audit evidence.'}`
-            : dialog?.kind === 'fulfillment-transition'
-              ? `Transitions this fulfillment to ${formatStatusLabel(dialog.targetStatus)}. ${dialog.targetStatus === 'cancelled' ? 'Cancelling releases allocated inventory back to available stock and cannot be reversed.' : 'The transition is recorded in audit evidence.'}`
-              : dialog?.kind === 'append-tracking'
-                ? 'Appends one observational tracking event to this shipment. Tracking events are append-only and cannot be edited or removed.'
-                : dialog?.kind === 'record-delivery'
-                  ? 'Records the immutable delivery confirmation for this shipment. It cannot be changed or recorded again.'
-                  : ''
-      }
-      isSubmitting={isPending}
-      onConfirm={submit}
-      onOpenChange={(open) => { if (!open) setDialog(null); }}
-      open={dialog !== null}
-      outcome={outcome}
-      requiredPermission="act:fulfillment"
-      scopeItems={fulfillment ? [
-        { label: 'Fulfillment', value: fulfillment.id, mono: true },
-        { label: 'Order', value: fulfillment.orderId, mono: true },
-        ...(dialog && 'shipmentId' in dialog ? [{ label: 'Shipment', value: dialog.shipmentId, mono: true }] : []),
-        ...(dialog && 'targetStatus' in dialog ? [{ label: 'Target status', value: formatStatusLabel(dialog.targetStatus) }] : []),
-      ] : []}
-      title={dialogTitle}
-      typedConfirmation={dialog?.kind === 'fulfillment-transition' && dialog.targetStatus === 'cancelled'
-        ? { expectedText: 'CANCEL FULFILLMENT', label: 'Type CANCEL FULFILLMENT', description: 'Cancellation is irreversible and releases allocated inventory.' }
-        : undefined}
-    >
-      {!outcome && dialog && (dialog.kind === 'fulfillment-transition' || dialog.kind === 'shipment-transition') ? (
-        <div>
-          <Label className="text-xs font-medium" htmlFor="fulfillment-action-reason">Governance reason{needsReason ? ' (required)' : ' (optional)'}</Label>
-          <Textarea id="fulfillment-action-reason" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
-          <FieldDescription>{needsReason ? 'Use at least 10 characters. This reason is written to audit evidence.' : 'Optional explanation written to audit evidence.'}</FieldDescription>
-        </div>
-      ) : null}
-      {!outcome && dialog?.kind === 'create-shipment' ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label className="text-xs font-medium" htmlFor="shipment-carrier">Carrier name</Label>
-            <Input id="shipment-carrier" value={carrier} onChange={(event) => setCarrier(event.target.value)} />
-          </div>
-          <div>
-            <Label className="text-xs font-medium" htmlFor="shipment-tracking">Tracking number (optional)</Label>
-            <Input id="shipment-tracking" value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} />
-          </div>
-        </div>
-      ) : null}
-      {!outcome && dialog?.kind === 'append-tracking' ? (
-        <div className="grid gap-3">
-          <div>
-            <Label className="text-xs font-medium" htmlFor="tracking-event-type">Event type</Label>
-            <Select value={eventType} onValueChange={setEventType}>
-              <SelectTrigger id="tracking-event-type"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {TRACKING_EVENT_OPTIONS.map(([value, label]) => (
-                  <SelectItem key={value} value={value}>{label}</SelectItem>
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Fulfillment detail"
+        description="Fulfillment composition, progression timeline, shipments, and governed logistics actions."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+        actions={
+          fulfillment && canAct ? (
+            <>
+              {transitions
+                .filter((target) => target !== 'cancelled')
+                .map((target) => (
+                  <MerchantButton
+                    key={target}
+                    onClick={() =>
+                      openDialog({ kind: 'fulfillment-transition', targetStatus: target })
+                    }
+                  >
+                    Mark {formatStatusLabel(target)}
+                  </MerchantButton>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
+              {canCreateShipment ? (
+                <MerchantButton onClick={() => openDialog({ kind: 'create-shipment' })}>
+                  Record shipment
+                </MerchantButton>
+              ) : null}
+              {transitions.includes('cancelled') ? (
+                <MerchantButton
+                  variant="destructive"
+                  onClick={() =>
+                    openDialog({ kind: 'fulfillment-transition', targetStatus: 'cancelled' })
+                  }
+                >
+                  Cancel fulfillment
+                </MerchantButton>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
+      {query.isPending && !fulfillment ? (
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
+          Loading fulfillment detail.
+        </div>
+      ) : null}
+      {query.isError ? (
+        <FieldError>
+          Fulfillment detail is unavailable. Unverified information is not shown.
+        </FieldError>
+      ) : null}
+      {fulfillment ? (
+        <>
+          <MerchantSection title="Fulfillment summary">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <DetailItem
+                label="Fulfillment ID"
+                value={<CopyableId value={fulfillment.id} label="Fulfillment ID" />}
+              />
+              <DetailItem
+                label="Order"
+                value={<CopyableId value={fulfillment.orderId} label="Order ID" />}
+              />
+              <DetailItem label="Method" value={formatStatusLabel(fulfillment.method)} />
+              <DetailItem
+                label="Status"
+                value={
+                  <Badge variant={statusVariant(fulfillment.status)}>
+                    {formatStatusLabel(fulfillment.status)}
+                  </Badge>
+                }
+              />
+              <DetailItem label="Created" value={formatDateTime(fulfillment.createdAt)} />
+              <DetailItem label="Updated" value={formatDateTime(fulfillment.updatedAt)} />
+              <DetailItem label="Lines" value={String(fulfillment.items.length)} />
+            </dl>
+          </MerchantSection>
+          <MerchantSection title="Items">
+            <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+              <Table className="text-xs">
+                <TableCaption className="sr-only">Fulfillment line items</TableCaption>
+                <TableHeader className="bg-muted/45">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Order line</TableHead>
+                    <TableHead className="text-right">Quantity</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {fulfillment.items.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">
+                        <CopyableId value={item.orderItemId} label="Order item ID" />
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{item.quantity}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </MerchantSection>
+          <MerchantSection title="Timeline">
+            {fulfillment.statusHistory.length ? (
+              <ol className="space-y-3">
+                {fulfillment.statusHistory.map((entry) => (
+                  <li key={entry.id} className="border-l pl-3">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                      {entry.fromStatus ? (
+                        <>
+                          <Badge variant={statusVariant(entry.fromStatus)}>
+                            {formatStatusLabel(entry.fromStatus)}
+                          </Badge>
+                          <span className="text-muted-foreground">to</span>
+                          <Badge variant={statusVariant(entry.toStatus)}>
+                            {formatStatusLabel(entry.toStatus)}
+                          </Badge>
+                        </>
+                      ) : (
+                        <>
+                          <Badge variant={statusVariant(entry.toStatus)}>
+                            {formatStatusLabel(entry.toStatus)}
+                          </Badge>
+                          <span className="text-xs font-normal text-muted-foreground">
+                            initial state
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.
+                    </div>
+                    {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>No status history is recorded.</p>
+            )}
+          </MerchantSection>
+          <MerchantSection title="Shipments">
+            {shipmentsQuery.isPending ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                Loading shipments.
+              </p>
+            ) : shipments.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {fulfillment.method === 'in_store_pickup'
+                  ? 'In-store pickup fulfillments do not use carrier shipments.'
+                  : fulfillment.status === 'packed'
+                    ? 'This fulfillment is packed. Record a shipment to hand it to a carrier.'
+                    : 'No shipment recorded yet. Shipments can be recorded once the fulfillment is packed.'}
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {shipments.map((shipment) => (
+                  <ShipmentCard
+                    key={shipment.id}
+                    canAct={canAct}
+                    onAppendTracking={() =>
+                      openDialog({ kind: 'append-tracking', shipmentId: shipment.id })
+                    }
+                    onRecordDelivery={() =>
+                      openDialog({ kind: 'record-delivery', shipmentId: shipment.id })
+                    }
+                    onTransition={(targetStatus) =>
+                      openDialog({
+                        kind: 'shipment-transition',
+                        shipmentId: shipment.id,
+                        targetStatus,
+                      })
+                    }
+                    shipment={shipment}
+                  />
+                ))}
+              </div>
+            )}
+          </MerchantSection>
+        </>
+      ) : null}
+      <GovernanceActionDialog
+        actionLabel={
+          dialog?.kind === 'create-shipment'
+            ? 'Record shipment'
+            : dialog?.kind === 'append-tracking'
+              ? 'Add event'
+              : dialog?.kind === 'record-delivery'
+                ? 'Record confirmation'
+                : 'Confirm transition'
+        }
+        confirmDisabled={!outcome && needsReason && reason.trim().length < 10}
+        destructive={isDestructive}
+        description={
+          dialog?.kind === 'create-shipment'
+            ? 'Records a carrier shipment for every packed fulfillment line. The shipment starts in created state and progresses through explicit governed transitions.'
+            : dialog?.kind === 'shipment-transition'
+              ? `Transitions this shipment to ${formatStatusLabel(dialog.targetStatus)}. ${dialog.targetStatus === 'delivered' ? 'Marking delivered does not record the immutable delivery confirmation; confirm delivery separately.' : 'Shipment transitions are recorded in audit evidence.'}`
+              : dialog?.kind === 'fulfillment-transition'
+                ? `Transitions this fulfillment to ${formatStatusLabel(dialog.targetStatus)}. ${dialog.targetStatus === 'cancelled' ? 'Cancelling releases allocated inventory back to available stock and cannot be reversed.' : 'The transition is recorded in audit evidence.'}`
+                : dialog?.kind === 'append-tracking'
+                  ? 'Appends one observational tracking event to this shipment. Tracking events are append-only and cannot be edited or removed.'
+                  : dialog?.kind === 'record-delivery'
+                    ? 'Records the immutable delivery confirmation for this shipment. It cannot be changed or recorded again.'
+                    : ''
+        }
+        isSubmitting={isPending}
+        onConfirm={submit}
+        onOpenChange={(open) => {
+          if (!open) setDialog(null);
+        }}
+        open={dialog !== null}
+        outcome={outcome}
+        requiredPermission="act:fulfillment"
+        scopeItems={
+          fulfillment
+            ? [
+                { label: 'Fulfillment', value: fulfillment.id, mono: true },
+                { label: 'Order', value: fulfillment.orderId, mono: true },
+                ...(dialog && 'shipmentId' in dialog
+                  ? [{ label: 'Shipment', value: dialog.shipmentId, mono: true }]
+                  : []),
+                ...(dialog && 'targetStatus' in dialog
+                  ? [{ label: 'Target status', value: formatStatusLabel(dialog.targetStatus) }]
+                  : []),
+              ]
+            : []
+        }
+        title={dialogTitle}
+        typedConfirmation={
+          dialog?.kind === 'fulfillment-transition' && dialog.targetStatus === 'cancelled'
+            ? {
+                expectedText: 'CANCEL FULFILLMENT',
+                label: 'Type CANCEL FULFILLMENT',
+                description: 'Cancellation is irreversible and releases allocated inventory.',
+              }
+            : undefined
+        }
+      >
+        {!outcome &&
+        dialog &&
+        (dialog.kind === 'fulfillment-transition' || dialog.kind === 'shipment-transition') ? (
+          <Field>
+            <FieldLabel className="text-xs font-medium" htmlFor="fulfillment-action-reason">
+              Governance reason{needsReason ? ' (required)' : ' (optional)'}
+            </FieldLabel>
+            <Textarea
+              id="fulfillment-action-reason"
+              rows={3}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <FieldDescription>
+              {needsReason
+                ? 'Use at least 10 characters. This reason is written to audit evidence.'
+                : 'Optional explanation written to audit evidence.'}
+            </FieldDescription>
+          </Field>
+        ) : null}
+        {!outcome && dialog?.kind === 'create-shipment' ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label className="text-xs font-medium" htmlFor="tracking-location">Location (optional)</Label>
-              <Input id="tracking-location" value={eventLocation} onChange={(event) => setEventLocation(event.target.value)} />
-            </div>
-            <div>
-              <Label className="text-xs font-medium" htmlFor="tracking-description">Description (optional)</Label>
-              <Input id="tracking-description" value={eventDescription} onChange={(event) => setEventDescription(event.target.value)} />
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="shipment-carrier">
+                Carrier name
+              </FieldLabel>
+              <Input
+                id="shipment-carrier"
+                value={carrier}
+                onChange={(event) => setCarrier(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="shipment-tracking">
+                Tracking number (optional)
+              </FieldLabel>
+              <Input
+                id="shipment-tracking"
+                value={trackingNumber}
+                onChange={(event) => setTrackingNumber(event.target.value)}
+              />
+            </Field>
+          </div>
+        ) : null}
+        {!outcome && dialog?.kind === 'append-tracking' ? (
+          <div className="grid gap-3">
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="tracking-event-type">
+                Event type
+              </FieldLabel>
+              <Select value={eventType} onValueChange={setEventType}>
+                <SelectTrigger id="tracking-event-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TRACKING_EVENT_OPTIONS.map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel className="text-xs font-medium" htmlFor="tracking-location">
+                  Location (optional)
+                </FieldLabel>
+                <Input
+                  id="tracking-location"
+                  value={eventLocation}
+                  onChange={(event) => setEventLocation(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel className="text-xs font-medium" htmlFor="tracking-description">
+                  Description (optional)
+                </FieldLabel>
+                <Input
+                  id="tracking-description"
+                  value={eventDescription}
+                  onChange={(event) => setEventDescription(event.target.value)}
+                />
+              </Field>
             </div>
           </div>
-        </div>
-      ) : null}
-      {!outcome && dialog?.kind === 'record-delivery' ? (
-        <div>
-          <Label className="text-xs font-medium" htmlFor="delivery-recipient">Recipient name (optional)</Label>
-          <Input id="delivery-recipient" value={recipientName} onChange={(event) => setRecipientName(event.target.value)} />
-          <FieldDescription>The name of the person who received the delivery, if recorded.</FieldDescription>
-        </div>
-      ) : null}
-    </GovernanceActionDialog>
-  </MerchantPage>;
+        ) : null}
+        {!outcome && dialog?.kind === 'record-delivery' ? (
+          <Field>
+            <FieldLabel className="text-xs font-medium" htmlFor="delivery-recipient">
+              Recipient name (optional)
+            </FieldLabel>
+            <Input
+              id="delivery-recipient"
+              value={recipientName}
+              onChange={(event) => setRecipientName(event.target.value)}
+            />
+            <FieldDescription>
+              The name of the person who received the delivery, if recorded.
+            </FieldDescription>
+          </Field>
+        ) : null}
+      </GovernanceActionDialog>
+    </MerchantPage>
+  );
 }

@@ -53,6 +53,13 @@ async function submit(container: HTMLElement) {
 }
 
 describe('platform sign-in form', () => {
+  it('keeps the submit action name accessible outside the pending live region', async () => {
+    const container = await renderForm();
+    const submitButton = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submitButton.textContent).toContain('Sign in');
+    expect(submitButton.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('uses accessible Zod errors instead of native validation and focuses the first invalid input', async () => {
     const post = vi.spyOn(apiClient, 'post');
     const container = await renderForm();

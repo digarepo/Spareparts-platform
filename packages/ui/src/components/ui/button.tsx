@@ -60,8 +60,16 @@ const buttonVariants = cva(
         size: 'xs',
         class: 'h-5 text-[0.625rem] [&_svg:not([class*=size-])]:size-3',
       },
-      { uiStyle: 'mira', size: 'sm', class: 'h-6 px-2 [&_svg:not([class*=size-])]:size-3.5' },
-      { uiStyle: 'mira', size: 'lg', class: 'h-8 px-2.5 [&_svg:not([class*=size-])]:size-4' },
+      {
+        uiStyle: 'mira',
+        size: 'sm',
+        class: 'h-6 px-2 text-xs/relaxed [&_svg:not([class*=size-])]:size-3.5',
+      },
+      {
+        uiStyle: 'mira',
+        size: 'lg',
+        class: 'h-8 px-2.5 text-xs/relaxed [&_svg:not([class*=size-])]:size-4',
+      },
     ],
   },
 );

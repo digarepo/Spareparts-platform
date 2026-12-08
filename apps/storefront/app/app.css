@@ -17,6 +17,28 @@ body {
   @apply bg-background text-foreground font-sans;
 }
 
+/* Interactive elements skip the double-tap zoom delay on touch devices;
+   zoom itself stays enabled for accessibility. */
+a,
+button,
+[role='button'],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* Headings balance their lines so multi-line titles avoid widowed words. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  text-wrap: balance;
+}
+
 :root {
   color-scheme: light;
 
@@ -29,7 +51,7 @@ body {
   --popover-foreground: oklch(0.15 0.015 323);
 
   /* Primary: Your chosen Deep Orchid */
-  --primary: oklch(0.5667 0.0848 323.64);
+  --primary: oklch(0.54 0.0848 323.64);
   --primary-foreground: oklch(0.98 0.01 323);
 
   /* Secondary: Soft Orchid petal */
@@ -42,13 +64,15 @@ body {
   --accent: oklch(0.94 0.02 323);
   --accent-foreground: oklch(0.35 0.06 323);
 
-  --destructive: oklch(0.58 0.22 27);
+  --destructive: oklch(0.52 0.17 25);
   --destructive-foreground: oklch(0.98 0.01 27);
   --success: oklch(0.5 0.12 150);
   --success-foreground: oklch(0.98 0.01 150);
   --warning: oklch(0.5 0.11 85);
   --warning-foreground: oklch(0.98 0.01 85);
   --info: oklch(0.5 0.12 250);
+  --status-success: var(--success);
+  --status-warning: var(--warning);
   --info-foreground: oklch(0.98 0.01 250);
 
   /* Borders & Inputs */
@@ -99,7 +123,7 @@ body {
   --accent: oklch(0.26 0.04 323);
   --accent-foreground: oklch(0.98 0.01 323);
 
-  --destructive: oklch(0.5 0.15 25);
+  --destructive: oklch(0.65 0.15 25);
   --destructive-foreground: oklch(0.98 0.01 27);
   --success: oklch(0.72 0.13 150);
   --success-foreground: oklch(0.14 0.02 150);
@@ -145,6 +169,8 @@ body {
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
   --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -170,6 +196,17 @@ body {
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @layer base {

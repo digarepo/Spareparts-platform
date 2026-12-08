@@ -7,7 +7,7 @@ import type {
 } from '@spareparts/contracts/fulfillment-delivery';
 import { SearchX, ShieldCheck } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
@@ -69,7 +69,13 @@ export interface MerchantFulfillmentListTableProps {
   onOpenFulfillment: (fulfillment: TenantFulfillmentListItem) => void;
 }
 
-function FulfillmentTableEmptyState({ error, hasActiveFilters }: { error: unknown; hasActiveFilters: boolean }) {
+function FulfillmentTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
   if (error) {
     const view = describeAdminError(error);
     return (
@@ -78,7 +84,9 @@ function FulfillmentTableEmptyState({ error, hasActiveFilters }: { error: unknow
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -115,28 +123,43 @@ export function MerchantFulfillmentListTable({
   return (
     <MerchantDataTable
       ariaLabel="Store fulfillments"
-      banner={degradation.mode === 'stale' ? (
-        <MerchantDataDegradedBanner degradation={degradation} dataUpdatedAt={dataUpdatedAt} onRetry={onRetry} />
-      ) : undefined}
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
       caption="Store fulfillments"
       columnVisibility
       columns={merchantFulfillmentListColumns}
       data={data?.fulfillments ?? []}
       density="comfortable"
-      emptyState={<FulfillmentTableEmptyState error={isError ? error : undefined} hasActiveFilters={hasActiveFilters} />}
+      emptyState={
+        <FulfillmentTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
       isLoading={isPending && !data}
       loadingRowCount={pageSize}
       mobileLayout="cards"
       onRowClick={onOpenFulfillment}
-      pagination={isError && !data ? false : {
-        mode: 'server',
-        pageIndex,
-        pageSize,
-        pageCount: data?.pagination.totalPages ?? -1,
-        rowCount: data?.pagination.total ?? -1,
-        onPaginationChange,
-        pageSizeOptions: [10, 20, 50],
-      }}
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
       rowClickLabel={(fulfillment) => `Open fulfillment detail for fulfillment ${fulfillment.id}`}
       search={false}
       sorting={false}

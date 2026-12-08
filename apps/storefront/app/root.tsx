@@ -9,10 +9,14 @@ import {
 
 import type { Route } from './+types/root';
 import './app.css';
-import { ThemeProvider, UIConfigProvider } from '@spareparts/ui';
+import { Toaster } from '@spareparts/ui/components/ui/sonner';
+import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
+import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { StorefrontQueryProvider } from './lib/query';
 import { CustomerProvider } from './lib/auth/customer-context';
 import { CartProvider } from './lib/cart';
+import { VehicleSelectionProvider } from './features/fitment/vehicle-selection-provider';
+import { GuestConversionEffects } from './lib/customer/guest-conversion-effects';
 
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -42,13 +46,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <UIConfigProvider style="nova">
+        <UIConfigProvider style="mira">
           <ThemeProvider defaultTheme="system">
             <StorefrontQueryProvider>
               <CustomerProvider>
-                <CartProvider>{children}</CartProvider>
+                <CartProvider>
+                  <VehicleSelectionProvider>
+                    <GuestConversionEffects />
+                    {children}
+                  </VehicleSelectionProvider>
+                </CartProvider>
               </CustomerProvider>
             </StorefrontQueryProvider>
+            <Toaster position="bottom-right" />
           </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />

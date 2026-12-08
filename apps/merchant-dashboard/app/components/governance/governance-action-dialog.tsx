@@ -20,10 +20,10 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
-  FieldDescription,
-  Input,
-  cn,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/alert-dialog';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { cn } from '@spareparts/ui/lib/utils';
 
 /** One explicit scope-of-effect field shown before confirmation. */
 export interface GovernanceActionScopeItem {
@@ -226,10 +226,10 @@ export function GovernanceTypedConfirmationInput({
   const descriptionId = `${inputId}-description`;
 
   return (
-    <div className="grid gap-2" data-slot="governance-typed-confirmation">
-      <label className="text-xs font-medium" htmlFor={inputId}>
+    <Field className="grid gap-2" data-slot="governance-typed-confirmation">
+      <FieldLabel className="text-xs font-medium" htmlFor={inputId}>
         {config.label ?? 'Typed confirmation'}
-      </label>
+      </FieldLabel>
       <FieldDescription id={instructionId}>
         Type <code className="font-mono text-foreground">{config.expectedText}</code> exactly to
         enable this action.
@@ -247,7 +247,7 @@ export function GovernanceTypedConfirmationInput({
         placeholder={config.placeholder ?? config.expectedText}
         value={value}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -391,7 +391,12 @@ export function GovernanceActionDialog({
             {completed ? closeLabel : cancelLabel}
           </AlertDialogCancel>
           {!completed ? (
-            <MerchantButton disabled={actionUnavailable} onClick={onConfirm} type="button" variant={destructive ? 'destructive' : 'default'}>
+            <MerchantButton
+              disabled={actionUnavailable}
+              onClick={onConfirm}
+              type="button"
+              variant={destructive ? 'destructive' : 'default'}
+            >
               {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
               {isSubmitting ? pendingLabel : actionLabel}
             </MerchantButton>

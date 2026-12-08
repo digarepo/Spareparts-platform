@@ -12,7 +12,13 @@ import type { Request, Response } from 'express';
 import type { AuthContext } from '../../prisma/auth-context.extension';
 import { RateLimitService } from '../../redis/rate-limit.service';
 import { rateLimitKey } from '../../redis/redis-keys';
-import { classifyApiSurface, rateLimitPolicyForSurface } from './api-surface';
+import {
+  authRecoveryRateLimitPolicyForRoute,
+  authRecoveryRateLimitRouteForPath,
+  classifyApiSurface,
+  rateLimitPolicyForSurface,
+  type AuthRecoveryRateLimitRoute,
+} from './api-surface';
 
 /**
  * Applies bounded, fail-closed abuse protection after authentication guards
@@ -53,19 +59,130 @@ export class RateLimitInterceptor implements NestInterceptor {
     response.setHeader('x-ratelimit-reset', String(decision.resetAtUnixSeconds));
 
     if (!decision.allowed) {
-      response.setHeader('retry-after', String(decision.retryAfterSeconds));
-      throw new HttpException(
-        {
-          statusCode: HttpStatus.TOO_MANY_REQUESTS,
-          message: 'Rate limit exceeded',
-          retryAfterSeconds: decision.retryAfterSeconds,
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      rejectRateLimited(response, decision.retryAfterSeconds);
     }
 
+    await this.consumeAuthRecoveryRateLimits(request, response);
     return next.handle();
   }
+
+  /**
+   * Applies strict recovery/verification lanes in addition to the broad
+   * authentication ceiling. The broad ceiling is intentionally consumed first
+   * so these lanes tighten, rather than replace or weaken, the existing
+   * protective boundary.
+   *
+   * @param request - HTTP request with optional verified authentication context.
+   * @param response - HTTP response receiving bounded rate-limit metadata.
+   */
+  private async consumeAuthRecoveryRateLimits(
+    request: Request & { auth?: AuthContext },
+    response: Response,
+  ): Promise<void> {
+    const route = authRecoveryRateLimitRouteForPath(request.path, request.method);
+    if (!route) return;
+
+    const policy = authRecoveryRateLimitPolicyForRoute(route);
+    for (const lane of authRecoveryRateLimitLanes(route, request)) {
+      let decision;
+      try {
+        decision = await this.rateLimit.consume(
+          rateLimitKey({
+            routeClass: lane.routeClass,
+            actorScope: lane.actorScope,
+            actorIdentifier: actorFingerprint(lane.actorIdentifier),
+          }),
+          policy,
+        );
+      } catch {
+        throw new ServiceUnavailableException('Rate-limiting dependency unavailable');
+      }
+
+      if (!decision.allowed) {
+        response.setHeader('x-ratelimit-limit', String(policy.limit));
+        response.setHeader('x-ratelimit-remaining', String(decision.remaining));
+        response.setHeader('x-ratelimit-reset', String(decision.resetAtUnixSeconds));
+        rejectRateLimited(response, decision.retryAfterSeconds);
+      }
+    }
+  }
+}
+
+interface AuthRecoveryRateLimitLane {
+  routeClass: string;
+  actorScope: string;
+  actorIdentifier: string;
+}
+
+/**
+ * Selects bounded actor dimensions for authentication recovery traffic.
+ *
+ * Reset requests are limited by client IP and normalized email so a distributed
+ * caller cannot use unrelated addresses to bypass either dimension. The email
+ * counter is consumed before account lookup, so it cannot reveal whether the
+ * account exists. Token-confirmation lanes are client-IP bounded; the bearer
+ * token itself is never placed in a coordination key. Authenticated resend is
+ * bounded by both verified account and client IP.
+ *
+ * @param route - Recovery lane route selected at the API boundary.
+ * @param request - HTTP request with optional verified authentication context.
+ * @returns Bounded lane identities without raw actor or bearer-token material.
+ */
+function authRecoveryRateLimitLanes(
+  route: AuthRecoveryRateLimitRoute,
+  request: Request & { auth?: AuthContext },
+): AuthRecoveryRateLimitLane[] {
+  const ipLane: AuthRecoveryRateLimitLane = {
+    routeClass: `auth_${route}_ip`,
+    actorScope: 'anonymous',
+    actorIdentifier: `ip:${request.ip ?? 'unknown'}`,
+  };
+
+  if (route === 'password_reset_request') {
+    const lanes = [ipLane];
+    const email = normalizedEmail(request.body);
+    if (email) {
+      lanes.push({
+        routeClass: `auth_${route}_email`,
+        actorScope: 'anonymous',
+        actorIdentifier: `email:${email}`,
+      });
+    }
+    return lanes;
+  }
+
+  if (route === 'email_verification_resend' && request.auth?.accountId) {
+    return [
+      ipLane,
+      {
+        routeClass: `auth_${route}_account`,
+        actorScope: request.auth.scope,
+        actorIdentifier: `account:${request.auth.accountId}`,
+      },
+    ];
+  }
+
+  return [ipLane];
+}
+
+function normalizedEmail(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const email = (body as { email?: unknown }).email;
+  if (typeof email !== 'string') return undefined;
+  const normalized = email.trim().toLowerCase();
+  return normalized.length > 0 && normalized.length <= 255 ? normalized : undefined;
+}
+
+function rejectRateLimited(response: Response, retryAfterSeconds: number): never {
+  response.setHeader('retry-after', String(retryAfterSeconds));
+  throw new HttpException(
+    {
+      statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      message: 'Rate limit exceeded',
+      retryAfterSeconds,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
 }
 
 function actorFingerprint(value: string): string {

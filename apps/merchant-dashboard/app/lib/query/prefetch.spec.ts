@@ -50,8 +50,12 @@ describe('runMerchantRoutePrefetch', () => {
         {
           blocking: [
             {
-              queryKey: [...merchantQueryKeys.products(), 'prefetch-auth-loss-request-test'] as const,
-              queryFn: () => apiClient.get('/catalog/products', { auth: 'required', schema: z.unknown() }),
+              queryKey: [
+                ...merchantQueryKeys.products(),
+                'prefetch-auth-loss-request-test',
+              ] as const,
+              queryFn: () =>
+                apiClient.get('/catalog/products', { auth: 'required', schema: z.unknown() }),
               retry: false,
             },
           ],
@@ -127,7 +131,9 @@ describe('runMerchantRoutePrefetch', () => {
   });
 
   it('maps contract failures to a safe route load error code', () => {
-    const error = toMerchantRouteLoadError(new ContractValidationError('bad shape', 'corr-contract'));
+    const error = toMerchantRouteLoadError(
+      new ContractValidationError('bad shape', 'corr-contract'),
+    );
 
     expect(error).toMatchObject({
       code: 'CONTRACT_VALIDATION_FAILED',

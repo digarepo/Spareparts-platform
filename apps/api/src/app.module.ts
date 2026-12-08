@@ -29,10 +29,13 @@ import { SearchAdminModule } from './modules/search-admin/search-admin.module';
 import { StaffAdminModule } from './modules/staff-admin/staff-admin.module';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 import { TenantStaffModule } from './modules/tenant-staff/tenant-staff.module';
+import { FitmentModule } from './modules/fitment/fitment.module';
 import { TenantSettingsModule } from './modules/tenant-settings/tenant-settings.module';
 import { TenantAuditModule } from './modules/tenant-audit/tenant-audit.module';
 import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
 import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CustomerModule } from './modules/customer/customer.module';
 
 /**
  * Root NestJS module for the API application.
@@ -66,10 +69,13 @@ import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.mod
     StaffAdminModule,
     TenantAdminModule,
     TenantStaffModule,
+    FitmentModule,
     TenantSettingsModule,
     TenantAuditModule,
     TenantDashboardModule,
     TenantCatalogModule,
+    NotificationsModule,
+    CustomerModule,
   ],
   controllers: [HealthController],
   providers: [

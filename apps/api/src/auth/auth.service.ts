@@ -3,13 +3,17 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
   Logger,
+  Optional,
 } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../infrastructure/password.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import { AuditService } from './audit.service';
+import { MailService } from '../mail/mail.service';
 import {
   AuthService as DomainAuthService,
   AuthenticationResult,
@@ -23,6 +27,8 @@ import { verifyTotp } from '../infrastructure/totp';
 import type { AuthResponse, MfaChallengeResponse } from '@spareparts/contracts/iam';
 import type { PasswordAuthRequest } from '@spareparts/contracts/iam';
 import type { Scope } from '@spareparts/contracts';
+
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * API layer authentication service.
@@ -46,6 +52,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly passwordService: PasswordService,
+    @Optional() private readonly mailService?: MailService,
   ) {
     this.jwtConfig = jwtConfigFromEnv();
     this.domainAuthService = new DomainAuthService(this.jwtConfig);
@@ -71,6 +78,8 @@ export class AuthService {
     password: string;
     scope: string;
     tenantId?: string;
+    displayName?: string;
+    phone?: string;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<AuthResponse> {
@@ -162,6 +171,8 @@ export class AuthService {
     password: string;
     scope: string;
     tenantId?: string;
+    displayName?: string;
+    phone?: string;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<AuthResponse> {
@@ -185,7 +196,7 @@ export class AuthService {
           ipAddress: params.ipAddress,
           userAgent: params.userAgent,
         });
-        throw new ConflictException('Email already registered');
+        throw new ConflictException('Registration could not be completed');
       }
 
       // Create identity, account, and credential atomically via the
@@ -212,7 +223,9 @@ export class AuthService {
           ${identityId},
           ${params.email},
           ${passwordHash},
-          ${accountId}
+          ${accountId},
+          ${params.displayName ?? null},
+          ${params.phone ?? null}
         )
       `;
       const row = created[0];
@@ -274,9 +287,33 @@ export class AuthService {
         userAgent: params.userAgent,
       });
 
+      // Verification must never make the already-created account unusable.
+      // A delivery or issuance failure is logged and the customer can request
+      // a fresh link after signing in; login and guest checkout are unaffected.
+      try {
+        const verification = await this.issueEmailVerificationToken({
+          identityId,
+          accountId,
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+        });
+        const delivery = await this.sendEmailVerificationEmail({
+          email: params.email,
+          token: verification.token,
+        });
+        if (delivery !== 'queued') {
+          this.logger.warn(`Verification email delivery was not queued for identity ${identityId}`);
+        }
+      } catch (error) {
+        this.logger.error(
+          `Email verification issuance failed for identity ${identityId}`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+
       this.logger.log(`Identity registered: ${identityId}`);
 
-      return this.mapDomainResultToResponse(authResult);
+      return this.mapDomainResultToResponse(authResult, { emailVerified: false });
     } catch (error) {
       if (error instanceof ConflictException) {
         throw error;
@@ -399,7 +436,7 @@ export class AuthService {
           ipAddress: params.ipAddress,
           userAgent: params.userAgent,
         });
-        throw new UnauthorizedException('No account found for this scope');
+        throw new UnauthorizedException('Invalid credentials');
       }
 
       // Convert to domain models
@@ -497,6 +534,7 @@ export class AuthService {
 
       return this.mapDomainResultToResponse(authResult, {
         mustChangePassword: identity.passwordCredentials[0]!.mustChange,
+        emailVerified: identity.emailVerifiedAt !== null,
       });
     } catch (error) {
       if (error instanceof UnauthorizedException) {
@@ -511,7 +549,7 @@ export class AuthService {
         userAgent: params.userAgent,
       });
 
-      throw new UnauthorizedException('Login failed');
+      throw new UnauthorizedException('Invalid credentials');
     }
   }
 
@@ -659,7 +697,10 @@ export class AuthService {
           expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         },
       },
-      { mustChangePassword: identity.passwordCredentials[0]?.mustChange ?? false },
+      {
+        mustChangePassword: identity.passwordCredentials[0]?.mustChange ?? false,
+        emailVerified: identity.emailVerifiedAt !== null,
+      },
     );
   }
 
@@ -730,6 +771,300 @@ export class AuthService {
       userAgent: params.userAgent,
     });
     return { accepted: true };
+  }
+
+  /** Requests a customer password reset without confirming whether the email exists. */
+  async requestPasswordReset(params: {
+    email: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ accepted: true }> {
+    const prepared = await AuthContextManager.withPreAuthContext(
+      'customer',
+      undefined,
+      async () => {
+        const identity = await this.prisma.db.identity.findUnique({
+          where: { email: params.email },
+          select: { id: true, email: true },
+        });
+        if (!identity) return null;
+        const accounts = await this.prisma.db.$queryRaw<
+          Array<{ id: string; accountStatusCode: string }>
+        >`
+          SELECT * FROM app.lookup_auth_account(${identity.id}, 'customer', NULL::TEXT)
+        `;
+        const account = accounts[0];
+        if (!account || account.accountStatusCode !== 'active') return null;
+
+        const token = randomBytes(32).toString('base64url');
+        const tokenHash = createHash('sha256').update(token).digest('hex');
+        await this.prisma.db.passwordResetToken.updateMany({
+          where: { identityId: identity.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        await this.prisma.db.passwordResetToken.create({
+          data: {
+            id: generateULID(),
+            tokenHash,
+            identityId: identity.id,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
+        });
+        await this.auditService.recordAuthSuccess({
+          identityId: identity.id,
+          accountId: account.id,
+          eventType: 'password_reset_request',
+          scope: 'customer',
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+        });
+        return { token, email: identity.email };
+      },
+    );
+
+    if (prepared && this.mailService) {
+      const baseUrl = (process.env.STOREFRONT_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+      const resetUrl = `${baseUrl}/account/reset-password?token=${encodeURIComponent(prepared.token)}`;
+      await AuthContextManager.withPreAuthContext('customer', undefined, async () => {
+        await this.mailService?.send({
+          template: 'password_reset',
+          message: {
+            to: prepared.email,
+            subject: 'Reset your Spareparts password',
+            text: [
+              'We received a request to reset your Spareparts password.',
+              '',
+              `Open this link to choose a new password: ${resetUrl}`,
+              '',
+              'The link works once and expires in 1 hour. If you did not request this, ignore this message.',
+            ].join('\n'),
+          },
+        });
+      });
+    }
+    return { accepted: true };
+  }
+
+  /** Completes a single-use customer password reset and revokes existing sessions. */
+  async completePasswordReset(params: {
+    token: string;
+    password: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ success: true }> {
+    return await AuthContextManager.withPreAuthContext('customer', undefined, async () => {
+      const tokenHash = createHash('sha256').update(params.token).digest('hex');
+      const resetToken = await this.prisma.db.passwordResetToken.findUnique({
+        where: { tokenHash },
+      });
+      if (!resetToken || resetToken.usedAt !== null || resetToken.expiresAt <= new Date()) {
+        throw new UnauthorizedException('The password reset link is invalid or has expired');
+      }
+
+      const credential = await this.prisma.db.passwordCredential.findUnique({
+        where: { identityId: resetToken.identityId },
+      });
+      if (!credential)
+        throw new UnauthorizedException('The password reset link is invalid or has expired');
+
+      const history = await this.prisma.db.passwordHistory.findMany({
+        where: { identityId: resetToken.identityId },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: { passwordHash: true },
+      });
+      const reused =
+        (await this.passwordService.verifyPassword(params.password, credential.passwordHash)) ||
+        (
+          await Promise.all(
+            history.map((entry) =>
+              this.passwordService.verifyPassword(params.password, entry.passwordHash),
+            ),
+          )
+        ).some(Boolean);
+      if (reused) {
+        throw new BadRequestException(
+          'The new password was used previously. Choose a different password.',
+        );
+      }
+
+      const next = await this.passwordService.hashPassword(params.password);
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.passwordHistory.create({
+          data: {
+            id: generateULID(),
+            identityId: resetToken.identityId,
+            passwordHash: credential.passwordHash,
+          },
+        });
+        await tx.passwordCredential.update({
+          where: { identityId: resetToken.identityId },
+          data: { passwordHash: next.hash, mustChange: false, lastChangedAt: new Date() },
+        });
+        await tx.$executeRaw`SELECT app.revoke_sessions_by_reset_token(${tokenHash})`;
+        const consumed = await tx.passwordResetToken.updateMany({
+          where: { id: resetToken.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        if (consumed.count !== 1) {
+          throw new UnauthorizedException('The password reset link is invalid or has expired');
+        }
+      });
+
+      await this.auditService.recordAuthSuccess({
+        identityId: resetToken.identityId,
+        eventType: 'password_reset_complete',
+        scope: 'customer',
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+      return { success: true };
+    });
+  }
+
+  /**
+   * Sends another verification link to the authenticated customer when needed.
+   *
+   * @remarks
+   * This endpoint is authenticated rather than email-based, so it cannot be
+   * used to enumerate or spam arbitrary customer addresses. The database
+   * function additionally proves that the ambient customer account owns the
+   * identity before a token hash is issued.
+   */
+  async resendEmailVerification(params: {
+    auth: { accountId: string; identityId: string; scope: string };
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ accepted: true; emailVerified: boolean }> {
+    if (params.auth.scope !== 'customer') {
+      throw new ForbiddenException('Email verification resend is only available to customers');
+    }
+
+    const identity = await this.prisma.db.identity.findUnique({
+      where: { id: params.auth.identityId },
+      select: { id: true, email: true, emailVerifiedAt: true },
+    });
+    if (!identity) throw new UnauthorizedException('Invalid credentials');
+    if (identity.emailVerifiedAt !== null) {
+      return { accepted: true, emailVerified: true };
+    }
+
+    const verification = await this.issueEmailVerificationToken({
+      identityId: identity.id,
+      accountId: params.auth.accountId,
+      ipAddress: params.ipAddress,
+      userAgent: params.userAgent,
+    });
+    const delivery = await this.sendEmailVerificationEmail({
+      email: identity.email,
+      token: verification.token,
+    });
+    if (delivery !== 'queued') {
+      throw new ServiceUnavailableException(
+        'Verification email delivery is temporarily unavailable. Try again later.',
+      );
+    }
+    return { accepted: true, emailVerified: false };
+  }
+
+  /** Completes customer email verification using the single-use emailed bearer token. */
+  async confirmEmailVerification(params: {
+    token: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ verified: true }> {
+    return await AuthContextManager.withPreAuthContext('customer', undefined, async () => {
+      const tokenHash = createHash('sha256').update(params.token).digest('hex');
+      const consumed = await this.prisma.db.$queryRaw<Array<{ identity_id: string }>>`
+        SELECT * FROM app.consume_email_verification_token(${tokenHash})
+      `;
+      const row = consumed[0];
+      if (!row) {
+        throw new UnauthorizedException('The email verification link is invalid or has expired');
+      }
+
+      const accounts = await this.prisma.db.$queryRaw<Array<{ id: string }>>`
+        SELECT * FROM app.lookup_auth_account(${row.identity_id}, 'customer', NULL::TEXT)
+      `;
+      await this.auditService.recordAuthSuccess({
+        identityId: row.identity_id,
+        accountId: accounts[0]?.id,
+        eventType: 'email_verification_complete',
+        scope: 'customer',
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+      return { verified: true };
+    });
+  }
+
+  /**
+   * Creates a superseding single-use verification token hash and records issuance.
+   *
+   * @remarks
+   * The raw bearer token exists only in memory and in the outbound message.
+   * PostgreSQL receives only its SHA-256 digest through the narrow bootstrap
+   * function, which also validates the caller boundary and supersedes older
+   * outstanding links atomically.
+   */
+  private async issueEmailVerificationToken(params: {
+    identityId: string;
+    accountId: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }): Promise<{ token: string }> {
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+
+    await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as {
+        $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<number>;
+      };
+      await tx.$executeRaw`
+        SELECT app.issue_email_verification_token(
+          ${generateULID()},
+          ${tokenHash},
+          ${params.identityId},
+          ${expiresAt}::TIMESTAMPTZ
+        )
+      `;
+    });
+
+    await this.auditService.recordAuthSuccess({
+      identityId: params.identityId,
+      accountId: params.accountId,
+      eventType: 'email_verification_request',
+      scope: 'customer',
+      ipAddress: params.ipAddress,
+      userAgent: params.userAgent,
+    });
+    return { token };
+  }
+
+  /** Composes and sends the customer verification email through the shared mail boundary. */
+  private async sendEmailVerificationEmail(params: {
+    email: string;
+    token: string;
+  }): Promise<'queued' | 'failed' | 'unavailable'> {
+    if (!this.mailService) return 'unavailable';
+    const baseUrl = (process.env.STOREFRONT_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+    const verifyUrl = `${baseUrl}/account/verify-email?token=${encodeURIComponent(params.token)}`;
+    const result = await this.mailService.send({
+      template: 'email_verification',
+      message: {
+        to: params.email,
+        subject: 'Verify your Spareparts email',
+        text: [
+          'Verify the email address for your Spareparts account.',
+          '',
+          `Open this link and choose Verify email to confirm your address: ${verifyUrl}`,
+          '',
+          'The link expires in 24 hours. If you did not request this link, ignore this message.',
+        ].join('\n'),
+      },
+    });
+    return result.status;
   }
 
   /**
@@ -809,7 +1144,25 @@ export class AuthService {
     return await AuthContextManager.withPreAuthContext(
       tokenPayload.scope,
       tokenPayload.tenantId,
-      () => this.refreshTokenInBoundary(params, tokenPayload),
+      async () => {
+        try {
+          return await this.refreshTokenInBoundary(params, tokenPayload);
+        } catch (error) {
+          // Concurrent-rotation convergence: when two rotations overlap, the
+          // younger one legitimately retires this attempt's successor before
+          // this attempt reaches its own revocation step. The rotation's
+          // tokens were never delivered, so retrying the same credential is
+          // safe — the retry resolves through the rotation grace path and
+          // converges on the surviving chain. Bounded to exactly one retry;
+          // every other failure remains terminal.
+          const message = error instanceof Error ? error.message : String(error);
+          if (!message.includes('successor session not found or not active')) {
+            throw error;
+          }
+          this.logger.warn('Refresh rotation lost a concurrent race, retrying once');
+          return await this.refreshTokenInBoundary(params, tokenPayload);
+        }
+      },
     );
   }
 
@@ -865,11 +1218,12 @@ export class AuthService {
       }
 
       // A revoked session is normally terminal for its token. The single
-      // exception is a refresh-rotation race: the session was revoked moments
-      // ago AND a newer active session exists (a concurrent refresh already
-      // succeeded). Revocation without a successor — e.g. logout — is final.
+      // exception is a refresh-rotation race: the session was revoked by the
+      // rotation function moments ago AND a newer active session exists.
+      // Security revocations such as logout and password reset are always final.
       let isRaceCondition = false;
       if (currentSession.revokedAt) {
+        const rotationRevocation = currentSession.revokedReasonCode === 'token_rotation';
         const recentlyRevoked = Date.now() - currentSession.revokedAt.getTime() < 30000;
         const successor = await this.prisma.db.$queryRaw<
           [{ has_active_successor_session: boolean }]
@@ -881,7 +1235,11 @@ export class AuthService {
           ) AS has_active_successor_session
         `;
 
-        if (!recentlyRevoked || !successor[0]?.has_active_successor_session) {
+        if (
+          !rotationRevocation ||
+          !recentlyRevoked ||
+          !successor[0]?.has_active_successor_session
+        ) {
           throw new UnauthorizedException('Invalid or expired refresh token');
         }
 
@@ -942,15 +1300,38 @@ export class AuthService {
 
       this.logger.log(`Token refreshed for identity: ${authResult.session.identityId}`);
 
-      return this.mapDomainResultToResponse(authResult);
+      const identity = await this.prisma.db.identity.findUnique({
+        where: { id: authResult.session.identityId },
+        select: { emailVerifiedAt: true },
+      });
+      return this.mapDomainResultToResponse(authResult, {
+        emailVerified: identity?.emailVerifiedAt != null,
+      });
     } catch (error) {
       this.logger.error('Token refresh failed:', error);
+
+      // A concurrent-rotation revocation conflict must reach the caller
+      // unwrapped so the bounded retry can recognize it; it is not an
+      // authentication failure and must not be audited as one.
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('successor session not found or not active')) {
+        throw error;
+      }
+
       await this.auditService.recordAuthFailure({
         eventType: 'refresh_failure',
         failureReason: 'Token refresh failed',
         ipAddress: params.ipAddress,
         userAgent: params.userAgent,
       });
+
+      // Definitive authentication failures (invalid, expired, or revoked
+      // credentials) keep their distinct message so transport layers can
+      // tell terminal rejections apart from transient infrastructure
+      // failures, which remain collapsed behind the generic message.
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
 
       throw new UnauthorizedException('Token refresh failed');
     }
@@ -1058,6 +1439,15 @@ export class AuthService {
     return credential?.mustChange ?? false;
   }
 
+  /** Returns whether the authenticated identity's email address is verified. */
+  async getEmailVerified(identityId: string): Promise<boolean> {
+    const identity = await this.prisma.db.identity.findUnique({
+      where: { id: identityId },
+      select: { emailVerifiedAt: true },
+    });
+    return identity?.emailVerifiedAt != null;
+  }
+
   /**
    * Reports whether the account must enroll in MFA before normal use.
    *
@@ -1069,10 +1459,7 @@ export class AuthService {
    * @param identityId - Verified identity identifier from the access token.
    * @param permissions - Resolved platform permission codes for the account.
    */
-  async getMustEnrollMfa(
-    identityId: string,
-    permissions: readonly string[],
-  ): Promise<boolean> {
+  async getMustEnrollMfa(identityId: string, permissions: readonly string[]): Promise<boolean> {
     if (!permissions.some((permission) => permission.startsWith('act:'))) {
       return false;
     }
@@ -1137,11 +1524,13 @@ export class AuthService {
     });
     const reused =
       (await this.passwordService.verifyPassword(params.newPassword, credential.passwordHash)) ||
-      (await Promise.all(
-        history.map((entry) =>
-          this.passwordService.verifyPassword(params.newPassword, entry.passwordHash),
-        ),
-      )).some(Boolean);
+      (
+        await Promise.all(
+          history.map((entry) =>
+            this.passwordService.verifyPassword(params.newPassword, entry.passwordHash),
+          ),
+        )
+      ).some(Boolean);
     if (reused) {
       throw new BadRequestException(
         'The new password was used previously. Choose a different password.',
@@ -1188,7 +1577,7 @@ export class AuthService {
 
   private mapDomainResultToResponse(
     result: AuthenticationResult,
-    options: { mustChangePassword?: boolean } = {},
+    options: { mustChangePassword?: boolean; emailVerified?: boolean } = {},
   ): AuthResponse {
     return {
       accessToken: result.accessToken,
@@ -1205,6 +1594,7 @@ export class AuthService {
         ...(options.mustChangePassword !== undefined
           ? { mustChangePassword: options.mustChangePassword }
           : {}),
+        ...(options.emailVerified !== undefined ? { emailVerified: options.emailVerified } : {}),
       },
     };
   }

@@ -109,6 +109,7 @@ export const SearchIndexStatusSchema = z.object({
       active: z.boolean(),
       rebuildState: z.enum(['building', 'ready', 'failed']),
       lastRebuildAt: z.iso.datetime().nullable(),
+      droppedAt: z.iso.datetime().nullable(),
       createdAt: z.iso.datetime(),
     }),
   ),
@@ -132,6 +133,37 @@ export const SearchReindexResponseSchema = z.object({
   correlationId: z.string().min(1),
 });
 export type SearchReindexResponse = z.infer<typeof SearchReindexResponseSchema>;
+
+/**
+ * Governed physical-index drop. Inactive versions accumulate forever
+ * otherwise; dropping one is irreversible but safe because every index is a
+ * pure projection rebuildable from authoritative data. The active version
+ * and in-progress builds are never droppable, and the exact confirmation
+ * ties the request to one specific version.
+ */
+export const SearchIndexDropRequestSchema = z
+  .object({
+    ...governanceBase,
+    entityType: z.literal('product').optional().default('product'),
+    expectedIndexName: z.string().min(1).max(200),
+    expectedVersion: z.number().int().min(1),
+    confirmation: z.string().min(1).max(250),
+  })
+  .refine(
+    (value) =>
+      value.confirmation === `DROP ${value.expectedIndexName} v${value.expectedVersion}`,
+    { path: ['confirmation'], message: 'Type the exact drop confirmation' },
+  );
+export type SearchIndexDropRequest = z.infer<typeof SearchIndexDropRequestSchema>;
+
+export const SearchIndexDropResponseSchema = z.object({
+  indexName: z.string(),
+  version: z.number().int().min(1),
+  dropped: z.literal(true),
+  auditReference: ULIDSchema,
+  correlationId: z.string().min(1),
+});
+export type SearchIndexDropResponse = z.infer<typeof SearchIndexDropResponseSchema>;
 
 export const SearchConfigurationQuerySchema = z
   .object({

@@ -25,7 +25,7 @@ import {
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
-import { Order, OrderItem, CartItem as PrismaCartItem } from '@prisma/client';
+import { Order, OrderItem, OrderStatusHistory, PaymentCoverageProjection, CartItem as PrismaCartItem } from '@prisma/client';
 import { Cart, CartItem as RepositoryCartItem } from '../repositories/cart.repository';
 
 /**
@@ -624,9 +624,26 @@ export class OrderService {
    * @returns OrderResponseDto Transformed order response
    * @private
    */
-  private mapToResponseDto(order: Order & { items: OrderItem[] }): OrderResponseDto {
+  private mapToResponseDto(
+    order: Order & {
+      items: OrderItem[];
+      statusHistory?: Pick<OrderStatusHistory, 'newStatus' | 'changedAt'>[];
+      paymentCoverageProjection?: PaymentCoverageProjection | null;
+    },
+  ): OrderResponseDto {
     const metadata = (order.metadata as Record<string, unknown>) || {};
-    const shipping = (metadata.shipping as Record<string, unknown>) || {};
+
+    // Milestone timestamps derive from the append-only status history, the
+    // authoritative state-transition evidence. `shippedAt`/`deliveredAt`
+    // columns remain operational shipping facts and act as fallback truth
+    // for orders shipped before history capture or through operational paths.
+    const history = [...(order.statusHistory ?? [])].sort(
+      (a, b) => a.changedAt.getTime() - b.changedAt.getTime(),
+    );
+    const firstReached = (status: string): Date | undefined =>
+      history.find((entry) => entry.newStatus === status)?.changedAt;
+
+    const projection = order.paymentCoverageProjection;
 
     return {
       id: order.id,
@@ -661,7 +678,39 @@ export class OrderService {
       timestamps: {
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
+        confirmedAt: firstReached('confirmed'),
+        shippedAt: firstReached('shipped') ?? order.shippedAt ?? undefined,
+        deliveredAt: order.deliveredAt ?? undefined,
+        completedAt: firstReached('completed'),
+        cancelledAt: firstReached('cancelled'),
+        estimatedShipAt: order.estimatedShipAt ?? undefined,
       },
+      // Customer-safe projection: actor references and tenant free-text
+      // reasons are internal operational evidence and are stripped here.
+      ...(order.statusHistory
+        ? {
+            statusHistory: history.map((entry) => ({
+              status: entry.newStatus,
+              changedAt: entry.changedAt,
+            })),
+          }
+        : {}),
+      // Coverage answers only whether the financial obligation is covered;
+      // it never implies fulfillment or completion (Domain S).
+      ...(projection
+        ? {
+            paymentCoverage: {
+              coverageStatus: projection.coverageStatus as
+                | 'insufficient'
+                | 'partial'
+                | 'complete',
+              amountDueMinor: Number(projection.amountDueMinor),
+              amountCoveredMinor: Number(projection.amountCoveredMinor),
+              currency: projection.currency,
+              evaluatedAt: projection.evaluatedAt,
+            },
+          }
+        : {}),
       metadata,
     };
   }
@@ -717,7 +766,11 @@ interface ValidatedItem extends RepositoryCartItem {
 }
 
 interface OrderListResult {
-  orders: (Order & { items: OrderItem[] })[];
+  orders: (Order & {
+    items: OrderItem[];
+    statusHistory?: Pick<OrderStatusHistory, 'newStatus' | 'changedAt'>[];
+    paymentCoverageProjection?: PaymentCoverageProjection | null;
+  })[];
   pagination: {
     page: number;
     limit: number;

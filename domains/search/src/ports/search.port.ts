@@ -30,6 +30,24 @@ export interface SearchIndexingDocument {
   publishedAt?: string | null;
   updatedAt: string;
   indexedAt: string;
+  /**
+   * Declared fitment projection (Domain AO). Only explicit positive and
+   * exclusion edges are projected; nothing is inferred. Keys expand each
+   * covered year as `vehicleId:year` so buyer evaluation with a model year
+   * stays exact inside discovery filtering. Open-ended vehicle spans expand
+   * through a bounded horizon rather than the year-2100 sentinel.
+   */
+  fitmentFitVehicleIds?: string[];
+  fitmentFitKeys?: string[];
+  fitmentExcludedVehicleIds?: string[];
+  fitmentExcludedKeys?: string[];
+  /**
+   * Vehicles whose exclusion edges cover every expandable year of the
+   * vehicle span. Only full-coverage exclusions subtract products when the
+   * buyer has not specified a model year; partial exclusions must not hide
+   * a product that still fits other years of the same vehicle.
+   */
+  fitmentExcludedFullVehicleIds?: string[];
 }
 
 export interface SearchServicePort {

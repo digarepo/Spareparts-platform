@@ -1,9 +1,10 @@
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { StatusPill } from '../../shared/components/status-pill';
 import { ROUTES } from '../../shell/nav';
 import { PaymentRecoveryPanel } from './components/payment-recovery-panel';
+import { PostCheckoutAccountPanel } from './components/post-checkout-account';
 
 /**
  * Order confirmation (STOREUI12-091).
@@ -24,7 +25,7 @@ export function CheckoutSuccessPage({
   const ids = orderIds.length > 0 ? orderIds : orderId ? [orderId] : [];
   return (
     <div
-      className={`mx-auto flex ${paymentRequired ? 'max-w-2xl' : 'max-w-md'} flex-col items-center gap-4 py-16 text-center`}
+      className={`mx-auto flex ${paymentRequired ? 'max-w-2xl' : 'max-w-md'} flex-col items-center gap-4 py-10 text-center sm:py-16`}
     >
       <StatusPill status="confirmed" label="Order placed" />
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
@@ -52,11 +53,12 @@ export function CheckoutSuccessPage({
           <PaymentRecoveryPanel orderIds={ids} redirectOnFailure />
         </div>
       )}
-      <div className="flex gap-2">
-        <Button asChild>
+      {ids.length > 0 && <PostCheckoutAccountPanel />}
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <Button asChild className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.home}>Keep shopping</Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button asChild variant="outline" className="min-h-11 sm:min-h-10">
           <Link to={ROUTES.orders}>View orders</Link>
         </Button>
       </div>

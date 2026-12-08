@@ -338,6 +338,7 @@ export class CatalogRepository {
         include: {
           variants: true,
           tenant: { select: { name: true } },
+          taxonomy: { select: { taxonomyId: true } },
         },
       }),
     );
@@ -390,6 +391,7 @@ export class CatalogRepository {
         where: {
           tenantId: ctx.tenantId ?? undefined,
           status: criteria.status,
+          id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
           taxonomy: criteria.taxonomyIds
             ? {
                 some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } },
@@ -405,6 +407,7 @@ export class CatalogRepository {
         include: {
           variants: true,
           tenant: { select: { name: true } },
+          taxonomy: { select: { taxonomyId: true } },
         },
         orderBy: {
           createdAt: 'desc',
@@ -1216,6 +1219,7 @@ export class CatalogRepository {
     const where = {
       tenantId: ctx.tenantId ?? undefined,
       status: criteria.status,
+      id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
       taxonomy: criteria.taxonomyIds
         ? { some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } } }
         : undefined,
@@ -1256,7 +1260,7 @@ export class CatalogRepository {
       status: product.status,
       description: product.description,
       tags: product.tags || [],
-      taxonomyIds: product.taxonomyIds || [],
+      taxonomyIds: deriveTaxonomyIds(product),
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };
@@ -1408,4 +1412,19 @@ export class CatalogRepository {
       },
     };
   }
+}
+
+/**
+ * Derives taxonomy assignments from the included join relation.
+ *
+ * @remarks The Product model carries no scalar taxonomyIds column; the
+ * assignments live in the ProductTaxonomy join rows included by the read
+ * queries. Falls back to a pre-projected taxonomyIds field when a caller
+ * already shaped one.
+ */
+function deriveTaxonomyIds(product: { taxonomyIds?: string[]; taxonomy?: Array<{ taxonomyId: string }> }): string[] {
+  if (Array.isArray(product.taxonomy)) {
+    return product.taxonomy.map((entry) => entry.taxonomyId);
+  }
+  return product.taxonomyIds ?? [];
 }

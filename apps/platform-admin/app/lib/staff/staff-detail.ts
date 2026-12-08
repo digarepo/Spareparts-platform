@@ -151,14 +151,10 @@ export function useAdminStaffPasswordResetMutation(staffId: string) {
   return useMutation({
     mutationFn: (input: unknown) => {
       const body = AdminStaffPasswordResetRequestSchema.parse(input);
-      return apiClient.post(
-        `/admin/staff/${encodeURIComponent(staffId)}/password/reset`,
-        body,
-        {
-          schema: AdminStaffPasswordResetResponseSchema,
-          auth: 'required',
-        },
-      );
+      return apiClient.post(`/admin/staff/${encodeURIComponent(staffId)}/password/reset`, body, {
+        schema: AdminStaffPasswordResetResponseSchema,
+        auth: 'required',
+      });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });
@@ -183,14 +179,10 @@ export function useAdminStaffMfaResetMutation(staffId: string) {
   return useMutation({
     mutationFn: (input: unknown) => {
       const body = AdminStaffMfaResetRequestSchema.parse(input);
-      return apiClient.post(
-        `/admin/staff/${encodeURIComponent(staffId)}/mfa/reset`,
-        body,
-        {
-          schema: AdminStaffMfaResetResponseSchema,
-          auth: 'required',
-        },
-      );
+      return apiClient.post(`/admin/staff/${encodeURIComponent(staffId)}/mfa/reset`, body, {
+        schema: AdminStaffMfaResetResponseSchema,
+        auth: 'required',
+      });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.staffMember(staffId) });

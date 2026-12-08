@@ -1,4 +1,4 @@
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { formatDate } from '../../../lib/format';
 import { AppErrorState } from '../../../shared/components/app-error-state';
@@ -75,7 +75,10 @@ export function MerchantProfilePage({ tenantId }: { tenantId: string }) {
         </h2>
         <dl className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2">
           <Row label="Legal business name" value={data.legalName} />
-          <Row label="Business form" value={data.businessForm ? BUSINESS_FORM_LABELS[data.businessForm] : null} />
+          <Row
+            label="Business form"
+            value={data.businessForm ? BUSINESS_FORM_LABELS[data.businessForm] : null}
+          />
           <Row label="TIN" value={data.tinNumber} />
           <Row label="Commercial registration number" value={data.commercialRegistrationNumber} />
         </dl>
@@ -93,7 +96,8 @@ export function MerchantProfilePage({ tenantId }: { tenantId: string }) {
           />
         </dl>
         <p className="text-xs text-muted-foreground">
-          Ethiopian businesses operate under licensed trade registration. Verification is performed by the platform against the merchant&apos;s declared license data.
+          Ethiopian businesses operate under licensed trade registration. Verification is performed
+          by the platform against the merchant&apos;s declared license data.
         </p>
       </section>
 

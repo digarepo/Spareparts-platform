@@ -235,13 +235,21 @@ export class TenantMediaTransferController {
     });
     if (!asset) throw new NotFoundException();
 
-    try {
+    // A missing object must never take down the process: stream errors are
+    // asynchronous, so the try/catch alone cannot contain them.
+    const stream = createReadStream(storage.pathFor(key));
+    stream.on('error', () => {
+      if (!response.headersSent) {
+        response.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'Media not found' } });
+      } else {
+        response.destroy();
+      }
+    });
+    stream.on('open', () => {
       response.setHeader('content-type', asset.contentType);
       response.setHeader('content-length', asset.byteSize.toString());
       response.setHeader('cache-control', 'public, max-age=31536000, immutable');
-      createReadStream(storage.pathFor(key)).pipe(response);
-    } catch {
-      throw new NotFoundException();
-    }
+      stream.pipe(response);
+    });
   }
 }

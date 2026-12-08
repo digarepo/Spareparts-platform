@@ -46,7 +46,11 @@ export function parseMerchantInventoryListSearchParams(
   searchParams: URLSearchParams,
 ): MerchantInventoryListQueryState {
   const page = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1);
-  const pageSizeRaw = Number.parseInt(searchParams.get('page_size') ?? String(defaultMerchantInventoryPageSize), 10) || defaultMerchantInventoryPageSize;
+  const pageSizeRaw =
+    Number.parseInt(
+      searchParams.get('page_size') ?? String(defaultMerchantInventoryPageSize),
+      10,
+    ) || defaultMerchantInventoryPageSize;
   const pageSize = Math.min(100, Math.max(1, pageSizeRaw));
   const search = searchParams.get('q')?.trim() || undefined;
   return { pageIndex: page - 1, pageSize, search };
@@ -69,7 +73,6 @@ export function merchantInventoryListQueryOptions(filters: MerchantInventoryList
 export function useMerchantInventoryListQuery(filters: MerchantInventoryListFilters = {}) {
   return useQuery(merchantInventoryListQueryOptions(filters));
 }
-
 
 function untrackedVariantsPath(search?: string): string {
   const params = new URLSearchParams();

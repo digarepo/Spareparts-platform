@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { normalizeApiError } from '../../../lib/api';
 import {
   fetchOrderPaymentSessions,
@@ -79,7 +79,13 @@ export function PaymentRecoveryPanel({
 
   if (!primaryOrderId) return null;
   if (query.isError) {
-    return <AppErrorState error={query.error} title="Payment status unavailable" />;
+    return (
+      <AppErrorState
+        error={query.error}
+        title="Payment status unavailable"
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const retry = async () => {
@@ -148,13 +154,21 @@ export function PaymentRecoveryPanel({
         )}
 
       {session?.clientAction?.type === 'redirect' && session.clientAction.url && (
-        <Button asChild size="sm" className="mt-3">
-          <a href={session.clientAction.url}>Continue payment</a>
+        <Button asChild size="sm" className="text-sm mt-3">
+          <a href={session.clientAction.url} rel="noopener noreferrer">
+            Continue payment
+          </a>
         </Button>
       )}
 
       {retryable && (
-        <Button size="sm" variant="outline" className="mt-3" disabled={retrying} onClick={retry}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-sm mt-3"
+          disabled={retrying}
+          onClick={retry}
+        >
           {retrying ? 'Starting payment…' : session ? 'Retry payment' : 'Start payment'}
         </Button>
       )}

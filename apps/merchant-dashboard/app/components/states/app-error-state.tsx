@@ -10,15 +10,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-
-
 import {
   describeAdminError,
   type MerchantErrorKind,
   type SafeAdminErrorView,
 } from '@/lib/errors/error-view';
 import { OperationalState, type OperationalStateTone } from './operational-state';
-import { MerchantButton } from '@/components/page';
+import { MerchantButton } from '@/components/page/merchant-button';
 
 const iconByKind: Record<MerchantErrorKind, LucideIcon> = {
   unauthenticated: LockKeyhole,
@@ -75,7 +73,11 @@ export function AppErrorState({
   const Icon = iconByKind[view.kind];
   const retryAction =
     view.retryable && onRetry ? (
-      <MerchantButton type="button" onClick={onRetry} className="w-full px-4 whitespace-normal sm:w-auto">
+      <MerchantButton
+        type="button"
+        onClick={onRetry}
+        className="w-full px-4 whitespace-normal sm:w-auto"
+      >
         {retryLabel}
       </MerchantButton>
     ) : null;

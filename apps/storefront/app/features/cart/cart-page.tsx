@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { groupLinesByTenant, useCart, useServerCartSync, validationTruthMap } from '../../lib/cart';
 import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';
@@ -47,7 +47,7 @@ export function CartPage() {
         <p className="text-sm text-muted-foreground">
           Browse the catalog and add parts to get started.
         </p>
-        <Button asChild className="mt-2">
+        <Button asChild className="mt-2 min-h-10 px-4 text-sm">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
       </div>
@@ -55,7 +55,7 @@ export function CartPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           Cart{' '}
@@ -93,7 +93,7 @@ export function CartPage() {
       )}
 
       {staleDiffs.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-warning/40 bg-warning/10 p-3">
+        <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-foreground">
               {staleDiffs.length} line{staleDiffs.length === 1 ? '' : 's'} changed since you added
@@ -103,7 +103,12 @@ export function CartPage() {
               Review the differences below. Updating applies current prices and availability.
             </p>
           </div>
-          <Button size="sm" onClick={reconcile} disabled={!serverReady || checking}>
+          <Button
+            size="sm"
+            className="text-sm min-h-10 w-full sm:min-h-9 sm:w-auto"
+            onClick={reconcile}
+            disabled={!serverReady || checking}
+          >
             Update my cart
           </Button>
         </div>
@@ -125,6 +130,8 @@ export function CartPage() {
         <aside className="lg:sticky lg:top-20 lg:w-72 lg:shrink-0">
           <CartSummary
             subtotal={subtotal}
+            itemCount={itemCount}
+            sellerCount={groups.length}
             checking={checking || !serverReady}
             hasStaleDiffs={hasDiffs || validation?.checkoutReady === false}
           />

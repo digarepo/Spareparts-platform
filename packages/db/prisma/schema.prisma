@@ -162,6 +162,33 @@ model StaffInvitationToken {
   @@map("staff_invitation_tokens")
 }
 
+
+model PasswordResetToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("email_verification_tokens")
+}
+
 model NotificationEvent {
   id                String   @id @db.VarChar(26)
   channel           String   @db.VarChar(16)
@@ -359,6 +386,8 @@ model Product {
   media          ProductMedia[]
   taxonomy       ProductTaxonomy[]
   variants       Variant[]
+  partNumbers    PartNumber[]
+  fitmentEdges   FitmentEdge[]
 
   @@index([tenantId, status])
   @@unique([tenantId, slug])
@@ -401,6 +430,7 @@ model Variant {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  partNumbers PartNumber[]
 
   @@unique([tenantId, sku])
   @@index([tenantId, sku])
@@ -608,6 +638,9 @@ model ProductStatusHistory {
 model Identity {
   id                  String               @id
   email               String               @unique
+  /// Set once the customer proves control of this address through a
+  /// single-use emailed verification token. Null means unverified.
+  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz(6)
   lifecycleStatusCode String               @default("active")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
@@ -616,6 +649,8 @@ model Identity {
   mfaEnrollments         MfaEnrollment[]
   mfaRecoveryCodes       MfaRecoveryCode[]
   staffInvitationTokens  StaffInvitationToken[]
+  passwordResetTokens    PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   accounts            Account[]
   sessions            Session[]
 }
@@ -640,6 +675,71 @@ model Account {
   sessions              Session[]
   staffGovernanceEvents StaffGovernanceEvent[]
   staffProfile          StaffProfile?
+  customerProfile       CustomerProfile?
+  customerAddresses     CustomerAddress[]
+  customerVehicles      CustomerVehicle[]
+}
+
+/// *
+///  * Mutable self-service profile preferences for one customer Account.
+///  *
+///  * Notes:
+///  * - One row per customer Account; accountId is the primary key.
+///  * - Contains only customer-controlled present-day preferences.
+///  * - Never copied back into orders: checkout/order rows keep their own
+///    immutable JSON snapshots.
+///  * - displayName and phone are nullable so the row can also carry only
+///    a default-address preference before contact details are completed.
+model CustomerProfile {
+  accountId         String           @id @map("account_id")
+  displayName       String?          @map("display_name")
+  /// Canonical E.164 Ethiopian mobile number when present.
+  phone             String?
+  defaultAddressId  String?          @map("default_address_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  account           Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultAddress    CustomerAddress? @relation("CustomerDefaultAddress", fields: [defaultAddressId], references: [id], onDelete: SetNull)
+
+  @@index([defaultAddressId])
+  @@map("customer_profiles")
+}
+
+/// *
+///  * Customer-owned reusable delivery address.
+///  *
+///  * Notes:
+///  * - Multiple rows per customer Account.
+///  * - Rows are mutable present-day preferences, not order history.
+///  * - Deletion through the API is archival (`archivedAt`), preserving
+///    lifecycle safety while orders remain snapshot-only and untouched.
+///  * - Ethiopian checkout field names mirror checkout (`subCity`) while
+///    storage remains snake_case.
+model CustomerAddress {
+  id             String    @id
+  accountId      String    @map("account_id")
+  label          String
+  recipientName  String    @map("recipient_name")
+  /// Canonical E.164 Ethiopian mobile number for the delivery recipient.
+  recipientPhone String    @map("recipient_phone")
+  /// ISO 3166-1 alpha-2. Ethiopia-only in this phase; enforced by DB constraint.
+  country        String    @default("ET")
+  city           String
+  /// Ethiopian state/region. The name `state` matches the existing checkout contract.
+  state          String
+  subCity        String?   @map("subcity")
+  woreda         String?
+  /// Street, area, or landmark description used for delivery.
+  street         String
+  deliveryNotes  String?   @map("delivery_notes")
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultFor     CustomerProfile[] @relation("CustomerDefaultAddress")
+
+  @@index([accountId, archivedAt, createdAt])
+  @@map("customer_addresses")
 }
 
 /// *
@@ -1746,6 +1846,11 @@ model SearchIndexMetadata {
   active        Boolean   @default(false)
   rebuildState  String    @default("building") @map("rebuild_state")
   lastRebuildAt DateTime? @map("last_rebuild_at")
+  /// Set once when the physical index is dropped by governed cleanup; never
+  /// cleared. The registry row is permanent operational history because the
+  /// append-only posture is more truthful than deletion: what remains is
+  /// exactly what happened, including that the projection was dropped.
+  droppedAt     DateTime? @map("dropped_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1823,6 +1928,39 @@ model GuestSession {
 
   @@index([expiresAt])
   @@map("guest_sessions")
+}
+
+/// *
+///  * Append-only internal audit evidence for guest-to-account conversion.
+///  *
+///  * Notes:
+///  * - Written only inside narrow SECURITY DEFINER conversion functions.
+///  * - Records internal references, operation outcome, and structured
+///    conversion results; it does not store plaintext guest tokens,
+///    contact email addresses, IP addresses, user agents, or personal data.
+///  * - Rows are intentionally loose references rather than FK children so
+///    audit evidence survives expiry/removal of ephemeral guest sessions.
+///  * - Customers have no direct table access; platform/internal audit readers
+///    use the RLS boundary in the ordered RLS phase.
+model GuestConversionAudit {
+  id             String   @id
+  operation      String
+  outcome        String   @default("succeeded")
+  accountId      String   @map("account_id")
+  identityId     String   @map("identity_id")
+  guestSessionId String?  @map("guest_session_id")
+  guestCustomerId String? @map("guest_customer_id")
+  cartIds        Json     @default("[]") @map("cart_ids")
+  orderIds       Json     @default("[]") @map("order_ids")
+  detail         Json?
+  failureReason  String?  @map("failure_reason")
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([accountId, operation, createdAt])
+  @@index([guestSessionId, operation, createdAt])
+  @@index([correlationId])
+  @@map("guest_conversion_audit")
 }
 
 /// *
@@ -1994,4 +2132,123 @@ model ProductMedia {
   @@unique([productId, position])
   @@index([tenantId, productId])
   @@map("product_media")
+}
+
+/// *
+///  * Platform-governed shared vehicle reference data (Domain AO).
+///  *
+///  * Notes:
+///  * - Vehicles are reference definitions, never tenant-owned rows
+///  * - generation/marketVariant use empty-string sentinels so the
+///    uniqueness constraint treats "unspecified" as one value
+///  * - Corrections create refined definitions rather than rewriting
+///    history that fitment edges already reference
+model Vehicle {
+  id               String           @id
+  make             String
+  model            String
+  /// Generation or chassis code (e.g. E120). Empty string means unspecified.
+  generation       String           @default("")
+  yearStart        Int              @map("year_start")
+  yearEnd          Int              @map("year_end")
+  /// Market or regional variant where it changes compatibility. Empty means unspecified.
+  marketVariant    String           @default("") @map("market_variant")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  fitmentEdges     FitmentEdge[]
+  customerVehicles CustomerVehicle[]
+
+  @@unique([make, model, generation, yearStart, yearEnd, marketVariant])
+  @@index([make, model])
+  @@map("vehicles")
+}
+
+/// *
+///  * Merchant-asserted part number attached to a product or variant (Domain AO).
+///  *
+///  * Notes:
+///  * - value is stored exactly as asserted for accountability;
+///    normalizedValue (uppercase, separators stripped) drives comparison
+///  * - kind is one of: oem | aftermarket | interchange
+///  * - uniqueness is enforced by partial indexes in the migration because
+///    variantId is nullable
+model PartNumber {
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  productId       String   @map("product_id")
+  variantId       String?  @map("variant_id")
+  /// One of: oem | aftermarket | interchange.
+  kind            String
+  /// The part number exactly as asserted by the merchant.
+  value           String
+  /// Uppercase with separators stripped; the comparison form.
+  normalizedValue String   @map("normalized_value")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant         Variant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, productId])
+  @@index([normalizedValue])
+  @@map("part_numbers")
+}
+
+/// *
+///  * Declared compatibility assertion between a product and a vehicle (Domain AO).
+///  *
+///  * Notes:
+///  * - Every edge has exactly one accountable asserting actor
+///  * - kind fit declares compatibility; kind exclusion declares an explicit
+///    exception and wins over overlapping positive edges
+///  * - year subranges must never silently broaden beyond the vehicle span
+///  * - Edges are never created by inference, matching, or behavior analysis
+model FitmentEdge {
+  id         String   @id
+  tenantId   String   @map("tenant_id")
+  productId  String   @map("product_id")
+  vehicleId  String   @map("vehicle_id")
+  /// One of: fit | exclusion.
+  kind       String
+  /// Optional year subrange within the vehicle definition span.
+  yearStart  Int?     @map("year_start")
+  yearEnd    Int?     @map("year_end")
+  /// One of: merchant | platform.
+  source     String
+  /// Account id of the asserting identity.
+  assertedBy String   @map("asserted_by")
+  /// Optional bounded evidence note. Free-text marketing is not evidence.
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, productId])
+  @@index([vehicleId, kind])
+  @@map("fitment_edges")
+}
+
+/// *
+///  * Customer-saved vehicle selection (Domain AO).
+///  *
+///  * Notes:
+///  * - Convenience state referencing shared vehicle definitions, never a
+///    new vehicle type and never compatibility evidence
+///  * - year optionally narrows within the definition range
+///  * - Guest selections are browser-bound client state and are never
+///    persisted server-side
+model CustomerVehicle {
+  id        String   @id
+  accountId String   @map("account_id")
+  vehicleId String   @map("vehicle_id")
+  /// Optional specific year within the vehicle definition range.
+  year      Int?
+  label     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@map("customer_vehicles")
 }

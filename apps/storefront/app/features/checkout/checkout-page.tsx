@@ -1,8 +1,22 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { Button } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { toast } from '@spareparts/ui/components/ui/sonner';
+import type { CustomerAddress } from '@spareparts/contracts/customer';
 import { normalizeApiError } from '../../lib/api';
+import { useCustomer } from '../../lib/auth/customer-context';
+import {
+  buildCheckoutPersistencePlan,
+  persistCheckoutDetails,
+  type CheckoutAddressPersistenceChoice,
+  type CheckoutContactPersistenceChoice,
+} from '../../lib/customer/checkout-continuity';
+import { fetchCustomerAddresses, fetchCustomerProfile } from '../../lib/customer/customer-client';
+import { storeGuestCheckoutContinuity } from '../../lib/customer/guest-order-continuity';
+import { queryKeys } from '../../lib/query';
 import { initiatePaymentSession, paymentSessionKey } from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
@@ -14,13 +28,33 @@ import {
 } from '../../lib/cart';
 import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';
-import { CheckoutContactForm, type ContactFields } from './components/checkout-contact-form';
+import {
+  CheckoutContactForm,
+  hasEmailFormat,
+  type ContactFields,
+} from './components/checkout-contact-form';
 import { CheckoutPaymentSection, type PaymentMethod } from './components/checkout-payment-section';
 import { CheckoutReview } from './components/checkout-review';
+import {
+  CheckoutSaveDetailsPanel,
+  checkoutPersistenceCreatesAddress,
+} from './components/checkout-save-details';
 import { CheckoutShippingForm, type ShippingFields } from './components/checkout-shipping-form';
 import { CheckoutStepper, type CheckoutStep } from './components/checkout-stepper';
 
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
+
+function shippingFieldsFromAddress(address: CustomerAddress): ShippingFields {
+  return {
+    street: address.street,
+    city: address.city,
+    state: address.state,
+    subCity: address.subCity ?? '',
+    woreda: address.woreda ?? '',
+    country: 'ET',
+    deliveryNotes: address.deliveryNotes ?? '',
+  };
+}
 
 /**
  * Checkout route (STOREUI12-034): contact, shipping, per-seller review,
@@ -36,11 +70,25 @@ import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
  */
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { status: authStatus, isAuthenticated, session } = useCustomer();
   const { lines, hydrated, itemCount, subtotal, clear } = useCart();
   const groups = useMemo(() => groupLinesByTenant(lines), [lines]);
   const [retryKey, setRetryKey] = useState(0);
   const { validation, staleDiffs, unsyncedOutcomes, syncError, checking, hasDiffs, serverReady } =
     useServerCartSync(lines, hydrated, retryKey);
+
+  const accountId = session?.accountId ?? 'me';
+  const profileQuery = useQuery({
+    queryKey: queryKeys.customerProfile(accountId),
+    enabled: isAuthenticated,
+    queryFn: ({ signal }) => fetchCustomerProfile(signal),
+  });
+  const addressesQuery = useQuery({
+    queryKey: queryKeys.customerAddresses(accountId),
+    enabled: isAuthenticated,
+    queryFn: ({ signal }) => fetchCustomerAddresses(signal),
+  });
 
   const [step, setStep] = useState<CheckoutStep>('contact');
   const [contact, setContact] = useState<ContactFields>({ fullName: '', email: '', phone: '' });
@@ -54,14 +102,125 @@ export function CheckoutPage() {
     deliveryNotes: '',
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash_on_delivery');
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [saveForNext, setSaveForNext] = useState(false);
+  const [contactPersistenceChoice, setContactPersistenceChoice] =
+    useState<CheckoutContactPersistenceChoice>('keep');
+  const [addressPersistenceChoice, setAddressPersistenceChoice] =
+    useState<CheckoutAddressPersistenceChoice>('new');
+  const [newAddressLabel, setNewAddressLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
   const submittingRef = useRef(false);
+  const contactEditedFieldsRef = useRef<Set<keyof ContactFields>>(new Set());
+  const shippingEditedFieldsRef = useRef<Set<keyof ShippingFields>>(new Set());
+  const contactPrefillAppliedRef = useRef(false);
+  const shippingPrefillAppliedRef = useRef(false);
   const idempotencyKeyRef = useRef(globalThis.crypto?.randomUUID?.() ?? `checkout-${Date.now()}`);
+
+  useEffect(() => {
+    if (!isAuthenticated || !session?.label || contactEditedFieldsRef.current.has('email')) return;
+    setContact((current) => ({ ...current, email: current.email || session.label || '' }));
+  }, [isAuthenticated, session?.label]);
+
+  useEffect(() => {
+    if (!isAuthenticated || contactPrefillAppliedRef.current || !profileQuery.isSuccess) return;
+    const profile = profileQuery.data.profile;
+    setContact((current) => ({
+      ...current,
+      fullName:
+        contactEditedFieldsRef.current.has('fullName') || current.fullName.trim()
+          ? current.fullName
+          : (profile?.displayName ?? current.fullName),
+      phone:
+        contactEditedFieldsRef.current.has('phone') || current.phone.trim()
+          ? current.phone
+          : (profile?.phone ?? current.phone),
+    }));
+    contactPrefillAppliedRef.current = true;
+  }, [isAuthenticated, profileQuery.isSuccess, profileQuery.data]);
+
+  useEffect(() => {
+    if (!isAuthenticated || shippingPrefillAppliedRef.current || !addressesQuery.isSuccess) return;
+    const defaultAddress = addressesQuery.data.addresses.find((address) => address.isDefault);
+    if (defaultAddress) {
+      setShipping((current) => {
+        const prefilled = shippingFieldsFromAddress(defaultAddress);
+        return {
+          street:
+            shippingEditedFieldsRef.current.has('street') || current.street.trim()
+              ? current.street
+              : prefilled.street,
+          city:
+            shippingEditedFieldsRef.current.has('city') || current.city.trim()
+              ? current.city
+              : prefilled.city,
+          state:
+            shippingEditedFieldsRef.current.has('state') || current.state.trim()
+              ? current.state
+              : prefilled.state,
+          subCity: shippingEditedFieldsRef.current.has('subCity')
+            ? current.subCity
+            : prefilled.subCity,
+          woreda: shippingEditedFieldsRef.current.has('woreda') ? current.woreda : prefilled.woreda,
+          country: 'ET',
+          deliveryNotes: shippingEditedFieldsRef.current.has('deliveryNotes')
+            ? current.deliveryNotes
+            : prefilled.deliveryNotes,
+        };
+      });
+      setSelectedAddressId(defaultAddress.id);
+    }
+    shippingPrefillAppliedRef.current = true;
+  }, [isAuthenticated, addressesQuery.isSuccess, addressesQuery.data]);
+
+  useEffect(() => {
+    if (!isAuthenticated) setSaveForNext(false);
+  }, [isAuthenticated]);
+
+  const updateContact = (patch: Partial<ContactFields>) => {
+    for (const key of Object.keys(patch) as Array<keyof ContactFields>) {
+      contactEditedFieldsRef.current.add(key);
+    }
+    setContact((current) => ({ ...current, ...patch }));
+  };
+  const updateShipping = (patch: Partial<ShippingFields>) => {
+    for (const key of Object.keys(patch) as Array<keyof ShippingFields>) {
+      shippingEditedFieldsRef.current.add(key);
+    }
+    setShipping((current) => ({ ...current, ...patch }));
+  };
+  const chooseSavedAddress = (addressId: string) => {
+    const address = addressesQuery.data?.addresses.find((candidate) => candidate.id === addressId);
+    if (!address) return;
+    setSelectedAddressId(address.id);
+    setAddressPersistenceChoice('new');
+    setShipping(shippingFieldsFromAddress(address));
+    shippingPrefillAppliedRef.current = true;
+  };
+
+  const savedProfile = profileQuery.data?.profile ?? null;
+  const savedAddresses = useMemo(() => addressesQuery.data?.addresses ?? [], [addressesQuery.data]);
+  const savedDetailsLoading =
+    isAuthenticated && (profileQuery.isPending || addressesQuery.isPending);
+  const savedDetailsUnavailable =
+    isAuthenticated && (profileQuery.isError || addressesQuery.isError);
+  const persistenceCreatesAddress = checkoutPersistenceCreatesAddress({
+    addresses: savedAddresses,
+    selectedAddressId,
+    contact,
+    shipping,
+    addressChoice: addressPersistenceChoice,
+  });
+  const persistenceValid =
+    !isAuthenticated ||
+    !saveForNext ||
+    !persistenceCreatesAddress ||
+    newAddressLabel.trim().length > 0;
 
   const contactValid =
     contact.fullName.trim().length > 0 &&
-    contact.email.trim().length > 0 &&
+    hasEmailFormat(contact.email) &&
     EthiopianPhoneSchema.safeParse(contact.phone).success;
   const shippingValid =
     shipping.street.trim().length > 0 &&
@@ -82,6 +241,10 @@ export function CheckoutPage() {
           'Your cart changed since you added items. Return to the cart and confirm the update.',
         ),
       );
+      return;
+    }
+    if (!persistenceValid) {
+      setSubmitError(new Error('Enter an address label or turn off saving for next time.'));
       return;
     }
 
@@ -108,6 +271,20 @@ export function CheckoutPage() {
         ...(shipping.woreda.trim() ? { woreda: shipping.woreda.trim() } : {}),
       };
 
+      const persistencePlan =
+        isAuthenticated && saveForNext && !savedDetailsLoading && !savedDetailsUnavailable
+          ? buildCheckoutPersistencePlan({
+              profile: savedProfile,
+              addresses: savedAddresses,
+              selectedAddressId,
+              contact,
+              shipping,
+              contactChoice: contactPersistenceChoice,
+              addressChoice: addressPersistenceChoice,
+              newAddressLabel,
+            })
+          : null;
+
       const result = await placeOrder({
         shippingAddress: address,
         billingAddress: address,
@@ -123,8 +300,34 @@ export function CheckoutPage() {
         },
       });
 
+      // The order is committed at this point. Preference persistence is a
+      // separate best-effort consequence and must never redefine the order
+      // outcome or rewrite the immutable order address snapshots.
+      if (
+        persistencePlan &&
+        (persistencePlan.profile || persistencePlan.createAddress || persistencePlan.updateAddress)
+      ) {
+        try {
+          await persistCheckoutDetails(persistencePlan);
+        } catch {
+          toast.warning(
+            'Your order was placed, but these details could not be saved for next time.',
+          );
+        }
+        await Promise.allSettled([
+          queryClient.invalidateQueries({ queryKey: queryKeys.customerProfile(accountId) }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.customerAddresses(accountId) }),
+        ]);
+      }
+
       const onlinePayment = paymentMethod !== 'cash_on_delivery';
       const orderIds = result.orders.map((order) => order.id);
+      if (!isAuthenticated) {
+        // Guest checkout: remember the contact email in this tab so the
+        // confirmation page can pre-fill optional account creation. The
+        // orders remain guest-owned unless a later verified claim succeeds.
+        storeGuestCheckoutContinuity(contact.email, orderIds);
+      }
       const initialSessionKey = paymentSessionKey(idempotencyKeyRef.current);
       if (onlinePayment) {
         storePaymentCheckoutContexts(
@@ -167,7 +370,7 @@ export function CheckoutPage() {
       <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
         <h1 className="text-xl font-semibold text-foreground">Your cart is empty</h1>
         <p className="text-sm text-muted-foreground">Add parts before checking out.</p>
-        <Button asChild className="mt-2">
+        <Button asChild className="mt-2 min-h-10 px-4 text-sm">
           <Link to={ROUTES.home}>Browse parts</Link>
         </Button>
       </div>
@@ -175,7 +378,7 @@ export function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-col gap-3">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Checkout</h1>
         <CheckoutStepper current={step} />
@@ -198,22 +401,31 @@ export function CheckoutPage() {
             Some items changed or could not be synchronized. Return to the cart and confirm the
             update before placing an order.
           </p>
-          <Button asChild size="sm" variant="outline" className="mt-3">
+          <Button asChild size="sm" variant="outline" className="text-sm mt-3">
             <Link to={ROUTES.cart}>Review cart</Link>
           </Button>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="flex flex-col gap-6">
           {step === 'contact' && (
             <>
-              <CheckoutContactForm
-                values={contact}
-                onChange={(patch) => setContact((prev) => ({ ...prev, ...patch }))}
-              />
-              <div className="flex justify-end">
-                <Button disabled={!contactValid} onClick={() => setStep('shipping')}>
+              {authStatus === 'unavailable' ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm text-foreground"
+                >
+                  Account details are unavailable right now. You can continue checkout as a guest.
+                </p>
+              ) : null}
+              <CheckoutContactForm values={contact} onChange={updateContact} />
+              <div className="flex sm:justify-end">
+                <Button
+                  disabled={!contactValid}
+                  onClick={() => setStep('shipping')}
+                  className="min-h-11 w-full text-sm sm:min-h-10 sm:w-auto"
+                >
                   Continue to shipping
                 </Button>
               </div>
@@ -222,15 +434,75 @@ export function CheckoutPage() {
 
           {step === 'shipping' && (
             <>
-              <CheckoutShippingForm
-                values={shipping}
-                onChange={(patch) => setShipping((prev) => ({ ...prev, ...patch }))}
-              />
-              <div className="flex justify-between">
-                <Button variant="outline" onClick={() => setStep('contact')}>
+              {isAuthenticated ? (
+                <section
+                  aria-labelledby="checkout-saved-addresses"
+                  className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5"
+                >
+                  <div>
+                    <h2
+                      id="checkout-saved-addresses"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      Saved addresses
+                    </h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Choose a saved address to fill the form. You can edit any field below for this
+                      order; the saved address stays unchanged unless you choose otherwise at
+                      review.
+                    </p>
+                  </div>
+                  {addressesQuery.isPending ? (
+                    <p className="text-xs text-muted-foreground">
+                      Loading saved addresses. You can continue entering this order's address.
+                    </p>
+                  ) : null}
+                  {addressesQuery.isError ? (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      Saved addresses are unavailable right now. You can continue checkout without
+                      them.
+                    </p>
+                  ) : null}
+                  {savedAddresses.length > 0 ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {savedAddresses.map((address) => (
+                        <Button
+                          key={address.id}
+                          type="button"
+                          variant={selectedAddressId === address.id ? 'default' : 'outline'}
+                          aria-pressed={selectedAddressId === address.id}
+                          onClick={() => chooseSavedAddress(address.id)}
+                          className="h-auto min-h-16 justify-start whitespace-normal px-3 py-2 text-left"
+                        >
+                          <span className="flex min-w-0 flex-col gap-1">
+                            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                              {address.label}
+                              {address.isDefault ? <Badge variant="success">Default</Badge> : null}
+                            </span>
+                            <span className="text-xs font-normal opacity-80">
+                              {address.street}, {address.city}
+                            </span>
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+              <CheckoutShippingForm values={shipping} onChange={updateShipping} />
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep('contact')}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Back
                 </Button>
-                <Button disabled={!shippingValid} onClick={() => setStep('review')}>
+                <Button
+                  disabled={!shippingValid}
+                  onClick={() => setStep('review')}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Review order
                 </Button>
               </div>
@@ -240,8 +512,32 @@ export function CheckoutPage() {
           {step === 'review' && (
             <>
               <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
-              <div className="flex justify-between">
-                <Button variant="outline" onClick={() => setStep('shipping')} disabled={submitting}>
+              {isAuthenticated ? (
+                <CheckoutSaveDetailsPanel
+                  profile={savedProfile}
+                  addresses={savedAddresses}
+                  selectedAddressId={selectedAddressId}
+                  contact={contact}
+                  shipping={shipping}
+                  saveForNext={saveForNext}
+                  onSaveForNextChange={setSaveForNext}
+                  contactChoice={contactPersistenceChoice}
+                  onContactChoiceChange={setContactPersistenceChoice}
+                  addressChoice={addressPersistenceChoice}
+                  onAddressChoiceChange={setAddressPersistenceChoice}
+                  newAddressLabel={newAddressLabel}
+                  onNewAddressLabelChange={setNewAddressLabel}
+                  savedDetailsLoading={savedDetailsLoading}
+                  savedDetailsUnavailable={savedDetailsUnavailable}
+                />
+              ) : null}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep('shipping')}
+                  disabled={submitting}
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
+                >
                   Back
                 </Button>
                 <Button
@@ -251,8 +547,10 @@ export function CheckoutPage() {
                     checking ||
                     !serverReady ||
                     hasDiffs ||
+                    !persistenceValid ||
                     validation?.checkoutReady === false
                   }
+                  className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
                 >
                   {submitting
                     ? 'Placing order…'
@@ -271,7 +569,9 @@ export function CheckoutPage() {
           )}
         </div>
 
-        <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+        <aside className="lg:sticky lg:top-20">
+          <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+        </aside>
       </div>
     </div>
   );

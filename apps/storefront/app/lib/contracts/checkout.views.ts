@@ -41,6 +41,33 @@ export const OrderItemViewSchema = z.object({
 });
 export type OrderItemView = z.infer<typeof OrderItemViewSchema>;
 
+/**
+ * Customer-safe status transition evidence.
+ *
+ * @remarks The server strips actor references and tenant free-text reasons;
+ * only the reached status and its time cross the boundary.
+ */
+export const OrderStatusHistoryEntryViewSchema = z.object({
+  status: z.string().min(1),
+  changedAt: IsoDate,
+});
+export type OrderStatusHistoryEntryView = z.infer<typeof OrderStatusHistoryEntryViewSchema>;
+
+/**
+ * Customer-safe payment coverage projection.
+ *
+ * @remarks Answers only whether the financial obligation is covered. It
+ * never implies fulfillment, delivery, or order completion.
+ */
+export const OrderPaymentCoverageViewSchema = z.object({
+  coverageStatus: z.enum(['insufficient', 'partial', 'complete']),
+  amountDueMinor: z.number().int().nonnegative().safe(),
+  amountCoveredMinor: z.number().int().nonnegative().safe(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  evaluatedAt: IsoDate,
+});
+export type OrderPaymentCoverageView = z.infer<typeof OrderPaymentCoverageViewSchema>;
+
 export const OrderViewSchema = z.object({
   id: z.string().min(1),
   customerId: z.string().min(1),
@@ -59,11 +86,16 @@ export const OrderViewSchema = z.object({
   }),
   timestamps: z.object({
     createdAt: IsoDate,
+    updatedAt: IsoDate.optional(),
     confirmedAt: IsoDate.optional(),
     shippedAt: IsoDate.optional(),
+    deliveredAt: IsoDate.optional(),
     completedAt: IsoDate.optional(),
     cancelledAt: IsoDate.optional(),
+    estimatedShipAt: IsoDate.optional(),
   }),
+  statusHistory: z.array(OrderStatusHistoryEntryViewSchema).optional(),
+  paymentCoverage: OrderPaymentCoverageViewSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type OrderView = z.infer<typeof OrderViewSchema>;

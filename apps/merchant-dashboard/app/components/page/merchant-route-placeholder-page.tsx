@@ -92,7 +92,9 @@ export function MerchantRoutePlaceholderPage({ routeId }: MerchantRoutePlacehold
           description="Development-only synthetic records exercise responsive cards, horizontal overflow, filtering, sorting, column visibility, and pagination. These rows are not live operational data."
         >
           <Suspense fallback={null}>
-            {MerchantDataTablePreview ? <MerchantDataTablePreview variant={previewVariant} /> : null}
+            {MerchantDataTablePreview ? (
+              <MerchantDataTablePreview variant={previewVariant} />
+            ) : null}
           </Suspense>
         </MerchantSection>
       ) : null}

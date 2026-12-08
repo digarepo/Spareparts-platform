@@ -52,7 +52,9 @@ export function getMerchantQueryClient(): QueryClient {
   return browserAdminQueryClient;
 }
 
-export function scheduleMerchantQueryCacheClear(client: QueryClient = getMerchantQueryClient()): void {
+export function scheduleMerchantQueryCacheClear(
+  client: QueryClient = getMerchantQueryClient(),
+): void {
   setTimeout(() => client.clear(), 0);
 }
 

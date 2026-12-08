@@ -56,11 +56,7 @@ export function AuditAttribution({
             <div className="min-w-0">
               <p className="break-words text-xs leading-5 font-medium">{actorDisplay}</p>
               {actorName?.trim() && actorId?.trim() ? (
-                <CopyableId
-                  value={actorId}
-                  label="actor ID"
-                  className="text-muted-foreground"
-                />
+                <CopyableId value={actorId} label="actor ID" className="text-muted-foreground" />
               ) : null}
             </div>
           </div>
@@ -135,7 +131,9 @@ function AuditAttributionField({
       <dt className="text-xs leading-5 font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </dt>
-      <dd className={cn('mt-1 text-xs leading-5 break-all', !displayValue && 'text-muted-foreground')}>
+      <dd
+        className={cn('mt-1 text-xs leading-5 break-all', !displayValue && 'text-muted-foreground')}
+      >
         {displayValue ? (
           mono ? (
             <CopyableId value={displayValue} label={label} />

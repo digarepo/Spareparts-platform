@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 import type { TaxonomyView } from '../../../lib/contracts';
 
@@ -23,34 +24,32 @@ export function SearchFilters({ taxonomies }: { taxonomies: TaxonomyView[] }) {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+    <div
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Filters"
+    >
       <span className="text-xs font-medium text-muted-foreground">Category</span>
-      <button
+      <Button
         type="button"
+        variant={active === '' ? 'secondary' : 'outline'}
         onClick={() => update('')}
         aria-pressed={active === ''}
-        className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs ${
-          active === ''
-            ? 'border-primary bg-accent text-foreground'
-            : 'border-border bg-card text-muted-foreground hover:bg-accent'
-        }`}
+        className="min-h-9 shrink-0 rounded-full px-4 text-sm"
       >
         All
-      </button>
+      </Button>
       {taxonomies.map((t) => (
-        <button
+        <Button
           key={t.id}
           type="button"
+          variant={active === t.id ? 'secondary' : 'outline'}
           onClick={() => update(t.id)}
           aria-pressed={active === t.id}
-          className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs ${
-            active === t.id
-              ? 'border-primary bg-accent text-foreground'
-              : 'border-border bg-card text-muted-foreground hover:bg-accent'
-          }`}
+          className="min-h-9 shrink-0 rounded-full px-4 text-sm"
         >
           {t.label}
-        </button>
+        </Button>
       ))}
     </div>
   );

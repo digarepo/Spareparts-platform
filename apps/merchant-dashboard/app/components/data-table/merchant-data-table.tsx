@@ -38,13 +38,17 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
+} from '@spareparts/ui/components/ui/dropdown-menu';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import {
   Table,
   TableBody,
   TableCaption,
@@ -52,8 +56,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  cn,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/table';
+import { cn } from '@spareparts/ui/lib/utils';
 
 import { MerchantButton } from '@/components/page';
 import {
@@ -807,28 +811,44 @@ export function MerchantDataTable<TData extends object>({
               {pageCount > 0 ? `Page ${currentPage} of ${pageCount}` : `Page ${currentPage}`}
             </p>
             <div className="flex items-center gap-1">
-              <MerchantButton aria-label="Go to first page" className="size-11 sm:size-8" disabled={!table.getCanPreviousPage()} onClick={() => table.firstPage()}
+              <MerchantButton
+                aria-label="Go to first page"
+                className="size-11 sm:size-8"
+                disabled={!table.getCanPreviousPage()}
+                onClick={() => table.firstPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronsLeft aria-hidden="true" />
               </MerchantButton>
-              <MerchantButton aria-label="Go to previous page" className="size-11 sm:size-8" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}
+              <MerchantButton
+                aria-label="Go to previous page"
+                className="size-11 sm:size-8"
+                disabled={!table.getCanPreviousPage()}
+                onClick={() => table.previousPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronLeft aria-hidden="true" />
               </MerchantButton>
-              <MerchantButton aria-label="Go to next page" className="size-11 sm:size-8" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}
+              <MerchantButton
+                aria-label="Go to next page"
+                className="size-11 sm:size-8"
+                disabled={!table.getCanNextPage()}
+                onClick={() => table.nextPage()}
                 size="icon"
                 type="button"
                 variant="outline"
               >
                 <ChevronRight aria-hidden="true" />
               </MerchantButton>
-              <MerchantButton aria-label="Go to last page" className="size-11 sm:size-8" disabled={!table.getCanLastPage()} onClick={() => table.lastPage()}
+              <MerchantButton
+                aria-label="Go to last page"
+                className="size-11 sm:size-8"
+                disabled={!table.getCanLastPage()}
+                onClick={() => table.lastPage()}
                 size="icon"
                 type="button"
                 variant="outline"

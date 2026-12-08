@@ -9,7 +9,9 @@
 
 import { useSearchParams } from 'react-router';
 import { RefreshCw } from 'lucide-react';
-import { ActivityTimestamp, Badge, Skeleton } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import type { AdminPaymentMetricsWindow } from '@spareparts/contracts/admin';
 import type { Route } from './+types/payments';
 import {
@@ -17,8 +19,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -55,9 +59,11 @@ function errorView(error: unknown, retry: () => void) {
   return (
     <div role="alert">
       <p className="text-sm font-medium">{view.title}</p>
-      <p className="text-sm text-muted-foreground">{view.description}</p>
+      <p className="text-xs text-muted-foreground">{view.description}</p>
       {view.correlationId ? (
-        <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+        <p className="text-xs">
+          Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+        </p>
       ) : null}
       {view.retryable ? (
         <AdminButton className="mt-3" variant="outline" onClick={retry}>
@@ -117,7 +123,12 @@ export default function PaymentsRoute() {
         }
         actions={
           !metricsDenied ? (
-            <AdminButton disabled={metrics.isFetching || events.isFetching} onClick={refresh} type="button" variant="outline">
+            <AdminButton
+              disabled={metrics.isFetching || events.isFetching}
+              onClick={refresh}
+              type="button"
+              variant="outline"
+            >
               <RefreshCw
                 aria-hidden="true"
                 className={metrics.isFetching ? 'animate-spin' : undefined}
@@ -136,13 +147,13 @@ export default function PaymentsRoute() {
       ) : null}
 
       <AdminSection title="Aggregate metrics">
-        <div
-          className="mb-4 flex flex-wrap gap-2"
-          role="group"
-          aria-label="Metrics window"
-        >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Metrics window">
           {WINDOWS.map((option) => (
-            <AdminButton key={option.id} variant={window === option.id ? 'secondary' : 'outline'} aria-pressed={window === option.id} onClick={() => {
+            <AdminButton
+              key={option.id}
+              variant={window === option.id ? 'secondary' : 'outline'}
+              aria-pressed={window === option.id}
+              onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set('window', option.id);
                 setParams(next);
@@ -181,7 +192,7 @@ export default function PaymentsRoute() {
             </AdminCard>
             <AdminCard title="Succeeded volume" description="Completed payments in this window.">
               {data.succeededByCurrency.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No completed payments.</p>
+                <p className="text-xs text-muted-foreground">No completed payments.</p>
               ) : (
                 <ul className="space-y-1" aria-label="Succeeded volume by currency">
                   {data.succeededByCurrency.map((entry) => (
@@ -232,7 +243,7 @@ export default function PaymentsRoute() {
       <AdminSection title="Recent payment events">
         {!canListEvents ? (
           <AdminCard title="Restricted">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Your access covers aggregate metrics only. Event-level review requires additional
               permission.
             </p>
@@ -250,7 +261,7 @@ export default function PaymentsRoute() {
           <>
             {(events.data?.pages.flatMap((page) => page.events) ?? []).length === 0 ? (
               <AdminCard title="No payment events">
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   No provider events have been received yet.
                 </p>
               </AdminCard>
@@ -262,7 +273,7 @@ export default function PaymentsRoute() {
                     <li key={event.id}>
                       <button
                         type="button"
-                        className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-left text-sm"
+                        className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-left text-xs"
                         aria-pressed={selectedEventId === event.id}
                         onClick={() => selectEvent(selectedEventId === event.id ? null : event.id)}
                       >
@@ -280,7 +291,11 @@ export default function PaymentsRoute() {
               </ul>
             )}
             {events.hasNextPage ? (
-              <AdminButton className="mt-3" variant="outline" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}
+              <AdminButton
+                className="mt-3"
+                variant="outline"
+                disabled={events.isFetchingNextPage}
+                onClick={() => void events.fetchNextPage()}
               >
                 {events.isFetchingNextPage ? 'Loading…' : 'Load more events'}
               </AdminButton>
@@ -293,7 +308,7 @@ export default function PaymentsRoute() {
         <AdminSection title="Event detail">
           {!canViewEvent ? (
             <AdminCard title="Restricted">
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Event drilldown requires additional permission. The event reference is{' '}
                 <CopyableId value={selectedEventId} label="event reference" />.
               </p>
@@ -330,20 +345,20 @@ export default function PaymentsRoute() {
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Occurred at</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {formatDateTime(eventDetail.data.event.occurredAt)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Received at</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {formatDateTime(eventDetail.data.event.receivedAt)}
                   </dd>
                 </div>
                 {eventDetail.data.event.processingError ? (
                   <div className="sm:col-span-2">
                     <dt className="text-xs text-muted-foreground">Processing error</dt>
-                    <dd className="mt-1 break-words text-sm">
+                    <dd className="mt-1 break-words text-xs">
                       {eventDetail.data.event.processingError}
                     </dd>
                   </div>
@@ -363,7 +378,7 @@ export default function PaymentsRoute() {
                     </div>
                     <div>
                       <dt className="text-xs text-muted-foreground">Amount</dt>
-                      <dd className="mt-1 text-sm font-semibold tabular-nums">
+                      <dd className="mt-1 text-xs font-semibold tabular-nums">
                         {formatMoney(
                           eventDetail.data.payment.amount,
                           eventDetail.data.payment.currency,
@@ -394,7 +409,7 @@ export default function PaymentsRoute() {
                       {eventDetail.data.payment.attempts.map((attempt) => (
                         <li
                           key={attempt.reference}
-                          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
                         >
                           <Badge variant={statusVariant(attempt.status)}>{attempt.status}</Badge>
                           <CopyableId value={attempt.reference} label="attempt reference" />
@@ -407,7 +422,7 @@ export default function PaymentsRoute() {
                   ) : null}
                 </div>
               ) : (
-                <p className="mt-4 border-t pt-4 text-sm text-muted-foreground">
+                <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">
                   This event is not linked to a payment.
                 </p>
               )}

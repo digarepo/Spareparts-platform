@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import { createAdminDataTableColumnHelper } from '../../lib/table/admin-table-features';
 import { AdminFilterBar } from '../filter-bar/admin-filter-bar';

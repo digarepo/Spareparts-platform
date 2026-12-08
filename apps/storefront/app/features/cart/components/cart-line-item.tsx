@@ -1,15 +1,12 @@
+import { Minus, Package, Plus, Trash2 } from 'lucide-react';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { FieldLabel } from '@spareparts/ui/components/ui/field';
+
 import type { CartLine, StaleLineDiff } from '../../../lib/cart';
-import { Input } from '@spareparts/ui';
 import { PriceDisplay } from '../../../shared/components/price-display';
 
-/**
- * Single cart line (STOREUI12-033).
- *
- * @remarks
- * - **Scope:** cart feature.
- * - **Invariants:** renders the *observed* price snapshot; staleness is
- *   shown via the diff prop and never silently corrected here.
- */
+/** Single cart line with observed-price staleness display and accessible quantity controls. */
 export function CartLineItem({
   line,
   diff,
@@ -21,11 +18,15 @@ export function CartLineItem({
   onUpdateQuantity: (lineId: string, quantity: number) => void;
   onRemove: (lineId: string) => void;
 }) {
+  const setQuantity = (quantity: number) => {
+    if (Number.isFinite(quantity)) onUpdateQuantity(line.lineId, Math.max(1, Math.floor(quantity)));
+  };
+
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <span aria-hidden>⚙</span>
+          <Package className="size-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{line.productName}</p>
@@ -46,29 +47,59 @@ export function CartLineItem({
           )}
         </div>
       </div>
-      <div className="flex items-center justify-end gap-3 pl-[4.5rem] sm:pl-0">
-        <label className="sr-only" htmlFor={`qty-${line.lineId}`}>
-          Quantity
-        </label>
-        <Input
-          id={`qty-${line.lineId}`}
-          type="number"
-          min={1}
-          value={line.quantity}
-          onChange={(e) => onUpdateQuantity(line.lineId, Number(e.target.value))}
-          className="h-8 w-16 bg-transparent px-2 text-center text-sm"
-        />
+      <div className="flex flex-wrap items-center justify-end gap-3 pl-[4.5rem] sm:pl-0">
+        <div className="flex items-center rounded-md border border-input">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="min-h-9 min-w-9 rounded-r-none"
+            aria-label={`Decrease quantity of ${line.productName}`}
+            onClick={() => setQuantity(line.quantity - 1)}
+            disabled={line.quantity <= 1}
+          >
+            <Minus className="size-4" aria-hidden />
+          </Button>
+          <FieldLabel className="sr-only" htmlFor={`qty-${line.lineId}`}>
+            Quantity
+          </FieldLabel>
+          <Input
+            id={`qty-${line.lineId}`}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={line.quantity}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              if (e.target.value.trim() !== '' && Number.isInteger(value)) setQuantity(value);
+            }}
+            className="h-9 w-12 rounded-none border-0 px-1 text-center text-sm shadow-none focus-visible:ring-1"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="min-h-9 min-w-9 rounded-l-none"
+            aria-label={`Increase quantity of ${line.productName}`}
+            onClick={() => setQuantity(line.quantity + 1)}
+          >
+            <Plus className="size-4" aria-hidden />
+          </Button>
+        </div>
         <PriceDisplay
           amount={line.observedUnitPrice * line.quantity}
           className="w-24 text-right text-sm"
         />
-        <button
+        <Button
           type="button"
+          variant="destructive"
+          size="sm"
           onClick={() => onRemove(line.lineId)}
-          className="text-xs text-muted-foreground hover:text-destructive"
+          className="text-sm min-h-9 px-3"
         >
+          <Trash2 className="size-4" aria-hidden />
           Remove
-        </button>
+        </Button>
       </div>
     </li>
   );

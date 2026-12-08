@@ -4,7 +4,7 @@
 
 import { FileQuestion } from 'lucide-react';
 
-import { OperationalState } from '../components/states';
+import { OperationalState } from '../components/states/operational-state';
 import { formatAdminDocumentTitle } from '../lib/navigation';
 
 /**

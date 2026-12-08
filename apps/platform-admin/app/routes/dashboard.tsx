@@ -10,7 +10,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import type { Route } from './+types/dashboard';
 
@@ -94,7 +94,10 @@ export default function DashboardRoute() {
           </>
         }
         actions={
-          <AdminButton type="button" variant="outline" onClick={() =>
+          <AdminButton
+            type="button"
+            variant="outline"
+            onClick={() =>
               void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() })
             }
           >

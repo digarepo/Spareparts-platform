@@ -12,7 +12,10 @@ import type { PaginationState } from '@tanstack/react-table';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge, FieldDescription, Input, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/products';
 
@@ -103,8 +106,7 @@ export default function ProductsRoute() {
   const priceValue = priceInput.trim() === '' ? null : Number(priceInput);
   const stockValue = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
   const priceValid = priceValue === null || (Number.isFinite(priceValue) && priceValue >= 0);
-  const stockValid =
-    stockValue === null || (Number.isInteger(stockValue) && stockValue >= 0);
+  const stockValid = stockValue === null || (Number.isInteger(stockValue) && stockValue >= 0);
   const createValid =
     nameInput.trim().length > 0 &&
     variantNameInput.trim().length > 0 &&
@@ -216,16 +218,16 @@ export default function ProductsRoute() {
               </MerchantButton>
             ) : null}
             <MerchantButton
-            disabled={productsQuery.isFetching}
-            onClick={() => void productsQuery.refetch()}
-            type="button"
-            variant="outline"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={productsQuery.isFetching ? 'animate-spin' : undefined}
-            />
-            {productsQuery.isFetching ? 'Refreshing…' : 'Refresh'}
+              disabled={productsQuery.isFetching}
+              onClick={() => void productsQuery.refetch()}
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={productsQuery.isFetching ? 'animate-spin' : undefined}
+              />
+              {productsQuery.isFetching ? 'Refreshing…' : 'Refresh'}
             </MerchantButton>
           </>
         }
@@ -301,7 +303,7 @@ export default function ProductsRoute() {
                 variant="outline"
                 onClick={() => {
                   closeCreate(false);
-                  navigate(`/products/${encodeURIComponent(createdProductId)}`);
+                  void navigate(`/products/${encodeURIComponent(createdProductId)}`);
                 }}
               >
                 Open product detail
@@ -309,10 +311,10 @@ export default function ProductsRoute() {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="create-product-name">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="create-product-name">
                   Product name
-                </label>
+                </FieldLabel>
                 <Input
                   className="min-h-11 sm:min-h-7"
                   disabled={createMutation.isPending}
@@ -321,11 +323,11 @@ export default function ProductsRoute() {
                   placeholder="Brake pads, oil filter, clutch kit"
                   value={nameInput}
                 />
-              </div>
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="create-product-description">
+              </Field>
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="create-product-description">
                   Description
-                </label>
+                </FieldLabel>
                 <Textarea
                   className="min-h-24"
                   disabled={createMutation.isPending}
@@ -334,12 +336,12 @@ export default function ProductsRoute() {
                   placeholder="Optional"
                   value={descriptionInput}
                 />
-              </div>
+              </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="create-variant-name">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-name">
                     Variant name
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={createMutation.isPending}
@@ -348,11 +350,11 @@ export default function ProductsRoute() {
                     placeholder="Standard"
                     value={variantNameInput}
                   />
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="create-variant-sku">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-sku">
                     SKU
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 font-mono sm:min-h-7"
                     disabled={createMutation.isPending}
@@ -361,11 +363,11 @@ export default function ProductsRoute() {
                     placeholder="BP-STD-001"
                     value={skuInput}
                   />
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="create-variant-price">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-price">
                     Price (ETB)
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={createMutation.isPending}
@@ -375,11 +377,11 @@ export default function ProductsRoute() {
                     placeholder="Leave empty if not priced"
                     value={priceInput}
                   />
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="create-variant-stock">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-stock">
                     Stock hint
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={createMutation.isPending}
@@ -389,12 +391,12 @@ export default function ProductsRoute() {
                     placeholder="Leave empty if untracked"
                     value={stockInput}
                   />
-                </div>
+                </Field>
               </div>
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="create-product-reason">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="create-product-reason">
                   Governance reason
-                </label>
+                </FieldLabel>
                 <Textarea
                   aria-describedby="create-product-reason-help"
                   className="min-h-24"
@@ -407,7 +409,7 @@ export default function ProductsRoute() {
                 <FieldDescription id="create-product-reason-help">
                   At least 10 characters. Saved in the audit trail.
                 </FieldDescription>
-              </div>
+              </Field>
             </div>
           )}
         </GovernanceActionDialog>

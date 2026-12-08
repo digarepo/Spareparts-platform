@@ -2,10 +2,12 @@ import { ConflictException, ForbiddenException, Injectable } from '@nestjs/commo
 import { AuthService } from '../../auth/auth.service';
 import type {
   SearchConfigMutationResponse,
+  SearchIndexDropResponse,
   SearchIndexStatus,
   SearchReindexResponse,
 } from '@spareparts/contracts/search';
 import {
+  SearchIndexDropRequestSchema,
   SearchReindexRequestSchema,
   SearchSynonymMutationSchema,
   SearchWeightMutationSchema,
@@ -140,6 +142,7 @@ export class SearchAdminService {
         active: row.active,
         rebuildState: row.rebuildState as 'building' | 'ready' | 'failed',
         lastRebuildAt: row.lastRebuildAt?.toISOString() ?? null,
+        droppedAt: row.droppedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
       })),
       warnings,
@@ -195,6 +198,97 @@ export class SearchAdminService {
       await this.failReindexMetadata(started.id, auth, requestContext, parsed.reason, error);
       throw error;
     }
+  }
+
+  /**
+   * Governed physical-index drop. Every reindex orphans the previous
+   * version, so without cleanup old projections accumulate forever. A drop
+   * is irreversible but never destructive to truth: indices are pure
+   * projections rebuildable from authoritative catalog data. The active
+   * version, in-progress builds, and already-dropped versions are
+   * structurally undroppable. The registry row is never deleted — the
+   * append-only schema posture is deliberate, and the one-way droppedAt
+   * transition is more truthful than deletion because what remains is
+   * exactly what happened. The row is re-verified inside the audit
+   * transaction so a concurrent activation cannot race the drop, and
+   * physical deletion happens first while tolerating a missing index, so
+   * a failed audit transaction leaves the operation safely retryable.
+   */
+  async dropIndex(
+    input: unknown,
+    auth: AuthContext,
+    requestContext: RequestContext,
+  ): Promise<SearchIndexDropResponse> {
+    await this.requirePermission(auth, 'act');
+    const parsed = SearchIndexDropRequestSchema.parse(input);
+    if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
+
+    const target = await this.prisma.db.searchIndexMetadata.findFirst({
+      where: {
+        indexName: this.config.productAlias,
+        entityType: 'product',
+        version: parsed.expectedVersion,
+      },
+    });
+    if (!target) {
+      throw new ConflictException(
+        'Search index version is not registered. Refresh index health and confirm the target.',
+      );
+    }
+    if (target.active) {
+      throw new ConflictException('The active search index version can never be dropped');
+    }
+    if (target.rebuildState === 'building') {
+      throw new ConflictException('A search index build in progress can never be dropped');
+    }
+    if (target.droppedAt) {
+      throw new ConflictException('The search index version is already dropped');
+    }
+
+    const physicalIndexName = `${this.config.productAlias}-v${parsed.expectedVersion}`;
+    await this.adapter.deleteIndex(physicalIndexName);
+
+    const auditReference = generateULID();
+    await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as any;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`search-reindex:${this.config.productAlias}`}))`;
+      const current = await tx.searchIndexMetadata.findUnique({ where: { id: target.id } });
+      if (!current) {
+        throw new ConflictException('Search index version is no longer registered');
+      }
+      if (current.active || current.rebuildState === 'building' || current.droppedAt) {
+        throw new ConflictException(
+          'Search index version changed state. Refresh index health and confirm the target.',
+        );
+      }
+      const droppedAt = new Date();
+      const after = await tx.searchIndexMetadata.update({
+        where: { id: current.id },
+        data: { droppedAt },
+      });
+      await tx.searchAuditLog.create({
+        data: {
+          id: auditReference,
+          actorId: auth.accountId,
+          actorScope: 'platform',
+          changeType: 'index_version_dropped',
+          entityType: 'search_index_metadata',
+          entityId: current.id,
+          beforeState: toJsonValue(current),
+          afterState: toJsonValue(after),
+          reason: parsed.reason,
+          correlationId: requestContext.correlationId,
+        },
+      });
+    });
+
+    return {
+      indexName: physicalIndexName,
+      version: parsed.expectedVersion,
+      dropped: true,
+      auditReference,
+      correlationId: requestContext.correlationId,
+    };
   }
 
   private async writeRelevanceConfig(input: {
@@ -428,6 +522,11 @@ export class SearchAdminService {
         include: {
           variants: true,
           taxonomy: { include: { taxonomy: true } },
+          // Domain AO: declared fitment edges project into discovery with
+          // the vehicle span embedded so year coverage is computable at
+          // indexing time. Only explicit declarations are read; nothing is
+          // inferred from taxonomy, text, or behavior.
+          fitmentEdges: { include: { vehicle: true } },
         },
         orderBy: { id: 'asc' },
       });
@@ -449,6 +548,13 @@ export class SearchAdminService {
           name: variant.name,
           description: variant.description,
           attributes: variant.attributes,
+        })),
+        fitment: product.fitmentEdges.map((edge) => ({
+          vehicleId: edge.vehicleId,
+          kind: edge.kind as 'fit' | 'exclusion',
+          yearStart: edge.yearStart,
+          yearEnd: edge.yearEnd,
+          vehicle: { yearStart: edge.vehicle.yearStart, yearEnd: edge.vehicle.yearEnd },
         })),
       }));
     });

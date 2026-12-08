@@ -13,7 +13,14 @@ export const MerchantProfileViewSchema = z.object({
   description: z.string().nullable(),
   legalName: z.string().nullable(),
   businessForm: z
-    .enum(['sole_proprietor', 'partnership', 'private_limited_company', 'share_company', 'cooperative', 'other'])
+    .enum([
+      'sole_proprietor',
+      'partnership',
+      'private_limited_company',
+      'share_company',
+      'cooperative',
+      'other',
+    ])
     .nullable(),
   tinNumber: z.string().nullable(),
   commercialRegistrationNumber: z.string().nullable(),

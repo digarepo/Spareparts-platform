@@ -10,9 +10,11 @@
 import { useState, type FocusEvent } from 'react';
 import { z } from 'zod';
 
-import { Input, Label, toast } from '@spareparts/ui';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { toast } from '@spareparts/ui/components/ui/sonner';
 
-import { AdminButton } from '../page';
+import { AdminButton } from '../page/admin-button';
 import { describeAdminError } from '../../lib/errors/error-view';
 import { useAdminProfileUpdateMutation } from '../../lib/profile';
 
@@ -117,18 +119,18 @@ export function CompleteProfileForm({ onCompleted }: { onCompleted: () => void }
   };
 
   const field = (key: Field, label: string, input: React.ReactNode, optional?: boolean) => (
-    <div className="grid gap-2">
-      <Label htmlFor={`setup-${key}`}>
+    <Field data-invalid={Boolean(errors[key]) || undefined}>
+      <FieldLabel htmlFor={`setup-${key}`}>
         {label}
         {optional ? <span className="ml-1 text-muted-foreground">(optional)</span> : null}
-      </Label>
+      </FieldLabel>
       {input}
       {errors[key] ? (
-        <p id={`setup-${key}-error`} className="text-sm text-destructive">
+        <FieldError id={`setup-${key}-error`} className="text-xs text-destructive">
           {errors[key]}
-        </p>
+        </FieldError>
       ) : null}
-    </div>
+    </Field>
   );
 
   const inputProps = (key: Field) => ({
@@ -150,28 +152,48 @@ export function CompleteProfileForm({ onCompleted }: { onCompleted: () => void }
         submit();
       }}
     >
-      {field('firstName', 'First name', <Input {...inputProps('firstName')} autoComplete="given-name" />)}
-      {field('lastName', 'Last name', <Input {...inputProps('lastName')} autoComplete="family-name" />)}
-      {field('middleName', 'Middle name', <Input {...inputProps('middleName')} autoComplete="additional-name" />, true)}
-      {field(
-        'phone',
-        'Phone',
-        <Input {...inputProps('phone')} autoComplete="tel" inputMode="tel" placeholder="0911 223 344" />,
-        true,
-      )}
-      <div className="sm:col-span-2">
+      <FieldGroup className="col-span-full grid gap-x-4 gap-y-5 sm:grid-cols-2">
         {field(
-          'jobTitle',
-          'Job title',
-          <Input {...inputProps('jobTitle')} placeholder="Support specialist" />,
+          'firstName',
+          'First name',
+          <Input {...inputProps('firstName')} autoComplete="given-name" />,
+        )}
+        {field(
+          'lastName',
+          'Last name',
+          <Input {...inputProps('lastName')} autoComplete="family-name" />,
+        )}
+        {field(
+          'middleName',
+          'Middle name',
+          <Input {...inputProps('middleName')} autoComplete="additional-name" />,
           true,
         )}
-      </div>
-      <div className="flex items-center justify-end border-t pt-4 sm:col-span-2">
-        <AdminButton disabled={mutation.isPending} type="submit">
-          {mutation.isPending ? 'Saving…' : 'Complete setup'}
-        </AdminButton>
-      </div>
+        {field(
+          'phone',
+          'Phone',
+          <Input
+            {...inputProps('phone')}
+            autoComplete="tel"
+            inputMode="tel"
+            placeholder="0911 223 344"
+          />,
+          true,
+        )}
+        <div className="sm:col-span-2">
+          {field(
+            'jobTitle',
+            'Job title',
+            <Input {...inputProps('jobTitle')} placeholder="Support specialist" />,
+            true,
+          )}
+        </div>
+        <div className="flex items-center justify-end border-t pt-4 sm:col-span-2">
+          <AdminButton disabled={mutation.isPending} type="submit">
+            {mutation.isPending ? 'Saving…' : 'Complete setup'}
+          </AdminButton>
+        </div>
+      </FieldGroup>
     </form>
   );
 }

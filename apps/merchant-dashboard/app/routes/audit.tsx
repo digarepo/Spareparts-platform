@@ -6,7 +6,12 @@ import type { Route } from './+types/audit';
 
 import { MerchantAuditListTable } from '../components/audit';
 import { MerchantFilterBar } from '../components/filter-bar';
-import { MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import {
   defaultMerchantAuditPageSize,
   merchantAuditQueryOptions,
@@ -77,57 +82,68 @@ export default function AuditRoute() {
   }
 
   const hasActiveFilters = Boolean(
-    listState.source ?? listState.outcome ?? listState.actor ?? listState.correlationId ?? listState.createdFrom ?? listState.createdTo,
+    listState.source ??
+    listState.outcome ??
+    listState.actor ??
+    listState.correlationId ??
+    listState.createdFrom ??
+    listState.createdTo,
   );
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Audit log"
-      description="Read-only record of auditable actions in your store. Audit evidence is append-only and cannot be edited or deleted."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-    />
-    <MerchantSection title="Audit events">
-      <div className="space-y-3">
-        <MerchantFilterBar
-          filters={[
-            {
-              type: 'select',
-              key: 'source',
-              label: 'Domain',
-              allLabel: 'All domains',
-              options: sourceOptions.map(([value, label]) => ({ value, label })),
-            },
-            {
-              type: 'select',
-              key: 'outcome',
-              label: 'Outcome',
-              allLabel: 'All outcomes',
-              options: outcomeOptions.map(([value, label]) => ({ value, label })),
-            },
-            {
-              type: 'date-range',
-              key: 'created',
-              label: 'Time range',
-              fromKey: 'created_from',
-              toKey: 'created_to',
-            },
-          ]}
-          search={{ key: 'correlation_id', label: 'Correlation ID', placeholder: 'Filter by correlation ID' }}
-        />
-        <MerchantAuditListTable
-          data={query.data}
-          dataUpdatedAt={query.dataUpdatedAt}
-          error={query.error}
-          hasActiveFilters={hasActiveFilters}
-          isError={query.isError}
-          isPending={query.isPending}
-          onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
-          onPaginationChange={updatePagination}
-          onRetry={() => void query.refetch()}
-          pageIndex={listState.pageIndex}
-          pageSize={listState.pageSize}
-        />
-      </div>
-    </MerchantSection>
-  </MerchantPage>;
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Audit log"
+        description="Read-only record of auditable actions in your store. Audit evidence is append-only and cannot be edited or deleted."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+      />
+      <MerchantSection title="Audit events">
+        <div className="space-y-3">
+          <MerchantFilterBar
+            filters={[
+              {
+                type: 'select',
+                key: 'source',
+                label: 'Domain',
+                allLabel: 'All domains',
+                options: sourceOptions.map(([value, label]) => ({ value, label })),
+              },
+              {
+                type: 'select',
+                key: 'outcome',
+                label: 'Outcome',
+                allLabel: 'All outcomes',
+                options: outcomeOptions.map(([value, label]) => ({ value, label })),
+              },
+              {
+                type: 'date-range',
+                key: 'created',
+                label: 'Time range',
+                fromKey: 'created_from',
+                toKey: 'created_to',
+              },
+            ]}
+            search={{
+              key: 'correlation_id',
+              label: 'Correlation ID',
+              placeholder: 'Filter by correlation ID',
+            }}
+          />
+          <MerchantAuditListTable
+            data={query.data}
+            dataUpdatedAt={query.dataUpdatedAt}
+            error={query.error}
+            hasActiveFilters={hasActiveFilters}
+            isError={query.isError}
+            isPending={query.isPending}
+            onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
+            onPaginationChange={updatePagination}
+            onRetry={() => void query.refetch()}
+            pageIndex={listState.pageIndex}
+            pageSize={listState.pageSize}
+          />
+        </div>
+      </MerchantSection>
+    </MerchantPage>
+  );
 }

@@ -46,20 +46,28 @@ const MfaSuccessSchema = z.object({ success: z.literal(true) });
 export function useMfaEnrollmentStartMutation() {
   return useMutation({
     mutationFn: () =>
-      apiClient.post('/admin/profile/mfa/start', {}, {
-        schema: MfaEnrollmentStartResponseSchema,
-        auth: 'required',
-      }),
+      apiClient.post(
+        '/admin/profile/mfa/start',
+        {},
+        {
+          schema: MfaEnrollmentStartResponseSchema,
+          auth: 'required',
+        },
+      ),
   });
 }
 
 export function useMfaEnrollmentConfirmMutation() {
   return useMutation({
     mutationFn: (code: string) =>
-      apiClient.post('/admin/profile/mfa/confirm', { code }, {
-        schema: MfaEnrollmentConfirmResponseSchema,
-        auth: 'required',
-      }),
+      apiClient.post(
+        '/admin/profile/mfa/confirm',
+        { code },
+        {
+          schema: MfaEnrollmentConfirmResponseSchema,
+          auth: 'required',
+        },
+      ),
   });
 }
 
@@ -67,10 +75,14 @@ export function useMfaDisableMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (code: string) =>
-      apiClient.post('/admin/profile/mfa/disable', { code }, {
-        schema: MfaSuccessSchema,
-        auth: 'required',
-      }),
+      apiClient.post(
+        '/admin/profile/mfa/disable',
+        { code },
+        {
+          schema: MfaSuccessSchema,
+          auth: 'required',
+        },
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [...adminQueryKeys.all, 'profile'] });
     },

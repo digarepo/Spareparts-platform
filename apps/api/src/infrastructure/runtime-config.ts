@@ -40,6 +40,7 @@ export function validateRuntimeConfig(
 
   validateDeployedRuntimeConfig(env, issues);
   validateRateLimitOverrides(env, issues);
+  validateCustomerCookieConfig(env, issues);
   try {
     validateSearchInfrastructureConfig(env);
   } catch (error) {
@@ -66,7 +67,7 @@ export function assertRuntimeConfig(env: NodeJS.ProcessEnv = process.env): void 
  * public application URLs and real object-storage adapter explicitly.
  */
 function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[]): void {
-  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL'] as const) {
+  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL', 'STOREFRONT_URL'] as const) {
     validateHttpUrl(env, name, issues);
   }
   validateHttpUrl(env, 'MEDIA_PUBLIC_BASE_URL', issues);
@@ -90,6 +91,7 @@ function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[])
   for (const name of [
     'MERCHANT_DASHBOARD_URL',
     'PLATFORM_ADMIN_URL',
+    'STOREFRONT_URL',
     'MEDIA_PUBLIC_BASE_URL',
   ] as const) {
     if (!env[name]?.trim()) issues.push(`${name} is required outside development`);
@@ -106,6 +108,38 @@ function validateHttpUrl(env: NodeJS.ProcessEnv, name: string, issues: string[])
     }
   } catch {
     issues.push(`${name} must be an absolute http or https URL`);
+  }
+}
+
+/**
+ * Validates the customer cookie-transport posture.
+ *
+ * @remarks SameSite=None is only meaningful over Secure cookies, and
+ * production must never deploy plaintext session cookies: cross-site
+ * network observers would otherwise capture customer credentials even
+ * though JavaScript cannot read them.
+ */
+function validateCustomerCookieConfig(env: NodeJS.ProcessEnv, issues: string[]): void {
+  const secure = env.CUSTOMER_AUTH_COOKIE_SECURE?.trim().toLowerCase();
+  if (secure !== undefined && secure !== '' && secure !== 'true' && secure !== 'false') {
+    issues.push('CUSTOMER_AUTH_COOKIE_SECURE must be true or false when configured');
+  }
+  const sameSite = env.CUSTOMER_AUTH_COOKIE_SAMESITE?.trim().toLowerCase();
+  if (
+    sameSite !== undefined &&
+    sameSite !== '' &&
+    sameSite !== 'lax' &&
+    sameSite !== 'strict' &&
+    sameSite !== 'none'
+  ) {
+    issues.push('CUSTOMER_AUTH_COOKIE_SAMESITE must be lax, strict, or none');
+  }
+  const secureEnabled = secure === 'true' || (secure !== 'false' && env.NODE_ENV === 'production');
+  if (sameSite === 'none' && !secureEnabled) {
+    issues.push('CUSTOMER_AUTH_COOKIE_SAMESITE=none requires secure customer cookies');
+  }
+  if (env.NODE_ENV === 'production' && secure === 'false') {
+    issues.push('CUSTOMER_AUTH_COOKIE_SECURE must not be false in production');
   }
 }
 

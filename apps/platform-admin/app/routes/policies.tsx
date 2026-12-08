@@ -8,15 +8,18 @@
 
 import { useSearchParams } from 'react-router';
 import { RefreshCw } from 'lucide-react';
-import { Badge, Skeleton } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import type { Route } from './+types/policies';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { PolicyHistory } from '../components/policy-history';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -72,7 +75,12 @@ export default function PoliciesRoute() {
         }
         actions={
           !errorView && degradation.mode !== 'stale' ? (
-            <AdminButton disabled={query.isFetching} onClick={refresh} type="button" variant="outline">
+            <AdminButton
+              disabled={query.isFetching}
+              onClick={refresh}
+              type="button"
+              variant="outline"
+            >
               <RefreshCw
                 aria-hidden="true"
                 className={query.isFetching ? 'animate-spin' : undefined}
@@ -100,7 +108,9 @@ export default function PoliciesRoute() {
         <AdminSection title="Policies unavailable">
           <AdminCard title={errorView.title} description={errorView.description}>
             {errorView.correlationId ? (
-              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
+              <p className="text-xs">
+                Reference: <CopyableId value={errorView.correlationId} label="correlation ID" />
+              </p>
             ) : null}
             {errorView.retryable ? (
               <AdminButton className="mt-4" variant="outline" onClick={refresh}>
@@ -113,7 +123,7 @@ export default function PoliciesRoute() {
       {data ? (
         policies.length === 0 ? (
           <AdminCard title="No policies available">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               No operating rules are available to display.
             </p>
           </AdminCard>
@@ -123,7 +133,12 @@ export default function PoliciesRoute() {
               <ul className="space-y-2" aria-label="Current policies">
                 {policies.map((policy) => (
                   <li key={policy.id}>
-                    <AdminButton className="w-full justify-start whitespace-normal text-left" variant={selected?.id === policy.id ? 'secondary' : 'outline'} aria-pressed={selected?.id === policy.id} aria-label={`View ${policy.name}`} onClick={() => {
+                    <AdminButton
+                      className="w-full justify-start whitespace-normal text-left"
+                      variant={selected?.id === policy.id ? 'secondary' : 'outline'}
+                      aria-pressed={selected?.id === policy.id}
+                      aria-label={`View ${policy.name}`}
+                      onClick={() => {
                         const next = new URLSearchParams(params);
                         next.set('policy', policy.id);
                         next.delete('from');
@@ -158,7 +173,7 @@ export default function PoliciesRoute() {
                     </dl>
                     <div className="mt-5 space-y-2 border-t pt-4">
                       <h3 className="text-sm font-medium">Applies to</h3>
-                      <p className="text-sm text-muted-foreground">{selected.scope}</p>
+                      <p className="text-xs text-muted-foreground">{selected.scope}</p>
                       <p className="text-xs text-muted-foreground">
                         Changes to these rules require a platform configuration update. Editing is
                         not available here.
@@ -169,7 +184,7 @@ export default function PoliciesRoute() {
                 </div>
               ) : (
                 <AdminCard title="Policy not found">
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Select an available policy from the list.
                   </p>
                 </AdminCard>

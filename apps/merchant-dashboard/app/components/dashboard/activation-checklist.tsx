@@ -1,7 +1,7 @@
 import { CheckCircle2, Circle, ListChecks } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { Badge } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import type { TenantDashboardActivation } from '@spareparts/contracts/tenant';
 
 import { MerchantButton } from '../page';
@@ -94,7 +94,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
             <ListChecks aria-hidden="true" className="size-5 text-primary" />
             Start selling on the storefront
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Your store is approved. Complete these steps to make your first product visible to
             customers. Progress is measured from your live store data.
           </p>
@@ -117,7 +117,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
               <div className="flex min-w-0 gap-3">
                 <div className="mt-0.5 shrink-0">
                   {step.complete ? (
-                    <CheckCircle2 aria-hidden="true" className="size-5 text-emerald-600" />
+                    <CheckCircle2 aria-hidden="true" className="size-5 text-status-success" />
                   ) : (
                     <Circle aria-hidden="true" className="size-5 text-muted-foreground" />
                   )}
@@ -130,7 +130,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
                     {step.complete ? <Badge variant="success">Complete</Badge> : null}
                     {!step.complete && isNext ? <Badge variant="secondary">Next step</Badge> : null}
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{step.description}</p>
                 </div>
               </div>
               {!step.complete ? (

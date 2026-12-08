@@ -32,7 +32,8 @@ function path(filters: MerchantOrderFilters) {
 export function merchantOrdersQueryOptions(filters: MerchantOrderFilters) {
   return {
     queryKey: merchantQueryKeys.orders(filters as Record<string, unknown>),
-    queryFn: () => apiClient.get(path(filters), { schema: TenantOrderListResponseSchema, auth: 'required' }),
+    queryFn: () =>
+      apiClient.get(path(filters), { schema: TenantOrderListResponseSchema, auth: 'required' }),
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
 }
@@ -42,7 +43,11 @@ export function useMerchantOrdersQuery(filters: MerchantOrderFilters) {
 export function useMerchantOrderQuery(orderId: string) {
   return useQuery({
     queryKey: merchantQueryKeys.order(orderId),
-    queryFn: () => apiClient.get(`/orders/tenant/orders/${orderId}`, { schema: TenantOrderDetailResponseSchema, auth: 'required' }),
+    queryFn: () =>
+      apiClient.get(`/orders/tenant/orders/${orderId}`, {
+        schema: TenantOrderDetailResponseSchema,
+        auth: 'required',
+      }),
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   });
 }
@@ -72,7 +77,10 @@ export function parseMerchantOrdersSearchParams(searchParams: URLSearchParams): 
   dateTo?: string;
 } {
   const page = Number.parseInt(searchParams.get('page') ?? '1', 10);
-  const pageSize = Number.parseInt(searchParams.get('page_size') ?? String(defaultMerchantOrdersPageSize), 10);
+  const pageSize = Number.parseInt(
+    searchParams.get('page_size') ?? String(defaultMerchantOrdersPageSize),
+    10,
+  );
   return {
     pageIndex: Number.isInteger(page) && page > 0 ? page - 1 : 0,
     pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : defaultMerchantOrdersPageSize,

@@ -34,6 +34,7 @@ function fixture(permissions = ['view:search-governance', 'act:search-governance
       findUnique: vi.fn().mockResolvedValue(metadata),
       updateMany: vi.fn(),
       update: vi.fn().mockResolvedValue({ ...metadata, active: true, rebuildState: 'ready' }),
+      delete: vi.fn().mockResolvedValue(metadata),
     },
     product: { findMany: vi.fn().mockResolvedValue([]) },
   };
@@ -48,6 +49,7 @@ function fixture(permissions = ['view:search-governance', 'act:search-governance
     indexProductDocuments: vi.fn(),
     countIndexDocuments: vi.fn().mockResolvedValue(0),
     swapProductIndexAlias: vi.fn(),
+    deleteIndex: vi.fn(),
   };
   const service = new SearchAdminService(
     { db } as never,
@@ -165,6 +167,106 @@ describe('SearchAdminService governance boundary', () => {
         id: result.auditReference,
         changeType: 'index_rebuild_completed',
       }),
+    });
+  });
+
+  describe('governed index drop', () => {
+    const dropRequest = {
+      reason: 'Reclaim inactive projection storage',
+      expectedIndexName: 'products',
+      expectedVersion: 2,
+      confirmation: 'DROP products v2',
+    };
+    const inactiveRow = {
+      id: generateULID(),
+      indexName: 'products',
+      entityType: 'product',
+      version: 2,
+      mappingHash: 'mapping',
+      active: false,
+      rebuildState: 'ready',
+      droppedAt: null,
+      createdAt: new Date(),
+      lastRebuildAt: new Date(),
+    };
+
+    it('rejects wrong confirmation before any external effect', async () => {
+      const { service, db, adapter } = fixture();
+      await expect(
+        service.dropIndex({ ...dropRequest, confirmation: 'wrong' }, auth, context),
+      ).rejects.toThrow();
+      expect(adapter.deleteIndex).not.toHaveBeenCalled();
+      expect(db.searchIndexMetadata.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects unregistered, active, building, and already-dropped versions', async () => {
+      const { service, db, adapter } = fixture();
+      db.searchIndexMetadata.findFirst.mockResolvedValueOnce(null);
+      await expect(service.dropIndex(dropRequest, auth, context)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      db.searchIndexMetadata.findFirst.mockResolvedValueOnce({ ...inactiveRow, active: true });
+      await expect(service.dropIndex(dropRequest, auth, context)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      db.searchIndexMetadata.findFirst.mockResolvedValueOnce({
+        ...inactiveRow,
+        rebuildState: 'building',
+      });
+      await expect(service.dropIndex(dropRequest, auth, context)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      db.searchIndexMetadata.findFirst.mockResolvedValueOnce({
+        ...inactiveRow,
+        droppedAt: new Date(),
+      });
+      await expect(service.dropIndex(dropRequest, auth, context)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(adapter.deleteIndex).not.toHaveBeenCalled();
+      expect(db.searchIndexMetadata.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the version state races inside the audit transaction', async () => {
+      const { service, db, adapter } = fixture();
+      db.searchIndexMetadata.findFirst.mockResolvedValue(inactiveRow);
+      db.searchIndexMetadata.findUnique.mockResolvedValueOnce({ ...inactiveRow, active: true });
+      await expect(service.dropIndex(dropRequest, auth, context)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      // Physical deletion already happened; the retry-safe ordering means
+      // the registry row stays undropped and no audit entry is written.
+      expect(adapter.deleteIndex).toHaveBeenCalledWith('products-v2');
+      expect(db.searchIndexMetadata.update).not.toHaveBeenCalled();
+      expect(db.searchAuditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('drops the physical index, marks the registry row dropped, and audits both states', async () => {
+      const { service, db, adapter } = fixture();
+      db.searchIndexMetadata.findFirst.mockResolvedValue(inactiveRow);
+      db.searchIndexMetadata.findUnique.mockResolvedValueOnce(inactiveRow);
+      const result = await service.dropIndex(dropRequest, auth, context);
+      expect(result).toMatchObject({
+        indexName: 'products-v2',
+        version: 2,
+        dropped: true,
+        correlationId: 'search-governance-test',
+      });
+      expect(adapter.deleteIndex).toHaveBeenCalledWith('products-v2');
+      // The registry row is never deleted: the append-only posture means
+      // the one-way droppedAt transition is the truthful permanent record.
+      expect(db.searchIndexMetadata.delete).not.toHaveBeenCalled();
+      expect(db.searchIndexMetadata.update).toHaveBeenCalledWith({
+        where: { id: inactiveRow.id },
+        data: { droppedAt: expect.any(Date) },
+      });
+      expect(db.searchAuditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          id: result.auditReference,
+          changeType: 'index_version_dropped',
+          entityId: inactiveRow.id,
+        }),
+      });
     });
   });
 });

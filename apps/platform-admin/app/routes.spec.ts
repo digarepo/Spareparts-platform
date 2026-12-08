@@ -62,13 +62,7 @@ describe('platform-admin route configuration', () => {
     ).map((route) => route.path);
 
     expect([...detailRoutes].sort()).toEqual(
-      [
-        '/audit/:eventId',
-        '/profile',
-        '/settings',
-        '/staff/:staffId',
-        '/tenants/:tenantId',
-      ].sort(),
+      ['/audit/:eventId', '/profile', '/settings', '/staff/:staffId', '/tenants/:tenantId'].sort(),
     );
   });
 });

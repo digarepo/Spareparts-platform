@@ -23,6 +23,15 @@ export const SearchQuerySchema = z
     query: z.string().trim().max(200).optional().default(''),
     categoryIds: z.array(ULIDSchema).max(20).optional().default([]),
     attributes: SearchAttributeFiltersSchema.optional().default({}),
+    /**
+     * Domain AO restrictive fitment narrowing. When present, discovery
+     * returns only products with a declared positive fit for this vehicle
+     * (and the model year when given), minus declared exclusions. The
+     * buyer explicitly opts into this narrowing; unconfirmed products are
+     * hidden by the filter, never because they are incompatible.
+     */
+    fitVehicleId: ULIDSchema.optional(),
+    fitYear: z.number().int().min(1900).max(2100).optional(),
     page: z.number().int().min(1).max(1000).optional().default(1),
     limit: z.number().int().min(1).max(50).optional().default(20),
     sort: SearchSortSchema.optional().default('relevance'),
@@ -35,6 +44,13 @@ export const SearchQuerySchema = z
         message: 'A query or explicit category filter is required for relevance search',
       });
     }
+    if (value.fitYear !== undefined && value.fitVehicleId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fitYear'],
+        message: 'fitYear requires fitVehicleId',
+      });
+    }
   });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
@@ -42,6 +58,8 @@ export const SearchQueryInputSchema = z.object({
   query: z.string().trim().max(200).optional(),
   categoryIds: z.array(ULIDSchema).max(20).optional(),
   attributes: SearchAttributeFiltersSchema.optional(),
+  fitVehicleId: ULIDSchema.optional(),
+  fitYear: z.coerce.number().int().min(1900).max(2100).optional(),
   page: z.coerce.number().int().min(1).max(1000).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
   sort: SearchSortSchema.optional(),

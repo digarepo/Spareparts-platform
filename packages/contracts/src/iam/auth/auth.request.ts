@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ScopeSchema } from '../../scope';
+import { EthiopianPhoneSchema } from '../../checkout/value-objects';
 
 /**
  * Authentication request contracts.
@@ -11,6 +12,18 @@ import { ScopeSchema } from '../../scope';
  */
 
 /**
+ * Credential transport requested by the client.
+ *
+ * @remarks
+ *  - `bearer` (default): tokens are returned in the response body and the
+ *    client presents them through the Authorization header
+ *  - `cookie`: the server issues HttpOnly session cookies instead of body
+ *    tokens; only customer-scope browser sessions may use this transport
+ */
+export const CredentialTransportSchema = z.enum(['bearer', 'cookie']);
+export type CredentialTransport = z.infer<typeof CredentialTransportSchema>;
+
+/**
  * Validates a password-based authentication request.
  *
  * @remarks
@@ -18,25 +31,51 @@ import { ScopeSchema } from '../../scope';
  *  - Password must be at least 8 characters
  *  - Scope must be explicitly provided
  *  - TenantId required for tenant scope
+ *  - `credentialTransport` defaults to bearer when omitted; cookie transport
+ *    is only honored for customer-scope authentication
  */
 export const PasswordAuthRequestSchema = z.object({
   email: z.email().max(255),
   password: z.string().min(8).max(128),
   scopeCode: ScopeSchema,
   tenantId: z.string().optional(),
+  credentialTransport: CredentialTransportSchema.optional(),
 });
 export type PasswordAuthRequest = z.infer<typeof PasswordAuthRequestSchema>;
+
+/**
+ * Validates a customer self-registration request.
+ *
+ * @remarks
+ *  - Extends password authentication with optional initial profile data
+ *  - `displayName` is the customer's present-day contact preference, never
+ *    an order snapshot; orders keep immutable recipient copies at checkout
+ *  - `phone` normalizes to canonical E.164 through the shared Ethiopian
+ *    mobile contract; omitting it stays valid because a meaningful share of
+ *    buyers will not hand a phone number to an online store
+ *  - Both fields are honored for customer-scope registration only; other
+ *    scopes reject them rather than silently dropping caller intent
+ */
+export const CustomerRegisterRequestSchema = PasswordAuthRequestSchema.extend({
+  displayName: z.string().trim().min(1).max(120).optional(),
+  phone: EthiopianPhoneSchema.optional(),
+}).strict();
+export type CustomerRegisterRequest = z.infer<typeof CustomerRegisterRequestSchema>;
 
 /**
  * Validates a session refresh request.
  *
  * @remarks
- *  - Refresh token must be valid format
- *  - Used to extend active sessions
- *  - Generates new session tokens
+ *  - Bearer-transport clients present `refreshToken` in the body
+ *  - Cookie-transport browser sessions present no body token: the server
+ *    resolves the credential from the HttpOnly refresh cookie instead
+ *  - The server fails closed when neither transport yields a credential;
+ *    the optional body field exists for the dual-transport boundary and is
+ *    not a relaxation of authentication requirements
  */
 export const RefreshTokenRequestSchema = z.object({
-  refreshToken: z.string().min(32).max(512),
+  refreshToken: z.string().min(32).max(512).optional(),
+  credentialTransport: CredentialTransportSchema.optional(),
 });
 export type RefreshTokenRequest = z.infer<typeof RefreshTokenRequestSchema>;
 
@@ -58,14 +97,17 @@ export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequestSchema>;
  * Validates a logout request.
  *
  * @remarks
- *  - Refresh token for session revocation
- *  - Can also support session-specific logout
+ *  - Bearer-transport clients present `refreshToken` in the body
+ *  - Cookie-transport browser sessions present no body token: the server
+ *    resolves the credential from the HttpOnly refresh cookie instead
+ *  - Logout stays graceful when no credential resolves at all
  *  - Used for explicit session termination
  */
 export const LogoutRequestSchema = z.object({
-  refreshToken: z.string().min(32).max(512),
+  refreshToken: z.string().min(32).max(512).optional(),
   sessionId: z.string().optional(),
   logoutAll: z.boolean().default(false),
+  credentialTransport: CredentialTransportSchema.optional(),
 });
 export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;
 
@@ -123,3 +165,37 @@ export const TenantRegistrationRequestSchema = z.object({
   password: z.string().min(8).max(128),
 });
 export type TenantRegistrationRequest = z.infer<typeof TenantRegistrationRequestSchema>;
+
+/** Completes a password reset with the single-use bearer token from email. */
+export const PasswordResetConfirmRequestSchema = z.object({
+  token: z.string().trim().min(32).max(512),
+  password: z.string().min(8).max(128),
+});
+export type PasswordResetConfirmRequest = z.infer<typeof PasswordResetConfirmRequestSchema>;
+
+/** Non-enumerating password-reset request acknowledgement. */
+export const PasswordResetRequestResponseSchema = z.object({ accepted: z.literal(true) });
+export type PasswordResetRequestResponse = z.infer<typeof PasswordResetRequestResponseSchema>;
+
+/** Password-reset completion acknowledgement. */
+export const PasswordResetConfirmResponseSchema = z.object({ success: z.literal(true) });
+export type PasswordResetConfirmResponse = z.infer<typeof PasswordResetConfirmResponseSchema>;
+
+/** Completes customer email verification with the single-use bearer token from email. */
+export const EmailVerificationConfirmRequestSchema = z.object({
+  token: z.string().trim().min(32).max(512),
+});
+export type EmailVerificationConfirmRequest = z.infer<typeof EmailVerificationConfirmRequestSchema>;
+
+/** Email-verification completion acknowledgement. */
+export const EmailVerificationConfirmResponseSchema = z.object({ verified: z.literal(true) });
+export type EmailVerificationConfirmResponse = z.infer<
+  typeof EmailVerificationConfirmResponseSchema
+>;
+
+/** Authenticated customer verification-resend acknowledgement. */
+export const EmailVerificationResendResponseSchema = z.object({
+  accepted: z.literal(true),
+  emailVerified: z.boolean(),
+});
+export type EmailVerificationResendResponse = z.infer<typeof EmailVerificationResendResponseSchema>;

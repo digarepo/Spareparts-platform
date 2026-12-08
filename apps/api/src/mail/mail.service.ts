@@ -5,7 +5,12 @@ import { generateULID } from '@spareparts/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAIL_PROVIDER, type MailMessage, type MailProvider } from './mail.provider';
 
-export type MailTemplate = 'staff_invite' | 'tenant_lifecycle';
+export type MailTemplate =
+  | 'staff_invite'
+  | 'tenant_lifecycle'
+  | 'order_confirmation'
+  | 'password_reset'
+  | 'email_verification';
 
 export interface SendMailResult {
   status: 'queued' | 'failed';
@@ -49,9 +54,7 @@ export class MailService {
       return { status: 'queued', eventId };
     } catch (error) {
       const reason = error instanceof Error ? error.message.slice(0, 250) : 'send failed';
-      this.logger.error(
-        `Mail send failed template=${params.template} reason=${reason}`,
-      );
+      this.logger.error(`Mail send failed template=${params.template} reason=${reason}`);
       await this.record({
         id: eventId,
         template: params.template,
@@ -88,10 +91,7 @@ export class MailService {
       });
     } catch (error) {
       // Delivery audit must never break a send or its caller.
-      this.logger.error(
-        `Failed to record notification event template=${params.template}`,
-        error,
-      );
+      this.logger.error(`Failed to record notification event template=${params.template}`, error);
     }
   }
 }

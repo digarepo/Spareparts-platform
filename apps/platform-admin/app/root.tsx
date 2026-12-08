@@ -3,11 +3,11 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
-import { Toaster } from '@spareparts/ui';
+import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { PlatformAuthProvider } from './lib/auth';
 import { AdminQueryProvider } from './lib/query';
-import { AdminRouteErrorBoundary } from './components/states';
+import { AdminRouteErrorBoundary } from './components/states/admin-route-error-boundary';
 
 /**
  * Defines font stylesheet and preconnect links for the admin application document.

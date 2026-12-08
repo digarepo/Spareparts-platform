@@ -11,6 +11,7 @@ export * from './inventory';
 export * from './payments';
 export * from './fulfillment-delivery';
 export * from './search';
+export * from './fitment';
 export * from './admin';
 
 // Explicit re-exports for checkout to avoid naming conflicts
@@ -42,3 +43,4 @@ export type { CatalogVariantId as CheckoutCatalogVariantId } from './checkout';
 export { CatalogVariantIdSchema as CheckoutCatalogVariantIdSchema } from './checkout';
 
 export * from './tenant';
+export * from './customer';

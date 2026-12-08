@@ -22,18 +22,18 @@ import {
 } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import {
-  ActivityTimestamp,
-  Badge,
-  FieldDescription,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-  Textarea,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/staff-detail';
 
@@ -48,8 +48,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { ApiError } from '../lib/api';
 import { formatAuditTimestamp, toAuditIsoTimestamp } from '../lib/audit';
@@ -378,8 +380,7 @@ export default function StaffDetailRoute() {
           setResetOutcome({
             status: 'error',
             title: 'Password reset failed',
-            description:
-              'The password could not be reset. Credential state was not changed.',
+            description: 'The password could not be reset. Credential state was not changed.',
           }),
       },
     );
@@ -495,7 +496,9 @@ export default function StaffDetailRoute() {
         }
         actions={
           showHeaderRefresh ? (
-            <AdminButton disabled={query.isFetching} onClick={() => void query.refetch()}
+            <AdminButton
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
               type="button"
               variant="outline"
             >
@@ -539,10 +542,14 @@ export default function StaffDetailRoute() {
             icon={<ShieldCheck aria-hidden="true" />}
           >
             {errorView.correlationId ? (
-              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
+              <p className="text-xs">
+                Reference: <CopyableId value={errorView.correlationId} label="correlation ID" />
+              </p>
             ) : null}
             {errorView.retryable ? (
-              <AdminButton className="mt-4" onClick={() => void query.refetch()}
+              <AdminButton
+                className="mt-4"
+                onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
               >
@@ -573,10 +580,7 @@ export default function StaffDetailRoute() {
                       label="Phone"
                       value={formatPhone(detail.profile.phone) ?? 'Not set'}
                     />
-                    <DetailItem
-                      label="Job title"
-                      value={detail.profile.jobTitle ?? 'Not set'}
-                    />
+                    <DetailItem label="Job title" value={detail.profile.jobTitle ?? 'Not set'} />
                   </>
                 ) : null}
                 <DetailItem
@@ -613,7 +617,9 @@ export default function StaffDetailRoute() {
                           Your own staff account cannot be suspended from this surface.
                         </p>
                       ) : (
-                        <AdminButton className="w-full sm:w-auto" onClick={() => openStatusAction('suspend')}
+                        <AdminButton
+                          className="w-full sm:w-auto"
+                          onClick={() => openStatusAction('suspend')}
                           type="button"
                           variant="destructive"
                         >
@@ -621,20 +627,37 @@ export default function StaffDetailRoute() {
                         </AdminButton>
                       )
                     ) : (
-                      <AdminButton className="w-full sm:w-auto" onClick={() => openStatusAction('reactivate')}
+                      <AdminButton
+                        className="w-full sm:w-auto"
+                        onClick={() => openStatusAction('reactivate')}
                         type="button"
                       >
                         <CircleCheck aria-hidden="true" /> Reactivate staff account
                       </AdminButton>
                     )
                   ) : null}
-                  <AdminButton className="w-full sm:w-auto" onClick={openRevokeAction} type="button" variant="outline">
+                  <AdminButton
+                    className="w-full sm:w-auto"
+                    onClick={openRevokeAction}
+                    type="button"
+                    variant="outline"
+                  >
                     <KeyRound aria-hidden="true" /> Revoke sessions
                   </AdminButton>
-                  <AdminButton className="w-full sm:w-auto" onClick={openResetAction} type="button" variant="outline">
+                  <AdminButton
+                    className="w-full sm:w-auto"
+                    onClick={openResetAction}
+                    type="button"
+                    variant="outline"
+                  >
                     <KeyRound aria-hidden="true" /> Reset password
                   </AdminButton>
-                  <AdminButton className="w-full sm:w-auto" onClick={openMfaResetAction} type="button" variant="outline">
+                  <AdminButton
+                    className="w-full sm:w-auto"
+                    onClick={openMfaResetAction}
+                    type="button"
+                    variant="outline"
+                  >
                     <ShieldOff aria-hidden="true" /> Reset MFA
                   </AdminButton>
                 </div>
@@ -645,7 +668,9 @@ export default function StaffDetailRoute() {
           <AdminSection
             actions={
               canActOnStaff && detail.availableRoles.length > 0 ? (
-                <AdminButton className="w-full sm:w-auto" onClick={() => openRoleAction({ mode: 'add' })}
+                <AdminButton
+                  className="w-full sm:w-auto"
+                  onClick={() => openRoleAction({ mode: 'add' })}
                   type="button"
                   variant="outline"
                 >
@@ -675,7 +700,8 @@ export default function StaffDetailRoute() {
                         </p>
                       </div>
                       {canActOnStaff ? (
-                        <AdminButton onClick={() =>
+                        <AdminButton
+                          onClick={() =>
                             openRoleAction({
                               mode: 'remove',
                               roleCode: assignment.role.code,
@@ -702,7 +728,10 @@ export default function StaffDetailRoute() {
                       <DetailItem
                         label="Assigned by"
                         value={
-                          <CopyableId value={assignment.assignedBy} label="assigned-by account ID" />
+                          <CopyableId
+                            value={assignment.assignedBy}
+                            label="assigned-by account ID"
+                          />
                         }
                       />
                       <DetailItem
@@ -755,7 +784,8 @@ export default function StaffDetailRoute() {
                     <p className="text-xs text-muted-foreground">
                       Access events could not be loaded. No event data was fabricated.
                     </p>
-                    <AdminButton onClick={() => void eventsQuery.refetch()}
+                    <AdminButton
+                      onClick={() => void eventsQuery.refetch()}
                       type="button"
                       variant="outline"
                     >
@@ -828,7 +858,10 @@ export default function StaffDetailRoute() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <AdminButton aria-label="Previous access events page" disabled={eventsState.pageIndex === 0 || eventsQuery.isFetching} onClick={() => updateEventsPage(eventsState.pageIndex - 1)}
+                      <AdminButton
+                        aria-label="Previous access events page"
+                        disabled={eventsState.pageIndex === 0 || eventsQuery.isFetching}
+                        onClick={() => updateEventsPage(eventsState.pageIndex - 1)}
                         type="button"
                         variant="outline"
                       >
@@ -838,7 +871,10 @@ export default function StaffDetailRoute() {
                       <span className="text-xs text-muted-foreground">
                         Page {eventsPagination.page} of {Math.max(eventsPagination.totalPages, 1)}
                       </span>
-                      <AdminButton aria-label="Next access events page" disabled={ eventsState.pageIndex + 1>= eventsPagination.totalPages ||
+                      <AdminButton
+                        aria-label="Next access events page"
+                        disabled={
+                          eventsState.pageIndex + 1 >= eventsPagination.totalPages ||
                           eventsQuery.isFetching
                         }
                         onClick={() => updateEventsPage(eventsState.pageIndex + 1)}
@@ -892,10 +928,10 @@ export default function StaffDetailRoute() {
           {outcome?.status !== 'success' ? (
             <div className="space-y-4">
               {roleAction.mode === 'add' ? (
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="staff-role-code">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="staff-role-code">
                     Platform role
-                  </label>
+                  </FieldLabel>
                   <Select
                     disabled={mutation.isPending}
                     onValueChange={setSelectedRoleCode}
@@ -912,12 +948,12 @@ export default function StaffDetailRoute() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               ) : null}
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="staff-role-reason">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="staff-role-reason">
                   Governance reason
-                </label>
+                </FieldLabel>
                 <Textarea
                   aria-describedby="staff-role-reason-help"
                   className="min-h-24"
@@ -930,7 +966,7 @@ export default function StaffDetailRoute() {
                 <FieldDescription id="staff-role-reason-help">
                   At least 8 characters. Saved in the audit log.
                 </FieldDescription>
-              </div>
+              </Field>
             </div>
           ) : null}
         </GovernanceActionDialog>
@@ -968,10 +1004,10 @@ export default function StaffDetailRoute() {
           title={statusAction === 'suspend' ? 'Suspend staff account' : 'Reactivate staff account'}
         >
           {statusOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-status-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-status-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="staff-status-reason-help"
                 className="min-h-24"
@@ -984,7 +1020,7 @@ export default function StaffDetailRoute() {
               <FieldDescription id="staff-status-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}
@@ -1023,10 +1059,10 @@ export default function StaffDetailRoute() {
           }}
         >
           {revokeOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-revoke-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-revoke-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="staff-revoke-reason-help"
                 className="min-h-24"
@@ -1039,7 +1075,7 @@ export default function StaffDetailRoute() {
               <FieldDescription id="staff-revoke-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}
@@ -1084,16 +1120,16 @@ export default function StaffDetailRoute() {
                 {resetPasswordResult.temporaryPassword}
               </code>
               <FieldDescription>
-                Share this with the staff member through a private channel. It is not stored
-                and cannot be shown again. {resetPasswordResult.revokedSessionCount} session
+                Share this with the staff member through a private channel. It is not stored and
+                cannot be shown again. {resetPasswordResult.revokedSessionCount} session
                 {resetPasswordResult.revokedSessionCount === 1 ? '' : 's'} revoked.
               </FieldDescription>
             </div>
           ) : resetOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-reset-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-reset-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="staff-reset-reason-help"
                 className="min-h-24"
@@ -1106,7 +1142,7 @@ export default function StaffDetailRoute() {
               <FieldDescription id="staff-reset-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}
@@ -1145,10 +1181,10 @@ export default function StaffDetailRoute() {
           }}
         >
           {mfaResetOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="staff-mfa-reset-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-mfa-reset-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="staff-mfa-reset-reason-help"
                 className="min-h-24"
@@ -1161,7 +1197,7 @@ export default function StaffDetailRoute() {
               <FieldDescription id="staff-mfa-reset-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}

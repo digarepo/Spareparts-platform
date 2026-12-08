@@ -3,18 +3,49 @@
 import { useRef, useState } from 'react';
 import type { Route } from './+types/settings';
 
-import { Badge, Calendar, FieldDescription, Input, Label, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Calendar } from '@spareparts/ui/components/ui/calendar';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@spareparts/ui/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@spareparts/ui/components/ui/select';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 import { CalendarIcon } from 'lucide-react';
 
 import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance';
 import { MerchantButton } from '../components/page/merchant-button';
-import { DetailItem, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  DetailItem,
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import { can } from '../lib/auth';
 import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
 import { formatDate, formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
-import { merchantSettingsQueryOptions, useMerchantComplianceDeleteMutation, useMerchantComplianceDocumentsQuery, useMerchantComplianceUploadMutation, useMerchantSettingsQuery, useMerchantUpdateSettingsMutation } from '../lib/settings';
+import {
+  merchantSettingsQueryOptions,
+  useMerchantComplianceDeleteMutation,
+  useMerchantComplianceDocumentsQuery,
+  useMerchantComplianceUploadMutation,
+  useMerchantSettingsQuery,
+  useMerchantUpdateSettingsMutation,
+} from '../lib/settings';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 
@@ -48,7 +79,12 @@ type FormState = Record<string, string>;
 
 function failureOutcome(error: unknown): GovernanceActionOutcome {
   const view = describeAdminError(error);
-  return { status: 'error', title: 'Update failed', description: view.description, correlationId: view.correlationId };
+  return {
+    status: 'error',
+    title: 'Update failed',
+    description: view.description,
+    correlationId: view.correlationId,
+  };
 }
 
 export default function SettingsRoute() {
@@ -75,7 +111,9 @@ export default function SettingsRoute() {
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
   }
-  const [documentType, setDocumentType] = useState<'business_license' | 'commercial_registration' | 'tin_certificate'>('business_license');
+  const [documentType, setDocumentType] = useState<
+    'business_license' | 'commercial_registration' | 'tin_certificate'
+  >('business_license');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<{
     id: string;
@@ -127,12 +165,21 @@ export default function SettingsRoute() {
     : [];
   const hasChanges = changedKeys.length > 0;
   const complianceChanged = changedKeys.some((key) =>
-    ['legalName', 'businessForm', 'tinNumber', 'commercialRegistrationNumber', 'businessLicenseNumber', 'licenseRenewedUntil'].includes(key),
+    [
+      'legalName',
+      'businessForm',
+      'tinNumber',
+      'commercialRegistrationNumber',
+      'businessLicenseNumber',
+      'licenseRenewedUntil',
+    ].includes(key),
   );
 
   function confirmUpdate() {
     if (!openSection) return;
-    const payload: Record<string, string | null | undefined> & { reason: string } = { reason: reason.trim() };
+    const payload: Record<string, string | null | undefined> & { reason: string } = {
+      reason: reason.trim(),
+    };
     for (const key of changedKeys) {
       const raw = (form[key] ?? '').trim();
       if (key === 'name') {
@@ -166,312 +213,493 @@ export default function SettingsRoute() {
     contact: 'Edit contact and location',
   };
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Settings"
-      description="Store profile and Ethiopian merchant compliance data owned by your business. Customers can review this profile when buying. Platform-governed verification state is not editable here."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-    />
-    {query.isPending && !settings ? (
-      <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">Loading settings.</div>
-    ) : null}
-    {query.isError && !settings ? (
-      <p role="alert">Settings are unavailable. Unverified information is not shown.</p>
-    ) : null}
-    {settings ? <>
-      <MerchantSection
-        title="Store identity"
-        description="The customer-facing store presentation shown on your public merchant profile."
-        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('identity')}>Edit</MerchantButton> : undefined}
-      >
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <DetailItem label="Store name" value={settings.name} />
-          <DetailItem label="Description" value={settings.description ?? 'Not set'} />
-        </dl>
-      </MerchantSection>
-
-      <MerchantSection
-        title="Legal identity"
-        description="Registered business identity for Ethiopian merchant compliance. Editing these fields resets licensing verification until platform review."
-        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('legal')}>Edit</MerchantButton> : undefined}
-      >
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <DetailItem label="Legal business name" value={settings.legalName ?? 'Not set'} />
-          <DetailItem label="Business form" value={settings.businessForm ? businessFormLabel(settings.businessForm) : 'Not set'} />
-          <DetailItem label="TIN" value={settings.tinNumber ?? 'Not set'} />
-          <DetailItem label="Commercial registration number" value={settings.commercialRegistrationNumber ?? 'Not set'} />
-        </dl>
-      </MerchantSection>
-
-      <MerchantSection
-        title="Business license"
-        description="License details and platform verification state. Verification is performed by the platform against your declared license data."
-        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('license')}>Edit</MerchantButton> : undefined}
-      >
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <DetailItem label="License number" value={settings.businessLicenseNumber ?? 'Not set'} />
-          <DetailItem label="License valid until" value={settings.licenseRenewedUntil ? formatDate(settings.licenseRenewedUntil) : 'Not set'} />
-          <DetailItem label="Verification status" value={
-            <Badge variant={verificationVariant(settings.verificationStatus)}>
-              {VERIFICATION_LABELS[settings.verificationStatus] ?? formatStatusLabel(settings.verificationStatus)}
-            </Badge>
-          } />
-        </dl>
-        {settings.verificationStatus !== 'verified' ? (
-          <FieldDescription className="mt-3">
-            Complete your legal identity and license details accurately. Platform verification confirms your business is licensed in Ethiopia before customers see a verified badge.
-          </FieldDescription>
-        ) : null}
-      </MerchantSection>
-
-      <MerchantSection
-        title="License documents"
-        description="Scanned licensing evidence uploaded for platform verification review. Documents are private and never shown to customers."
-      >
-        {canAct ? (
-          <form
-            className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setUploadError(null);
-              const input = event.currentTarget.elements.namedItem('document-file') as HTMLInputElement;
-              const file = input.files?.[0];
-              if (!file) {
-                setUploadError('Choose a document file first.');
-                return;
-              }
-              uploadMutation.mutate(
-                { documentType, file },
-                {
-                  onError: (error) => setUploadError(describeAdminError(error).description),
-                  onSuccess: () => { input.value = ''; },
-                },
-              );
-            }}
-          >
-            <div className="grid gap-1.5">
-              <Label htmlFor="document-type">Document type</Label>
-              <Select value={documentType} onValueChange={(value) => setDocumentType(value as typeof documentType)}>
-                <SelectTrigger id="document-type" className="min-h-11 sm:min-h-7">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="business_license">Business license</SelectItem>
-                  <SelectItem value="commercial_registration">Commercial registration</SelectItem>
-                  <SelectItem value="tin_certificate">TIN certificate</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="document-file">File</Label>
-              <Input id="document-file" name="document-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="min-h-11 sm:min-h-7" />
-            </div>
-            <MerchantButton type="submit" disabled={uploadMutation.isPending}>
-              {uploadMutation.isPending ? 'Uploading…' : 'Upload document'}
-            </MerchantButton>
-          </form>
-        ) : null}
-        {uploadError ? <p className="mb-3 text-sm text-destructive">{uploadError}</p> : null}
-        {documentsQuery.data?.documents.length ? (
-          <ul className="space-y-2">
-            {documentsQuery.data.documents.map((document) => (
-              <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{document.fileName}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatStatusLabel(document.documentType)} · {formatDate(document.createdAt)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={document.status === 'active' ? 'success' : document.status === 'superseded' ? 'neutral' : 'warning'}>
-                    {formatStatusLabel(document.status)}
-                  </Badge>
-                  {document.status === 'active' ? (
-                    <button
-                      className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-                      onClick={() => void viewDocument(document.id)}
-                      type="button"
-                    >
-                      View
-                    </button>
-                  ) : null}
-                  {document.status === 'active' && canAct ? (
-                    <MerchantButton
-                      disabled={uploadMutation.isPending}
-                      onClick={() => {
-                        setReplaceTarget({
-                          id: document.id,
-                          documentType: document.documentType,
-                        });
-                        replaceInputRef.current?.click();
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Replace
-                    </MerchantButton>
-                  ) : null}
-                  {canAct && document.status !== 'superseded' ? (
-                    <MerchantButton
-                      disabled={deleteMutation.isPending}
-                      onClick={() => deleteMutation.mutate(document.id)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      {deleteMutation.isPending ? 'Removing…' : 'Remove'}
-                    </MerchantButton>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No license documents uploaded yet. Platform reviewers use these documents when verifying your licensing profile.
-          </p>
-        )}
-        <input
-          accept="application/pdf,image/jpeg,image/png,image/webp"
-          aria-hidden="true"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (!file || !replaceTarget) return;
-            setUploadError(null);
-            uploadMutation.mutate(
-              {
-                documentType: replaceTarget.documentType,
-                file,
-                replacesDocumentId: replaceTarget.id,
-              },
-              {
-                onError: (error) =>
-                  setUploadError(
-                    error instanceof Error ? error.message : 'The replacement upload failed.',
-                  ),
-                onSettled: () => setReplaceTarget(null),
-              },
-            );
-          }}
-          ref={replaceInputRef}
-          tabIndex={-1}
-          type="file"
-        />
-      </MerchantSection>
-
-      <MerchantSection
-        title="Contact and location"
-        description="Public business contact details customers use to reach you."
-        actions={canAct ? <MerchantButton variant="outline" onClick={() => openDialog('contact')}>Edit</MerchantButton> : undefined}
-      >
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <DetailItem label="Contact email" value={settings.contactEmail ?? 'Not set'} />
-          <DetailItem label="Contact phone" value={settings.contactPhone ?? 'Not set'} />
-          <DetailItem label="Address" value={settings.addressLine ?? 'Not set'} />
-          <DetailItem label="City" value={settings.city ?? 'Not set'} />
-          <DetailItem label="Subcity or woreda" value={settings.subcity ?? 'Not set'} />
-          <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
-        </dl>
-      </MerchantSection>
-    </> : null}
-
-    <GovernanceActionDialog
-      actionLabel="Save changes"
-      confirmDisabled={!reasonValid || !hasChanges || (openSection === 'identity' && !(form.name ?? '').trim())}
-      description={
-        complianceChanged
-          ? 'Updates your merchant compliance profile. The change is recorded with your identity, reason, and before and after values. Compliance edits reset licensing verification to unverified until platform review.'
-          : 'Updates your store profile. The change is recorded with your identity, reason, and before and after values.'
-      }
-      isSubmitting={mutation.isPending}
-      onConfirm={confirmGuarded}
-      onOpenChange={(open) => setOpenSection(open ? openSection : null)}
-      open={openSection !== null}
-      outcome={outcome}
-      pendingLabel="Saving…"
-      requiredPermission="act:settings"
-      scopeItems={settings && openSection ? [
-        { label: 'Store', value: settings.name },
-        { label: 'Changed fields', value: changedKeys.length ? changedKeys.map(fieldLabel).join(', ') : 'No changes yet' },
-      ] : []}
-      title={openSection ? sectionTitles[openSection] : 'Edit settings'}
-    >
-      <div className="space-y-3">
-        {openSection === 'identity' ? <>
-          <FieldRow label="Store name" htmlFor="settings-name">
-            <Input id="settings-name" maxLength={200} onChange={(e) => setField('name', e.target.value)} value={form.name ?? ''} />
-          </FieldRow>
-          <FieldRow label="Description" htmlFor="settings-description">
-            <Textarea id="settings-description" maxLength={2000} onChange={(e) => setField('description', e.target.value)} placeholder="Describe your store for customers." rows={4} value={form.description ?? ''} />
-          </FieldRow>
-        </> : null}
-        {openSection === 'legal' ? <>
-          <FieldRow label="Legal business name" htmlFor="settings-legal-name">
-            <Input id="settings-legal-name" maxLength={200} onChange={(e) => setField('legalName', e.target.value)} placeholder="Registered business name" value={form.legalName ?? ''} />
-          </FieldRow>
-          <div className="space-y-1.5">
-            <Label htmlFor="settings-business-form">Business form</Label>
-            <Select onValueChange={(value) => setField('businessForm', value)} value={form.businessForm ?? ''}>
-              <SelectTrigger id="settings-business-form"><SelectValue placeholder="Select your business form" /></SelectTrigger>
-              <SelectContent>
-                {BUSINESS_FORMS.map((form_) => <SelectItem key={form_.value} value={form_.value}>{form_.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <FieldRow label="TIN (10 digits)" htmlFor="settings-tin">
-            <Input id="settings-tin" inputMode="numeric" maxLength={10} onChange={(e) => setField('tinNumber', e.target.value)} placeholder="Taxpayer identification number" value={form.tinNumber ?? ''} />
-          </FieldRow>
-          <FieldRow label="Commercial registration number" htmlFor="settings-crn">
-            <Input id="settings-crn" maxLength={80} onChange={(e) => setField('commercialRegistrationNumber', e.target.value)} value={form.commercialRegistrationNumber ?? ''} />
-          </FieldRow>
-        </> : null}
-        {openSection === 'license' ? <>
-          <FieldRow label="Business license number" htmlFor="settings-license-number">
-            <Input id="settings-license-number" maxLength={80} onChange={(e) => setField('businessLicenseNumber', e.target.value)} value={form.businessLicenseNumber ?? ''} />
-          </FieldRow>
-          <div className="space-y-1.5">
-            <Label id="settings-license-until-label">License valid until</Label>
-            <LicenseDatePicker
-              value={form.licenseRenewedUntil ?? ''}
-              onChange={(date) => setField('licenseRenewedUntil', date)}
-            />
-            <FieldDescription>The renewal validity date on your current business license. Ethiopian licenses require periodic renewal.</FieldDescription>
-          </div>
-        </> : null}
-        {openSection === 'contact' ? <>
-          <FieldRow label="Contact email" htmlFor="settings-contact-email">
-            <Input id="settings-contact-email" maxLength={320} onChange={(e) => setField('contactEmail', e.target.value)} type="email" value={form.contactEmail ?? ''} />
-          </FieldRow>
-          <FieldRow label="Contact phone" htmlFor="settings-contact-phone">
-            <Input id="settings-contact-phone" maxLength={20} onChange={(e) => setField('contactPhone', e.target.value)} type="tel" value={form.contactPhone ?? ''} />
-          </FieldRow>
-          <FieldRow label="Address" htmlFor="settings-address">
-            <Input id="settings-address" maxLength={300} onChange={(e) => setField('addressLine', e.target.value)} value={form.addressLine ?? ''} />
-          </FieldRow>
-          <FieldRow label="City" htmlFor="settings-city">
-            <Input id="settings-city" maxLength={120} onChange={(e) => setField('city', e.target.value)} value={form.city ?? ''} />
-          </FieldRow>
-          <FieldRow label="Subcity or woreda" htmlFor="settings-subcity">
-            <Input id="settings-subcity" maxLength={120} onChange={(e) => setField('subcity', e.target.value)} value={form.subcity ?? ''} />
-          </FieldRow>
-        </> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="settings-reason">Reason</Label>
-          <Textarea
-            id="settings-reason"
-            maxLength={1000}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Explain why this change is being made (at least 10 characters)."
-            rows={2}
-            value={reason}
-          />
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Settings"
+        description="Store profile and Ethiopian merchant compliance data owned by your business. Customers can review this profile when buying. Platform-governed verification state is not editable here."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+      />
+      {query.isPending && !settings ? (
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
+          Loading settings.
         </div>
-      </div>
-    </GovernanceActionDialog>
-  </MerchantPage>;
+      ) : null}
+      {query.isError && !settings ? (
+        <div className="rounded-xl border bg-card p-6 text-xs text-destructive" role="alert">
+          Settings are unavailable. Unverified information is not shown.
+        </div>
+      ) : null}
+      {settings ? (
+        <>
+          <MerchantSection
+            title="Store identity"
+            description="The customer-facing store presentation shown on your public merchant profile."
+            actions={
+              canAct ? (
+                <MerchantButton variant="outline" onClick={() => openDialog('identity')}>
+                  Edit
+                </MerchantButton>
+              ) : undefined
+            }
+          >
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Store name" value={settings.name} />
+              <DetailItem label="Description" value={settings.description ?? 'Not set'} />
+            </dl>
+          </MerchantSection>
+
+          <MerchantSection
+            title="Legal identity"
+            description="Registered business identity for Ethiopian merchant compliance. Editing these fields resets licensing verification until platform review."
+            actions={
+              canAct ? (
+                <MerchantButton variant="outline" onClick={() => openDialog('legal')}>
+                  Edit
+                </MerchantButton>
+              ) : undefined
+            }
+          >
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Legal business name" value={settings.legalName ?? 'Not set'} />
+              <DetailItem
+                label="Business form"
+                value={settings.businessForm ? businessFormLabel(settings.businessForm) : 'Not set'}
+              />
+              <DetailItem label="TIN" value={settings.tinNumber ?? 'Not set'} />
+              <DetailItem
+                label="Commercial registration number"
+                value={settings.commercialRegistrationNumber ?? 'Not set'}
+              />
+            </dl>
+          </MerchantSection>
+
+          <MerchantSection
+            title="Business license"
+            description="License details and platform verification state. Verification is performed by the platform against your declared license data."
+            actions={
+              canAct ? (
+                <MerchantButton variant="outline" onClick={() => openDialog('license')}>
+                  Edit
+                </MerchantButton>
+              ) : undefined
+            }
+          >
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <DetailItem
+                label="License number"
+                value={settings.businessLicenseNumber ?? 'Not set'}
+              />
+              <DetailItem
+                label="License valid until"
+                value={
+                  settings.licenseRenewedUntil
+                    ? formatDate(settings.licenseRenewedUntil)
+                    : 'Not set'
+                }
+              />
+              <DetailItem
+                label="Verification status"
+                value={
+                  <Badge variant={verificationVariant(settings.verificationStatus)}>
+                    {VERIFICATION_LABELS[settings.verificationStatus] ??
+                      formatStatusLabel(settings.verificationStatus)}
+                  </Badge>
+                }
+              />
+            </dl>
+            {settings.verificationStatus !== 'verified' ? (
+              <FieldDescription className="mt-3">
+                Complete your legal identity and license details accurately. Platform verification
+                confirms your business is licensed in Ethiopia before customers see a verified
+                badge.
+              </FieldDescription>
+            ) : null}
+          </MerchantSection>
+
+          <MerchantSection
+            title="License documents"
+            description="Scanned licensing evidence uploaded for platform verification review. Documents are private and never shown to customers."
+          >
+            {canAct ? (
+              <form
+                className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-end"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setUploadError(null);
+                  const input = event.currentTarget.elements.namedItem(
+                    'document-file',
+                  ) as HTMLInputElement;
+                  const file = input.files?.[0];
+                  if (!file) {
+                    setUploadError('Choose a document file first.');
+                    return;
+                  }
+                  uploadMutation.mutate(
+                    { documentType, file },
+                    {
+                      onError: (error) => setUploadError(describeAdminError(error).description),
+                      onSuccess: () => {
+                        input.value = '';
+                      },
+                    },
+                  );
+                }}
+              >
+                <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <Field>
+                    <FieldLabel htmlFor="document-type">Document type</FieldLabel>
+                    <Select
+                      value={documentType}
+                      onValueChange={(value) => setDocumentType(value as typeof documentType)}
+                    >
+                      <SelectTrigger id="document-type" className="min-h-11 sm:min-h-7">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="business_license">Business license</SelectItem>
+                        <SelectItem value="commercial_registration">
+                          Commercial registration
+                        </SelectItem>
+                        <SelectItem value="tin_certificate">TIN certificate</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="document-file">File</FieldLabel>
+                    <Input
+                      id="document-file"
+                      name="document-file"
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      className="min-h-11 sm:min-h-7"
+                    />
+                  </Field>
+                  <MerchantButton type="submit" disabled={uploadMutation.isPending}>
+                    {uploadMutation.isPending ? 'Uploading…' : 'Upload document'}
+                  </MerchantButton>
+                </FieldGroup>
+              </form>
+            ) : null}
+            {uploadError ? (
+              <FieldError className="mb-3 text-xs text-destructive">{uploadError}</FieldError>
+            ) : null}
+            {documentsQuery.data?.documents.length ? (
+              <ul className="space-y-2">
+                {documentsQuery.data.documents.map((document) => (
+                  <li
+                    key={document.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{document.fileName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatStatusLabel(document.documentType)} ·{' '}
+                        {formatDate(document.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant={
+                          document.status === 'active'
+                            ? 'success'
+                            : document.status === 'superseded'
+                              ? 'neutral'
+                              : 'warning'
+                        }
+                      >
+                        {formatStatusLabel(document.status)}
+                      </Badge>
+                      {document.status === 'active' ? (
+                        <MerchantButton
+                          className="px-2"
+                          onClick={() => void viewDocument(document.id)}
+                          size="sm"
+                          type="button"
+                          variant="link"
+                        >
+                          View
+                        </MerchantButton>
+                      ) : null}
+                      {document.status === 'active' && canAct ? (
+                        <MerchantButton
+                          disabled={uploadMutation.isPending}
+                          onClick={() => {
+                            setReplaceTarget({
+                              id: document.id,
+                              documentType: document.documentType,
+                            });
+                            replaceInputRef.current?.click();
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Replace
+                        </MerchantButton>
+                      ) : null}
+                      {canAct && document.status !== 'superseded' ? (
+                        <MerchantButton
+                          disabled={deleteMutation.isPending}
+                          onClick={() => deleteMutation.mutate(document.id)}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          {deleteMutation.isPending ? 'Removing…' : 'Remove'}
+                        </MerchantButton>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No license documents uploaded yet. Platform reviewers use these documents when
+                verifying your licensing profile.
+              </p>
+            )}
+            <input
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              aria-hidden="true"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file || !replaceTarget) return;
+                setUploadError(null);
+                uploadMutation.mutate(
+                  {
+                    documentType: replaceTarget.documentType,
+                    file,
+                    replacesDocumentId: replaceTarget.id,
+                  },
+                  {
+                    onError: (error) =>
+                      setUploadError(
+                        error instanceof Error ? error.message : 'The replacement upload failed.',
+                      ),
+                    onSettled: () => setReplaceTarget(null),
+                  },
+                );
+              }}
+              ref={replaceInputRef}
+              tabIndex={-1}
+              type="file"
+            />
+          </MerchantSection>
+
+          <MerchantSection
+            title="Contact and location"
+            description="Public business contact details customers use to reach you."
+            actions={
+              canAct ? (
+                <MerchantButton variant="outline" onClick={() => openDialog('contact')}>
+                  Edit
+                </MerchantButton>
+              ) : undefined
+            }
+          >
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Contact email" value={settings.contactEmail ?? 'Not set'} />
+              <DetailItem label="Contact phone" value={settings.contactPhone ?? 'Not set'} />
+              <DetailItem label="Address" value={settings.addressLine ?? 'Not set'} />
+              <DetailItem label="City" value={settings.city ?? 'Not set'} />
+              <DetailItem label="Subcity or woreda" value={settings.subcity ?? 'Not set'} />
+              <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
+            </dl>
+          </MerchantSection>
+        </>
+      ) : null}
+
+      <GovernanceActionDialog
+        actionLabel="Save changes"
+        confirmDisabled={
+          !reasonValid || !hasChanges || (openSection === 'identity' && !(form.name ?? '').trim())
+        }
+        description={
+          complianceChanged
+            ? 'Updates your merchant compliance profile. The change is recorded with your identity, reason, and before and after values. Compliance edits reset licensing verification to unverified until platform review.'
+            : 'Updates your store profile. The change is recorded with your identity, reason, and before and after values.'
+        }
+        isSubmitting={mutation.isPending}
+        onConfirm={confirmGuarded}
+        onOpenChange={(open) => setOpenSection(open ? openSection : null)}
+        open={openSection !== null}
+        outcome={outcome}
+        pendingLabel="Saving…"
+        requiredPermission="act:settings"
+        scopeItems={
+          settings && openSection
+            ? [
+                { label: 'Store', value: settings.name },
+                {
+                  label: 'Changed fields',
+                  value: changedKeys.length
+                    ? changedKeys.map(fieldLabel).join(', ')
+                    : 'No changes yet',
+                },
+              ]
+            : []
+        }
+        title={openSection ? sectionTitles[openSection] : 'Edit settings'}
+      >
+        <div className="space-y-3">
+          {openSection === 'identity' ? (
+            <>
+              <FieldRow label="Store name" htmlFor="settings-name">
+                <Input
+                  id="settings-name"
+                  maxLength={200}
+                  onChange={(e) => setField('name', e.target.value)}
+                  value={form.name ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="Description" htmlFor="settings-description">
+                <Textarea
+                  id="settings-description"
+                  maxLength={2000}
+                  onChange={(e) => setField('description', e.target.value)}
+                  placeholder="Describe your store for customers."
+                  rows={4}
+                  value={form.description ?? ''}
+                />
+              </FieldRow>
+            </>
+          ) : null}
+          {openSection === 'legal' ? (
+            <>
+              <FieldRow label="Legal business name" htmlFor="settings-legal-name">
+                <Input
+                  id="settings-legal-name"
+                  maxLength={200}
+                  onChange={(e) => setField('legalName', e.target.value)}
+                  placeholder="Registered business name"
+                  value={form.legalName ?? ''}
+                />
+              </FieldRow>
+              <Field>
+                <FieldLabel htmlFor="settings-business-form">Business form</FieldLabel>
+                <Select
+                  onValueChange={(value) => setField('businessForm', value)}
+                  value={form.businessForm ?? ''}
+                >
+                  <SelectTrigger id="settings-business-form">
+                    <SelectValue placeholder="Select your business form" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BUSINESS_FORMS.map((form_) => (
+                      <SelectItem key={form_.value} value={form_.value}>
+                        {form_.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <FieldRow label="TIN (10 digits)" htmlFor="settings-tin">
+                <Input
+                  id="settings-tin"
+                  inputMode="numeric"
+                  maxLength={10}
+                  onChange={(e) => setField('tinNumber', e.target.value)}
+                  placeholder="Taxpayer identification number"
+                  value={form.tinNumber ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="Commercial registration number" htmlFor="settings-crn">
+                <Input
+                  id="settings-crn"
+                  maxLength={80}
+                  onChange={(e) => setField('commercialRegistrationNumber', e.target.value)}
+                  value={form.commercialRegistrationNumber ?? ''}
+                />
+              </FieldRow>
+            </>
+          ) : null}
+          {openSection === 'license' ? (
+            <>
+              <FieldRow label="Business license number" htmlFor="settings-license-number">
+                <Input
+                  id="settings-license-number"
+                  maxLength={80}
+                  onChange={(e) => setField('businessLicenseNumber', e.target.value)}
+                  value={form.businessLicenseNumber ?? ''}
+                />
+              </FieldRow>
+              <Field>
+                <FieldLabel id="settings-license-until-label">License valid until</FieldLabel>
+                <LicenseDatePicker
+                  value={form.licenseRenewedUntil ?? ''}
+                  onChange={(date) => setField('licenseRenewedUntil', date)}
+                />
+                <FieldDescription>
+                  The renewal validity date on your current business license. Ethiopian licenses
+                  require periodic renewal.
+                </FieldDescription>
+              </Field>
+            </>
+          ) : null}
+          {openSection === 'contact' ? (
+            <>
+              <FieldRow label="Contact email" htmlFor="settings-contact-email">
+                <Input
+                  id="settings-contact-email"
+                  maxLength={320}
+                  onChange={(e) => setField('contactEmail', e.target.value)}
+                  type="email"
+                  value={form.contactEmail ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="Contact phone" htmlFor="settings-contact-phone">
+                <Input
+                  id="settings-contact-phone"
+                  maxLength={20}
+                  onChange={(e) => setField('contactPhone', e.target.value)}
+                  type="tel"
+                  value={form.contactPhone ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="Address" htmlFor="settings-address">
+                <Input
+                  id="settings-address"
+                  maxLength={300}
+                  onChange={(e) => setField('addressLine', e.target.value)}
+                  value={form.addressLine ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="City" htmlFor="settings-city">
+                <Input
+                  id="settings-city"
+                  maxLength={120}
+                  onChange={(e) => setField('city', e.target.value)}
+                  value={form.city ?? ''}
+                />
+              </FieldRow>
+              <FieldRow label="Subcity or woreda" htmlFor="settings-subcity">
+                <Input
+                  id="settings-subcity"
+                  maxLength={120}
+                  onChange={(e) => setField('subcity', e.target.value)}
+                  value={form.subcity ?? ''}
+                />
+              </FieldRow>
+            </>
+          ) : null}
+          <Field>
+            <FieldLabel htmlFor="settings-reason">Reason</FieldLabel>
+            <Textarea
+              id="settings-reason"
+              maxLength={1000}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="Explain why this change is being made (at least 10 characters)."
+              rows={2}
+              value={reason}
+            />
+          </Field>
+        </div>
+      </GovernanceActionDialog>
+    </MerchantPage>
+  );
 
   function setField(key: string, value: string) {
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -483,7 +711,13 @@ export default function SettingsRoute() {
   }
 }
 
-function LicenseDatePicker({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+function LicenseDatePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (date: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const selected = value ? new Date(`${value}T00:00:00`) : undefined;
 
@@ -521,16 +755,28 @@ function LicenseDatePicker({ value, onChange }: { value: string; onChange: (date
   );
 }
 
-function FieldRow({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+function FieldRow({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
+    <Field>
+      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
-    </div>
+    </Field>
   );
 }
 
-function normalizedChanged(key: string, formValue: string, settings: Record<string, unknown>): boolean {
+function normalizedChanged(
+  key: string,
+  formValue: string,
+  settings: Record<string, unknown>,
+): boolean {
   const current = ((settings[key] as string | null) ?? '').trim();
   return formValue.trim() !== current;
 }

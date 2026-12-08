@@ -38,7 +38,12 @@ const widthClasses = {
  * The container owns page spacing and maximum width only; the application shell owns
  * the document's semantic main landmark, navigation, authentication, and data boundaries.
  */
-export function MerchantPage({ children, banner, width = 'default', className }: MerchantPageProps) {
+export function MerchantPage({
+  children,
+  banner,
+  width = 'default',
+  className,
+}: MerchantPageProps) {
   return (
     <div data-slot="merchant-page" className="bg-background text-foreground">
       <div

@@ -11,7 +11,8 @@ import * as React from 'react';
 import type { PaginationState } from '@tanstack/react-table';
 import { MoreHorizontal, SearchX, ShieldCheck } from 'lucide-react';
 
-import { ActivityTimestamp, Badge } from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -147,7 +148,9 @@ function StaffTableEmptyState({
         <p className="font-medium text-foreground">{view.title}</p>
         <p>{view.description}</p>
         {view.correlationId ? (
-          <p className="text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
       </div>
     );
@@ -225,26 +228,45 @@ export function MerchantStaffListTable({
                 {member.email}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={(event) => { event.stopPropagation(); onAction({ kind: 'assign-role' }, member); }}>
+              <DropdownMenuItem
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAction({ kind: 'assign-role' }, member);
+                }}
+              >
                 Assign role
               </DropdownMenuItem>
               {member.roles.map((role) => (
                 <DropdownMenuItem
                   key={role.code}
-                  onClick={(event) => { event.stopPropagation(); onAction({ kind: 'revoke-role', roleCode: role.code, roleName: role.name }, member); }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAction(
+                      { kind: 'revoke-role', roleCode: role.code, roleName: role.name },
+                      member,
+                    );
+                  }}
                 >
                   Revoke {role.name}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
               {isDisabled ? (
-                <DropdownMenuItem onClick={(event) => { event.stopPropagation(); onAction({ kind: 'reactivate' }, member); }}>
+                <DropdownMenuItem
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAction({ kind: 'reactivate' }, member);
+                  }}
+                >
                   Reactivate account
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
-                  onClick={(event) => { event.stopPropagation(); onAction({ kind: 'disable' }, member); }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAction({ kind: 'disable' }, member);
+                  }}
                 >
                   Disable account
                 </DropdownMenuItem>

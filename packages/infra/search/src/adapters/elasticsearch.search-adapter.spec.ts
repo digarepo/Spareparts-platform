@@ -39,6 +39,7 @@ function fakeClient(searchResponse?: unknown) {
     ping: vi.fn().mockResolvedValue(true),
     indices: {
       create: vi.fn().mockResolvedValue({ acknowledged: true }),
+      exists: vi.fn().mockResolvedValue(false),
       existsAlias: vi.fn().mockResolvedValue(false),
       updateAliases: vi.fn().mockResolvedValue({ acknowledged: true }),
       delete: vi.fn().mockResolvedValue({ acknowledged: true }),
@@ -84,6 +85,82 @@ describe('ElasticsearchSearchAdapter', () => {
     const params = client.search.mock.calls[0]?.[0] as any;
     expect(params.query.bool.filter).toContainEqual({ term: { tenant_id: 'tenant-a' } });
     expect(params.query.bool.filter).not.toContainEqual({ term: { status: 'published' } });
+  });
+
+  it('applies exact fitment narrowing with a model year and subtracts exclusions', async () => {
+    const client = fakeClient({ timed_out: false, hits: { total: { value: 0 }, hits: [] } });
+    const adapter = new ElasticsearchSearchAdapter(client, config);
+    await adapter.searchProducts({
+      context: { scope: 'customer', actorId: 'anonymous' },
+      query: { ...query, fitVehicleId: 'veh-1', fitYear: 2010 },
+    });
+    const params = client.search.mock.calls[0]?.[0] as any;
+    expect(params.query.bool.filter).toContainEqual({ term: { fitment_fit_keys: 'veh-1:2010' } });
+    expect(params.query.bool.must_not).toContainEqual({
+      term: { fitment_excluded_keys: 'veh-1:2010' },
+    });
+  });
+
+  it('applies vehicle-level narrowing without a year using full-span exclusions only', async () => {
+    const client = fakeClient({ timed_out: false, hits: { total: { value: 0 }, hits: [] } });
+    const adapter = new ElasticsearchSearchAdapter(client, config);
+    await adapter.searchProducts({
+      context: { scope: 'customer', actorId: 'anonymous' },
+      query: { ...query, fitVehicleId: 'veh-1' },
+    });
+    const params = client.search.mock.calls[0]?.[0] as any;
+    expect(params.query.bool.filter).toContainEqual({
+      term: { fitment_fit_vehicle_ids: 'veh-1' },
+    });
+    expect(params.query.bool.must_not).toContainEqual({
+      term: { fitment_excluded_full_vehicle_ids: 'veh-1' },
+    });
+    // Partial exclusions must never hide products from a yearless buyer.
+    expect(JSON.stringify(params.query.bool.must_not)).not.toContain('fitment_excluded_keys');
+  });
+
+  it('adds no fitment clauses when the buyer has not narrowed by vehicle', async () => {
+    const client = fakeClient({ timed_out: false, hits: { total: { value: 0 }, hits: [] } });
+    const adapter = new ElasticsearchSearchAdapter(client, config);
+    await adapter.searchProducts({
+      context: { scope: 'customer', actorId: 'anonymous' },
+      query,
+    });
+    const params = client.search.mock.calls[0]?.[0] as any;
+    expect(JSON.stringify(params.query.bool)).not.toContain('fitment');
+  });
+
+  it('serializes declared fitment projection fields into indexed documents', async () => {
+    const client = fakeClient();
+    const adapter = new ElasticsearchSearchAdapter(client, config);
+    await adapter.indexProductDocuments('products-test', [
+      {
+        entityType: 'product',
+        productId: 'prod-1',
+        tenantId: 'tenant-a',
+        slug: 'brake-pad',
+        name: 'Brake Pad',
+        status: 'published',
+        categoryIds: [],
+        categoryLabels: [],
+        variantSkus: [],
+        variantNames: [],
+        attributeText: [],
+        attributes: {},
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        indexedAt: '2026-01-02T00:00:00.000Z',
+        fitmentFitVehicleIds: ['veh-1'],
+        fitmentFitKeys: ['veh-1:2010'],
+        fitmentExcludedVehicleIds: [],
+        fitmentExcludedKeys: [],
+        fitmentExcludedFullVehicleIds: [],
+      },
+    ]);
+    const operations = client.bulk.mock.calls[0]?.[0]?.operations as any[];
+    const body = operations?.[1];
+    expect(body.fitment_fit_vehicle_ids).toEqual(['veh-1']);
+    expect(body.fitment_fit_keys).toEqual(['veh-1:2010']);
+    expect(body.fitment_excluded_full_vehicle_ids).toEqual([]);
   });
 
   it('uses deterministic sort tie-breakers and bounded pagination', async () => {

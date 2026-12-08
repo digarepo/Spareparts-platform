@@ -4,9 +4,9 @@ import { merchantQueryKeys, stableQueryKeyPart } from './keys';
 
 describe('merchantQueryKeys', () => {
   it('creates stable filter keys regardless of object insertion order', () => {
-    expect(merchantQueryKeys.products({ search: 'brake', page: 2, nested: { b: 2, a: 1 } })).toEqual(
-      merchantQueryKeys.products({ nested: { a: 1, b: 2 }, page: 2, search: 'brake' }),
-    );
+    expect(
+      merchantQueryKeys.products({ search: 'brake', page: 2, nested: { b: 2, a: 1 } }),
+    ).toEqual(merchantQueryKeys.products({ nested: { a: 1, b: 2 }, page: 2, search: 'brake' }));
   });
 
   it('omits empty filter values from query keys', () => {

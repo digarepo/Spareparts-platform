@@ -2,13 +2,11 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Check, Copy, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
-import {
-  ActivityTimestamp,
-  Badge,
-  Input,
-  Label,
-  Separator,
-} from '@spareparts/ui';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldGroup, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Separator } from '@spareparts/ui/components/ui/separator';
 
 import { ApiError } from '../../lib/api';
 import {
@@ -17,7 +15,7 @@ import {
   useMfaEnrollmentStartMutation,
 } from '../../lib/profile';
 import type { MfaStatus } from '@spareparts/contracts/admin';
-import { AdminButton } from '@/components/page';
+import { AdminButton } from '@/components/page/admin-button';
 
 type Step =
   | { kind: 'idle' }
@@ -27,7 +25,8 @@ type Step =
 
 function mfaErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 400) return 'That code did not work. Check your authenticator and try again.';
+    if (error.status === 400)
+      return 'That code did not work. Check your authenticator and try again.';
     if (error.code === 'NETWORK_ERROR')
       return 'We couldn’t connect. Check your connection and try again.';
   }
@@ -86,13 +85,11 @@ const AUTHENTICATOR_GUIDES: ReadonlyArray<{ app: string; steps: string[] }> = [
 function AuthenticatorGuide() {
   return (
     <details className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
-      <summary className="cursor-pointer font-medium">
-        Show me how for my authenticator app
-      </summary>
+      <summary className="cursor-pointer font-medium">Show me how for my authenticator app</summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {AUTHENTICATOR_GUIDES.map((guide) => (
           <div key={guide.app}>
-            <p className="font-medium">{guide.app}</p>
+            <p className="text-sm font-medium">{guide.app}</p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-muted-foreground">
               {guide.steps.map((item) => (
                 <li key={item}>{item}</li>
@@ -112,13 +109,7 @@ function AuthenticatorGuide() {
  * The TOTP secret and recovery codes are each rendered exactly once inside
  * this card; the server stores only the shared secret plus code hashes.
  */
-export function MfaSettings({
-  mfa,
-  onEnrolled,
-}: {
-  mfa: MfaStatus;
-  onEnrolled?: () => void;
-}) {
+export function MfaSettings({ mfa, onEnrolled }: { mfa: MfaStatus; onEnrolled?: () => void }) {
   const formId = useId();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [code, setCode] = useState('');
@@ -192,13 +183,13 @@ export function MfaSettings({
       {mfa.enabled ? (
         <p className="text-xs leading-5 text-muted-foreground">
           Sign-in requires your password plus a code from your authenticator app.{' '}
-          {mfa.recoveryCodesRemaining} recovery {mfa.recoveryCodesRemaining === 1 ? 'code' : 'codes'}{' '}
-          remaining.
+          {mfa.recoveryCodesRemaining} recovery{' '}
+          {mfa.recoveryCodesRemaining === 1 ? 'code' : 'codes'} remaining.
         </p>
       ) : (
         <p className="text-xs leading-5 text-muted-foreground">
-          Add a verification step at sign-in using an authenticator app such as
-          1Password, Authy, or Google Authenticator.
+          Add a verification step at sign-in using an authenticator app such as 1Password, Authy, or
+          Google Authenticator.
         </p>
       )}
 
@@ -206,55 +197,71 @@ export function MfaSettings({
         <>
           <Separator />
           <form noValidate onSubmit={onConfirm} className="grid gap-3">
-            <div className="grid gap-1.5">
-              <p className="text-sm font-medium">1. Add this key to your authenticator app</p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-md border bg-muted/40 px-3 py-2 text-xs break-all">
-                  {step.secret}
-                </code>
-                <AdminButton type="button" variant="outline" size="icon" aria-label="Copy setup key" onClick={() => {
-                    void navigator.clipboard?.writeText(step.secret);
-                    toast.success('Setup key copied.');
+            <FieldGroup>
+              <div className="grid gap-1.5">
+                <p className="text-sm font-medium">1. Add this key to your authenticator app</p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 rounded-md border bg-muted/40 px-3 py-2 text-xs break-all">
+                    {step.secret}
+                  </code>
+                  <AdminButton
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Copy setup key"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(step.secret);
+                      toast.success('Setup key copied.');
+                    }}
+                  >
+                    <Copy aria-hidden="true" />
+                  </AdminButton>
+                </div>
+                <p className="text-xs text-muted-foreground break-all">
+                  Or paste this link: {step.otpauthUri}
+                </p>
+                <AuthenticatorGuide />
+              </div>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-confirm`}>
+                  2. Enter the 6-digit code it shows
+                </FieldLabel>
+                <Input
+                  ref={codeRef}
+                  id={`${formId}-confirm`}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  disabled={pending}
+                  placeholder="000000"
+                  className="min-h-11 tracking-[0.35em]"
+                />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <AdminButton type="submit" disabled={pending} aria-busy={pending}>
+                  {pending ? (
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="animate-spin motion-reduce:animate-none"
+                    />
+                  ) : null}
+                  Enable MFA
+                </AdminButton>
+                <AdminButton
+                  type="button"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    setStep({ kind: 'idle' });
+                    setCode('');
                   }}
+                  className="min-h-11 sm:min-h-8"
                 >
-                  <Copy aria-hidden="true" />
+                  Cancel
                 </AdminButton>
               </div>
-              <p className="text-xs text-muted-foreground break-all">
-                Or paste this link: {step.otpauthUri}
-              </p>
-              <AuthenticatorGuide />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${formId}-confirm`}>2. Enter the 6-digit code it shows</Label>
-              <Input
-                ref={codeRef}
-                id={`${formId}-confirm`}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                disabled={pending}
-                placeholder="000000"
-                className="min-h-11 tracking-[0.35em]"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <AdminButton type="submit" disabled={pending} aria-busy={pending}>
-                {pending ? (
-                  <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-                ) : null}
-                Enable MFA
-              </AdminButton>
-              <AdminButton type="button" variant="ghost" disabled={pending} onClick={() => {
-                  setStep({ kind: 'idle' });
-                  setCode('');
-                }}
-                className="min-h-11 sm:min-h-8"
-              >
-                Cancel
-              </AdminButton>
-            </div>
+            </FieldGroup>
           </form>
         </>
       ) : null}
@@ -265,8 +272,8 @@ export function MfaSettings({
           <div className="grid gap-2">
             <p className="text-sm font-medium">Save your recovery codes</p>
             <p className="text-xs leading-5 text-muted-foreground">
-              Each code works once if you lose your authenticator. They are shown only
-              now and cannot be retrieved later.
+              Each code works once if you lose your authenticator. They are shown only now and
+              cannot be retrieved later.
             </p>
             <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {step.codes.map((recovery) => (
@@ -311,14 +318,23 @@ export function MfaSettings({
             <details className="rounded-md border bg-muted/30 px-3 py-2 text-xs">
               <summary className="cursor-pointer font-medium">How to save these codes</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>Store them in your password manager as a secure note, or paste them into the same login entry as your authenticator setup.</li>
+                <li>
+                  Store them in your password manager as a secure note, or paste them into the same
+                  login entry as your authenticator setup.
+                </li>
                 <li>They also work printed and kept somewhere physically safe.</li>
                 <li>Each code works exactly once. Generating new codes replaces the old set.</li>
-                <li>Without these, losing your authenticator means an administrator must reset MFA on your account.</li>
+                <li>
+                  Without these, losing your authenticator means an administrator must reset MFA on
+                  your account.
+                </li>
               </ul>
             </details>
             <div>
-              <AdminButton type="button" variant="outline" onClick={() => {
+              <AdminButton
+                type="button"
+                variant="outline"
+                onClick={() => {
                   setStep({ kind: 'idle' });
                   onEnrolled?.();
                 }}
@@ -335,34 +351,47 @@ export function MfaSettings({
         <>
           <Separator />
           <form noValidate onSubmit={onDisable} className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${formId}-disable`}>Authenticator or recovery code</Label>
-              <Input
-                ref={codeRef}
-                id={`${formId}-disable`}
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                disabled={pending}
-                className="min-h-11"
-              />
-              <p className="text-xs text-muted-foreground">
-                Disabling MFA removes the extra verification step from sign-in.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <AdminButton type="submit" variant="destructive" disabled={pending} aria-busy={pending}>
-                Disable MFA
-              </AdminButton>
-              <AdminButton type="button" variant="ghost" disabled={pending} onClick={() => {
-                  setStep({ kind: 'idle' });
-                  setCode('');
-                }}
-                className="min-h-11 sm:min-h-8"
-              >
-                Cancel
-              </AdminButton>
-            </div>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-disable`}>
+                  Authenticator or recovery code
+                </FieldLabel>
+                <Input
+                  ref={codeRef}
+                  id={`${formId}-disable`}
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  disabled={pending}
+                  className="min-h-11"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Disabling MFA removes the extra verification step from sign-in.
+                </p>
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <AdminButton
+                  type="submit"
+                  variant="destructive"
+                  disabled={pending}
+                  aria-busy={pending}
+                >
+                  Disable MFA
+                </AdminButton>
+                <AdminButton
+                  type="button"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    setStep({ kind: 'idle' });
+                    setCode('');
+                  }}
+                  className="min-h-11 sm:min-h-8"
+                >
+                  Cancel
+                </AdminButton>
+              </div>
+            </FieldGroup>
           </form>
         </>
       ) : null}
@@ -370,7 +399,10 @@ export function MfaSettings({
       {step.kind === 'idle' ? (
         <div>
           {mfa.enabled ? (
-            <AdminButton type="button" variant="outline" onClick={() => {
+            <AdminButton
+              type="button"
+              variant="outline"
+              onClick={() => {
                 setStep({ kind: 'disabling' });
                 setCode('');
                 setTimeout(() => codeRef.current?.focus(), 0);
@@ -382,7 +414,10 @@ export function MfaSettings({
           ) : (
             <AdminButton type="button" onClick={onStart} disabled={pending} aria-busy={pending}>
               {pending ? (
-                <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
               ) : null}
               Set up MFA
             </AdminButton>

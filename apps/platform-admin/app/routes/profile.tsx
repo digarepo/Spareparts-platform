@@ -13,22 +13,27 @@ import type { Route } from './+types/profile';
 
 import { useState, type FocusEvent } from 'react';
 import { z } from 'zod';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
 import {
-  ActivityTimestamp,
-  Badge,
+  Field,
   FieldDescription,
-  Input,
-  Label,
-  Skeleton,
-  toast,
-} from '@spareparts/ui';
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import { toast } from '@spareparts/ui/components/ui/sonner';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -89,17 +94,15 @@ function ProfileField({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Field data-invalid={Boolean(error) || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-sm text-destructive">
-          {error}
-        </p>
+        <FieldError id={`${id}-error`}>{error}</FieldError>
       ) : hint ? (
         <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
       ) : null}
-    </div>
+    </Field>
   );
 }
 
@@ -228,104 +231,106 @@ export default function ProfileRoute() {
                   submit();
                 }}
               >
-                <div className="sm:col-span-1">
-                  <ProfileField id="profile-first-name" label="First name" error={errors.firstName}>
-                    <Input
+                <FieldGroup className="col-span-full grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                  <div className="sm:col-span-1">
+                    <ProfileField
                       id="profile-first-name"
-                      name="firstName"
-                      autoComplete="given-name"
-                      disabled={!canEdit}
-                      aria-invalid={Boolean(errors.firstName)}
-                      aria-describedby={describedBy('profile-first-name', 'firstName')}
-                      value={values.firstName}
-                      onBlur={validateOnBlur}
-                      onChange={(event) => setField('firstName', event.target.value)}
-                    />
-                  </ProfileField>
-                </div>
-                <div className="sm:col-span-1">
-                  <ProfileField
-                    id="profile-middle-name"
-                    label="Middle name"
-                    error={errors.middleName}
-                    hint="Optional"
-                  >
-                    <Input
-                      id="profile-middle-name"
-                      name="middleName"
-                      autoComplete="additional-name"
-                      disabled={!canEdit}
-                      aria-invalid={Boolean(errors.middleName)}
-                      aria-describedby={describedBy('profile-middle-name', 'middleName')}
-                      value={values.middleName}
-                      onBlur={validateOnBlur}
-                      onChange={(event) => setField('middleName', event.target.value)}
-                    />
-                  </ProfileField>
-                </div>
-                <div className="sm:col-span-1">
-                  <ProfileField id="profile-last-name" label="Last name" error={errors.lastName}>
-                    <Input
-                      id="profile-last-name"
-                      name="lastName"
-                      autoComplete="family-name"
-                      disabled={!canEdit}
-                      aria-invalid={Boolean(errors.lastName)}
-                      aria-describedby={describedBy('profile-last-name', 'lastName')}
-                      value={values.lastName}
-                      onBlur={validateOnBlur}
-                      onChange={(event) => setField('lastName', event.target.value)}
-                    />
-                  </ProfileField>
-                </div>
-                <div className="sm:col-span-1">
-                  <ProfileField
-                    id="profile-phone"
-                    label="Phone"
-                    error={errors.phone}
-                  >
-                    <Input
-                      id="profile-phone"
-                      name="phone"
-                      autoComplete="tel"
-                      inputMode="tel"
-                      disabled={!canEdit}
-                      aria-invalid={Boolean(errors.phone)}
-                      aria-describedby={describedBy('profile-phone', 'phone')}
-                      placeholder="0911 223 344"
-                      value={values.phone}
-                      onBlur={validateOnBlur}
-                      onChange={(event) => setField('phone', event.target.value)}
-                    />
-                  </ProfileField>
-                </div>
-                <div className="sm:col-span-1">
-                  <ProfileField
-                    id="profile-job-title"
-                    label="Job title"
-                    error={errors.jobTitle}
-                    hint="Optional"
-                  >
-                    <Input
-                      id="profile-job-title"
-                      name="jobTitle"
-                      disabled={!canEdit}
-                      aria-invalid={Boolean(errors.jobTitle)}
-                      aria-describedby={describedBy('profile-job-title', 'jobTitle')}
-                      placeholder="Support specialist"
-                      value={values.jobTitle}
-                      onBlur={validateOnBlur}
-                      onChange={(event) => setField('jobTitle', event.target.value)}
-                    />
-                  </ProfileField>
-                </div>
-                {canEdit ? (
-                  <div className="flex items-center justify-end gap-3 border-t pt-4 sm:col-span-2">
-                    <AdminButton disabled={mutation.isPending} type="submit">
-                      {mutation.isPending ? 'Saving…' : 'Save profile'}
-                    </AdminButton>
+                      label="First name"
+                      error={errors.firstName}
+                    >
+                      <Input
+                        id="profile-first-name"
+                        name="firstName"
+                        autoComplete="given-name"
+                        disabled={!canEdit}
+                        aria-invalid={Boolean(errors.firstName)}
+                        aria-describedby={describedBy('profile-first-name', 'firstName')}
+                        value={values.firstName}
+                        onBlur={validateOnBlur}
+                        onChange={(event) => setField('firstName', event.target.value)}
+                      />
+                    </ProfileField>
                   </div>
-                ) : null}
+                  <div className="sm:col-span-1">
+                    <ProfileField
+                      id="profile-middle-name"
+                      label="Middle name"
+                      error={errors.middleName}
+                      hint="Optional"
+                    >
+                      <Input
+                        id="profile-middle-name"
+                        name="middleName"
+                        autoComplete="additional-name"
+                        disabled={!canEdit}
+                        aria-invalid={Boolean(errors.middleName)}
+                        aria-describedby={describedBy('profile-middle-name', 'middleName')}
+                        value={values.middleName}
+                        onBlur={validateOnBlur}
+                        onChange={(event) => setField('middleName', event.target.value)}
+                      />
+                    </ProfileField>
+                  </div>
+                  <div className="sm:col-span-1">
+                    <ProfileField id="profile-last-name" label="Last name" error={errors.lastName}>
+                      <Input
+                        id="profile-last-name"
+                        name="lastName"
+                        autoComplete="family-name"
+                        disabled={!canEdit}
+                        aria-invalid={Boolean(errors.lastName)}
+                        aria-describedby={describedBy('profile-last-name', 'lastName')}
+                        value={values.lastName}
+                        onBlur={validateOnBlur}
+                        onChange={(event) => setField('lastName', event.target.value)}
+                      />
+                    </ProfileField>
+                  </div>
+                  <div className="sm:col-span-1">
+                    <ProfileField id="profile-phone" label="Phone" error={errors.phone}>
+                      <Input
+                        id="profile-phone"
+                        name="phone"
+                        autoComplete="tel"
+                        inputMode="tel"
+                        disabled={!canEdit}
+                        aria-invalid={Boolean(errors.phone)}
+                        aria-describedby={describedBy('profile-phone', 'phone')}
+                        placeholder="0911 223 344"
+                        value={values.phone}
+                        onBlur={validateOnBlur}
+                        onChange={(event) => setField('phone', event.target.value)}
+                      />
+                    </ProfileField>
+                  </div>
+                  <div className="sm:col-span-1">
+                    <ProfileField
+                      id="profile-job-title"
+                      label="Job title"
+                      error={errors.jobTitle}
+                      hint="Optional"
+                    >
+                      <Input
+                        id="profile-job-title"
+                        name="jobTitle"
+                        disabled={!canEdit}
+                        aria-invalid={Boolean(errors.jobTitle)}
+                        aria-describedby={describedBy('profile-job-title', 'jobTitle')}
+                        placeholder="Support specialist"
+                        value={values.jobTitle}
+                        onBlur={validateOnBlur}
+                        onChange={(event) => setField('jobTitle', event.target.value)}
+                      />
+                    </ProfileField>
+                  </div>
+                  {canEdit ? (
+                    <div className="flex items-center justify-end gap-3 border-t pt-4 sm:col-span-2">
+                      <AdminButton disabled={mutation.isPending} type="submit">
+                        {mutation.isPending ? 'Saving…' : 'Save profile'}
+                      </AdminButton>
+                    </div>
+                  ) : null}
+                </FieldGroup>
               </form>
             </AdminCard>
           </AdminSection>
@@ -337,11 +342,11 @@ export default function ProfileRoute() {
               <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Email</dt>
-                  <dd className="mt-1 truncate text-sm">{profile.email}</dd>
+                  <dd className="mt-1 truncate text-xs">{profile.email}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Phone</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {formatPhone(profile.phone) ?? (
                       <span className="text-muted-foreground">Not set</span>
                     )}
@@ -357,13 +362,13 @@ export default function ProfileRoute() {
                         </Badge>
                       ))
                     ) : (
-                      <span className="text-sm text-muted-foreground">No roles assigned</span>
+                      <span className="text-xs text-muted-foreground">No roles assigned</span>
                     )}
                   </dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Last sign-in</dt>
-                  <dd className="mt-1 text-sm">
+                  <dd className="mt-1 text-xs">
                     {profile.lastLoginAt ? (
                       <ActivityTimestamp value={profile.lastLoginAt} />
                     ) : (
@@ -373,7 +378,9 @@ export default function ProfileRoute() {
                 </div>
                 <div className="min-w-0 sm:col-span-2">
                   <dt className="text-xs text-muted-foreground">Account reference</dt>
-                  <dd className="mt-1"><CopyableId value={profile.accountId} label="account reference" /></dd>
+                  <dd className="mt-1">
+                    <CopyableId value={profile.accountId} label="account reference" />
+                  </dd>
                 </div>
               </dl>
             </AdminCard>

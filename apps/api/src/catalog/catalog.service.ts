@@ -243,6 +243,7 @@ export class CatalogService {
       status?: string;
       taxonomyId?: string;
       search?: string;
+      ids?: string | string[];
     };
     const normalized: CatalogListQuery = {
       pagination: {
@@ -254,6 +255,7 @@ export class CatalogService {
         taxonomyId: (q.filter?.taxonomyId ??
           q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
         search: q.filter?.search ?? q.search,
+        ids: normalizeProductIdsFilter(q.filter?.ids ?? q.ids),
       },
     };
 
@@ -277,11 +279,20 @@ export class CatalogService {
     this.logger.debug(`Found ${products.length} products for tenant: ${ctx.tenantId!}`);
 
     const limit = filterCriteria.pagination.limit;
+    const mediaByProduct = await this.loadMediaByProduct(
+      products.map((product: ProductEntity) => product.id),
+    );
     return {
       products: products.map((product: ProductEntity & { variants?: unknown[] }) => ({
         ...this.mapToProductResponse(product),
         variants: (product.variants ?? []).map((variant) =>
-          this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+          this.mapToVariantResponse(
+            variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+            this.projectVariantImages(
+              mediaByProduct.get(product.id),
+              (variant as { id: string }).id,
+            ),
+          ),
         ),
       })),
       pagination: {
@@ -364,11 +375,23 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    const media =
-      ctx.tenantId && this.mediaService
-        ? await this.mediaService.listForProduct(product.id, ctx.tenantId)
-        : [];
-    return this.mapToProductDetail(product, media);
+    // Media belongs to the product's own tenant regardless of who reads it;
+    // public serving uses the capability-key posture, so scoping the load by
+    // the product tenant keeps marketplace visitors' reads truthful.
+    const media = this.mediaService
+      ? ctx.tenantId
+        ? await this.mediaService.listForProduct(product.id, product.tenantId)
+        : await this.mediaService.listPublicForProduct(product.id)
+      : [];
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const detail = this.mapToProductDetail(product, media);
+    detail.variants = detail.variants.map((variant) => ({
+      ...variant,
+      ...(this.projectVariantImages(mediaByProduct.get(product.id), variant.id)
+        ? { images: this.projectVariantImages(mediaByProduct.get(product.id), variant.id) }
+        : {}),
+    }));
+    return detail;
   }
 
   private attachAuditReference(
@@ -480,7 +503,7 @@ export class CatalogService {
       publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
       description: product.description,
       tags: product.tags || [],
-      taxonomyIds: product.taxonomyIds || [],
+      taxonomyIds: deriveTaxonomyIds(product),
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };
@@ -493,15 +516,42 @@ export class CatalogService {
    * Demo prices/stock are surfaced from `attributes.price`/`attributes.stock`
    * until the dedicated pricing domain lands.
    */
-  private mapToVariantResponse(variant: {
-    id: string;
-    productId: string;
-    sku: string;
-    name: string;
-    attributes?: Record<string, unknown> | null;
-    price?: unknown;
-    quantity?: unknown;
-  }): VariantListResponse['data'][number] {
+
+  /** Batch-loads active image media for a page of products, grouped by product. */
+  private async loadMediaByProduct(
+    productIds: string[],
+  ): Promise<Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>> {
+    if (!this.mediaService) return new Map();
+    return this.mediaService.listActiveImagesForProducts(productIds);
+  }
+
+  /**
+   * Projects product media onto a variant per the catalog contract: media
+   * rows without a variant apply to every variant of the product, while
+   * variant-specific rows apply only to their variant.
+   */
+  private projectVariantImages(
+    images: { variantId: string | null; position: number; url: string; alt: string }[] | undefined,
+    variantId: string,
+  ) {
+    if (!images || images.length === 0) return undefined;
+    const applicable = images.filter((entry) => entry.variantId === null || entry.variantId === variantId);
+    if (applicable.length === 0) return undefined;
+    return applicable.map((entry) => ({ url: entry.url, alt: entry.alt, sortOrder: entry.position }));
+  }
+
+  private mapToVariantResponse(
+    variant: {
+      id: string;
+      productId: string;
+      sku: string;
+      name: string;
+      attributes?: Record<string, unknown> | null;
+      price?: unknown;
+      quantity?: unknown;
+    },
+    images?: { url: string; alt: string; sortOrder: number }[],
+  ): VariantListResponse['data'][number] {
     const attrs = (variant.attributes ?? {}) as Record<string, string>;
     const attrPrice = attrs['price'];
     const attrStock = attrs['stock'];
@@ -515,6 +565,7 @@ export class CatalogService {
       attributes: attrs,
       price: num(variant.price) ?? num(attrPrice),
       quantity: num(variant.quantity) ?? num(attrStock),
+      ...(images ? { images } : {}),
     };
   }
 
@@ -666,7 +717,13 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    const variants = (product.variants ?? []).map(this.mapToVariantResponse);
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const variants = (product.variants ?? []).map((variant: unknown) =>
+      this.mapToVariantResponse(
+        variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+        this.projectVariantImages(mediaByProduct.get(product.id), (variant as { id: string }).id),
+      ),
+    );
 
     this.logger.debug(
       `Listed ${variants.length} variants for product: ${productId} in tenant: ${ctx.tenantId ?? 'public'}`,
@@ -1255,4 +1312,44 @@ export class CatalogService {
 
     this.logger.debug(`Variant hard deleted: ${variantId} in tenant: ${ctx.tenantId!}`);
   }
+}
+
+/**
+ * Normalizes the flat HTTP `ids` batch filter into a bounded deduplicated list.
+ *
+ * @remarks
+ * Accepts comma-separated single params or repeated params, drops empty
+ * segments, and caps the result at 50 entries — over-long identity segments
+ * are rejected by the caller-visible bound rather than silently truncated.
+ */
+function normalizeProductIdsFilter(raw: string | string[] | undefined): string[] | undefined {
+  if (!raw) return undefined;
+  const parts = (Array.isArray(raw) ? raw : [raw])
+    .flatMap((entry) => entry.split(','))
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (parts.length === 0) return undefined;
+  for (const part of parts) {
+    if (part.length > 64) throw new BadRequestException('Product id filter entries are too long');
+  }
+  const deduped = [...new Set(parts)];
+  if (deduped.length > 50) {
+    throw new BadRequestException('At most 50 product ids are allowed per lookup');
+  }
+  return deduped;
+}
+
+/**
+ * Derives taxonomy assignments from the included join relation.
+ *
+ * @remarks The Product model carries no scalar taxonomyIds column; the
+ * assignments live in the ProductTaxonomy join rows included by the read
+ * queries. Falls back to a pre-projected taxonomyIds field when a caller
+ * already shaped one.
+ */
+function deriveTaxonomyIds(product: { taxonomyIds?: string[]; taxonomy?: Array<{ taxonomyId: string }> }): string[] {
+  if (Array.isArray(product.taxonomy)) {
+    return product.taxonomy.map((entry) => entry.taxonomyId);
+  }
+  return product.taxonomyIds ?? [];
 }

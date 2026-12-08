@@ -99,7 +99,10 @@ export function toMerchantProductDetail(product: CanonicalDetail): TenantProduct
   });
 }
 
-function toMerchantList(response: z.infer<typeof CanonicalListSchema>, pageSize: number): TenantProductListResponse {
+function toMerchantList(
+  response: z.infer<typeof CanonicalListSchema>,
+  pageSize: number,
+): TenantProductListResponse {
   return TenantProductListResponseSchema.parse({
     items: response.products.map((product: CanonicalProduct) => {
       const firstVariant = product.variants?.[0];

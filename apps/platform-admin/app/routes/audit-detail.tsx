@@ -10,14 +10,17 @@
 import type { Route } from './+types/audit-detail';
 
 import { Link, useParams } from 'react-router';
-import { Badge, Skeleton } from '@spareparts/ui';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import {
   AdminCard,
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
@@ -58,9 +61,7 @@ export default function AuditDetailRoute() {
       <AdminPageHeader
         title="Audit record"
         eyebrow="Platform administration"
-        description={
-          event ? `${event.action} (${event.source})` : 'Review a recorded audit event.'
-        }
+        description={event ? `${event.action} (${event.source})` : 'Review a recorded audit event.'}
         metadata={data ? <AdminLastRefreshed refreshedAt={query.dataUpdatedAt} /> : undefined}
         actions={
           <AdminButton asChild variant="outline">
@@ -84,7 +85,9 @@ export default function AuditDetailRoute() {
       {error ? (
         <AdminCard title={error.title} description={error.description}>
           {error.correlationId ? (
-            <p className="text-xs">Reference: <CopyableId value={error.correlationId} label="correlation ID" /></p>
+            <p className="text-xs">
+              Reference: <CopyableId value={error.correlationId} label="correlation ID" />
+            </p>
           ) : null}
           {error.retryable ? (
             <AdminButton className="mt-4" variant="outline" onClick={refresh}>
@@ -111,11 +114,13 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Actor</dt>
-                <dd className="mt-1"><CopyableId value={event.actor} label="actor reference" /></dd>
+                <dd className="mt-1">
+                  <CopyableId value={event.actor} label="actor reference" />
+                </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Occurred at</dt>
-                <dd className="mt-1 text-sm">
+                <dd className="mt-1 text-xs">
                   <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>
                 </dd>
               </div>
@@ -131,24 +136,26 @@ export default function AuditDetailRoute() {
               </div>
               <div className="min-w-0">
                 <dt className="text-xs text-muted-foreground">Reason</dt>
-                <dd className="mt-1 break-words text-sm">{event.reason ?? 'Not recorded'}</dd>
+                <dd className="mt-1 break-words text-xs">{event.reason ?? 'Not recorded'}</dd>
               </div>
               {event.entityType ? (
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Entity type</dt>
-                  <dd className="mt-1 text-sm">{event.entityType}</dd>
+                  <dd className="mt-1 text-xs">{event.entityType}</dd>
                 </div>
               ) : null}
               {event.entityReference ? (
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">Entity reference</dt>
-                  <dd className="mt-1"><CopyableId value={event.entityReference} label="entity reference" /></dd>
+                  <dd className="mt-1">
+                    <CopyableId value={event.entityReference} label="entity reference" />
+                  </dd>
                 </div>
               ) : null}
               {data?.fields.map((field) => (
                 <div key={field.key} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                  <dd className="mt-1 break-words text-sm">{field.value}</dd>
+                  <dd className="mt-1 break-words text-xs">{field.value}</dd>
                 </div>
               ))}
             </dl>

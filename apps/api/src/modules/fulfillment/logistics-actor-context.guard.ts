@@ -9,6 +9,7 @@ import type { Request } from 'express';
 import { TokenService } from '../../infrastructure/token.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
+import { extractCustomerAccessCookie } from '../../auth/customer-session-cookies';
 import { GuestSessionService } from '../carts/guest-session.service';
 
 /**
@@ -42,6 +43,30 @@ export class LogisticsActorContextGuard implements CanActivate {
         throw new UnauthorizedException('Invalid or expired authentication token');
       }
       if (!['customer', 'tenant', 'platform'].includes(payload.scope)) {
+        throw new ForbiddenException('Customer, tenant, or platform scope required');
+      }
+      this.establish(request, {
+        identityId: payload.identityId,
+        accountId: payload.accountId,
+        scope: payload.scope,
+        tenantId: payload.tenantId,
+      });
+      return true;
+    }
+
+    // Cookie-held customer credentials outrank guest possession tokens for
+    // the same reason as in CustomerContextGuard: they are the stronger
+    // identity. Bearer clients are unaffected because a bearer header always
+    // claims the request first.
+    const accessCookie = extractCustomerAccessCookie(request);
+    if (accessCookie) {
+      let payload;
+      try {
+        payload = await this.tokenService.validateAccessToken(accessCookie);
+      } catch {
+        throw new UnauthorizedException('Invalid or expired authentication token');
+      }
+      if (payload.scope !== 'customer') {
         throw new ForbiddenException('Customer, tenant, or platform scope required');
       }
       this.establish(request, {

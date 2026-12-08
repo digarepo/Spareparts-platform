@@ -5,7 +5,13 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/payments';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantPaymentListTable } from '../components/payments';
-import { DetailItem, MerchantLastRefreshed, MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
+import {
+  DetailItem,
+  MerchantLastRefreshed,
+  MerchantPage,
+  MerchantPageHeader,
+  MerchantSection,
+} from '../components/page';
 import {
   defaultMerchantPaymentsPageSize,
   merchantPaymentsQueryOptions,
@@ -71,69 +77,82 @@ export default function PaymentsRoute() {
 
   const summary = summaryQuery.data;
 
-  return <MerchantPage>
-    <MerchantPageHeader
-      title="Payments"
-      description="Privacy-safe payment outcomes for your orders. Payment method details and customer information are never shown."
-      metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
-    />
-    <MerchantSection title="Outcomes summary">
-      {summaryQuery.isPending ? (
-        <p className="text-sm text-muted-foreground" role="status">Loading summary.</p>
-      ) : summary ? (
-        <div className="space-y-4">
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <DetailItem label="Paid" value={String(summary.counts.paid)} />
-            <DetailItem label="Unpaid" value={String(summary.counts.unpaid)} />
-            <DetailItem label="Failed" value={String(summary.counts.failed)} />
-            <DetailItem label="Refunded" value={String(summary.counts.refunded)} />
-          </dl>
-          {summary.failureReasons.length ? (
-            <div>
-              <h3 className="text-xs font-medium text-muted-foreground">Failure reasons</h3>
-              <ul className="mt-2 space-y-1">
-                {summary.failureReasons.map((row) => (
-                  <li key={row.reason} className="flex items-center justify-between gap-4 text-xs">
-                    <span className="break-words">{row.reason}</span>
-                    <span className="tabular-nums text-muted-foreground">{row.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+  return (
+    <MerchantPage>
+      <MerchantPageHeader
+        title="Payments"
+        description="Privacy-safe payment outcomes for your orders. Payment method details and customer information are never shown."
+        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+      />
+      <MerchantSection title="Outcomes summary">
+        {summaryQuery.isPending ? (
+          <p className="text-xs text-muted-foreground" role="status">
+            Loading summary.
+          </p>
+        ) : summary ? (
+          <div className="space-y-4">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <DetailItem label="Paid" value={String(summary.counts.paid)} />
+              <DetailItem label="Unpaid" value={String(summary.counts.unpaid)} />
+              <DetailItem label="Failed" value={String(summary.counts.failed)} />
+              <DetailItem label="Refunded" value={String(summary.counts.refunded)} />
+            </dl>
+            {summary.failureReasons.length ? (
+              <div>
+                <h3 className="text-xs font-medium text-muted-foreground">Failure reasons</h3>
+                <ul className="mt-2 space-y-1">
+                  {summary.failureReasons.map((row) => (
+                    <li
+                      key={row.reason}
+                      className="flex items-center justify-between gap-4 text-xs"
+                    >
+                      <span className="break-words">{row.reason}</span>
+                      <span className="tabular-nums text-muted-foreground">{row.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground" role="alert">
+            Summary is unavailable.
+          </p>
+        )}
+      </MerchantSection>
+      <MerchantSection title="Payments">
+        <div className="space-y-3">
+          <MerchantFilterBar
+            search={{
+              key: 'q',
+              label: 'Search payments',
+              placeholder: 'Search by payment or order ID',
+            }}
+            filters={[
+              {
+                type: 'select',
+                key: 'status',
+                label: 'Status',
+                allLabel: 'All statuses',
+                options: paymentStatusOptions.map(([value, label]) => ({ value, label })),
+              },
+            ]}
+          />
+          <MerchantPaymentListTable
+            data={query.data}
+            dataUpdatedAt={query.dataUpdatedAt}
+            error={query.error}
+            hasActiveFilters={Boolean(listState.search ?? listState.status)}
+            isError={query.isError}
+            isPending={query.isPending}
+            onOpenPayment={(payment) => void navigate(`/payments/${payment.id}`)}
+            onPaginationChange={updatePagination}
+            onRetry={() => void query.refetch()}
+            pageIndex={listState.pageIndex}
+            pageSize={listState.pageSize}
+          />
         </div>
-      ) : (
-        <p className="text-sm text-muted-foreground" role="alert">Summary is unavailable.</p>
-      )}
-    </MerchantSection>
-    <MerchantSection title="Payments">
-      <div className="space-y-3">
-        <MerchantFilterBar
-          search={{ key: 'q', label: 'Search payments', placeholder: 'Search by payment or order ID' }}
-          filters={[
-            {
-              type: 'select',
-              key: 'status',
-              label: 'Status',
-              allLabel: 'All statuses',
-              options: paymentStatusOptions.map(([value, label]) => ({ value, label })),
-            },
-          ]}
-        />
-        <MerchantPaymentListTable
-          data={query.data}
-          dataUpdatedAt={query.dataUpdatedAt}
-          error={query.error}
-          hasActiveFilters={Boolean(listState.search ?? listState.status)}
-          isError={query.isError}
-          isPending={query.isPending}
-          onOpenPayment={(payment) => void navigate(`/payments/${payment.id}`)}
-          onPaginationChange={updatePagination}
-          onRetry={() => void query.refetch()}
-          pageIndex={listState.pageIndex}
-          pageSize={listState.pageSize}
-        />
-      </div>
-    </MerchantSection>
-  </MerchantPage>;
+      </MerchantSection>
+    </MerchantPage>
+  );
 }

@@ -12,18 +12,18 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { CircleCheck, CircleOff, ListTree, Package, Pencil, RefreshCw, Tags } from 'lucide-react';
 
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
+import { Input } from '@spareparts/ui/components/ui/input';
 import {
-  ActivityTimestamp,
-  Badge,
-  FieldDescription,
-  Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/product-detail';
 
@@ -43,6 +43,7 @@ import {
 } from '../components/page';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { ProductMediaSection } from '../components/catalog/product-media-section';
+import { ProductFitmentSection } from '../components/catalog/product-fitment-section';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
@@ -149,7 +150,9 @@ export default function ProductDetailRoute() {
   const classifications = classificationsQuery.data?.assignments ?? [];
   const taxonomyById = new Map(taxonomies.map((taxonomy) => [taxonomy.id, taxonomy]));
   const assignedTaxonomyIds = new Set(classifications.map((assignment) => assignment.taxonomyId));
-  const availableTaxonomies = taxonomies.filter((taxonomy) => !assignedTaxonomyIds.has(taxonomy.id));
+  const availableTaxonomies = taxonomies.filter(
+    (taxonomy) => !assignedTaxonomyIds.has(taxonomy.id),
+  );
   const catalogMutationPending =
     updateMutation.isPending ||
     createVariantMutation.isPending ||
@@ -170,11 +173,18 @@ export default function ProductDetailRoute() {
     }
     if (target.kind === 'variant') {
       const variant = current.variants.find((entry) => entry.id === target.variantId);
-      setPriceInput(variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '');
-      setStockInput(variant?.stock !== null && variant?.stock !== undefined ? String(variant.stock) : '');
+      setPriceInput(
+        variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '',
+      );
+      setStockInput(
+        variant?.stock !== null && variant?.stock !== undefined ? String(variant.stock) : '',
+      );
     }
     if (target.kind === 'variant-create') {
-      setSkuInput(''); setVariantNameInput(''); setPriceInput(''); setStockInput('');
+      setSkuInput('');
+      setVariantNameInput('');
+      setPriceInput('');
+      setStockInput('');
     }
   }
 
@@ -240,10 +250,26 @@ export default function ProductDetailRoute() {
       if (!skuInput.trim() || !variantNameInput.trim()) return;
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
       if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return;
-      createVariantMutation.mutate({ sku: skuInput.trim(), name: variantNameInput.trim(), price, stock, reason: reason.trim() }, {
-        onSuccess: (result) => setOutcome({ status: 'success', title: 'Variant added', description: 'The sellable variant was added to the product.', auditReference: result.auditReference, correlationId: result.correlationReference }),
-        onError: (error) => setOutcome(mutationFailureOutcome(error)),
-      });
+      createVariantMutation.mutate(
+        {
+          sku: skuInput.trim(),
+          name: variantNameInput.trim(),
+          price,
+          stock,
+          reason: reason.trim(),
+        },
+        {
+          onSuccess: (result) =>
+            setOutcome({
+              status: 'success',
+              title: 'Variant added',
+              description: 'The sellable variant was added to the product.',
+              auditReference: result.auditReference,
+              correlationId: result.correlationReference,
+            }),
+          onError: (error) => setOutcome(mutationFailureOutcome(error)),
+        },
+      );
     }
     if (editTarget.kind === 'classification-add') {
       if (!selectedTaxonomyId) return;
@@ -306,9 +332,9 @@ export default function ProductDetailRoute() {
             ? 'Add classification'
             : editTarget?.kind === 'classification-remove'
               ? `Remove ${editTarget.label}`
-        : editTarget?.kind === 'status'
-          ? `Mark product as ${editTarget.nextStatus}`
-          : '';
+              : editTarget?.kind === 'status'
+                ? `Mark product as ${editTarget.nextStatus}`
+                : '';
 
   return (
     <MerchantPage>
@@ -351,15 +377,15 @@ export default function ProductDetailRoute() {
       ) : null}
 
       {detailQuery.isPending && !product ? (
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground" role="status">
+        <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading product…
         </div>
       ) : null}
 
       {detailQuery.isError && !product ? (
         <div className="rounded-xl border bg-card p-6 text-center" role="alert">
-          <p className="font-medium">Product not available</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm font-medium">Product not available</p>
+          <p className="mt-1 text-xs text-muted-foreground">
             The product does not exist in your store, or the service is temporarily unavailable.
           </p>
           <MerchantButton
@@ -385,9 +411,7 @@ export default function ProductDetailRoute() {
                 <DetailItem label="Name" value={product.name} />
                 <DetailItem
                   label="Slug"
-                  value={
-                    <code className="font-mono">{product.slug}</code>
-                  }
+                  value={<code className="font-mono">{product.slug}</code>}
                 />
                 <DetailItem
                   label="Description"
@@ -467,11 +491,14 @@ export default function ProductDetailRoute() {
           >
             <MerchantCard icon={<ListTree aria-hidden="true" />} title="Product categories">
               {classificationsQuery.isPending ? (
-                <p className="text-xs text-muted-foreground" role="status">Loading classifications…</p>
+                <p className="text-xs text-muted-foreground" role="status">
+                  Loading classifications…
+                </p>
               ) : null}
               {classificationsQuery.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  Classifications are unavailable. Product details remain usable, but classification changes are suppressed.
+                  Classifications are unavailable. Product details remain usable, but classification
+                  changes are suppressed.
                 </p>
               ) : null}
               {!classificationsQuery.isPending && !classificationsQuery.isError ? (
@@ -479,11 +506,17 @@ export default function ProductDetailRoute() {
                   {classifications.map((assignment) => {
                     const taxonomy = taxonomyById.get(assignment.taxonomyId);
                     return (
-                      <li key={assignment.taxonomyId} className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <li
+                        key={assignment.taxonomyId}
+                        className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
                         <div className="min-w-0">
-                          <p className="text-xs font-medium">{taxonomy?.label ?? 'Unavailable category'}</p>
+                          <p className="text-xs font-medium">
+                            {taxonomy?.label ?? 'Unavailable category'}
+                          </p>
                           <p className="text-xs text-muted-foreground">
-                            {taxonomy?.isPlatformOwned ? 'Platform taxonomy' : 'Store taxonomy'} · assigned <ActivityTimestamp value={assignment.assignedAt} />
+                            {taxonomy?.isPlatformOwned ? 'Platform taxonomy' : 'Store taxonomy'} ·
+                            assigned <ActivityTimestamp value={assignment.assignedAt} />
                           </p>
                         </div>
                         {canEdit && !mutationsSuppressed ? (
@@ -491,7 +524,16 @@ export default function ProductDetailRoute() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => openEdit({ kind: 'classification-remove', taxonomyId: assignment.taxonomyId, label: taxonomy?.label ?? 'classification' }, product)}
+                            onClick={() =>
+                              openEdit(
+                                {
+                                  kind: 'classification-remove',
+                                  taxonomyId: assignment.taxonomyId,
+                                  label: taxonomy?.label ?? 'classification',
+                                },
+                                product,
+                              )
+                            }
                           >
                             Remove
                           </MerchantButton>
@@ -500,33 +542,45 @@ export default function ProductDetailRoute() {
                     );
                   })}
                   {classifications.length === 0 ? (
-                    <li className="text-xs text-muted-foreground">This product is not classified. Classification is optional.</li>
+                    <li className="text-xs text-muted-foreground">
+                      This product is not classified. Classification is optional.
+                    </li>
                   ) : null}
                 </ul>
               ) : null}
               {canEdit && !mutationsSuppressed && !classificationsQuery.isError ? (
                 <div className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                  <div className="grid gap-2">
-                    <label className="text-xs font-medium" htmlFor="classification-select">Available category</label>
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="classification-select">
+                      Available category
+                    </FieldLabel>
                     <Select value={selectedTaxonomyId} onValueChange={setSelectedTaxonomyId}>
-                      <SelectTrigger id="classification-select" className="min-h-11 w-full sm:min-h-7">
+                      <SelectTrigger
+                        id="classification-select"
+                        className="min-h-11 w-full sm:min-h-7"
+                      >
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
                         {availableTaxonomies.map((taxonomy) => (
                           <SelectItem key={taxonomy.id} value={taxonomy.id}>
-                            {taxonomy.label}{taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
+                            {taxonomy.label}
+                            {taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     {taxonomyQuery.isError ? (
-                      <p className="text-xs text-destructive" role="alert">Categories could not be loaded.</p>
+                      <p className="text-xs text-destructive" role="alert">
+                        Categories could not be loaded.
+                      </p>
                     ) : null}
                     {!taxonomyQuery.isError && availableTaxonomies.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Every visible category is already assigned.</p>
+                      <p className="text-xs text-muted-foreground">
+                        Every visible category is already assigned.
+                      </p>
                     ) : null}
-                  </div>
+                  </Field>
                   <MerchantButton
                     type="button"
                     variant="outline"
@@ -547,6 +601,17 @@ export default function ProductDetailRoute() {
             <ProductMediaSection
               productId={product.id}
               media={product.media}
+              canEdit={canEdit}
+              mutationsSuppressed={mutationsSuppressed}
+            />
+          </MerchantSection>
+
+          <MerchantSection
+            title="Vehicle fitment"
+            description="Declared compatibility with shared vehicle definitions. Declarations are yours alone: buyers see a declared fit, a declared exclusion, or compatibility not confirmed. Absence of a declaration is never shown as incompatibility."
+          >
+            <ProductFitmentSection
+              productId={product.id}
               canEdit={canEdit}
               mutationsSuppressed={mutationsSuppressed}
             />
@@ -582,7 +647,10 @@ export default function ProductDetailRoute() {
                           variant="outline"
                           size="sm"
                           onClick={() =>
-                            openEdit({ kind: 'variant', variantId: variant.id, sku: variant.sku }, product)
+                            openEdit(
+                              { kind: 'variant', variantId: variant.id, sku: variant.sku },
+                              product,
+                            )
                           }
                         >
                           <Pencil aria-hidden="true" /> Edit pricing
@@ -592,22 +660,33 @@ export default function ProductDetailRoute() {
                   </li>
                 ))}
                 {product.variants.length === 0 ? (
-                  <li className="text-xs text-muted-foreground">This product has no variants yet.</li>
+                  <li className="text-xs text-muted-foreground">
+                    This product has no variants yet.
+                  </li>
                 ) : null}
               </ul>
               {canEdit && !mutationsSuppressed ? (
-                <div className="mt-4 border-t pt-4"><MerchantButton type="button" variant="outline" onClick={() => openEdit({ kind: 'variant-create' }, product)}>Add variant</MerchantButton></div>
+                <div className="mt-4 border-t pt-4">
+                  <MerchantButton
+                    type="button"
+                    variant="outline"
+                    onClick={() => openEdit({ kind: 'variant-create' }, product)}
+                  >
+                    Add variant
+                  </MerchantButton>
+                </div>
               ) : null}
             </MerchantCard>
           </MerchantSection>
-
         </div>
       ) : null}
 
       {editTarget ? (
         <GovernanceActionDialog
           actionLabel="Save change"
-          confirmDisabled={!reasonValid || (editTarget.kind === 'classification-add' && !selectedTaxonomyId)}
+          confirmDisabled={
+            !reasonValid || (editTarget.kind === 'classification-add' && !selectedTaxonomyId)
+          }
           description="This change is recorded in the catalog audit trail with your reason."
           isSubmitting={catalogMutationPending}
           onConfirm={confirmEdit}
@@ -626,9 +705,10 @@ export default function ProductDetailRoute() {
                   ? `Product becomes ${editTarget.nextStatus}`
                   : editTarget.kind === 'variant' || editTarget.kind === 'variant-create'
                     ? 'Variant details update immediately'
-                    : editTarget.kind === 'classification-add' || editTarget.kind === 'classification-remove'
+                    : editTarget.kind === 'classification-add' ||
+                        editTarget.kind === 'classification-remove'
                       ? 'Navigation classification updates immediately'
-                    : 'Product details update immediately',
+                      : 'Product details update immediately',
             },
           ]}
           title={editTitle}
@@ -636,10 +716,10 @@ export default function ProductDetailRoute() {
           <div className="space-y-4">
             {editTarget.kind === 'details' ? (
               <>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="product-name-input">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="product-name-input">
                     Product name
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={catalogMutationPending}
@@ -647,11 +727,11 @@ export default function ProductDetailRoute() {
                     onChange={(event) => setNameInput(event.target.value)}
                     value={nameInput}
                   />
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="product-description-input">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="product-description-input">
                     Description
-                  </label>
+                  </FieldLabel>
                   <Textarea
                     className="min-h-24"
                     disabled={catalogMutationPending}
@@ -659,21 +739,41 @@ export default function ProductDetailRoute() {
                     onChange={(event) => setDescriptionInput(event.target.value)}
                     value={descriptionInput}
                   />
-                </div>
+                </Field>
               </>
             ) : null}
             {editTarget.kind === 'variant-create' ? (
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="variant-sku-input">SKU</label><Input className="min-h-11 sm:min-h-7" id="variant-sku-input" onChange={(event) => setSkuInput(event.target.value)} value={skuInput} /></div>
-                <div className="grid gap-2"><label className="text-xs font-medium" htmlFor="variant-name-input">Variant name</label><Input className="min-h-11 sm:min-h-7" id="variant-name-input" onChange={(event) => setVariantNameInput(event.target.value)} value={variantNameInput} /></div>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="variant-sku-input">
+                    SKU
+                  </FieldLabel>
+                  <Input
+                    className="min-h-11 sm:min-h-7"
+                    id="variant-sku-input"
+                    onChange={(event) => setSkuInput(event.target.value)}
+                    value={skuInput}
+                  />
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="variant-name-input">
+                    Variant name
+                  </FieldLabel>
+                  <Input
+                    className="min-h-11 sm:min-h-7"
+                    id="variant-name-input"
+                    onChange={(event) => setVariantNameInput(event.target.value)}
+                    value={variantNameInput}
+                  />
+                </Field>
               </div>
             ) : null}
             {editTarget.kind === 'variant' || editTarget.kind === 'variant-create' ? (
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="variant-price-input">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="variant-price-input">
                     Price (ETB)
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={catalogMutationPending}
@@ -683,11 +783,11 @@ export default function ProductDetailRoute() {
                     placeholder="Leave empty to mark as not priced"
                     value={priceInput}
                   />
-                </div>
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="variant-stock-input">
+                </Field>
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="variant-stock-input">
                     Stock hint
-                  </label>
+                  </FieldLabel>
                   <Input
                     className="min-h-11 sm:min-h-7"
                     disabled={catalogMutationPending}
@@ -697,36 +797,50 @@ export default function ProductDetailRoute() {
                     placeholder="Leave empty if untracked"
                     value={stockInput}
                   />
-                </div>
+                </Field>
               </div>
             ) : null}
             {editTarget.kind === 'classification-add' ? (
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="classification-dialog-select">Category</label>
-                <Select value={selectedTaxonomyId} onValueChange={setSelectedTaxonomyId} disabled={assignClassificationMutation.isPending}>
-                  <SelectTrigger id="classification-dialog-select" className="min-h-11 w-full sm:min-h-7">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="classification-dialog-select">
+                  Category
+                </FieldLabel>
+                <Select
+                  value={selectedTaxonomyId}
+                  onValueChange={setSelectedTaxonomyId}
+                  disabled={assignClassificationMutation.isPending}
+                >
+                  <SelectTrigger
+                    id="classification-dialog-select"
+                    className="min-h-11 w-full sm:min-h-7"
+                  >
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
                   <SelectContent>
                     {availableTaxonomies.map((taxonomy) => (
                       <SelectItem key={taxonomy.id} value={taxonomy.id}>
-                        {taxonomy.label}{taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
+                        {taxonomy.label}
+                        {taxonomy.isPlatformOwned ? ' (platform)' : ' (store)'}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <FieldDescription>Classification changes where the product appears in navigation. It does not change identity, pricing, stock, or publication.</FieldDescription>
-              </div>
+                <FieldDescription>
+                  Classification changes where the product appears in navigation. It does not change
+                  identity, pricing, stock, or publication.
+                </FieldDescription>
+              </Field>
             ) : null}
             {editTarget.kind === 'classification-remove' ? (
               <p className="text-xs text-muted-foreground">
-                Removing this classification changes navigation placement only. Historical classification remains reconstructable in the audit trail.
+                Removing this classification changes navigation placement only. Historical
+                classification remains reconstructable in the audit trail.
               </p>
             ) : null}
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="product-edit-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="product-edit-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="product-edit-reason-help"
                 className="min-h-24"
@@ -739,7 +853,7 @@ export default function ProductDetailRoute() {
               <FieldDescription id="product-edit-reason-help">
                 At least 10 characters. Saved in the audit trail.
               </FieldDescription>
-            </div>
+            </Field>
           </div>
         </GovernanceActionDialog>
       ) : null}

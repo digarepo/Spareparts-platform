@@ -21,17 +21,17 @@ import {
 } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import {
-  Badge,
-  FieldDescription,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-  Textarea,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
+import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
 import type { Route } from './+types/tenant-detail';
 
@@ -41,8 +41,10 @@ import {
   AdminLastRefreshed,
   AdminPage,
   AdminPageHeader,
-  AdminSection, AdminButton,
-  CopyableId,} from '../components/page';
+  AdminSection,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
@@ -222,9 +224,13 @@ export default function TenantDetailRoute() {
   const mutation = useAdminTenantStatusMutation(tenantId);
   const flagMutation = useAdminTenantGovernanceFlagMutation(tenantId);
   const verificationMutation = useAdminTenantVerificationMutation(tenantId);
-  const [verificationAction, setVerificationAction] = useState<'verified' | 'rejected' | 'pending_review' | null>(null);
+  const [verificationAction, setVerificationAction] = useState<
+    'verified' | 'rejected' | 'pending_review' | null
+  >(null);
   const [verificationReason, setVerificationReason] = useState('');
-  const [verificationOutcome, setVerificationOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [verificationOutcome, setVerificationOutcome] = useState<GovernanceActionOutcome | null>(
+    null,
+  );
   const [documents, setDocuments] = useState<AdminTenantComplianceDocument[]>([]);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [documentViewError, setDocumentViewError] = useState<string | null>(null);
@@ -374,7 +380,8 @@ export default function TenantDetailRoute() {
           setVerificationOutcome({
             status: 'success',
             title: 'Verification decision recorded',
-            description: 'The licensing verification state was updated. The merchant owners receive an email notification of this decision.',
+            description:
+              'The licensing verification state was updated. The merchant owners receive an email notification of this decision.',
             auditReference: result.audit.id,
             correlationId: result.audit.correlationId,
             requestId: result.audit.id,
@@ -432,7 +439,9 @@ export default function TenantDetailRoute() {
         }
         actions={
           showHeaderRefresh ? (
-            <AdminButton disabled={query.isFetching} onClick={() => void query.refetch()}
+            <AdminButton
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
               type="button"
               variant="outline"
             >
@@ -481,10 +490,14 @@ export default function TenantDetailRoute() {
             icon={<Building2 aria-hidden="true" />}
           >
             {errorView.correlationId ? (
-              <p className="text-xs">Reference: <CopyableId value={errorView.correlationId} label="correlation ID" /></p>
+              <p className="text-xs">
+                Reference: <CopyableId value={errorView.correlationId} label="correlation ID" />
+              </p>
             ) : null}
             {errorView.retryable ? (
-              <AdminButton className="mt-4" onClick={() => void query.refetch()}
+              <AdminButton
+                className="mt-4"
+                onClick={() => void query.refetch()}
                 type="button"
                 variant="outline"
               >
@@ -557,7 +570,10 @@ export default function TenantDetailRoute() {
                             </p>
                           </div>
                           {canGovernTenants ? (
-                            <AdminButton aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`} className="min-w-11 sm:min-w-7 shrink-0" onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
+                            <AdminButton
+                              aria-label={`Remove ${formatTenantStatusLabel(flag.code)} flag`}
+                              className="min-w-11 sm:min-w-7 shrink-0"
+                              onClick={() => openFlagAction({ mode: 'remove', flag: flag.code })}
                               size="icon"
                               type="button"
                               variant="ghost"
@@ -576,7 +592,9 @@ export default function TenantDetailRoute() {
                   {canGovernTenants ? (
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       {availableFlagOptions.length ? (
-                        <AdminButton className="w-full sm:w-auto" onClick={() => openFlagAction({ mode: 'add' })}
+                        <AdminButton
+                          className="w-full sm:w-auto"
+                          onClick={() => openFlagAction({ mode: 'add' })}
                           type="button"
                           variant="outline"
                         >
@@ -585,12 +603,16 @@ export default function TenantDetailRoute() {
                       ) : null}
                       {detail.tenant.status === 'pending' ? (
                         <>
-                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('approve')}
+                          <AdminButton
+                            className="w-full sm:w-auto"
+                            onClick={() => openGovernanceAction('approve')}
                             type="button"
                           >
                             <CircleCheck aria-hidden="true" /> Approve onboarding
                           </AdminButton>
-                          <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reject')}
+                          <AdminButton
+                            className="w-full sm:w-auto"
+                            onClick={() => openGovernanceAction('reject')}
                             type="button"
                             variant="destructive"
                           >
@@ -599,7 +621,9 @@ export default function TenantDetailRoute() {
                         </>
                       ) : null}
                       {detail.tenant.status === 'active' ? (
-                        <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('suspend')}
+                        <AdminButton
+                          className="w-full sm:w-auto"
+                          onClick={() => openGovernanceAction('suspend')}
                           type="button"
                           variant="destructive"
                         >
@@ -607,7 +631,9 @@ export default function TenantDetailRoute() {
                         </AdminButton>
                       ) : null}
                       {detail.tenant.status === 'suspended' ? (
-                        <AdminButton className="w-full sm:w-auto" onClick={() => openGovernanceAction('reinstate')}
+                        <AdminButton
+                          className="w-full sm:w-auto"
+                          onClick={() => openGovernanceAction('reinstate')}
                           type="button"
                         >
                           <CircleCheck aria-hidden="true" /> Reinstate tenant
@@ -649,8 +675,14 @@ export default function TenantDetailRoute() {
                   </Badge>
                 </div>
                 <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <DetailItem label="Legal business name" value={detail.compliance.legalName ?? 'Not declared'} />
-                  <DetailItem label="Business form" value={detail.compliance.businessForm ?? 'Not declared'} />
+                  <DetailItem
+                    label="Legal business name"
+                    value={detail.compliance.legalName ?? 'Not declared'}
+                  />
+                  <DetailItem
+                    label="Business form"
+                    value={detail.compliance.businessForm ?? 'Not declared'}
+                  />
                   <DetailItem label="TIN" value={detail.compliance.tinNumber ?? 'Not declared'} />
                   <DetailItem
                     label="Commercial registration"
@@ -684,22 +716,27 @@ export default function TenantDetailRoute() {
                             </p>
                           </div>
                           {document.status === 'active' ? (
-                            <button
-                              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                            <AdminButton
+                              className="px-2"
                               onClick={() => void viewDocument(document.id)}
+                              size="sm"
                               type="button"
+                              variant="link"
                             >
                               View evidence
-                            </button>
+                            </AdminButton>
                           ) : (
-                            <Badge variant="warning">{formatTenantStatusLabel(document.status)}</Badge>
+                            <Badge variant="warning">
+                              {formatTenantStatusLabel(document.status)}
+                            </Badge>
                           )}
                         </li>
                       ))}
                     </ul>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      No licensing evidence uploaded yet. Verification decisions can reference declared data only.
+                      No licensing evidence uploaded yet. Verification decisions can reference
+                      declared data only.
                     </p>
                   )}
                   {documentViewError ? (
@@ -709,17 +746,31 @@ export default function TenantDetailRoute() {
                 {canGovernTenants ? (
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     {detail.compliance.verificationStatus !== 'verified' ? (
-                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('verified')} type="button">
+                      <AdminButton
+                        className="w-full sm:w-auto"
+                        onClick={() => openVerificationAction('verified')}
+                        type="button"
+                      >
                         <CircleCheck aria-hidden="true" /> Verify licensing
                       </AdminButton>
                     ) : null}
                     {detail.compliance.verificationStatus !== 'rejected' ? (
-                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('rejected')} type="button" variant="destructive">
+                      <AdminButton
+                        className="w-full sm:w-auto"
+                        onClick={() => openVerificationAction('rejected')}
+                        type="button"
+                        variant="destructive"
+                      >
                         <ShieldAlert aria-hidden="true" /> Reject licensing
                       </AdminButton>
                     ) : null}
                     {detail.compliance.verificationStatus !== 'pending_review' ? (
-                      <AdminButton className="w-full sm:w-auto" onClick={() => openVerificationAction('pending_review')} type="button" variant="outline">
+                      <AdminButton
+                        className="w-full sm:w-auto"
+                        onClick={() => openVerificationAction('pending_review')}
+                        type="button"
+                        variant="outline"
+                      >
                         <Flag aria-hidden="true" /> Mark pending review
                       </AdminButton>
                     ) : null}
@@ -759,7 +810,11 @@ export default function TenantDetailRoute() {
                           </p>
                           <p className="text-xs break-all text-muted-foreground">
                             <TimestampValue value={event.occurredAt} /> · Correlation{' '}
-                            <CopyableId value={event.correlationId} label="correlation ID" className="inline-flex" />
+                            <CopyableId
+                              value={event.correlationId}
+                              label="correlation ID"
+                              className="inline-flex"
+                            />
                           </p>
                         </div>
                         <AdminButton asChild className="shrink-0" variant="outline">
@@ -798,7 +853,10 @@ export default function TenantDetailRoute() {
                   }
                   action={
                     degradation.mode === 'stale' ? undefined : (
-                      <AdminButton className="w-full px-4 whitespace-normal sm:w-auto" disabled={query.isFetching} onClick={() => void query.refetch()}
+                      <AdminButton
+                        className="w-full px-4 whitespace-normal sm:w-auto"
+                        disabled={query.isFetching}
+                        onClick={() => void query.refetch()}
                         type="button"
                         variant="outline"
                       >
@@ -912,10 +970,10 @@ export default function TenantDetailRoute() {
           }
         >
           {governanceOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="tenant-governance-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="tenant-governance-reason">
                 Governance reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="tenant-governance-reason-help"
                 className="min-h-24"
@@ -928,7 +986,7 @@ export default function TenantDetailRoute() {
               <FieldDescription id="tenant-governance-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}
@@ -973,10 +1031,10 @@ export default function TenantDetailRoute() {
           {flagOutcome?.status !== 'success' ? (
             <div className="space-y-4">
               {flagAction.mode === 'add' ? (
-                <div className="grid gap-2">
-                  <label className="text-xs font-medium" htmlFor="tenant-governance-flag">
+                <Field className="grid gap-2">
+                  <FieldLabel className="text-xs font-medium" htmlFor="tenant-governance-flag">
                     Governance flag
-                  </label>
+                  </FieldLabel>
                   <Select
                     disabled={flagMutation.isPending}
                     onValueChange={(value) => setFlagCode(value as AdminTenantGovernanceFlagCode)}
@@ -996,12 +1054,12 @@ export default function TenantDetailRoute() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               ) : null}
-              <div className="grid gap-2">
-                <label className="text-xs font-medium" htmlFor="tenant-governance-flag-reason">
+              <Field className="grid gap-2">
+                <FieldLabel className="text-xs font-medium" htmlFor="tenant-governance-flag-reason">
                   Governance reason
-                </label>
+                </FieldLabel>
                 <Textarea
                   aria-describedby="tenant-governance-flag-reason-help"
                   className="min-h-24"
@@ -1014,7 +1072,7 @@ export default function TenantDetailRoute() {
                 <FieldDescription id="tenant-governance-flag-reason-help">
                   At least 8 characters. Saved in the audit log.
                 </FieldDescription>
-              </div>
+              </Field>
             </div>
           ) : null}
         </GovernanceActionDialog>
@@ -1070,10 +1128,10 @@ export default function TenantDetailRoute() {
           title="Record licensing verification decision"
         >
           {verificationOutcome?.status !== 'success' ? (
-            <div className="grid gap-2">
-              <label className="text-xs font-medium" htmlFor="tenant-verification-reason">
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="tenant-verification-reason">
                 Review reason
-              </label>
+              </FieldLabel>
               <Textarea
                 aria-describedby="tenant-verification-reason-help"
                 className="min-h-24"
@@ -1086,7 +1144,7 @@ export default function TenantDetailRoute() {
               <FieldDescription id="tenant-verification-reason-help">
                 At least 8 characters. Saved in the audit log.
               </FieldDescription>
-            </div>
+            </Field>
           ) : null}
         </GovernanceActionDialog>
       ) : null}

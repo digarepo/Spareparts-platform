@@ -9,12 +9,16 @@
 
 import { Outlet, useLocation } from 'react-router';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@spareparts/ui';
-import { MerchantAppShell } from '../components/layout';
 import {
-  MerchantShellRouteErrorBoundary,
-  ChangePasswordForm,
-} from '../components/states';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@spareparts/ui/components/ui/card';
+import { MerchantAppShell } from '../components/layout';
+import { MerchantShellRouteErrorBoundary } from '../components/states/merchant-route-error-boundary';
+import { ChangePasswordForm } from '../components/states/change-password-form';
 import { RequireMerchantAccess, useMerchantAuth } from '../lib/auth';
 import { useMerchantSettingsQuery } from '../lib/settings';
 import { findMerchantRouteByPathname, isMerchantPageRoute } from '../lib/navigation';
@@ -67,8 +71,8 @@ function ForcedPasswordChangeGuard({ children }: { children: React.ReactNode }) 
           <CardHeader>
             <CardTitle>Set a new password</CardTitle>
             <CardDescription>
-              Your current password was issued by an administrator and must be replaced before
-              you continue.
+              Your current password was issued by an administrator and must be replaced before you
+              continue.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -80,8 +84,6 @@ function ForcedPasswordChangeGuard({ children }: { children: React.ReactNode }) 
   }
   return <>{children}</>;
 }
-
-
 
 /**
  * Renders safe route errors inside the existing shell without exposing partial route content.
@@ -127,13 +129,10 @@ function TenantLifecycleBanner() {
           };
 
   return (
-    <div
-      className="border-b border-orange-300 bg-orange-50 px-4 py-2.5 dark:border-orange-800 dark:bg-orange-950/40"
-      role="status"
-    >
-      <p className="mx-auto max-w-5xl text-sm">
-        <span className="font-medium text-orange-900 dark:text-orange-200">{copy.title}. </span>
-        <span className="text-orange-800 dark:text-orange-300">{copy.body}</span>
+    <div className="border-b border-warning-border bg-warning px-4 py-2.5" role="status">
+      <p className="mx-auto max-w-5xl text-xs">
+        <span className="font-medium text-warning-foreground">{copy.title}. </span>
+        <span className="text-warning-foreground/90">{copy.body}</span>
       </p>
     </div>
   );

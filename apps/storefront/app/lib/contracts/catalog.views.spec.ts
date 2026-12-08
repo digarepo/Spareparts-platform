@@ -37,6 +37,15 @@ describe('ProductListViewSchema', () => {
   it('rejects a non-list payload', () => {
     expect(ProductListViewSchema.safeParse({ ok: false }).success).toBe(false);
   });
+
+  it('preserves the API pagination envelope when present', () => {
+    const parsed = ProductListViewSchema.safeParse({
+      products: [valid],
+      pagination: { page: 0, limit: 24, total: 1, totalPages: 1 },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.pagination?.totalPages).toBe(1);
+  });
 });
 
 describe('VariantViewSchema', () => {

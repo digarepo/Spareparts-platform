@@ -14,7 +14,8 @@
     "migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
     "db:seed": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\",\"allowImportingTsExtensions\":false}' src/seed/index.ts",
     "db:seed:fixtures": "npm run db:seed -- --fixtures",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:seed:demo": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\",\"allowImportingTsExtensions\":false}' src/seed/demo-index.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

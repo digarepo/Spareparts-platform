@@ -57,6 +57,94 @@ describe('RateLimitInterceptor', () => {
     else process.env.RATE_LIMIT_AUTHENTICATION_PER_MINUTE = previousOverride;
   });
 
+  it('fails closed when a strict recovery lane cannot consult the coordination dependency', async () => {
+    let calls = 0;
+    const interceptor = new RateLimitInterceptor({
+      consume: async () => {
+        calls += 1;
+        if (calls > 1) throw new Error('redis down');
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 29,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const context = executionContext({
+      path: '/auth/password/reset/confirm',
+      method: 'POST',
+      ip: '127.0.0.1',
+      body: { token: 'f'.repeat(48), password: 'An0ther!Password' },
+    });
+
+    await expect(interceptor.intercept(context, handler())).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('layers strict reset request lanes without placing raw IP or email in keys', async () => {
+    const keys: string[] = [];
+    const interceptor = new RateLimitInterceptor({
+      consume: async (key: string) => {
+        keys.push(key);
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 2,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const context = executionContext({
+      path: '/auth/password/reset',
+      method: 'POST',
+      ip: '192.0.2.10',
+      body: { email: 'Customer@Example.com' },
+    });
+
+    const result = await interceptor.intercept(context, handler());
+    expect(result).toBeDefined();
+    expect(keys).toHaveLength(3);
+    expect(keys.some((key) => key.includes('auth_password_reset_request_ip'))).toBe(true);
+    expect(keys.some((key) => key.includes('auth_password_reset_request_email'))).toBe(true);
+    expect(keys.join(':')).not.toContain('192.0.2.10');
+    expect(keys.join(':')).not.toContain('Customer@Example.com');
+    expect(keys.join(':')).not.toContain('customer@example.com');
+  });
+
+  it('scopes verification resend lanes by verified account and IP without raw identifiers', async () => {
+    const keys: string[] = [];
+    const interceptor = new RateLimitInterceptor({
+      consume: async (key: string) => {
+        keys.push(key);
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 1,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const context = executionContext({
+      path: '/auth/email/verification/resend',
+      method: 'POST',
+      ip: '198.51.100.20',
+      auth: { accountId: 'customer-account-secret', identityId: 'identity-1', scope: 'customer' },
+    });
+
+    const result = await interceptor.intercept(context, handler());
+    expect(result).toBeDefined();
+    expect(keys).toHaveLength(3);
+    expect(keys.some((key) => key.includes('auth_email_verification_resend_ip'))).toBe(true);
+    expect(keys.some((key) => key.includes('auth_email_verification_resend_account'))).toBe(true);
+    expect(keys.join(':')).not.toContain('customer-account-secret');
+    expect(keys.join(':')).not.toContain('198.51.100.20');
+  });
+
   it('scopes tenant actors by tenant and hashed actor fingerprint', async () => {
     let consumedKey = '';
     const interceptor = new RateLimitInterceptor({

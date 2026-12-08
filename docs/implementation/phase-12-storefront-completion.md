@@ -77,9 +77,37 @@ npm run lint
 
 Latest recorded result: Nx typecheck/test/build passed for all seven projects; Prettier passed; ESLint exited zero with pre-existing warnings only.
 
-## Remaining Phase 12 gaps
+## Storefront UI delivery (`feat/phase-12-storefront-rebuild`)
 
-Payment attempts, safe payment-failure recovery, and pay-once payment sessions are now implemented and recorded in `docs/implementation/phase-06-payment-attempts-completion.md` and `docs/implementation/phase-06-payment-sessions-escrow-completion.md`. SSR/SEO, search degradation, and optional account-surface smoke evidence remain to be consolidated before Phase 12 is called complete.
+Delivered on top of the integrated purchase journey and merged into `dev`:
+
+- Feature routes for home, search, category, product detail, merchant profile, cart, checkout, checkout success and failure, help, policies, and the account area (orders, order detail, notifications, profile, addresses).
+- Customer authentication: sign-up, sign-in, password recovery, email verification, HttpOnly cookie sessions with CSRF protection, and a focused auth shell.
+- Customer profile and saved addresses with checkout prefill; guest conversion and guest order claiming.
+- Customer and guest order tracking with fulfillment milestones, payment coverage, and two-step buyer receipt confirmation.
+- Elasticsearch-backed discovery with a category fallback when search is degraded, taxonomy-sibling related items, and vehicle selection with three-state fitment display.
+- Trust and support content, automated accessibility (axe) coverage, and bundle size budgets in quality gates.
+- Demo marketplace seed with governed product media.
+- Cross-app UI consistency pass (layout, type scale, control sizing, semantic badge colors) across the storefront, merchant dashboard, and platform admin.
+
+## Integration smoke evidence
+
+| Task                             | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| STOREUI12-200 SSR + SEO          | `app/routes/ssr-seo.smoke.spec.ts` covers metadata for home, search, category, product, help, policies, and all private routes. Live SSR check against the dev server: every route returns server-rendered HTML with its title; public routes carry a description and canonical URL; search is `noindex,follow`; cart, checkout, account, and order routes are `noindex,nofollow` without canonicals; unknown routes now return HTTP 404 instead of a soft 404. |
+| STOREUI12-201 Guest checkout     | `features/checkout/guest-checkout.smoke.spec.tsx`: checkout completes through payment initiation without account creation.                                                                                                                                                                                                                                                                                                                                      |
+| STOREUI12-202 Cart staleness     | `features/cart/cart-staleness.smoke.spec.tsx`: drift is shown explicitly and requires customer confirmation.                                                                                                                                                                                                                                                                                                                                                    |
+| STOREUI12-203 Payment failure    | `features/checkout/checkout-failure.smoke.spec.tsx`: explicit failure recovery without implying order cancellation.                                                                                                                                                                                                                                                                                                                                             |
+| STOREUI12-204 Search degradation | `features/catalog/search-degradation.smoke.spec.tsx`: category fallback stays visible when discovery fails.                                                                                                                                                                                                                                                                                                                                                     |
+| Optional account surfaces        | `features/account/customer-auth-forms.spec.tsx`, `order-tracking.spec.tsx`, `customer-profile-addresses.spec.tsx`, and `guest-order-claim-panel.spec.tsx`. Signed-in pass with a locally registered customer at 1280px and 390px covered account, orders, profile, addresses, notifications, cart, and checkout.                                                                                                                                                |
+
+Latest recorded result: `npx nx run-many -t typecheck,test -p @spareparts/storefront` passed (44 storefront test files, 250 tests).
+
+## Known follow-ups
+
+- A signed-in customer's email is held in memory only, so checkout does not prefill the email after a page reload. The session validation response does not return the email; fixing this needs an API field or an explicit decision to persist the label.
+- Live Chapa and Telebirr hosted checkout still require a public HTTPS API host (see `payment-public-url-and-reconciliation-todo.md`).
+- Unknown merchant profile ids render a soft not-found state with HTTP 200.
 
 ## Repository-state reconciliation
 
@@ -88,12 +116,3 @@ The original seven-file storefront WIP was reviewed against the delivered implem
 All remaining auxiliary worktrees are intentionally preserved as clean historical references; none contains uncommitted implementation state. The lockfile stash is also intentionally retained as a historical backup even though it is superseded by the committed dependency resolution.
 
 The old `feat/phase-6-payments` scaffold was reviewed as reference material only. It is not merge-ready under the payment contract tasks because it predates the current contracts layout, lacks coverage and exports, uses a wire-unsafe bigint money representation, and does not model the required tenant-obligation/payment session boundaries. Payment work should reimplement those concepts according to CONTRACTS-60 onward rather than merging the scaffold unchanged.
-
-## Next-phase entry point
-
-The payment-attempt entry scope has been implemented on `feat/phase-06-payment-attempts`; see `docs/implementation/phase-06-payment-attempts-completion.md` for delivered behavior, verification, and explicitly incomplete payment scope. The immediate next implementation decision is either:
-
-1. review/integrate that branch and continue the remaining Phase 6 payment-session/coverage/escrow scope, or
-2. defer the rest of payments and begin the next delivery phase only after accepting that payment sessions, coverage, escrow, refunds, and reversals remain open.
-
-Do not treat the payment phase as fully complete merely because the payment-attempt vertical slice is green.

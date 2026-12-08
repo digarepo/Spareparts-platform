@@ -8,7 +8,8 @@
     "serve": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:bundle-size": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@react-router/node": "7.18.5",
@@ -27,6 +28,7 @@
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "axe-core": "^4.10.3",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",

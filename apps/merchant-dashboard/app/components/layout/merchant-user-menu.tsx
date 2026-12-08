@@ -20,7 +20,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/dropdown-menu';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../lib/api';
 import { getStoredRefreshToken } from '../../lib/auth/session-storage';
@@ -83,7 +83,10 @@ function MerchantUserMenuInner() {
     enabled: authenticated,
     queryFn: async () => {
       const { TenantProfileResponseSchema } = await import('@spareparts/contracts/tenant');
-      return apiClient.get('/tenant/profile', { schema: TenantProfileResponseSchema, auth: 'required' });
+      return apiClient.get('/tenant/profile', {
+        schema: TenantProfileResponseSchema,
+        auth: 'required',
+      });
     },
     staleTime: 60_000,
     retry: false,
@@ -118,7 +121,13 @@ function MerchantUserMenuInner() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <MerchantButton aria-label={`Account menu for ${displayName}`} className="rounded-full" type="button" variant="ghost" size="icon">
+        <MerchantButton
+          aria-label={`Account menu for ${displayName}`}
+          className="rounded-full"
+          type="button"
+          variant="ghost"
+          size="icon"
+        >
           <span
             aria-hidden="true"
             className="flex size-7 items-center justify-center rounded-full bg-muted text-xs font-medium sm:size-6 sm:text-[0.6875rem]"

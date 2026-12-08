@@ -330,10 +330,19 @@ END;
 $$;
 ALTER FUNCTION app.insert_auth_session(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMP) OWNER TO spareparts_bootstrap;
 
--- Revokes every other active session belonging to the same identity+account
--- as the given successor session (refresh-token rotation). The function
--- derives the identity/account from the successor row itself — callers
--- cannot name an arbitrary victim.
+-- Revokes the active sessions belonging to the same identity+account that
+-- are strictly older than the given successor session (refresh-token
+-- rotation). The function derives the identity/account from the successor
+-- row itself — callers cannot name an arbitrary victim.
+--
+-- The age bound is what makes concurrent rotations converge instead of
+-- annihilating the session chain: when two rotations overlap, the older
+-- successor's revocation cannot touch the younger successor, and the
+-- younger successor's revocation legitimately retires the older one, so
+-- exactly the youngest rotation survives. Successors minted inside the
+-- same millisecond may transiently coexist; the next rotation converges
+-- them. Security revocations (logout, password reset) use their own
+-- age-unbounded functions and remain final.
 DROP FUNCTION IF EXISTS app.revoke_auth_sessions(TEXT) CASCADE;
 -- Remove the earlier caller-supplied-IDs signature; the function now derives
 -- the victim set from the successor session row.
@@ -347,13 +356,14 @@ AS $$
 DECLARE
   v_identity_id TEXT;
   v_account_id TEXT;
+  v_created_at TIMESTAMP(3);
   revoked_count INTEGER;
 BEGIN
   IF app.current_actor_kind() IS DISTINCT FROM 'anonymous' THEN
     RAISE EXCEPTION 'app.revoke_auth_sessions is only callable within the anonymous pre-auth boundary';
   END IF;
 
-  SELECT s."identityId", s."accountId" INTO v_identity_id, v_account_id
+  SELECT s."identityId", s."accountId", s."createdAt" INTO v_identity_id, v_account_id, v_created_at
   FROM "Session" s
   WHERE s.id = p_successor_session_id
     AND s."revokedAt" IS NULL
@@ -364,11 +374,12 @@ BEGIN
   END IF;
 
   UPDATE "Session" s
-  SET "revokedAt" = now()
+  SET "revokedAt" = now(), "revokedReasonCode" = 'token_rotation'
   WHERE s."identityId" = v_identity_id
     AND s."accountId" = v_account_id
     AND s."revokedAt" IS NULL
-    AND s.id IS DISTINCT FROM p_successor_session_id;
+    AND s.id IS DISTINCT FROM p_successor_session_id
+    AND s."createdAt" < v_created_at;
   GET DIAGNOSTICS revoked_count = ROW_COUNT;
   RETURN revoked_count;
 END;
@@ -404,7 +415,7 @@ BEGIN
   END IF;
 
   UPDATE "Session" s
-  SET "revokedAt" = now()
+  SET "revokedAt" = now(), "revokedReasonCode" = 'logout'
   WHERE s."identityId" = v_identity_id
     AND s."revokedAt" IS NULL;
   GET DIAGNOSTICS revoked_count = ROW_COUNT;

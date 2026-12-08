@@ -10,21 +10,27 @@ import type { Route } from './+types/search-governance';
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { Field, FieldLabel } from '@spareparts/ui/components/ui/field';
 import {
-  ActivityTimestamp,
-  Badge,
-  Input,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-} from '@spareparts/ui';
+} from '@spareparts/ui/components/ui/select';
+import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { SearchConfigurationQuerySchema } from '@spareparts/contracts/search';
-import { AdminCard, AdminLastRefreshed, AdminPage, AdminPageHeader, AdminButton,
-  CopyableId,} from '../components/page';
+import {
+  AdminCard,
+  AdminLastRefreshed,
+  AdminPage,
+  AdminPageHeader,
+  AdminButton,
+  CopyableId,
+} from '../components/page';
 import { AdminDataDegradedBanner } from '../components/states/admin-data-degraded-banner';
 import { SearchGovernanceAction, type SearchAction } from '../components/search-governance-actions';
 import { usePlatformAuth } from '../lib/auth/platform-auth-context';
@@ -86,9 +92,11 @@ export default function SearchGovernanceRoute() {
     return (
       <div role="alert">
         <p className="text-sm font-medium">{view.title}</p>
-        <p className="text-sm text-muted-foreground">{view.description}</p>
+        <p className="text-xs text-muted-foreground">{view.description}</p>
         {view.correlationId ? (
-          <p className="mt-2 text-xs">Reference: <CopyableId value={view.correlationId} label="correlation ID" /></p>
+          <p className="mt-2 text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
         ) : null}
         {view.retryable ? (
           <AdminButton className="mt-3" variant="outline" onClick={retry}>
@@ -108,7 +116,10 @@ export default function SearchGovernanceRoute() {
           healthData ? <AdminLastRefreshed refreshedAt={health.dataUpdatedAt} /> : undefined
         }
         actions={
-          <AdminButton variant="outline" disabled={health.isFetching || configuration.isFetching} onClick={() => {
+          <AdminButton
+            variant="outline"
+            disabled={health.isFetching || configuration.isFetching}
+            onClick={() => {
               void health.refetch();
               if (validScope) void configuration.refetch();
             }}
@@ -142,14 +153,14 @@ export default function SearchGovernanceRoute() {
             {healthData.warnings.length ? (
               <p
                 role="status"
-                className="rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200"
+                className="rounded-lg border border-warning-border bg-warning p-3 text-xs text-warning-foreground"
               >
                 Search availability could not be verified. Index records below are the last recorded
                 state.
               </p>
             ) : null}
             {healthData.indexes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No product indexes have been recorded.
               </p>
             ) : (
@@ -175,7 +186,7 @@ export default function SearchGovernanceRoute() {
                             ? 'Failed'
                             : 'Building'}
                       </Badge>
-                      <Badge variant={index.active ? 'success' : 'secondary'}>
+                      <Badge variant={index.active ? 'success' : 'neutral'}>
                         {index.active ? 'Active' : 'Inactive'}
                       </Badge>
                     </div>
@@ -190,17 +201,23 @@ export default function SearchGovernanceRoute() {
               </ul>
             )}
             <div className="flex flex-col items-start gap-3 border-t pt-4">
-              <p className="break-all text-sm">
+              <p className="break-all text-xs">
                 Next rebuild:{' '}
                 <span className="font-mono">{healthData.reindexTarget.physicalIndexName}</span>
               </p>
               {healthData.reindexTarget.building ? (
-                <p role="status" className="text-sm text-muted-foreground">
+                <p role="status" className="text-xs text-muted-foreground">
                   A rebuild is already in progress. Refresh to check its status.
                 </p>
               ) : null}
               {canAct ? (
-                <AdminButton variant="outline" disabled={ !canChange || healthDegradation.mode !== 'none' || healthData.reindexTarget.building || healthData.warnings.length> 0 ||
+                <AdminButton
+                  variant="outline"
+                  disabled={
+                    !canChange ||
+                    healthDegradation.mode !== 'none' ||
+                    healthData.reindexTarget.building ||
+                    healthData.warnings.length > 0 ||
                     health.isFetching
                   }
                   onClick={() =>
@@ -219,8 +236,8 @@ export default function SearchGovernanceRoute() {
         description="Global defaults apply across search. Tenant overrides apply only to that tenant’s signed-in search."
       >
         <div className="mb-5 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="search-config-scope">Configuration scope</Label>
+          <Field>
+            <FieldLabel htmlFor="search-config-scope">Configuration scope</FieldLabel>
             <Select value={scope} onValueChange={(value) => setScope(value as 'global' | 'tenant')}>
               <SelectTrigger id="search-config-scope" className="w-full">
                 <SelectValue />
@@ -230,10 +247,10 @@ export default function SearchGovernanceRoute() {
                 <SelectItem value="tenant">Tenant override</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           {scope === 'tenant' ? (
-            <div className="space-y-2">
-              <Label htmlFor="search-config-tenant">Tenant ID</Label>
+            <Field>
+              <FieldLabel htmlFor="search-config-tenant">Tenant ID</FieldLabel>
               <Input
                 id="search-config-tenant"
                 value={tenantId}
@@ -247,7 +264,7 @@ export default function SearchGovernanceRoute() {
               >
                 Enter the tenant’s full ID to load its overrides.
               </p>
-            </div>
+            </Field>
           ) : null}
         </div>
         {validScope && configuration.isPending ? (
@@ -271,7 +288,10 @@ export default function SearchGovernanceRoute() {
             <AdminLastRefreshed refreshedAt={configuration.dataUpdatedAt} />
             {canAct ? (
               <div className="flex flex-wrap gap-2">
-                <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
+                <AdminButton
+                  variant="outline"
+                  disabled={!canChange || configDegradation.mode !== 'none'}
+                  onClick={() =>
                     setAction({
                       kind: 'synonym',
                       scope,
@@ -281,7 +301,10 @@ export default function SearchGovernanceRoute() {
                 >
                   Add synonym group
                 </AdminButton>
-                <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
+                <AdminButton
+                  variant="outline"
+                  disabled={!canChange || configDegradation.mode !== 'none'}
+                  onClick={() =>
                     setAction({
                       kind: 'weight',
                       scope,
@@ -297,7 +320,7 @@ export default function SearchGovernanceRoute() {
               </div>
             ) : null}
             {!configData.configurations.length ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 No overrides are recorded for this scope. Inherited or default search settings
                 apply.
               </p>
@@ -311,7 +334,7 @@ export default function SearchGovernanceRoute() {
                       </p>
                       <Badge variant="secondary">Version {item.version}</Badge>
                     </div>
-                    <p className="break-words text-sm">
+                    <p className="break-words text-xs">
                       {item.configType === 'synonym'
                         ? item.terms.join(', ')
                         : Object.entries(item.weights)
@@ -322,7 +345,10 @@ export default function SearchGovernanceRoute() {
                       Saved <ActivityTimestamp value={item.createdAt} />
                     </p>
                     {canAct ? (
-                      <AdminButton variant="outline" disabled={!canChange || configDegradation.mode !== 'none'} onClick={() =>
+                      <AdminButton
+                        variant="outline"
+                        disabled={!canChange || configDegradation.mode !== 'none'}
+                        onClick={() =>
                           setAction({
                             kind: item.configType,
                             scope,
@@ -339,7 +365,7 @@ export default function SearchGovernanceRoute() {
               </ul>
             )}
             {configData.hasMore ? (
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" className="text-xs text-muted-foreground">
                 Showing the first 100 configuration groups for this scope.
               </p>
             ) : null}

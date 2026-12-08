@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ChevronRight } from 'lucide-react';
 
 import type { TaxonomyView } from '../../../lib/contracts';
 import { ROUTES } from '../../../shell/nav';
@@ -21,23 +22,31 @@ export function Breadcrumbs({
 }) {
   return (
     <nav aria-label="Breadcrumb">
-      <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <li>
-          <Link to={ROUTES.home} className="hover:text-foreground">
+          <Link
+            to={ROUTES.home}
+            className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
             Home
           </Link>
         </li>
         {trail.map((t) => (
           <li key={t.id} className="flex items-center gap-1.5">
-            <span aria-hidden>/</span>
-            <Link to={ROUTES.category(t.id)} className="hover:text-foreground">
+            <ChevronRight className="size-3.5" aria-hidden />
+            <Link
+              to={ROUTES.category(t.id)}
+              className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
               {t.label}
             </Link>
           </li>
         ))}
         <li className="flex items-center gap-1.5 text-foreground">
-          <span aria-hidden>/</span>
-          <span aria-current="page">{current}</span>
+          <ChevronRight className="size-3.5" aria-hidden />
+          <span aria-current="page" className="max-w-52 truncate sm:max-w-none">
+            {current}
+          </span>
         </li>
       </ol>
     </nav>

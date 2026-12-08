@@ -123,7 +123,10 @@ const PRE_AUTH_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> =
   // SHA-256 hash (the bearer secret itself), then consumed via update.
   // Credential creation is bounded to the verified token's identityId.
   StaffInvitationToken: ['findUnique', 'update'],
-  PasswordCredential: ['create'],
+  PasswordResetToken: ['create', 'findUnique', 'update', 'updateMany'],
+  NotificationEvent: ['create'],
+  PasswordCredential: ['create', 'findUnique', 'update'],
+  PasswordHistory: ['create', 'findMany'],
   // Raw operations are NOT a general escape hatch: they are only permitted
   // when the statement exclusively invokes whitelisted bootstrap functions
   // (see isPreAuthRawAllowed).
@@ -144,6 +147,9 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
+  'revoke_sessions_by_reset_token',
+  'issue_email_verification_token',
+  'consume_email_verification_token',
   'create_guest_session',
   'resolve_guest_session',
 ]);
@@ -240,6 +246,11 @@ const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>
   // is enforced by the tenant_public_read_active RLS policy and column
   // selection stays bounded at the service layer.
   Tenant: ['findUnique', 'findFirst'],
+  // Domain AO: shared vehicle reference definitions are readable by every
+  // actor, and fitment edges mirror the catalog visibility posture through
+  // the fitment_edges_published_select RLS policy (published products only).
+  Vehicle: ['findUnique', 'findFirst', 'findMany', 'count'],
+  FitmentEdge: ['findUnique', 'findFirst', 'findMany', 'count'],
 };
 
 function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
@@ -825,9 +836,11 @@ export class AuthContextManager {
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
             } else {
               const tenantId = context.tenantId ?? '';
+              const customerId = context.scope === 'customer' ? context.accountId : '';
               await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+              await txClient.$executeRaw`SELECT set_config('app.current_customer_id', ${customerId}, true)`;
             }
           });
           return operation(tx);

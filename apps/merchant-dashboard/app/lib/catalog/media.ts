@@ -34,11 +34,7 @@ export const MERCHANT_MEDIA_LIMITS = {
 } as const;
 
 /** Outcome steps of the upload pipeline, surfaced for progress display. */
-export type MerchantMediaUploadPhase =
-  | 'preparing'
-  | 'uploading'
-  | 'confirming'
-  | 'attaching';
+export type MerchantMediaUploadPhase = 'preparing' | 'uploading' | 'confirming' | 'attaching';
 
 export interface MerchantMediaUploadInput {
   file: File;
@@ -122,7 +118,11 @@ export function useMerchantMediaDetachMutation(productId: string) {
     mutationFn: (input: { productMediaId: string; reason: string }) =>
       apiClient.delete(
         `/catalog/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(input.productMediaId)}`,
-        { auth: 'required', schema: TenantMediaMutationResponseSchema, body: { reason: input.reason } },
+        {
+          auth: 'required',
+          schema: TenantMediaMutationResponseSchema,
+          body: { reason: input.reason },
+        },
       ) as Promise<z.infer<typeof TenantMediaMutationResponseSchema>>,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.product(productId) });
