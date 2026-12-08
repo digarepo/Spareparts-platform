@@ -1,3 +1,5 @@
+import { data } from 'react-router';
+
 import { privateStorefrontMetadata } from '../lib/seo';
 import type { Route } from './+types/not-found';
 
@@ -8,6 +10,10 @@ export function meta(_: Route.MetaArgs) {
     'Page not found',
     'The requested storefront page could not be found.',
   );
+}
+
+export function loader() {
+  return data(null, { status: 404 });
 }
 
 export default function NotFound() {
