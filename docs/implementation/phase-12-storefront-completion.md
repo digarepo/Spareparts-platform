@@ -105,7 +105,6 @@ Latest recorded result: `npx nx run-many -t typecheck,test -p @spareparts/storef
 
 ## Known follow-ups
 
-- A signed-in customer's email is held in memory only, so checkout does not prefill the email after a page reload. The session validation response does not return the email; fixing this needs an API field or an explicit decision to persist the label.
 - Live Chapa and Telebirr hosted checkout still require a public HTTPS API host (see `payment-public-url-and-reconciliation-todo.md`).
 - Unknown merchant profile ids render a soft not-found state with HTTP 200.
 

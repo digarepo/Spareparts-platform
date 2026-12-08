@@ -577,14 +577,15 @@ export class AuthController {
       mustEnrollMfa?: boolean;
       mustCompleteProfile?: boolean;
       emailVerified?: boolean;
+      email?: string;
     };
   }> {
     if (!req.auth) return { valid: false };
 
-    const [authorization, mustChangePassword, emailVerified] = await Promise.all([
+    const [authorization, mustChangePassword, emailStatus] = await Promise.all([
       this.authService.getAuthorizationContext(req.auth.accountId),
       this.authService.getMustChangePassword(req.auth.identityId),
-      this.authService.getEmailVerified(req.auth.identityId),
+      this.authService.getEmailStatus(req.auth.identityId),
     ]);
     // Staff-onboarding gates are platform-only concepts; customer and tenant
     // contexts may not read MFA enrollment or staff profile models at all.
@@ -608,7 +609,9 @@ export class AuthController {
         mustChangePassword,
         mustEnrollMfa,
         mustCompleteProfile,
-        emailVerified,
+        emailVerified: emailStatus.emailVerified,
+        // Customers see their own sign-in email so checkout can prefill it after a reload.
+        ...(req.auth.scope === 'customer' && emailStatus.email ? { email: emailStatus.email } : {}),
       },
     };
   }
