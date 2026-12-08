@@ -1,6 +1,8 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { Button } from '@spareparts/ui/components/ui/button';
+import { cn } from '@spareparts/ui/lib/utils';
 import { useTheme } from '@spareparts/ui/providers/theme-provider';
+
+import { Button } from './ui/button';
 
 const THEME_ORDER = ['system', 'light', 'dark'] as const;
 
@@ -13,7 +15,7 @@ const THEME_ICONS = {
 } as const;
 
 /** Tri-state theme control cycling system, light, and dark on each activation. */
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   const current = THEME_ORDER.includes(theme as ThemeChoice) ? (theme as ThemeChoice) : 'system';
   const next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length] ?? 'system';
@@ -24,7 +26,7 @@ export function ThemeToggle() {
       type="button"
       variant="ghost"
       size="icon"
-      className="min-h-10 min-w-10 sm:min-h-9 sm:min-w-9"
+      className={cn('size-10 sm:size-9', className)}
       aria-label={`Theme: ${current}. Activate for ${next}.`}
       title={`Theme: ${current}`}
       onClick={() => setTheme(next)}

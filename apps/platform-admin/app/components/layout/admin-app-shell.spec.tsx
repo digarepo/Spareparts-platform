@@ -126,7 +126,8 @@ describe('AdminAppShell', () => {
     const shellHeader = container.querySelector('header');
     expect(shellHeader).not.toBeNull();
     expect(main?.contains(shellHeader)).toBe(false);
-    expect(container.querySelector('[data-slot="sidebar-inset"]')).toBe(main);
+    expect(main?.parentElement?.className).toContain('peer-data-[variant=inset]');
+    expect(main?.parentElement?.contains(shellHeader)).toBe(true);
     expect(container.querySelector('a[href="#admin-main-content"]')?.textContent).toContain(
       'Skip to main content',
     );

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
@@ -46,7 +46,7 @@ function mfaErrorMessage(error: unknown): string {
 }
 
 /** Authenticates a real platform account through the backend IAM boundary. */
-export function MerchantSignInForm() {
+export function MerchantSignInForm({ footer }: { footer?: ReactNode }) {
   const { refreshAuth } = useMerchantAuth();
   const formId = useId();
   const [email, setEmail] = useState('');
@@ -296,6 +296,7 @@ export function MerchantSignInForm() {
             ) : null}
             <span>{pending ? 'Signing in…' : 'Sign in'}</span>
           </MerchantButton>
+          {footer}
         </div>
       </FieldGroup>
     </form>

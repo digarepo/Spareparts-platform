@@ -12,7 +12,7 @@ import { signInPathFor } from '../features/account/auth-navigation';
 import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { VehicleSelector } from '../features/fitment/vehicle-selector';
 import { SearchBox } from './search-box';
-import { ThemeToggle } from './theme-toggle';
+import { ThemeToggle } from '@spareparts/ui/components/theme-toggle';
 
 const actionLinkClass = 'min-h-10 px-3 text-sm sm:min-h-9';
 

@@ -12,7 +12,7 @@
  */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ClipboardList, Loader2, Package } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Loader2, Package, RefreshCw } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 
@@ -220,13 +220,16 @@ export default function DashboardRoute() {
           <MerchantButton
             type="button"
             variant="outline"
-            size="sm"
             onClick={() =>
               void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() })
             }
             disabled={dashboardQuery.isFetching}
           >
-            Refresh
+            <RefreshCw
+              aria-hidden="true"
+              className={dashboardQuery.isFetching ? 'animate-spin' : undefined}
+            />
+            {dashboardQuery.isFetching ? 'Refreshing…' : 'Refresh'}
           </MerchantButton>
         }
       />

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
@@ -62,7 +62,7 @@ function signUpErrorMessage(error: unknown): string {
  * justification follows Baymard guidance. Delivery addresses are checkout
  * data and are never collected here.
  */
-export function CustomerSignUpForm({ next }: { next: string }) {
+export function CustomerSignUpForm({ next, footer }: { next: string; footer?: ReactNode }) {
   const { signUp } = useCustomer();
   const navigate = useNavigate();
   const formId = useId();
@@ -143,11 +143,7 @@ export function CustomerSignUpForm({ next }: { next: string }) {
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={onSubmit}
-      className="rounded-xl border border-border bg-card p-4 sm:p-5"
-    >
+    <form noValidate onSubmit={onSubmit}>
       <FieldGroup>
         <Field data-invalid={Boolean(fieldErrors.displayName) || undefined}>
           <FieldLabel htmlFor={`${formId}-display-name`}>Full name</FieldLabel>
@@ -335,6 +331,7 @@ export function CustomerSignUpForm({ next }: { next: string }) {
             'Create account'
           )}
         </Button>
+        {footer}
       </FieldGroup>
     </form>
   );

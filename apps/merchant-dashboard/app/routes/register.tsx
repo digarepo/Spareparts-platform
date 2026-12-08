@@ -128,7 +128,7 @@ export default function RegisterRoute() {
   if (registeredName) {
     return (
       <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
-        <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex w-full max-w-md flex-col gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Registration received</CardTitle>
@@ -155,7 +155,7 @@ export default function RegisterRoute() {
 
   return (
     <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
-      <div className="flex w-full max-w-sm flex-col gap-6">
+      <div className="flex w-full max-w-md flex-col gap-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
             <LockKeyhole aria-hidden="true" className="size-5" />
@@ -269,19 +269,19 @@ export default function RegisterRoute() {
                   ) : undefined}
                   {pending ? 'Registering…' : 'Register store'}
                 </MerchantButton>
+                <p className="text-center text-xs text-muted-foreground">
+                  Already registered?{' '}
+                  <Link
+                    to="/sign-in"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Sign in
+                  </Link>
+                </p>
               </FieldGroup>
             </form>
           </CardContent>
         </Card>
-        <p className="text-center text-xs leading-5 text-muted-foreground">
-          Already registered?{' '}
-          <Link
-            to="/sign-in"
-            className="font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Sign in
-          </Link>
-        </p>
       </div>
     </main>
   );
