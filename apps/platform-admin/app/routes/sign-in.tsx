@@ -21,13 +21,7 @@ import {
 import type { Route } from './+types/sign-in';
 
 import { PlatformSignInForm } from '../components/states/platform-sign-in-form';
-import { AdminButton } from '@/components/page/admin-button';
-import {
-  ADMIN_DEV_PREVIEW_ACCESS_TOKEN,
-  isAdminAuthPreviewEnabled,
-  storeAuthTokens,
-  usePlatformAuth,
-} from '../lib/auth';
+import { usePlatformAuth } from '../lib/auth';
 
 /**
  * Provides conservative document metadata for the `sign-in` route.
@@ -59,27 +53,13 @@ function safeReturnTo(value: string | null): string {
  * @returns The sign-in surface, or a redirect once platform authentication resolves.
  */
 export default function SignInRoute() {
-  const { state, refreshAuth } = usePlatformAuth();
+  const { state } = usePlatformAuth();
   const [searchParams] = useSearchParams();
   const returnTo = safeReturnTo(searchParams.get('returnTo'));
 
   if (state.status === 'authenticated') {
     return <Navigate to={returnTo} replace />;
   }
-
-  const developmentAction = isAdminAuthPreviewEnabled() ? (
-    <AdminButton
-      className="w-full px-4 whitespace-normal"
-      onClick={() => {
-        storeAuthTokens({ accessToken: ADMIN_DEV_PREVIEW_ACCESS_TOKEN });
-        void refreshAuth();
-      }}
-      type="button"
-      variant="outline"
-    >
-      Preview UI with mock access
-    </AdminButton>
-  ) : undefined;
 
   return (
     <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
@@ -97,7 +77,7 @@ export default function SignInRoute() {
             <CardDescription>Use your staff account to continue.</CardDescription>
           </CardHeader>
           <CardContent>
-            <PlatformSignInForm developmentAction={developmentAction} />
+            <PlatformSignInForm />
           </CardContent>
         </Card>
         <p className="text-center text-xs leading-5 text-muted-foreground">

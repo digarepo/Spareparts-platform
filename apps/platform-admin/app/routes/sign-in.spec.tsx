@@ -102,9 +102,7 @@ describe('SignInRoute', () => {
     expect(container.textContent).toContain('admin home');
   });
 
-  it('stores only the preview sentinel when the development mock action is chosen', async () => {
-    window.sessionStorage.clear();
-    const refreshAuth = vi.fn(async () => undefined);
+  it('does not offer mock preview access on the sign-in page', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -116,7 +114,7 @@ describe('SignInRoute', () => {
           <PlatformAuthContext.Provider
             value={{
               state: { status: 'unauthenticated' },
-              refreshAuth,
+              refreshAuth: vi.fn(async () => undefined),
               clearLocalSession: vi.fn(),
             }}
           >
@@ -128,16 +126,6 @@ describe('SignInRoute', () => {
       );
     });
 
-    const button = Array.from(container.querySelectorAll('button')).find((candidate) =>
-      candidate.textContent?.includes('Preview UI with mock access'),
-    );
-    expect(button).toBeDefined();
-
-    await act(async () => {
-      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
-    expect(window.sessionStorage.getItem('pa.accessToken')).toBe('dev-preview-platform-access');
-    expect(refreshAuth).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain('Preview UI');
   });
 });
