@@ -3,6 +3,7 @@ import { generateULID } from '@spareparts/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
+import { enqueueSearchProjection } from '../../prisma/search-projection-queue';
 
 /**
  * Repository for Domain AO fitment data access.
@@ -88,9 +89,24 @@ export class FitmentRepository {
       marketVariant: string;
     }>,
   ) {
-    return await (this.prisma.db as any).vehicle.update({
-      where: { id: vehicleId },
-      data,
+    return await (this.prisma.db as any).$transaction(async (tx: any) => {
+      const vehicle = await tx.vehicle.update({
+        where: { id: vehicleId },
+        data,
+      });
+      const edges = await tx.fitmentEdge.findMany({
+        where: { vehicleId },
+        select: { productId: true, tenantId: true },
+      });
+      await enqueueSearchProjection(
+        tx,
+        edges.map((edge: { productId: string; tenantId: string }) => ({
+          productId: edge.productId,
+          tenantId: edge.tenantId,
+          trigger: 'catalog_updated' as const,
+        })),
+      );
+      return vehicle;
     });
   }
 
@@ -171,14 +187,26 @@ export class FitmentRepository {
     assertedBy: string;
     note: string | null;
   }) {
-    return await (this.prisma.db as any).fitmentEdge.create({
-      data: { id: generateULID(), ...data },
-      include: { vehicle: true },
+    return await (this.prisma.db as any).$transaction(async (tx: any) => {
+      const edge = await tx.fitmentEdge.create({
+        data: { id: generateULID(), ...data },
+        include: { vehicle: true },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: edge.productId, tenantId: edge.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return edge;
     });
   }
 
   async deleteEdge(edgeId: string) {
-    return await (this.prisma.db as any).fitmentEdge.delete({ where: { id: edgeId } });
+    return await (this.prisma.db as any).$transaction(async (tx: any) => {
+      const edge = await tx.fitmentEdge.delete({ where: { id: edgeId } });
+      await enqueueSearchProjection(tx, [
+        { productId: edge.productId, tenantId: edge.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return edge;
+    });
   }
 
   async findEdgeById(edgeId: string) {

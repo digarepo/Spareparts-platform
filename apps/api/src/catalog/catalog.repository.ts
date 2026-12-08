@@ -33,6 +33,7 @@ import type {
   VariantId,
 } from '@spareparts/contracts';
 import { generateULID } from '@spareparts/contracts';
+import { enqueueSearchProjection } from '../prisma/search-projection-queue';
 
 // Database entity types
 interface ProductEntity {
@@ -204,11 +205,18 @@ export class CatalogRepository {
 
       const hydrated = await tx.product.findUniqueOrThrow({
         where: { id: created.id },
-        include: { variants: { orderBy: { sku: 'asc' } } },
+        include: { variants: { where: { deletedAt: null }, orderBy: { sku: 'asc' } } },
       });
       const audit = await tx.catalogMutationAudit.create({
         data: catalogAuditData('product.create', created.id, initialVariantId, reason, ctx),
       });
+      await enqueueSearchProjection(tx, [
+        {
+          productId: created.id,
+          tenantId: created.tenantId,
+          trigger: created.status === 'published' ? 'product_published' : 'catalog_updated',
+        },
+      ]);
       return { ...hydrated, auditReference: audit.id };
     });
 
@@ -258,7 +266,7 @@ export class CatalogRepository {
           updatedAt: new Date(),
         },
         include: {
-          variants: { orderBy: { sku: 'asc' } },
+          variants: { where: { deletedAt: null }, orderBy: { sku: 'asc' } },
         },
       });
       if (updateData.status && before && before.status !== updateData.status) {
@@ -278,6 +286,18 @@ export class CatalogRepository {
       const audit = await tx.catalogMutationAudit.create({
         data: catalogAuditData('product.update', productId, null, reason, ctx),
       });
+      await enqueueSearchProjection(tx, [
+        {
+          productId,
+          tenantId: updated.tenantId,
+          trigger:
+            before && before.status !== 'published' && updated.status === 'published'
+              ? 'product_published'
+              : before && before.status === 'published' && updated.status !== 'published'
+                ? 'product_unpublished'
+                : 'catalog_updated',
+        },
+      ]);
       return { ...updated, auditReference: audit.id };
     });
 
@@ -308,7 +328,7 @@ export class CatalogRepository {
         tenantId,
       },
       include: {
-        variants: true,
+        variants: { where: { deletedAt: null } },
       },
     });
 
@@ -336,7 +356,7 @@ export class CatalogRepository {
           tenantId: tenantId ?? undefined,
         },
         include: {
-          variants: true,
+          variants: { where: { deletedAt: null } },
           tenant: { select: { name: true } },
           taxonomy: { select: { taxonomyId: true } },
         },
@@ -405,7 +425,7 @@ export class CatalogRepository {
             : undefined,
         },
         include: {
-          variants: true,
+          variants: { where: { deletedAt: null } },
           tenant: { select: { name: true } },
           taxonomy: { select: { taxonomyId: true } },
         },
@@ -442,7 +462,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: true,
+            variants: { where: { deletedAt: null } },
           },
         },
       },
@@ -478,7 +498,7 @@ export class CatalogRepository {
           updatedAt: new Date(),
         },
         include: {
-          variants: true,
+          variants: { where: { deletedAt: null } },
         },
       });
       if (before && before.status !== 'published') {
@@ -498,6 +518,9 @@ export class CatalogRepository {
       const audit = await tx.catalogMutationAudit.create({
         data: catalogAuditData('product.publish', productId, null, null, ctx),
       });
+      await enqueueSearchProjection(tx, [
+        { productId, tenantId: updated.tenantId, trigger: 'product_published' },
+      ]);
       return { ...updated, auditReference: audit.id };
     });
 
@@ -616,6 +639,21 @@ export class CatalogRepository {
           reason: assignmentData.reason ?? null,
         },
       }),
+      (prisma as any).searchProjectionQueue.upsert({
+        where: { productId: assignmentData.productId },
+        create: {
+          id: generateULID(),
+          productId: assignmentData.productId,
+          tenantId: ctx.tenantId,
+          trigger: 'taxonomy_changed',
+        },
+        update: {
+          trigger: 'taxonomy_changed',
+          attempts: 0,
+          lastError: null,
+          enqueuedAt: new Date(),
+        },
+      }),
     ]);
 
     return {
@@ -708,6 +746,21 @@ export class CatalogRepository {
           reason: reason ?? null,
         },
       }),
+      (prisma as any).searchProjectionQueue.upsert({
+        where: { productId },
+        create: {
+          id: generateULID(),
+          productId,
+          tenantId: ctx.tenantId,
+          trigger: 'taxonomy_changed',
+        },
+        update: {
+          trigger: 'taxonomy_changed',
+          attempts: 0,
+          lastError: null,
+          enqueuedAt: new Date(),
+        },
+      }),
     ]);
     return history.id;
   }
@@ -758,12 +811,16 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomy.update({
-      where: { id: taxonomyId },
-      data: {
-        deletedAt: new Date(),
-        updatedAt: new Date(),
-      },
+    const taxonomy = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.taxonomy.update({
+        where: { id: taxonomyId },
+        data: {
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      return updated;
     });
 
     return taxonomy;
@@ -786,8 +843,11 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomy.delete({
-      where: { id: taxonomyId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      await tx.taxonomy.delete({
+        where: { id: taxonomyId },
+      });
     });
   }
 
@@ -807,12 +867,18 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.update({
-      where: { id: variantId },
-      data: {
-        deletedAt: new Date(),
-        updatedAt: new Date(),
-      },
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.variant.update({
+        where: { id: variantId },
+        data: {
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: updated.productId, tenantId: updated.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return updated;
     });
 
     return variant;
@@ -835,8 +901,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).variant.delete({
-      where: { id: variantId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.variant.delete({
+        where: { id: variantId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: deleted.productId, tenantId: deleted.tenantId, trigger: 'catalog_updated' },
+      ]);
     });
   }
 
@@ -876,7 +947,7 @@ export class CatalogRepository {
         include: {
           product: {
             include: {
-              variants: true,
+              variants: { where: { deletedAt: null } },
             },
           },
         },
@@ -884,6 +955,9 @@ export class CatalogRepository {
       const audit = await tx.catalogMutationAudit.create({
         data: catalogAuditData('variant.create', created.productId, created.id, reason, ctx),
       });
+      await enqueueSearchProjection(tx, [
+        { productId: created.productId, tenantId: created.tenantId, trigger: 'catalog_updated' },
+      ]);
       return { ...created, auditReference: audit.id };
     });
 
@@ -913,7 +987,7 @@ export class CatalogRepository {
         include: {
           product: {
             include: {
-              variants: true,
+              variants: { where: { deletedAt: null } },
             },
           },
         },
@@ -969,7 +1043,7 @@ export class CatalogRepository {
         include: {
           product: {
             include: {
-              variants: true,
+              variants: { where: { deletedAt: null } },
             },
           },
         },
@@ -977,6 +1051,9 @@ export class CatalogRepository {
       const audit = await tx.catalogMutationAudit.create({
         data: catalogAuditData('variant.update', updated.productId, variantId, reason, ctx),
       });
+      await enqueueSearchProjection(tx, [
+        { productId: updated.productId, tenantId: updated.tenantId, trigger: 'catalog_updated' },
+      ]);
       return { ...updated, auditReference: audit.id };
     });
 
@@ -1002,6 +1079,7 @@ export class CatalogRepository {
         where: {
           productId,
           tenantId: ctx.tenantId ?? undefined,
+          deletedAt: null,
         },
       }),
     );
@@ -1086,16 +1164,20 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomy.update({
-      where: { id: taxonomyId },
-      data: {
-        ...updateData,
-        updatedAt: new Date(),
-      },
-      include: {
-        parent: true,
-        children: true,
-      },
+    const taxonomy = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.taxonomy.update({
+        where: { id: taxonomyId },
+        data: {
+          ...updateData,
+          updatedAt: new Date(),
+        },
+        include: {
+          parent: true,
+          children: true,
+        },
+      });
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      return updated;
     });
 
     return taxonomy;
@@ -1155,8 +1237,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).product.delete({
-      where: { id: productId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.product.delete({
+        where: { id: productId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId, tenantId: deleted.tenantId, trigger: 'product_deleted' },
+      ]);
     });
   }
 
@@ -1176,8 +1263,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).variant.delete({
-      where: { id: variantId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.variant.delete({
+        where: { id: variantId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: deleted.productId, tenantId: deleted.tenantId, trigger: 'catalog_updated' },
+      ]);
     });
   }
 
@@ -1197,9 +1289,35 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomy.delete({
-      where: { id: taxonomyId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      await tx.taxonomy.delete({
+        where: { id: taxonomyId },
+      });
     });
+  }
+
+  /**
+   * Enqueues every product assigned to a taxonomy node for reprojection.
+   *
+   * @remarks
+   * Taxonomy label, hierarchy, or lifecycle changes alter the projected
+   * document of every assigned product, so the outbox row must be written
+   * inside the same transaction as the taxonomy mutation.
+   */
+  private async enqueueTaxonomyProducts(tx: any, taxonomyId: string): Promise<void> {
+    const assignments = await tx.productTaxonomy.findMany({
+      where: { taxonomyId },
+      select: { productId: true, tenantId: true },
+    });
+    await enqueueSearchProjection(
+      tx,
+      assignments.map((assignment: { productId: string; tenantId: string }) => ({
+        productId: assignment.productId,
+        tenantId: assignment.tenantId,
+        trigger: 'taxonomy_changed' as const,
+      })),
+    );
   }
 
   /**

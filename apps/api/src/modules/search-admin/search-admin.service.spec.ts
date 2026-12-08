@@ -37,6 +37,7 @@ function fixture(permissions = ['view:search-governance', 'act:search-governance
       delete: vi.fn().mockResolvedValue(metadata),
     },
     product: { findMany: vi.fn().mockResolvedValue([]) },
+    searchProjectionQueue: { deleteMany: vi.fn() },
   };
   vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation((async (
     _db: unknown,
@@ -57,6 +58,7 @@ function fixture(permissions = ['view:search-governance', 'act:search-governance
     { productAlias: 'products' } as never,
     { invalidate: vi.fn() } as never,
     { getAuthorizationContext: vi.fn().mockResolvedValue({ permissions }) } as never,
+    { loadFacts: vi.fn().mockResolvedValue([]) } as never,
   );
   return { service, db, adapter };
 }

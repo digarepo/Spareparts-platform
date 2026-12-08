@@ -90,7 +90,7 @@ export class CartsService {
     const variantIds = [...merged.keys()];
     const variants = variantIds.length
       ? await this.prisma.db.variant.findMany({
-          where: { id: { in: variantIds } },
+          where: { id: { in: variantIds }, deletedAt: null },
           include: { product: true },
         })
       : [];
@@ -220,7 +220,7 @@ export class CartsService {
     for (const cart of carts) {
       for (const item of cart.items) {
         const variant = await this.prisma.db.variant.findFirst({
-          where: { id: item.catalogVariantId },
+          where: { id: item.catalogVariantId, deletedAt: null },
           include: { product: true },
         });
 
