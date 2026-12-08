@@ -99,6 +99,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
               : undefined),
           label:
             label ??
+            proof.email ??
             (current.session?.accountId === proof.accountId ? current.session.label : undefined),
         },
       }));

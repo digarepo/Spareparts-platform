@@ -317,6 +317,7 @@ describe('Customer cookie transport (real path)', () => {
         .get('/auth/validate')
         .set('Cookie', cookieHeader(jar));
       expect(res.status).toBe(200);
+      expect(res.body.user.email).toBe(EMAIL);
     });
 
     it('does not require CSRF when no session cookies are present', async () => {

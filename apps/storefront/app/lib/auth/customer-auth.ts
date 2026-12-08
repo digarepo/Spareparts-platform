@@ -39,6 +39,7 @@ const ValidateResponseSchema = z.object({
       accountId: z.string().min(1),
       scope: z.string().min(1),
       emailVerified: z.boolean().optional(),
+      email: z.string().min(1).optional(),
     })
     .optional(),
 });
@@ -51,10 +52,17 @@ export interface CustomerSessionProof {
   accountId: string;
   accessTokenExpiresAtMs: number | null;
   emailVerified?: boolean;
+  email?: string;
 }
 
 export type CustomerAccessValidation =
-  | { status: 'valid'; identityId: string; accountId: string; emailVerified?: boolean }
+  | {
+      status: 'valid';
+      identityId: string;
+      accountId: string;
+      emailVerified?: boolean;
+      email?: string;
+    }
   | { status: 'invalid' }
   | { status: 'unavailable' };
 
@@ -178,6 +186,7 @@ export async function inspectCustomerSession(
       identityId: result.user.identityId,
       accountId: result.user.accountId,
       emailVerified: result.user.emailVerified,
+      ...(result.user.email ? { email: result.user.email } : {}),
       ...(result.accessTokenExpiresAt !== undefined
         ? { accessTokenExpiresAtMs: result.accessTokenExpiresAt }
         : {}),
@@ -262,6 +271,7 @@ export async function resolveCustomerSession(
         accountId: inspection.accountId,
         accessTokenExpiresAtMs: inspection.accessTokenExpiresAtMs ?? null,
         emailVerified: inspection.emailVerified,
+        ...(inspection.email ? { email: inspection.email } : {}),
       },
     };
   }

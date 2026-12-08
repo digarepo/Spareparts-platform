@@ -29,6 +29,25 @@ describe('customer session validation', () => {
     expect(result.status).toBe('valid');
   });
 
+  it('surfaces the customer sign-in email for checkout prefill after a reload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        response(200, {
+          valid: true,
+          user: {
+            identityId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            accountId: '01ARZ3NDEKTSV4RRFFQ69G5FAX',
+            scope: 'customer',
+            email: 'buyer@example.com',
+          },
+        }),
+      ),
+    );
+    const result = await inspectCustomerSession();
+    expect(result).toMatchObject({ status: 'valid', email: 'buyer@example.com' });
+  });
+
   it('rejects sessions from another actor scope', async () => {
     vi.stubGlobal(
       'fetch',

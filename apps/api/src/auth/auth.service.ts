@@ -1439,13 +1439,15 @@ export class AuthService {
     return credential?.mustChange ?? false;
   }
 
-  /** Returns whether the authenticated identity's email address is verified. */
-  async getEmailVerified(identityId: string): Promise<boolean> {
+  /** Returns the authenticated identity's email address and whether it is verified. */
+  async getEmailStatus(
+    identityId: string,
+  ): Promise<{ email: string | null; emailVerified: boolean }> {
     const identity = await this.prisma.db.identity.findUnique({
       where: { id: identityId },
-      select: { emailVerifiedAt: true },
+      select: { email: true, emailVerifiedAt: true },
     });
-    return identity?.emailVerifiedAt != null;
+    return { email: identity?.email ?? null, emailVerified: identity?.emailVerifiedAt != null };
   }
 
   /**
