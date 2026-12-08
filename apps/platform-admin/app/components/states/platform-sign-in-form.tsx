@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
@@ -46,7 +46,7 @@ function mfaErrorMessage(error: unknown): string {
 }
 
 /** Authenticates a real platform account through the backend IAM boundary. */
-export function PlatformSignInForm({ developmentAction }: { developmentAction?: ReactNode }) {
+export function PlatformSignInForm() {
   const { refreshAuth } = usePlatformAuth();
   const formId = useId();
   const [email, setEmail] = useState('');
@@ -67,6 +67,13 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
       ...previous,
       [field]: result.success ? undefined : result.error.issues[0]?.message,
     }));
+  }
+
+  // Chrome's password manager takes focus for its fingerprint or password prompt
+  // before it fills the fields, so empty fields and blurs to another window wait for submit.
+  function validateOnBlur(field: 'email' | 'password', value: string) {
+    if (!value || !document.hasFocus()) return;
+    validateField(field, value);
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -219,7 +226,7 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
               aria-describedby={fieldErrors.email ? `${formId}-email-error` : undefined}
               disabled={pending}
               value={email}
-              onBlur={() => validateField('email', email)}
+              onBlur={(event) => validateOnBlur('email', event.currentTarget.value)}
               onChange={(event) => {
                 setEmail(event.target.value);
                 setErrorMessage(undefined);
@@ -247,7 +254,7 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
                 aria-describedby={fieldErrors.password ? `${formId}-password-error` : undefined}
                 disabled={pending}
                 value={password}
-                onBlur={() => validateField('password', password)}
+                onBlur={(event) => validateOnBlur('password', event.currentTarget.value)}
                 onChange={(event) => {
                   setPassword(event.target.value);
                   setErrorMessage(undefined);
@@ -289,7 +296,6 @@ export function PlatformSignInForm({ developmentAction }: { developmentAction?: 
             ) : null}
             <span>{pending ? 'Signing in…' : 'Sign in'}</span>
           </AdminButton>
-          {developmentAction}
         </div>
       </FieldGroup>
     </form>
