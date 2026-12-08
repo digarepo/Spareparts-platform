@@ -253,7 +253,10 @@ export default function AuditRoute() {
           >
             <FieldGroup className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-row xl:flex-wrap xl:items-end">
               <FieldSet className="min-w-0 gap-1.5 sm:col-span-2 xl:w-80">
-                <FieldLegend variant="label" className="mb-0 text-xs text-muted-foreground">
+                <FieldLegend
+                  variant="label"
+                  className="mb-1.5 text-xs leading-4! text-muted-foreground"
+                >
                   Time range
                 </FieldLegend>
                 <DateTimeRangePicker

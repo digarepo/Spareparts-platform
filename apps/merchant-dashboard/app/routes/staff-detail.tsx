@@ -422,7 +422,9 @@ export default function StaffDetailRoute() {
             <div className="space-y-4">
               {pendingAction.kind === 'assign-role' ? (
                 <FieldSet className="grid gap-2">
-                  <FieldLegend className="text-xs font-medium">Role to assign</FieldLegend>
+                  <FieldLegend variant="label" className="text-xs font-medium">
+                    Role to assign
+                  </FieldLegend>
                   <div className="grid gap-1 rounded-lg border bg-muted/40 p-3">
                     {unheldRoles.map((role) => (
                       <FieldLabel

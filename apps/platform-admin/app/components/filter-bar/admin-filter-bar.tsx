@@ -271,7 +271,10 @@ export function AdminFilterBar({ search, filters = [], className }: AdminFilterB
               data-slot="admin-filter-bar-date-range"
               key={filter.key}
             >
-              <FieldLegend className="mb-1.5 text-xs font-medium text-muted-foreground">
+              <FieldLegend
+                variant="label"
+                className="mb-1.5 text-xs leading-4! font-medium text-muted-foreground"
+              >
                 {filter.label}
               </FieldLegend>
               <DateRangePicker

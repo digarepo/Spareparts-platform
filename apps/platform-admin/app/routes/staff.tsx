@@ -371,7 +371,9 @@ export default function StaffRoute() {
                 />
               </Field>
               <FieldSet className="grid gap-2">
-                <FieldLegend className="text-xs font-medium">Platform roles</FieldLegend>
+                <FieldLegend variant="label" className="text-xs font-medium">
+                  Platform roles
+                </FieldLegend>
                 {roleOptions.length > 0 ? (
                   <div className="grid gap-1 rounded-lg border bg-muted/40 p-3">
                     {roleOptions.map((role) => (
