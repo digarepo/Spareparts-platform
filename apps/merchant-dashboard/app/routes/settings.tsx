@@ -226,7 +226,9 @@ export default function SettingsRoute() {
         </div>
       ) : null}
       {query.isError && !settings ? (
-        <FieldError>Settings are unavailable. Unverified information is not shown.</FieldError>
+        <div className="rounded-xl border bg-card p-6 text-xs text-destructive" role="alert">
+          Settings are unavailable. Unverified information is not shown.
+        </div>
       ) : null}
       {settings ? (
         <>
