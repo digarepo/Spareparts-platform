@@ -45,6 +45,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * development hosts, customer cookies are host-wide across ports, so
  * enforcing here collaterally broke bearer-client sign-in on the merchant
  * and admin dashboards.
+ *
+ * `/auth/refresh` is exempt only when the body carries a bearer refresh token:
+ * the body token then claims the request and the refresh cookie is never
+ * consulted. A cookie-only refresh exercises cookie authority and keeps the
+ * double-submit check.
  */
 const PRE_AUTH_CSRF_EXEMPT_PATHS = new Set([
   '/auth/register',
@@ -52,12 +57,18 @@ const PRE_AUTH_CSRF_EXEMPT_PATHS = new Set([
   '/auth/login',
   '/auth/mfa/verify',
   '/auth/invite/accept',
-  '/auth/refresh',
   '/auth/password/reset',
   '/auth/password/reset/confirm',
   '/auth/email/verification/resend',
   '/auth/email/verification/confirm',
 ]);
+
+function hasBodyRefreshToken(request: Request): boolean {
+  const body: unknown = request.body;
+  if (typeof body !== 'object' || body === null) return false;
+  const token = (body as { refreshToken?: unknown }).refreshToken;
+  return typeof token === 'string' && token.length > 0;
+}
 
 @Injectable()
 export class CustomerCsrfGuard implements CanActivate {
@@ -70,6 +81,7 @@ export class CustomerCsrfGuard implements CanActivate {
 
     const path = (request.originalUrl ?? request.url ?? '').split('?')[0] ?? '';
     if (PRE_AUTH_CSRF_EXEMPT_PATHS.has(path)) return true;
+    if (path === '/auth/refresh' && hasBodyRefreshToken(request)) return true;
 
     if (!hasCustomerSessionCookies(request)) return true;
 
