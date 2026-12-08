@@ -1,10 +1,13 @@
 import { Link, Outlet, useNavigation } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { ShoppingCart, UserRound } from 'lucide-react';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Button } from '@spareparts/ui/components/ui/button';
 
 import { useCart } from '../lib/cart';
 import { useCustomer } from '../lib/auth/customer-context';
+import { fetchCustomerProfile } from '../lib/customer/customer-client';
+import { queryKeys } from '../lib/query/keys';
 import { signInPathFor } from '../features/account/auth-navigation';
 import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { VehicleSelector } from '../features/fitment/vehicle-selector';
@@ -16,7 +19,15 @@ const actionLinkClass = 'min-h-10 px-3 text-sm sm:min-h-9';
 /** Customer storefront shell with commerce-first navigation, account access, and support footer. */
 export default function StorefrontShell() {
   const { itemCount } = useCart();
-  const { isAuthenticated } = useCustomer();
+  const { isAuthenticated, session } = useCustomer();
+  const profileQuery = useQuery({
+    queryKey: queryKeys.customerProfile(session?.accountId ?? 'me'),
+    enabled: isAuthenticated,
+    queryFn: ({ signal }) => fetchCustomerProfile(signal),
+  });
+  const firstName = profileQuery.data?.profile?.displayName?.trim().split(/\s+/)[0];
+  const accountLabel = isAuthenticated ? firstName || 'Account' : 'Sign in';
+  const accountAriaLabel = isAuthenticated && firstName ? `${firstName}, account` : accountLabel;
   const navigation = useNavigation();
   const footerLinks = STOREFRONT_ROUTE_INVENTORY.filter((route) => route.navigation === 'footer');
 
@@ -46,10 +57,10 @@ export default function StorefrontShell() {
             <Button asChild variant="ghost" className={actionLinkClass}>
               <Link
                 to={isAuthenticated ? ROUTES.account : signInPathFor()}
-                aria-label={isAuthenticated ? 'Account' : 'Sign in'}
+                aria-label={accountAriaLabel}
               >
                 <UserRound className="size-4" aria-hidden />
-                <span className="hidden md:inline">{isAuthenticated ? 'Account' : 'Sign in'}</span>
+                <span className="hidden max-w-32 truncate md:inline">{accountLabel}</span>
               </Link>
             </Button>
             <Button asChild variant="ghost" className={`relative ${actionLinkClass}`}>

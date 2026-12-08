@@ -1,5 +1,5 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { z } from 'zod';
 
@@ -33,7 +33,15 @@ function signInErrorMessage(error: unknown): string {
   return 'We could not sign you in right now. Try again.';
 }
 
-export function CustomerSignInForm({ next }: { next: string }) {
+export function CustomerSignInForm({
+  next,
+  forgotPasswordTo,
+  footer,
+}: {
+  next: string;
+  forgotPasswordTo?: string;
+  footer?: ReactNode;
+}) {
   const { signIn } = useCustomer();
   const navigate = useNavigate();
   const formId = useId();
@@ -75,11 +83,7 @@ export function CustomerSignInForm({ next }: { next: string }) {
   }
 
   return (
-    <form
-      noValidate
-      onSubmit={onSubmit}
-      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
-    >
+    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
       <FieldGroup>
         <Field data-invalid={Boolean(fieldErrors.email)}>
           <FieldLabel htmlFor={`${formId}-email`}>Email</FieldLabel>
@@ -108,7 +112,17 @@ export function CustomerSignInForm({ next }: { next: string }) {
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors.password)}>
-          <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+          <div className="flex items-center gap-3">
+            <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+            {forgotPasswordTo ? (
+              <Link
+                to={forgotPasswordTo}
+                className="ml-auto inline-flex min-h-7 items-center rounded-sm text-xs font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                Forgot password?
+              </Link>
+            ) : null}
+          </div>
           <div className="relative">
             <Input
               ref={passwordRef}
@@ -159,6 +173,7 @@ export function CustomerSignInForm({ next }: { next: string }) {
           ) : null}
           <span>{pending ? 'Signing in…' : 'Sign in'}</span>
         </Button>
+        {footer}
       </FieldGroup>
     </form>
   );

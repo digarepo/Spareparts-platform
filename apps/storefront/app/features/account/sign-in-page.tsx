@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { LoaderCircle } from 'lucide-react';
 
 import { Button } from '@spareparts/ui';
+import { Card, CardContent, CardDescription, CardHeader } from '@spareparts/ui/components/ui/card';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
 import { safeInternalPath, signUpPathFor } from './auth-navigation';
@@ -45,15 +46,7 @@ export function SignInPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 px-4 py-10">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Optional: you can browse and check out as a guest. An account keeps your order history and
-          details.
-        </p>
-      </div>
-
+    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-4 py-10">
       {status === 'unavailable' ? (
         <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-3">
           <p className="text-sm text-foreground">
@@ -85,36 +78,36 @@ export function SignInPage() {
         </p>
       ) : null}
 
-      <CustomerSignInForm next={next} />
+      <Card>
+        <CardHeader className="text-center">
+          <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
+          <CardDescription>Track orders and check out faster with saved details.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CustomerSignInForm
+            next={next}
+            forgotPasswordTo={ROUTES.forgotPassword}
+            footer={
+              <p className="text-center text-sm text-muted-foreground">
+                New to Spareparts?{' '}
+                <Link
+                  to={signUpPathFor(nextParam ?? undefined)}
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Create an account
+                </Link>
+              </p>
+            }
+          />
+        </CardContent>
+      </Card>
 
-      <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
-        <p>
-          <Link
-            to={ROUTES.forgotPassword}
-            className="inline-flex min-h-7 items-center font-medium text-foreground underline underline-offset-4"
-          >
-            Forgot your password?
-          </Link>
-        </p>
-        <p>
-          New here?{' '}
-          <Link
-            to={signUpPathFor(nextParam ?? undefined)}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Create an account
-          </Link>
-        </p>
-        <p>
-          Shopping as a guest?{' '}
-          <Link
-            to={ROUTES.cart}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Continue to your cart
-          </Link>
-        </p>
-      </div>
+      <p className="text-center text-xs text-muted-foreground">
+        An account is optional.{' '}
+        <Link to={ROUTES.cart} className="font-medium text-foreground underline underline-offset-4">
+          Continue to your cart as a guest
+        </Link>
+      </p>
     </div>
   );
 }
