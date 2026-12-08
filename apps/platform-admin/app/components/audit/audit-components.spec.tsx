@@ -47,7 +47,7 @@ describe('audit attribution components', () => {
     const html = renderToStaticMarkup(<AuditOutcomeBadge outcome="failed" />);
 
     expect(html).toContain('Failed');
-    expect(html).toContain('text-destructive');
+    expect(html).toContain('data-variant="destructive"');
   });
 
   it('renders recorded governance-action references in a status confirmation', () => {

@@ -186,7 +186,7 @@ export default function SearchGovernanceRoute() {
                             ? 'Failed'
                             : 'Building'}
                       </Badge>
-                      <Badge variant={index.active ? 'success' : 'secondary'}>
+                      <Badge variant={index.active ? 'success' : 'neutral'}>
                         {index.active ? 'Active' : 'Inactive'}
                       </Badge>
                     </div>

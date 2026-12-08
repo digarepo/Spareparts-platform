@@ -146,7 +146,7 @@ function DependencyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-3 border-b border-border/70 py-1.5 last:border-0">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <Badge variant={healthy ? 'secondary' : 'destructive'}>
+      <Badge variant={healthy ? 'success' : 'destructive'}>
         {healthy ? 'OK' : 'Unavailable'}
       </Badge>
     </div>
@@ -175,7 +175,7 @@ export function PlatformHealthWidget() {
             {staleQueryMessage(query)}
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs text-muted-foreground">Overall readiness</span>
-              <Badge variant={query.data.ok ? 'secondary' : 'destructive'}>
+              <Badge variant={query.data.ok ? 'success' : 'destructive'}>
                 {query.data.ok ? 'Operational' : 'Degraded'}
               </Badge>
             </div>
@@ -395,7 +395,7 @@ export function IncidentsWidget() {
                     {incident.description}
                   </p>
                 </div>
-                <Badge variant={incident.severity === 'degraded' ? 'secondary' : 'destructive'}>
+                <Badge variant={incident.severity === 'degraded' ? 'warning' : 'destructive'}>
                   {incident.severity}
                 </Badge>
               </div>
