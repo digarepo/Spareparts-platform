@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
@@ -126,5 +127,98 @@ describe('TenantDashboardService activation state', () => {
     expect(result.activation.productCount).toBe(1);
     expect(result.activation.publishedProductCount).toBe(0);
     expect(result.activation.setupComplete).toBe(false);
+  });
+});
+
+describe('TenantDashboardService trends', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function trendService(rows: { revenue?: unknown[]; orders?: unknown[]; payments?: unknown[] }) {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce(rows.revenue ?? [])
+      .mockResolvedValueOnce(rows.orders ?? [])
+      .mockResolvedValueOnce(rows.payments ?? []);
+    const prisma = { db: { $queryRaw: queryRaw } } as unknown as PrismaService;
+    return { service: new TenantDashboardService(prisma), queryRaw };
+  }
+
+  it('returns continuous UTC daily series with explicit zero counts', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T10:30:00.000Z'));
+    const { service } = trendService({
+      revenue: [{ date: '2026-12-07', currency: 'ETB', total: 12_500n }],
+      orders: [{ date: '2026-12-07', count: 2n }],
+      payments: [
+        { date: '2026-12-07', status: 'succeeded', count: 2n },
+        { date: '2026-12-07', status: 'failed', count: 1n },
+        { date: '2026-12-08', status: 'expired', count: 1n },
+      ],
+    });
+
+    const result = await service.getTrends({ window: '7d' }, tenantAuth);
+
+    expect(result.window).toBe('7d');
+    expect(result.bucketTimezone).toBe('UTC');
+    expect(result.startDate).toBe('2026-12-02');
+    expect(result.endDate).toBe('2026-12-08');
+    expect(result.ordersDaily).toHaveLength(7);
+    expect(result.ordersDaily.at(-1)).toEqual({ date: '2026-12-08', count: 0 });
+    expect(result.ordersDaily.find((point) => point.date === '2026-12-07')).toEqual({
+      date: '2026-12-07',
+      count: 2,
+    });
+    expect(result.paymentOutcomesDaily.find((point) => point.date === '2026-12-07')).toEqual({
+      date: '2026-12-07',
+      succeededCount: 2,
+      failedCount: 1,
+    });
+    expect(result.paymentOutcomesDaily.find((point) => point.date === '2026-12-08')).toEqual({
+      date: '2026-12-08',
+      succeededCount: 0,
+      failedCount: 1,
+    });
+    expect(result.revenueDaily).toHaveLength(7);
+    expect(result.revenueDaily.find((point) => point.date === '2026-12-07')).toEqual({
+      date: '2026-12-07',
+      currency: 'ETB',
+      amountMinor: '12500',
+    });
+    expect(result.revenueDaily.find((point) => point.date === '2026-12-02')).toEqual({
+      date: '2026-12-02',
+      currency: 'ETB',
+      amountMinor: '0',
+    });
+  });
+
+  it('keeps multi-currency revenue series separate instead of summing currencies', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T10:30:00.000Z'));
+    const { service } = trendService({
+      revenue: [
+        { date: '2026-12-07', currency: 'ETB', total: 12_500n },
+        { date: '2026-12-07', currency: 'USD', total: 10_00n },
+      ],
+    });
+
+    const result = await service.getTrends({ window: '7d' }, tenantAuth);
+
+    expect(result.revenueDaily).toHaveLength(14);
+    expect(new Set(result.revenueDaily.map((point) => point.currency))).toEqual(
+      new Set(['ETB', 'USD']),
+    );
+  });
+
+  it('rejects unbounded trend windows and non-tenant contexts', async () => {
+    const { service } = trendService({});
+
+    await expect(service.getTrends({ window: '1y' }, tenantAuth)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      service.getTrends({ window: '7d' }, { ...tenantAuth, scope: 'platform' } as AuthContext),
+    ).rejects.toThrow('Tenant dashboard requires a tenant context');
   });
 });

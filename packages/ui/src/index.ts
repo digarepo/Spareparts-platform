@@ -2,6 +2,7 @@ export { cn } from './lib/utils';
 export * from './hooks/use-mobile';
 export { Button, buttonVariants } from './components/ui/button';
 export * from './components/ui/card';
+export * from './components/ui/chart';
 export * from './components/ui/badge';
 export * from './components/ui/input';
 export * from './components/ui/checkbox';

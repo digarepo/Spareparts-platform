@@ -110,3 +110,61 @@ export const TenantDashboardResponseSchema = z.object({
   payments: TenantDashboardPaymentsSchema,
 });
 export type TenantDashboardResponse = z.infer<typeof TenantDashboardResponseSchema>;
+
+/** Bounded trend windows supported by the tenant dashboard aggregation boundary. */
+export const TenantDashboardTrendsWindowSchema = z.enum(['7d', '30d', '90d']);
+export type TenantDashboardTrendsWindow = z.infer<typeof TenantDashboardTrendsWindowSchema>;
+
+/** Query-string contract for tenant dashboard trend aggregation. */
+export const TenantDashboardTrendsQuerySchema = z
+  .object({ window: TenantDashboardTrendsWindowSchema.default('30d') })
+  .strict();
+export type TenantDashboardTrendsQuery = z.infer<typeof TenantDashboardTrendsQuerySchema>;
+
+const utcCalendarDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** One successful-sales total for one UTC calendar date and one currency. */
+export const TenantDashboardRevenueTrendPointSchema = z.object({
+  date: utcCalendarDateSchema,
+  currency: z.string().length(3),
+  amountMinor: z.string().regex(/^\d+$/),
+});
+export type TenantDashboardRevenueTrendPoint = z.infer<
+  typeof TenantDashboardRevenueTrendPointSchema
+>;
+
+/** One daily order-count point. Zero counts are explicit so charts do not invent missing days. */
+export const TenantDashboardOrderTrendPointSchema = z.object({
+  date: utcCalendarDateSchema,
+  count: z.number().int().nonnegative().safe(),
+});
+export type TenantDashboardOrderTrendPoint = z.infer<typeof TenantDashboardOrderTrendPointSchema>;
+
+/** One daily payment-outcome point. Zero counts are explicit so charts do not invent missing days. */
+export const TenantDashboardPaymentTrendPointSchema = z.object({
+  date: utcCalendarDateSchema,
+  succeededCount: z.number().int().nonnegative().safe(),
+  failedCount: z.number().int().nonnegative().safe(),
+});
+export type TenantDashboardPaymentTrendPoint = z.infer<
+  typeof TenantDashboardPaymentTrendPointSchema
+>;
+
+/**
+ * Server-computed tenant dashboard trend series.
+ *
+ * @remarks Dates are UTC calendar dates because tenant-local reporting timezones
+ * are not yet part of tenant settings. The explicit timezone field prevents the
+ * client from presenting the buckets as tenant-local time by accident.
+ */
+export const TenantDashboardTrendsResponseSchema = z.object({
+  generatedAt: z.iso.datetime(),
+  window: TenantDashboardTrendsWindowSchema,
+  bucketTimezone: z.literal('UTC'),
+  startDate: utcCalendarDateSchema,
+  endDate: utcCalendarDateSchema,
+  revenueDaily: z.array(TenantDashboardRevenueTrendPointSchema).max(1_800),
+  ordersDaily: z.array(TenantDashboardOrderTrendPointSchema).max(90),
+  paymentOutcomesDaily: z.array(TenantDashboardPaymentTrendPointSchema).max(90),
+});
+export type TenantDashboardTrendsResponse = z.infer<typeof TenantDashboardTrendsResponseSchema>;

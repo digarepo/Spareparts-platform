@@ -1,9 +1,29 @@
-import { Injectable } from '@nestjs/common';
-import { TenantDashboardResponseSchema } from '@spareparts/contracts';
-import type { TenantDashboardResponse } from '@spareparts/contracts';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  TenantDashboardResponseSchema,
+  TenantDashboardTrendsQuerySchema,
+  TenantDashboardTrendsResponseSchema,
+} from '@spareparts/contracts';
+import type {
+  TenantDashboardResponse,
+  TenantDashboardTrendsResponse,
+  TenantDashboardTrendsWindow,
+} from '@spareparts/contracts';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const TREND_WINDOW_DAYS: Record<TenantDashboardTrendsWindow, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+};
+
+function utcDateString(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * Computes the tenant dashboard snapshot server-side for exactly one tenant.
@@ -90,13 +110,13 @@ export class TenantDashboardService {
       }),
       this.prisma.db.$queryRaw<Array<{ currency: string; bucket: string; total: bigint }>>`
         SELECT s.currency,
-               CASE WHEN s.created_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
+               CASE WHEN p.updated_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
                SUM(s.amount_minor) AS total
         FROM payment_session_splits s
         JOIN payment_sessions p ON p.id = s.payment_session_id
         WHERE s.tenant_id = ${tenantId}
           AND p.status = 'succeeded'
-          AND s.created_at >= ${sevenDaysAgo}
+          AND p.updated_at >= ${sevenDaysAgo}
         GROUP BY s.currency, bucket
       `,
       this.prisma.db.$queryRaw<Array<{ status: string; count: bigint }>>`
@@ -104,7 +124,7 @@ export class TenantDashboardService {
         FROM payment_sessions p
         JOIN payment_session_splits s ON s.payment_session_id = p.id
         WHERE s.tenant_id = ${tenantId}
-          AND p.created_at >= ${sevenDaysAgo}
+          AND p.updated_at >= ${sevenDaysAgo}
         GROUP BY p.status
       `,
     ]);
@@ -231,6 +251,120 @@ export class TenantDashboardService {
         failedLast7dCount: failedLast7d,
         successRateLast7d: attemptedLast7d > 0 ? succeededLast7d / attemptedLast7d : null,
       },
+    });
+  }
+
+  /**
+   * Aggregates bounded daily trend series for one tenant.
+   *
+   * @remarks Dates use UTC calendar boundaries because tenant-local reporting
+   * timezones are not yet part of tenant settings. Missing days are returned as
+   * explicit zero points; the client never interpolates or fabricates activity.
+   * Revenue remains separated by currency.
+   *
+   * @param input - Raw query-string input carrying the bounded trend window.
+   * @param auth - Verified tenant authentication context.
+   * @returns The contract-validated dashboard trend response.
+   */
+  async getTrends(input: unknown, auth: AuthContext): Promise<TenantDashboardTrendsResponse> {
+    if (auth.scope !== 'tenant' || !auth.tenantId) {
+      throw new Error('Tenant dashboard requires a tenant context');
+    }
+    const parsed = TenantDashboardTrendsQuerySchema.safeParse(input ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException('Invalid dashboard trend window');
+    }
+
+    const tenantId = auth.tenantId;
+    const now = new Date();
+    const endOfToday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    const dayCount = TREND_WINDOW_DAYS[parsed.data.window];
+    const start = new Date(endOfToday.getTime() - (dayCount - 1) * DAY_MS);
+    const endExclusive = new Date(endOfToday.getTime() + DAY_MS);
+    const dates = Array.from({ length: dayCount }, (_, index) =>
+      utcDateString(new Date(start.getTime() + index * DAY_MS)),
+    );
+
+    const [revenueRows, orderRows, paymentOutcomeRows] = await Promise.all([
+      this.prisma.db.$queryRaw<Array<{ date: string; currency: string; total: bigint }>>`
+        SELECT TO_CHAR(p.updated_at::date, 'YYYY-MM-DD') AS date,
+               s.currency,
+               SUM(s.amount_minor) AS total
+        FROM payment_session_splits s
+        JOIN payment_sessions p ON p.id = s.payment_session_id
+        WHERE s.tenant_id = ${tenantId}
+          AND p.status = 'succeeded'
+          AND p.updated_at >= ${start}
+          AND p.updated_at < ${endExclusive}
+        GROUP BY p.updated_at::date, s.currency
+        ORDER BY p.updated_at::date ASC, s.currency ASC
+      `,
+      this.prisma.db.$queryRaw<Array<{ date: string; count: bigint }>>`
+        SELECT TO_CHAR(o.created_at::date, 'YYYY-MM-DD') AS date,
+               COUNT(*) AS count
+        FROM orders o
+        WHERE o.tenant_id = ${tenantId}
+          AND o.created_at >= ${start}
+          AND o.created_at < ${endExclusive}
+        GROUP BY o.created_at::date
+        ORDER BY o.created_at::date ASC
+      `,
+      this.prisma.db.$queryRaw<Array<{ date: string; status: string; count: bigint }>>`
+        SELECT TO_CHAR(p.updated_at::date, 'YYYY-MM-DD') AS date,
+               p.status,
+               COUNT(DISTINCT p.id) AS count
+        FROM payment_sessions p
+        JOIN payment_session_splits s ON s.payment_session_id = p.id
+        WHERE s.tenant_id = ${tenantId}
+          AND p.updated_at >= ${start}
+          AND p.updated_at < ${endExclusive}
+        GROUP BY p.updated_at::date, p.status
+        ORDER BY p.updated_at::date ASC, p.status ASC
+      `,
+    ]);
+
+    const revenueByDateAndCurrency = new Map<string, bigint>();
+    const currencies = new Set<string>();
+    for (const row of revenueRows) {
+      currencies.add(row.currency);
+      revenueByDateAndCurrency.set(`${row.date}:${row.currency}`, row.total);
+    }
+    const revenueDaily = dates.flatMap((date) =>
+      [...currencies].sort().map((currency) => ({
+        date,
+        currency,
+        amountMinor: (revenueByDateAndCurrency.get(`${date}:${currency}`) ?? BigInt(0)).toString(),
+      })),
+    );
+
+    const orderCounts = new Map(orderRows.map((row) => [row.date, Number(row.count)]));
+    const ordersDaily = dates.map((date) => ({ date, count: orderCounts.get(date) ?? 0 }));
+
+    const paymentCounts = new Map<string, { succeededCount: number; failedCount: number }>();
+    for (const row of paymentOutcomeRows) {
+      const current = paymentCounts.get(row.date) ?? { succeededCount: 0, failedCount: 0 };
+      if (row.status === 'succeeded') current.succeededCount += Number(row.count);
+      if (row.status === 'failed' || row.status === 'expired') {
+        current.failedCount += Number(row.count);
+      }
+      paymentCounts.set(row.date, current);
+    }
+    const paymentOutcomesDaily = dates.map((date) => ({
+      date,
+      ...(paymentCounts.get(date) ?? { succeededCount: 0, failedCount: 0 }),
+    }));
+
+    return TenantDashboardTrendsResponseSchema.parse({
+      generatedAt: now.toISOString(),
+      window: parsed.data.window,
+      bucketTimezone: 'UTC',
+      startDate: dates[0],
+      endDate: dates.at(-1),
+      revenueDaily,
+      ordersDaily,
+      paymentOutcomesDaily,
     });
   }
 }

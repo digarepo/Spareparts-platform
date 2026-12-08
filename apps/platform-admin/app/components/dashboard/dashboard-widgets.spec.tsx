@@ -3,11 +3,14 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  paymentsReliabilityQueryOptions,
   platformHealthSummaryQueryOptions,
   searchHealthSummaryQueryOptions,
+  tenantStatusCountsQueryOptions,
 } from '../../lib/dashboard';
 import { createAdminQueryClient } from '../../lib/query/query-client';
 import DashboardRoute from '../../routes/dashboard';
@@ -23,6 +26,53 @@ import {
 
 const roots: Root[] = [];
 
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+
+const tenantMetrics = {
+  generatedAt: '2026-12-08T10:00:00.000Z',
+  bucketTimezone: 'UTC' as const,
+  total: 5,
+  byStatus: [
+    { status: 'active' as const, count: 3 },
+    { status: 'pending' as const, count: 2 },
+  ],
+  createdLast30d: Array.from({ length: 30 }, (_, index) => ({
+    date: `2026-11-${String(index + 1).padStart(2, '0')}`,
+    count: index === 28 ? 2 : 0,
+  })),
+};
+
+const paymentMetrics = {
+  generatedAt: '2026-12-08T10:00:00.000Z',
+  window: '7d' as const,
+  payments: {
+    total: 7,
+    byStatus: [
+      { status: 'succeeded' as const, count: 4 },
+      { status: 'failed' as const, count: 2 },
+      { status: 'processing' as const, count: 1 },
+    ],
+    byProvider: [
+      { provider: 'chapa', count: 5 },
+      { provider: 'stripe', count: 2 },
+    ],
+  },
+  succeededByCurrency: [{ currency: 'ETB' as const, count: 4, amount: '1250.00' }],
+  providerEvents: {
+    total: 9,
+    byProcessingStatus: [
+      { status: 'processed' as const, count: 8 },
+      { status: 'failed' as const, count: 1 },
+    ],
+  },
+};
+
 afterEach(async () => {
   for (const root of roots.splice(0)) {
     await act(async () => root.unmount());
@@ -37,7 +87,11 @@ async function renderWithClient(ui: React.ReactElement, client = createAdminQuer
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+    root.render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+      </MemoryRouter>,
+    );
   });
   await act(async () => undefined);
   return container;
@@ -117,20 +171,37 @@ describe('platform dashboard widgets', () => {
     expect(container.textContent).toContain('elasticsearch_unavailable');
   });
 
-  it('renders explicit backend-capability empty states for tenant and payment aggregates', async () => {
-    const tenantContainer = await renderWithClient(<TenantStatusWidget />);
-    const paymentsContainer = await renderWithClient(<PaymentsReliabilityWidget />);
-    await act(async () => {
-      await vi.waitFor(() => {
-        expect(tenantContainer.textContent).toContain('Backend capability unavailable');
-        expect(paymentsContainer.textContent).toContain('Backend capability unavailable');
-      });
-    });
+  it('renders aggregate tenant lifecycle and creation visualizations without tenant identifiers', async () => {
+    const client = createAdminQueryClient();
+    client.setQueryData(tenantStatusCountsQueryOptions().queryKey, tenantMetrics);
 
-    expect(tenantContainer.textContent).toContain('Backend capability unavailable');
-    expect(tenantContainer.textContent).toContain('Tenant lifecycle status');
-    expect(paymentsContainer.textContent).toContain('Backend capability unavailable');
-    expect(paymentsContainer.textContent).toContain('Privacy-safe aggregated payment reliability');
+    const container = await renderWithClient(<TenantStatusWidget />, client);
+
+    expect(container.textContent).toContain('Tenant lifecycle');
+    expect(container.textContent).toContain('Total tenants');
+    expect(container.textContent).toContain('5');
+    expect(container.textContent).toContain('Active:');
+    expect(container.textContent).toContain('Pending:');
+    expect(container.textContent).toContain('Created in the last 30 days');
+    expect(container.textContent).not.toContain('tenant_');
+  });
+
+  it('renders aggregate payment status, provider, event, and currency visualizations', async () => {
+    const client = createAdminQueryClient();
+    client.setQueryData(paymentsReliabilityQueryOptions('7d').queryKey, paymentMetrics);
+
+    const container = await renderWithClient(<PaymentsReliabilityWidget />, client);
+
+    expect(container.textContent).toContain('Payments reliability');
+    expect(container.textContent).toContain('24 hours');
+    expect(container.textContent).toContain('Payment status distribution');
+    expect(container.textContent).toContain('Succeeded:');
+    expect(container.textContent).toContain('Provider distribution');
+    expect(container.textContent).toContain('Chapa:');
+    expect(container.textContent).toContain('Provider-event processing');
+    expect(container.textContent).toContain('Processed:');
+    expect(container.textContent).toContain('ETB 1,250.00');
+    expect(container.textContent).not.toContain('customer');
   });
 
   it('derives current degraded-dependency incidents only from verified signals', async () => {
@@ -161,6 +232,8 @@ describe('platform dashboard widgets', () => {
       indexes: [],
       warnings: [],
     });
+    client.setQueryData(tenantStatusCountsQueryOptions().queryKey, tenantMetrics);
+    client.setQueryData(paymentsReliabilityQueryOptions('7d').queryKey, paymentMetrics);
 
     const container = await renderWithClient(<DashboardRoute />, client);
 
@@ -168,7 +241,7 @@ describe('platform dashboard widgets', () => {
     expect(container.textContent).toContain('Operational posture');
     expect(container.textContent).toContain('Platform oversight');
     expect(container.textContent).toContain('Platform health');
-    expect(container.textContent).toContain('Tenant status');
+    expect(container.textContent).toContain('Tenant lifecycle');
     expect(container.textContent).toContain('Payments reliability');
     expect(container.textContent).toContain('No search indexes reported');
     expect(container.textContent).toContain('read-only and platform-scoped');

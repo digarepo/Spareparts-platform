@@ -7,6 +7,7 @@ import {
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListQuerySchema,
   AdminTenantListResponseSchema,
+  AdminTenantMetricsResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
   AdminTenantStatusUpdateResponseSchema,
 } from './tenants';
@@ -64,6 +65,47 @@ describe('admin tenant contracts', () => {
         pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
       }).success,
     ).toBe(true);
+  });
+
+  it('validates aggregate tenant metrics without tenant identifiers', () => {
+    expect(
+      AdminTenantMetricsResponseSchema.safeParse({
+        generatedAt: '2026-12-08T10:00:00.000Z',
+        bucketTimezone: 'UTC',
+        total: 4,
+        byStatus: [
+          { status: 'active', count: 2 },
+          { status: 'pending', count: 1 },
+          { status: 'suspended', count: 1 },
+        ],
+        createdLast30d: [
+          { date: '2026-12-07', count: 0 },
+          { date: '2026-12-08', count: 2 },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects unknown tenant statuses and negative aggregate counts', () => {
+    const base = {
+      generatedAt: '2026-12-08T10:00:00.000Z',
+      bucketTimezone: 'UTC',
+      total: 1,
+      createdLast30d: [],
+    };
+
+    expect(
+      AdminTenantMetricsResponseSchema.safeParse({
+        ...base,
+        byStatus: [{ status: 'deleted', count: 1 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      AdminTenantMetricsResponseSchema.safeParse({
+        ...base,
+        byStatus: [{ status: 'active', count: -1 }],
+      }).success,
+    ).toBe(false);
   });
 
   it('bounds tenant detail path identifiers', () => {
