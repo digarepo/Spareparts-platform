@@ -45,7 +45,7 @@ export function CheckoutContactForm({
       ? 'Enter a valid email address.'
       : undefined;
   return (
-    <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <FieldSet className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <FieldLegend className="text-sm font-semibold text-foreground">Contact</FieldLegend>
       <p className="text-xs text-muted-foreground">We'll use this to reach you about your order.</p>
       <div className="grid gap-3 sm:grid-cols-2">

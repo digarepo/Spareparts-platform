@@ -106,12 +106,17 @@ export default function StorefrontShell() {
           <nav aria-label="Account" className="space-y-2 text-sm">
             <p className="font-medium text-foreground">Account</p>
             <div className="grid gap-2 text-muted-foreground">
-              <Link to={ROUTES.account} className="py-1 hover:text-foreground">
-                Sign in
+              <Link
+                to={isAuthenticated ? ROUTES.account : signInPathFor()}
+                className="py-1 hover:text-foreground"
+              >
+                {isAuthenticated ? 'Account' : 'Sign in'}
               </Link>
-              <Link to={ROUTES.signUp} className="py-1 hover:text-foreground">
-                Create account
-              </Link>
+              {!isAuthenticated && (
+                <Link to={ROUTES.signUp} className="py-1 hover:text-foreground">
+                  Create account
+                </Link>
+              )}
               <Link to={ROUTES.orders} className="py-1 hover:text-foreground">
                 Orders
               </Link>

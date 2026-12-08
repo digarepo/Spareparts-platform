@@ -49,7 +49,11 @@ export function CheckoutReview({
                       <p className="truncate text-xs text-muted-foreground">{line.variantName}</p>
                     </div>
                   </div>
-                  <PriceDisplay amount={line.observedUnitPrice * line.quantity} muted />
+                  <PriceDisplay
+                    amount={line.observedUnitPrice * line.quantity}
+                    muted
+                    className="shrink-0"
+                  />
                 </li>
               ))}
             </ul>
@@ -66,11 +70,11 @@ export function CheckoutReview({
           <span>Subtotal</span>
           <PriceDisplay amount={subtotal} muted />
         </p>
-        <p className="flex justify-between text-sm text-muted-foreground">
+        <p className="flex justify-between gap-3 text-sm text-muted-foreground">
           <span>Taxes and delivery</span>
-          <span>Calculated before order placement</span>
+          <span className="text-right">Calculated before order placement</span>
         </p>
-        <p className="flex justify-between border-t border-border pt-2 text-base font-semibold text-foreground">
+        <p className="flex justify-between gap-3 border-t border-border pt-2 text-base font-semibold text-foreground">
           <span>Total before tax and delivery</span>
           <PriceDisplay amount={subtotal} />
         </p>

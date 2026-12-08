@@ -22,7 +22,7 @@ export function PriceDisplay({
   return (
     <span
       className={cn(
-        'font-semibold tabular-nums',
+        'font-semibold whitespace-nowrap tabular-nums',
         muted && 'font-normal text-muted-foreground',
         strikethrough && 'text-muted-foreground line-through',
         className,
