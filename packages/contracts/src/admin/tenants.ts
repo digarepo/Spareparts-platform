@@ -77,6 +77,38 @@ export const AdminTenantListResponseSchema = z.object({
 });
 export type AdminTenantListResponse = z.infer<typeof AdminTenantListResponseSchema>;
 
+const utcCalendarDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Aggregate tenant count for one lifecycle status. */
+export const AdminTenantStatusCountSchema = z.object({
+  status: AdminTenantStatusSchema,
+  count: z.number().int().nonnegative().safe(),
+});
+export type AdminTenantStatusCount = z.infer<typeof AdminTenantStatusCountSchema>;
+
+/** One UTC calendar-day tenant-creation count. Zero counts are explicit. */
+export const AdminTenantCreationTrendPointSchema = z.object({
+  date: utcCalendarDateSchema,
+  count: z.number().int().nonnegative().safe(),
+});
+export type AdminTenantCreationTrendPoint = z.infer<typeof AdminTenantCreationTrendPointSchema>;
+
+/**
+ * Privacy-safe platform tenant aggregate metrics.
+ *
+ * @remarks Counts expose no tenant rows, customer data, business records, or
+ * identifiers. Creation trend buckets use UTC calendar dates and are bounded to
+ * thirty days so the payload remains small and operationally scoped.
+ */
+export const AdminTenantMetricsResponseSchema = z.object({
+  generatedAt: z.iso.datetime(),
+  bucketTimezone: z.literal('UTC'),
+  total: z.number().int().nonnegative().safe(),
+  byStatus: z.array(AdminTenantStatusCountSchema).max(4),
+  createdLast30d: z.array(AdminTenantCreationTrendPointSchema).max(30),
+});
+export type AdminTenantMetricsResponse = z.infer<typeof AdminTenantMetricsResponseSchema>;
+
 /** Aggregate count value, or `null` when that specific platform-safe count is unavailable. */
 export const AdminTenantAggregateCountSchema = z.number().int().nonnegative().nullable();
 
@@ -159,7 +191,12 @@ export const AdminTenantStatusUpdateResponseSchema = z.object({
   tenant: AdminTenantListItemSchema.extend({ updatedAt: z.iso.datetime() }),
   audit: z.object({
     id: ULIDSchema,
-    action: z.enum(['suspend_tenant', 'reinstate_tenant', 'approve_tenant_onboarding', 'reject_tenant_onboarding']),
+    action: z.enum([
+      'suspend_tenant',
+      'reinstate_tenant',
+      'approve_tenant_onboarding',
+      'reject_tenant_onboarding',
+    ]),
     correlationId: CorrelationIdSchema,
     occurredAt: z.iso.datetime(),
   }),

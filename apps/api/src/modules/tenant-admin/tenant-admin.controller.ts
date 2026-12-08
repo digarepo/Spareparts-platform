@@ -46,6 +46,18 @@ export class TenantAdminController {
   }
 
   /**
+   * Returns privacy-safe aggregate tenant lifecycle and creation metrics.
+   *
+   * @param request - HTTP request carrying the verified platform context.
+   * @returns Aggregate counts only; no tenant identifiers or rows.
+   */
+  @Get('metrics')
+  @Scopes('platform')
+  async getTenantMetrics(@Req() request: Request & { auth?: AuthContext }) {
+    return await this.service.getTenantMetrics(requirePlatformAuth(request));
+  }
+
+  /**
    * Returns one redacted tenant detail envelope with aggregate-only operational counts.
    *
    * @param tenantId - Tenant identifier path parameter.

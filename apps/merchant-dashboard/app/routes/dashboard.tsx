@@ -11,15 +11,8 @@
  *   figures are never extrapolated or fabricated.
  */
 
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardList,
-  CreditCard,
-  Loader2,
-  Package,
-  Truck,
-} from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ClipboardList, Loader2, Package, RefreshCw } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 
@@ -32,11 +25,12 @@ import {
   MerchantButton,
 } from '../components/page';
 import { ActivationChecklist } from '../components/dashboard/activation-checklist';
+import { MerchantDashboardVisualizations } from '../components/dashboard/dashboard-visualizations';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
-import { formatMoney } from '../lib/format';
 import { useMerchantDashboardQuery, type MerchantDashboardResponse } from '../lib/dashboard';
 import { useMerchantSettingsQuery } from '../lib/settings';
+import { merchantQueryKeys } from '../lib/query/keys';
 
 /**
  * Provides document metadata for the dashboard route.
@@ -49,23 +43,6 @@ export function meta(_: Route.MetaArgs) {
     { title: 'Dashboard · Spareparts merchant' },
     { name: 'description', content: 'Store overview and operational snapshot.' },
   ];
-}
-
-function minorToDecimal(amountMinor: string): string {
-  const value = BigInt(amountMinor);
-  const whole = value / BigInt(100);
-  const fraction = value % BigInt(100);
-  return `${whole}.${fraction.toString().padStart(2, '0')}`;
-}
-
-function formatCurrencyAmounts(
-  amounts: readonly { currency: string; amountMinor: string }[],
-): string {
-  if (amounts.length === 0) return '';
-  return amounts
-    .map((entry) => formatMoney(minorToDecimal(entry.amountMinor), entry.currency) ?? '')
-    .filter(Boolean)
-    .join(' · ');
 }
 
 interface WidgetFrameProps {
@@ -118,14 +95,8 @@ function BigNumber({ value, label }: { value: number; label: string }) {
 }
 
 function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
-  const { orders, revenue, inventory, fulfillment, payments } = data;
-
-  const revenueTodayText = formatCurrencyAmounts(revenue.today);
-  const revenueWeekText = formatCurrencyAmounts(revenue.last7d);
+  const { orders, inventory, fulfillment } = data;
   const hasOrderActivity = orders.totalCount > 0;
-  const paymentsRate =
-    payments.successRateLast7d !== null ? Math.round(payments.successRateLast7d * 100) : null;
-
   return (
     <div className="grid gap-4">
       {/* Attention-needed row: what requires merchant action right now. */}
@@ -212,75 +183,7 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
         </WidgetFrame>
       </div>
 
-      {/* Pulse row: how the business is performing. */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <WidgetFrame
-          title="Revenue"
-          period="today"
-          icon={<CreditCard aria-hidden="true" className="size-4 text-muted-foreground" />}
-        >
-          {revenueTodayText ? (
-            <span className="text-2xl font-semibold tabular-nums">{revenueTodayText}</span>
-          ) : (
-            <p className="text-xs text-muted-foreground">No completed sales yet today.</p>
-          )}
-          <p className="mt-1 text-xs text-muted-foreground">
-            {revenueWeekText
-              ? `${revenueWeekText} over the last 7 days.`
-              : 'No sales in the last 7 days.'}
-          </p>
-        </WidgetFrame>
-
-        <WidgetFrame
-          title="Payment outcomes"
-          period="last 7 days"
-          icon={
-            paymentsRate !== null && paymentsRate < 90 ? (
-              <AlertTriangle aria-hidden="true" className="size-4 text-status-warning" />
-            ) : (
-              <CheckCircle2 aria-hidden="true" className="size-4 text-muted-foreground" />
-            )
-          }
-        >
-          {paymentsRate === null ? (
-            <p className="text-xs text-muted-foreground">
-              No payment attempts yet. Success and failure rates appear once customers pay.
-            </p>
-          ) : (
-            <>
-              <span className="text-2xl font-semibold tabular-nums">{paymentsRate}%</span>
-              <span className="ml-1.5 text-xs text-muted-foreground">success rate</span>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {payments.succeededLast7dCount} succeeded
-                {payments.failedLast7dCount > 0 ? `, ${payments.failedLast7dCount} failed` : ''}.
-              </p>
-            </>
-          )}
-        </WidgetFrame>
-
-        <WidgetFrame
-          title="Shipments"
-          period="right now"
-          icon={<Truck aria-hidden="true" className="size-4 text-muted-foreground" />}
-        >
-          {orders.inTransitCount > 0 ? (
-            <>
-              <BigNumber value={orders.inTransitCount} label="in transit" />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {orders.deliveredLast7dCount > 0
-                  ? `${orders.deliveredLast7dCount} delivered in the last 7 days.`
-                  : 'On the way to customers.'}
-              </p>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {orders.deliveredLast7dCount > 0
-                ? `${orders.deliveredLast7dCount} delivered in the last 7 days. Nothing currently in transit.`
-                : 'Nothing in transit. Shipped orders track here until delivery.'}
-            </p>
-          )}
-        </WidgetFrame>
-      </div>
+      <MerchantDashboardVisualizations data={data} />
     </div>
   );
 }
@@ -291,6 +194,7 @@ function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
  * @returns The action-first widget grid with explicit operational states.
  */
 export default function DashboardRoute() {
+  const queryClient = useQueryClient();
   const settingsQuery = useMerchantSettingsQuery();
   const lifecycleStatus = settingsQuery.data?.status;
   const operationsLocked = lifecycleStatus !== undefined && lifecycleStatus !== 'active';
@@ -316,11 +220,16 @@ export default function DashboardRoute() {
           <MerchantButton
             type="button"
             variant="outline"
-            size="sm"
-            onClick={() => void dashboardQuery.refetch()}
+            onClick={() =>
+              void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() })
+            }
             disabled={dashboardQuery.isFetching}
           >
-            Refresh
+            <RefreshCw
+              aria-hidden="true"
+              className={dashboardQuery.isFetching ? 'animate-spin' : undefined}
+            />
+            {dashboardQuery.isFetching ? 'Refreshing…' : 'Refresh'}
           </MerchantButton>
         }
       />
@@ -387,7 +296,9 @@ export default function DashboardRoute() {
             variant="outline"
             size="sm"
             className="mt-4"
-            onClick={() => void dashboardQuery.refetch()}
+            onClick={() =>
+              void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() })
+            }
           >
             Retry
           </MerchantButton>

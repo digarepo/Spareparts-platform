@@ -9,13 +9,21 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { TenantDashboardResponseSchema } from '@spareparts/contracts/tenant';
+import {
+  TenantDashboardResponseSchema,
+  TenantDashboardTrendsResponseSchema,
+  type TenantDashboardTrendsWindow,
+} from '@spareparts/contracts/tenant';
 
 import { apiClient } from '../api';
 import { merchantQueryKeys } from '../query/keys';
 import { MERCHANT_QUERY_STALE_TIME } from '../query/query-client';
 
-export type { TenantDashboardResponse as MerchantDashboardResponse } from '@spareparts/contracts/tenant';
+export type {
+  TenantDashboardResponse as MerchantDashboardResponse,
+  TenantDashboardTrendsResponse as MerchantDashboardTrendsResponse,
+  TenantDashboardTrendsWindow as MerchantDashboardTrendsWindow,
+} from '@spareparts/contracts/tenant';
 
 /** Validated dashboard snapshot envelope. */
 export const merchantDashboardResponseSchema = TenantDashboardResponseSchema;
@@ -45,4 +53,41 @@ export function merchantDashboardQueryOptions(options?: { enabled?: boolean }) {
  */
 export function useMerchantDashboardQuery(options?: { enabled?: boolean }) {
   return useQuery(merchantDashboardQueryOptions(options));
+}
+
+/**
+ * Creates query options for bounded tenant dashboard trend series.
+ *
+ * @param window - Bounded server-side aggregation window.
+ * @param options - Query enablement options.
+ * @returns TanStack Query options for validated trend data.
+ */
+export function merchantDashboardTrendsQueryOptions(
+  window: TenantDashboardTrendsWindow,
+  options?: { enabled?: boolean },
+) {
+  return {
+    queryKey: [...merchantQueryKeys.dashboard(), 'trends', window],
+    queryFn: () =>
+      apiClient.get(`/tenant/dashboard/trends?${new URLSearchParams({ window })}`, {
+        schema: TenantDashboardTrendsResponseSchema,
+        auth: 'required',
+      }),
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+    enabled: options?.enabled ?? true,
+  };
+}
+
+/**
+ * Subscribes to bounded tenant dashboard trend series.
+ *
+ * @param window - Bounded server-side aggregation window.
+ * @param options - Query enablement options.
+ * @returns TanStack Query result for the dashboard trends.
+ */
+export function useMerchantDashboardTrendsQuery(
+  window: TenantDashboardTrendsWindow,
+  options?: { enabled?: boolean },
+) {
+  return useQuery(merchantDashboardTrendsQueryOptions(window, options));
 }

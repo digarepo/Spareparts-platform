@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TenantAdminService } from './tenant-admin.service';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -13,6 +13,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const createGovernanceFlag = vi.fn();
   const deleteGovernanceFlag = vi.fn();
   const updateTenant = vi.fn();
+  const tenantGroupBy = vi.fn().mockResolvedValue([]);
   const createGovernanceEvent = vi.fn();
   const findManyGovernanceEvents = vi.fn().mockResolvedValue([]);
   const findAccountRole = vi.fn().mockResolvedValue({ id: 'account-role' });
@@ -23,7 +24,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const searchConfigurationCount = vi.fn().mockResolvedValue(0);
   const findManyAccountRoles = vi.fn().mockResolvedValue([]);
   const modelDelegates = {
-    tenant: { findMany, count, findUnique, update: updateTenant },
+    tenant: { findMany, count, findUnique, update: updateTenant, groupBy: tenantGroupBy },
     tenantGovernanceEvent: {
       create: createGovernanceEvent,
       findMany: findManyGovernanceEvents,
@@ -42,6 +43,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
     searchRelevanceConfig: { count: searchConfigurationCount },
   };
   const executeRaw = vi.fn().mockResolvedValue(0);
+  const queryRaw = vi.fn().mockResolvedValue([]);
   const transaction = vi
     .fn()
     .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
@@ -50,7 +52,7 @@ function serviceWith(rows: unknown[], total = rows.length) {
   const mailService = { send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt-1' }) };
   const service = new TenantAdminService(
     {
-      db: { ...modelDelegates, $transaction: transaction },
+      db: { ...modelDelegates, $transaction: transaction, $queryRaw: queryRaw },
     } as unknown as PrismaService,
     mailService as never,
   );
@@ -76,6 +78,8 @@ function serviceWith(rows: unknown[], total = rows.length) {
     findAccountRole,
     transaction,
     executeRaw,
+    queryRaw,
+    tenantGroupBy,
   };
 }
 
@@ -676,7 +680,14 @@ describe('TenantAdminService', () => {
   });
 
   it('notifies tenant owners by email after an approval commits', async () => {
-    const { service, findUnique, updateTenant, createGovernanceEvent, mailService, findManyAccountRoles } = serviceWith([]);
+    const {
+      service,
+      findUnique,
+      updateTenant,
+      createGovernanceEvent,
+      mailService,
+      findManyAccountRoles,
+    } = serviceWith([]);
     findUnique.mockResolvedValue({
       id: 'tenant_1',
       name: 'New Merchant',
@@ -747,8 +758,14 @@ describe('TenantAdminService', () => {
   });
 
   it('records a licensing verification decision atomically with durable audit evidence', async () => {
-    const { service, findUnique, updateTenant, createGovernanceEvent, findAccountRole, transaction } =
-      serviceWith([]);
+    const {
+      service,
+      findUnique,
+      updateTenant,
+      createGovernanceEvent,
+      findAccountRole,
+      transaction,
+    } = serviceWith([]);
     findUnique.mockResolvedValue({
       id: 'tenant_1',
       verificationStatus: 'unverified',
@@ -833,5 +850,51 @@ describe('TenantAdminService', () => {
     await expect(
       service.listTenants({ created_from: '2026-11-20', created_to: '2026-11-10' }),
     ).rejects.toThrow();
+  });
+});
+
+describe('TenantAdminService aggregate metrics', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const platformAuth = {
+    accountId: 'platform-account',
+    identityId: 'platform-identity',
+    scope: 'platform',
+  } as const;
+
+  it('returns lifecycle distribution and continuous creation trend without tenant identifiers', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T10:30:00.000Z'));
+    const { service, tenantGroupBy, queryRaw } = serviceWith([]);
+    tenantGroupBy.mockResolvedValue([
+      { status: 'active', _count: { _all: 2 } },
+      { status: 'pending', _count: { _all: 1 } },
+    ]);
+    queryRaw.mockResolvedValue([{ date: '2026-12-07', count: 2n }]);
+
+    const result = await service.getTenantMetrics(platformAuth);
+
+    expect(result.total).toBe(3);
+    expect(result.byStatus).toEqual([
+      { status: 'active', count: 2 },
+      { status: 'pending', count: 1 },
+    ]);
+    expect(result.createdLast30d).toHaveLength(30);
+    expect(result.createdLast30d[0]).toEqual({ date: '2026-11-09', count: 0 });
+    expect(result.createdLast30d.find((point) => point.date === '2026-12-07')).toEqual({
+      date: '2026-12-07',
+      count: 2,
+    });
+    expect(result.createdLast30d.at(-1)).toEqual({ date: '2026-12-08', count: 0 });
+    expect(JSON.stringify(result)).not.toContain('tenant_');
+  });
+
+  it('requires the platform tenant read permission', async () => {
+    const { service, findAccountRole } = serviceWith([]);
+    findAccountRole.mockResolvedValue(null);
+
+    await expect(service.getTenantMetrics(platformAuth)).rejects.toThrow('view:tenants');
   });
 });

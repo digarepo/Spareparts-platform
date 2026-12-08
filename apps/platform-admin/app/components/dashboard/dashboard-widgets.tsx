@@ -8,6 +8,19 @@
  */
 
 import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
+import {
   Activity,
   Building2,
   CreditCard,
@@ -16,8 +29,15 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@spareparts/ui/components/ui/chart';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { cn } from '@spareparts/ui/lib/utils';
@@ -30,6 +50,8 @@ import {
 } from '../../lib/dashboard';
 import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
+import { formatDate, formatMoney } from '../../lib/format';
+import { AdminButton } from '../page/admin-button';
 import { AdminCard } from '../page/admin-card';
 import { AdminLastRefreshed } from '../page/admin-last-refreshed';
 
@@ -146,9 +168,186 @@ function DependencyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-3 border-b border-border/70 py-1.5 last:border-0">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <Badge variant={healthy ? 'success' : 'destructive'}>
-        {healthy ? 'OK' : 'Unavailable'}
-      </Badge>
+      <Badge variant={healthy ? 'success' : 'destructive'}>{healthy ? 'OK' : 'Unavailable'}</Badge>
+    </div>
+  );
+}
+
+function DrilldownLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <AdminButton asChild variant="link" size="sm" className="h-auto min-h-11 px-0 sm:min-h-7">
+      <Link to={to}>{children}</Link>
+    </AdminButton>
+  );
+}
+
+interface DistributionRow {
+  key: string;
+  label: string;
+  count: number;
+}
+
+function chartLabel(value: string): string {
+  return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function CompactDistributionChart({
+  rows,
+  color,
+  emptyMessage,
+}: {
+  rows: DistributionRow[];
+  color: string;
+  emptyMessage: string;
+}) {
+  const config = { count: { label: 'Count', color } } satisfies ChartConfig;
+  const visibleRows = rows.filter((row) => row.count > 0);
+
+  if (visibleRows.length === 0) {
+    return <WidgetMessage title="No activity" description={emptyMessage} />;
+  }
+
+  return (
+    <>
+      <ChartContainer config={config} className="h-36 w-full">
+        <BarChart
+          accessibilityLayer
+          data={visibleRows}
+          layout="vertical"
+          margin={{ left: 4, right: 8, top: 2, bottom: 2 }}
+        >
+          <XAxis type="number" hide allowDecimals={false} />
+          <YAxis
+            type="category"
+            dataKey="label"
+            width={96}
+            tickLine={false}
+            axisLine={false}
+            tick={{ fontSize: 11 }}
+          />
+          <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+          <Bar dataKey="count" name="Count" fill="var(--color-count)" radius={[0, 4, 4, 0]} />
+        </BarChart>
+      </ChartContainer>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {visibleRows.map((row) => (
+          <li key={row.key}>
+            {row.label}:{' '}
+            <span className="font-medium text-foreground tabular-nums">{row.count}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function formatUtcAxisDate(date: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(`${date}T00:00:00.000Z`));
+}
+
+function TenantCreationChart({ points }: { points: Array<{ date: string; count: number }> }) {
+  const config = { count: { label: 'New tenants', color: 'var(--chart-2)' } } satisfies ChartConfig;
+  const total = points.reduce((sum, point) => sum + point.count, 0);
+
+  return (
+    <div>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <p className="text-xs font-medium text-muted-foreground">Created in the last 30 days</p>
+        <p className="text-sm font-semibold tabular-nums">{total}</p>
+      </div>
+      <ChartContainer config={config} className="h-36 w-full">
+        <AreaChart accessibilityLayer data={points} margin={{ left: 0, right: 6 }}>
+          <defs>
+            <linearGradient id="tenant-creation" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="var(--color-count)" stopOpacity={0.34} />
+              <stop offset="95%" stopColor="var(--color-count)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={formatUtcAxisDate}
+            tickLine={false}
+            axisLine={false}
+            minTickGap={36}
+          />
+          <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={24} />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                labelFormatter={(label) => formatDate(String(label)) ?? String(label)}
+              />
+            }
+          />
+          <Area
+            dataKey="count"
+            name="New tenants"
+            type="monotone"
+            stroke="var(--color-count)"
+            fill="url(#tenant-creation)"
+            strokeWidth={2}
+          />
+        </AreaChart>
+      </ChartContainer>
+      <p className="sr-only">
+        Tenant creation trend totals {total} across the displayed thirty UTC calendar days.
+      </p>
+    </div>
+  );
+}
+
+const PAYMENT_STATUS_CHART_CONFIG = {
+  succeeded: { label: 'Succeeded', color: 'var(--status-success)' },
+  processing: { label: 'Processing', color: 'var(--chart-2)' },
+  pending: { label: 'Pending', color: 'var(--chart-3)' },
+  authorized: { label: 'Authorized', color: 'var(--chart-4)' },
+  held: { label: 'Held', color: 'var(--chart-5)' },
+  failed: { label: 'Failed', color: 'var(--destructive)' },
+  expired: { label: 'Expired', color: 'var(--chart-2)' },
+  cancelled: { label: 'Cancelled', color: 'var(--chart-3)' },
+  refunded: { label: 'Refunded', color: 'var(--chart-4)' },
+} satisfies ChartConfig;
+
+function PaymentStatusDonut({ rows }: { rows: DistributionRow[] }) {
+  const visibleRows = rows.filter((row) => row.count > 0);
+  const total = visibleRows.reduce((sum, row) => sum + row.count, 0);
+
+  if (total === 0) {
+    return (
+      <WidgetMessage
+        title="No payments"
+        description="No payment records are included in this aggregate window."
+      />
+    );
+  }
+
+  return (
+    <div className="relative">
+      <ChartContainer config={PAYMENT_STATUS_CHART_CONFIG} className="mx-auto h-40 max-w-56">
+        <PieChart accessibilityLayer>
+          <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+          <Pie
+            data={visibleRows}
+            dataKey="count"
+            nameKey="label"
+            innerRadius="66%"
+            outerRadius="94%"
+            strokeWidth={1}
+          >
+            {visibleRows.map((row) => (
+              <Cell key={row.key} fill={`var(--color-${row.key})`} />
+            ))}
+          </Pie>
+        </PieChart>
+      </ChartContainer>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-xl font-semibold tabular-nums">{total}</span>
+        <span className="text-xs text-muted-foreground">payments</span>
+      </div>
     </div>
   );
 }
@@ -190,57 +389,170 @@ export function PlatformHealthWidget() {
 }
 
 /**
- * Renders the explicit tenant-status capability boundary without fabricating counts.
+ * Renders privacy-safe platform tenant lifecycle distribution and creation trends.
  *
- * @returns A dashboard widget explaining missing backend capability when no safe contract exists.
+ * @returns A dashboard widget backed by aggregate-only tenant metrics.
  */
 export function TenantStatusWidget() {
   const query = useTenantStatusCountsQuery();
   const state = queryMessage(query);
+  const statusOrder = ['active', 'pending', 'suspended', 'rejected'];
+  const counts = new Map<string, number>(
+    query.data?.byStatus.map((row) => [row.status, row.count]) ?? [],
+  );
+  const lifecycleRows = statusOrder.map((status) => ({
+    key: status,
+    label: chartLabel(status),
+    count: counts.get(status) ?? 0,
+  }));
 
   return (
     <DashboardWidgetCard
-      title="Tenant status"
-      description="Platform tenant lifecycle distribution."
+      title="Tenant lifecycle"
+      description="Aggregate tenant distribution and thirty-day creation trend."
       icon={<Building2 className="size-3.5" aria-hidden="true" />}
+      refreshedAt={query.dataUpdatedAt}
     >
-      {state ?? (
-        <WidgetMessage
-          title="Backend capability unavailable"
-          description={
-            query.data?.reason ??
-            'Tenant lifecycle status counts are not currently exposed through a platform-safe aggregate backend contract.'
-          }
-        />
-      )}
+      {state ??
+        (query.data ? (
+          <div className="space-y-4">
+            {staleQueryMessage(query)}
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-xs text-muted-foreground">Total tenants</span>
+              <span className="text-xl font-semibold tabular-nums">{query.data.total}</span>
+            </div>
+            <CompactDistributionChart
+              rows={lifecycleRows}
+              color="var(--chart-1)"
+              emptyMessage="No tenant lifecycle rows are included in the aggregate response."
+            />
+            <TenantCreationChart points={query.data.createdLast30d} />
+            <div>
+              <DrilldownLink to="/tenants">Review tenant directory</DrilldownLink>
+            </div>
+          </div>
+        ) : null)}
     </DashboardWidgetCard>
   );
 }
 
 /**
- * Renders the explicit privacy-safe payments-reliability capability boundary.
+ * Renders privacy-safe aggregate payment status, provider, volume, and webhook posture.
  *
- * @returns A dashboard widget explaining missing backend capability when no safe aggregate exists.
+ * @returns A dashboard widget backed by bounded payment metrics.
  */
 export function PaymentsReliabilityWidget() {
-  const query = usePaymentsReliabilityQuery();
+  const [windowOption, setWindowOption] = useState<'24h' | '7d' | '30d'>('7d');
+  const query = usePaymentsReliabilityQuery(windowOption);
   const state = queryMessage(query);
+  const statusRows =
+    query.data?.payments.byStatus.map((row) => ({
+      key: row.status,
+      label: chartLabel(row.status),
+      count: row.count,
+    })) ?? [];
+  const providerRows =
+    query.data?.payments.byProvider.map((row) => ({
+      key: row.provider,
+      label: chartLabel(row.provider),
+      count: row.count,
+    })) ?? [];
+  const eventRows =
+    query.data?.providerEvents.byProcessingStatus.map((row) => ({
+      key: row.status,
+      label: chartLabel(row.status),
+      count: row.count,
+    })) ?? [];
 
   return (
     <DashboardWidgetCard
       title="Payments reliability"
-      description="Aggregated privacy-safe payment posture."
+      description="Aggregate payment outcomes, providers, volume, and provider-event processing."
       icon={<CreditCard className="size-3.5" aria-hidden="true" />}
+      refreshedAt={query.dataUpdatedAt}
     >
-      {state ?? (
-        <WidgetMessage
-          title="Backend capability unavailable"
-          description={
-            query.data?.reason ??
-            'Privacy-safe aggregated payment reliability metrics are not currently exposed.'
-          }
-        />
-      )}
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Payment metrics window">
+        {(['24h', '7d', '30d'] as const).map((option) => (
+          <AdminButton
+            key={option}
+            type="button"
+            size="sm"
+            variant={windowOption === option ? 'secondary' : 'outline'}
+            aria-pressed={windowOption === option}
+            onClick={() => setWindowOption(option)}
+          >
+            {option === '24h' ? '24 hours' : option === '7d' ? '7 days' : '30 days'}
+          </AdminButton>
+        ))}
+      </div>
+      {state ??
+        (query.data ? (
+          <div className="space-y-4">
+            {staleQueryMessage(query)}
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Payment status distribution
+              </p>
+              <PaymentStatusDonut rows={statusRows} />
+              <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                {statusRows
+                  .filter((row) => row.count > 0)
+                  .map((row) => (
+                    <li key={row.key}>
+                      {row.label}:{' '}
+                      <span className="font-medium text-foreground tabular-nums">{row.count}</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Provider distribution
+              </p>
+              <CompactDistributionChart
+                rows={providerRows}
+                color="var(--chart-2)"
+                emptyMessage="No provider payment activity is included in this window."
+              />
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Provider-event processing
+              </p>
+              <CompactDistributionChart
+                rows={eventRows}
+                color="var(--chart-4)"
+                emptyMessage="No provider events are included in this window."
+              />
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Succeeded volume by currency
+              </p>
+              {query.data.succeededByCurrency.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No succeeded payment volume in this window.
+                </p>
+              ) : (
+                <ul className="space-y-1 text-xs">
+                  {query.data.succeededByCurrency.map((row) => (
+                    <li key={row.currency} className="flex items-baseline justify-between gap-3">
+                      <span className="text-muted-foreground">
+                        {row.currency} ({row.count} payments)
+                      </span>
+                      <span className="font-medium tabular-nums">
+                        {formatMoney(row.amount, row.currency)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <DrilldownLink to="/payments">Review payment observability</DrilldownLink>
+            </div>
+          </div>
+        ) : null)}
     </DashboardWidgetCard>
   );
 }

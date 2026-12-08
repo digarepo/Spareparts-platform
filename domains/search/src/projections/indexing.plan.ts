@@ -3,6 +3,7 @@ import type { SearchIndexingDocument } from '../service/search-service.port';
 export const SEARCH_PROJECTION_TRIGGERS = Object.freeze([
   'product_published',
   'product_unpublished',
+  'product_deleted',
   'catalog_updated',
   'taxonomy_changed',
   'governed_reindex',

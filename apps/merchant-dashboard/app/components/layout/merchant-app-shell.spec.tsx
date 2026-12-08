@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SidebarProvider } from '@spareparts/ui/components/ui/sidebar';
@@ -45,7 +46,13 @@ function renderWithRouter(node: React.ReactNode, route = '/') {
   roots.push(root);
 
   act(() => {
-    root.render(<MemoryRouter initialEntries={[route]}>{node}</MemoryRouter>);
+    root.render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <MemoryRouter initialEntries={[route]}>{node}</MemoryRouter>
+      </QueryClientProvider>,
+    );
   });
 
   return { container, root };
@@ -126,7 +133,8 @@ describe('MerchantAppShell', () => {
     const shellHeader = container.querySelector('header');
     expect(shellHeader).not.toBeNull();
     expect(main?.contains(shellHeader)).toBe(false);
-    expect(container.querySelector('[data-slot="sidebar-inset"]')).toBe(main);
+    expect(main?.parentElement?.className).toContain('peer-data-[variant=inset]');
+    expect(main?.parentElement?.contains(shellHeader)).toBe(true);
     expect(container.querySelector('a[href="#merchant-main-content"]')?.textContent).toContain(
       'Skip to main content',
     );

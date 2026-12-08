@@ -11,17 +11,18 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { Store } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 
 import {
   Sidebar,
   SidebarContent,
   SidebarHeader,
-  SidebarInset,
   SidebarProvider,
   useSidebar,
 } from '@spareparts/ui/components/ui/sidebar';
 
 import { useMerchantAuth, type MerchantAuthState } from '../../lib/auth';
+import { merchantSettingsQueryOptions } from '../../lib/settings';
 import { MerchantShellHeader } from './merchant-shell-header';
 import { MerchantSidebarNav } from './merchant-sidebar-nav';
 import { TenantScopeBadge } from './tenant-scope-badge';
@@ -53,7 +54,7 @@ function emptyNavigationMessageFor(state: MerchantAuthState): string {
   return 'No accessible store areas.';
 }
 
-function MerchantSidebarBrand() {
+function MerchantSidebarBrand({ storeName }: { storeName?: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   return (
@@ -68,9 +69,11 @@ function MerchantSidebarBrand() {
         <Store aria-hidden="true" className="size-4" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-xs font-semibold">Spareparts</span>
+        <span className="block truncate text-xs font-semibold" title={storeName}>
+          {storeName ?? 'Spareparts'}
+        </span>
         <span className="block truncate text-[0.625rem] text-muted-foreground">
-          Merchant workspace
+          {storeName ? 'Spareparts merchant' : 'Merchant workspace'}
         </span>
       </span>
     </Link>
@@ -94,6 +97,10 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
   const permissions = permissionsForShell(state);
   const isNavigationLoading = state.status === 'loading';
   const navigationEmptyMessage = emptyNavigationMessageFor(state);
+  const settingsQuery = useQuery({
+    ...merchantSettingsQueryOptions(),
+    enabled: permissions?.includes('view:settings') ?? false,
+  });
 
   return (
     <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
@@ -105,12 +112,12 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
       </a>
       <Sidebar
         collapsible="offcanvas"
+        variant="inset"
         mobileTitle="Merchant administration navigation"
         mobileDescription="Navigate store operational areas."
-        className="border-r border-sidebar-border"
       >
         <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
-          <MerchantSidebarBrand />
+          <MerchantSidebarBrand storeName={settingsQuery.data?.name} />
           <div className="space-y-2 pt-2 lg:hidden">
             <p className="text-xs text-muted-foreground">Navigate store operational areas.</p>
             <TenantScopeBadge />
@@ -125,11 +132,15 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
         </SidebarContent>
       </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">
         <MerchantShellHeader />
-        <SidebarInset id="merchant-main-content" tabIndex={-1} className="min-w-0 outline-none">
+        <main
+          id="merchant-main-content"
+          tabIndex={-1}
+          className="flex min-w-0 flex-1 flex-col outline-none"
+        >
           {children}
-        </SidebarInset>
+        </main>
       </div>
     </SidebarProvider>
   );

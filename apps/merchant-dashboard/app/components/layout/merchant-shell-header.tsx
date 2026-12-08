@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { SidebarTrigger } from '@spareparts/ui/components/ui/sidebar';
+import { ThemeToggle } from '@spareparts/ui/components/theme-toggle';
 
 import { isAdminDevPreviewUser, useMerchantAuth } from '../../lib/auth';
 import { MerchantUserMenu } from './merchant-user-menu';
@@ -25,7 +26,7 @@ export function MerchantShellHeader() {
   const isPreviewUser = state.status === 'authenticated' && isAdminDevPreviewUser(state.user);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
+    <header className="sticky top-0 z-40 border-b lg:rounded-t-xl border-border bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
       <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <SidebarTrigger aria-label="Toggle navigation" className="size-11 sm:size-8" />
 
@@ -50,6 +51,7 @@ export function MerchantShellHeader() {
             </Badge>
           ) : null}
           <TenantScopeBadge />
+          <ThemeToggle className="size-11 sm:size-8" />
           <MerchantUserMenu />
         </div>
       </div>

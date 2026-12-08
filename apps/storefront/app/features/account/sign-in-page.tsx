@@ -46,7 +46,7 @@ export function SignInPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-4 py-10">
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-10">
       {status === 'unavailable' ? (
         <div role="alert" className="rounded-lg border border-warning/50 bg-warning/10 p-3">
           <p className="text-sm text-foreground">
@@ -88,7 +88,7 @@ export function SignInPage() {
             next={next}
             forgotPasswordTo={ROUTES.forgotPassword}
             footer={
-              <p className="text-center text-sm text-muted-foreground">
+              <p className="text-center text-xs text-muted-foreground">
                 New to Spareparts?{' '}
                 <Link
                   to={signUpPathFor(nextParam ?? undefined)}

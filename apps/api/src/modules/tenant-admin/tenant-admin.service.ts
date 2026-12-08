@@ -13,6 +13,7 @@ import {
   AdminTenantGovernanceFlagUpdateRequestSchema,
   AdminTenantGovernanceFlagUpdateResponseSchema,
   AdminTenantListResponseSchema,
+  AdminTenantMetricsResponseSchema,
   AdminTenantStatusUpdateRequestSchema,
   AdminTenantVerificationUpdateRequestSchema,
   AdminTenantVerificationUpdateResponseSchema,
@@ -21,6 +22,7 @@ import {
   type AdminTenantDetailResponse,
   type AdminTenantGovernanceFlagUpdateResponse,
   type AdminTenantListResponse,
+  type AdminTenantMetricsResponse,
   type AdminTenantStatusUpdateResponse,
 } from '@spareparts/contracts/admin';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
@@ -46,6 +48,8 @@ function normalizeQueryInput(input: unknown): Record<string, unknown> {
 function utcStartOfDate(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function utcExclusiveEndOfDate(value: string): Date {
   const date = utcStartOfDate(value);
@@ -142,6 +146,64 @@ export class TenantAdminService {
         total,
         totalPages: Math.ceil(total / query.page_size),
       },
+    });
+  }
+
+  /**
+   * Returns privacy-safe aggregate tenant lifecycle and creation metrics.
+   *
+   * @remarks The response contains aggregate counts only. No tenant identifiers,
+   * tenant names, customer data, or business records are projected. Creation
+   * buckets are continuous UTC calendar days with explicit zero counts.
+   *
+   * @param auth - Verified platform authentication context.
+   * @returns Contract-validated platform tenant metrics.
+   */
+  async getTenantMetrics(auth: AuthContext): Promise<AdminTenantMetricsResponse> {
+    if (auth.scope !== 'platform') {
+      throw new ForbiddenException('Platform tenant metrics require a platform context');
+    }
+    await this.requireTenantReadPermission(auth.accountId);
+
+    const now = new Date();
+    const endOfToday = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    const start = new Date(endOfToday.getTime() - 29 * DAY_MS);
+    const endExclusive = new Date(endOfToday.getTime() + DAY_MS);
+
+    const [statusGroups, creationRows] = await Promise.all([
+      this.prisma.db.tenant.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+        orderBy: { status: 'asc' },
+      }),
+      this.prisma.db.$queryRaw<Array<{ date: string; count: bigint }>>`
+        SELECT TO_CHAR("createdAt"::date, 'YYYY-MM-DD') AS date,
+               COUNT(*) AS count
+        FROM "Tenant"
+        WHERE "createdAt" >= ${start}
+          AND "createdAt" < ${endExclusive}
+        GROUP BY "createdAt"::date
+        ORDER BY "createdAt"::date ASC
+      `,
+    ]);
+
+    const creationCounts = new Map(creationRows.map((row) => [row.date, Number(row.count)]));
+    const createdLast30d = Array.from({ length: 30 }, (_, index) => {
+      const date = new Date(start.getTime() + index * DAY_MS).toISOString().slice(0, 10);
+      return { date, count: creationCounts.get(date) ?? 0 };
+    });
+
+    return AdminTenantMetricsResponseSchema.parse({
+      generatedAt: now.toISOString(),
+      bucketTimezone: 'UTC',
+      total: statusGroups.reduce((sum, group) => sum + group._count._all, 0),
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
+      createdLast30d,
     });
   }
 

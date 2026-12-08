@@ -3,12 +3,18 @@
  *
  * @remarks
  * - **Scope:** platform-admin dashboard data access.
- * - **Authority:** backend health/search contracts plus explicit client-side capability registry.
- * - **Invariants:** dashboard queries are read-only, unavailable backend capabilities are explicit, and no tenant/payment operational data is fabricated.
+ * - **Authority:** backend health/search/tenant/payment contracts.
+ * - **Invariants:** dashboard queries are read-only, responses are aggregate-only and no tenant/payment operational record details are exposed.
  */
 
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
+
+import {
+  AdminPaymentMetricsResponseSchema,
+  AdminTenantMetricsResponseSchema,
+  type AdminPaymentMetricsWindow,
+} from '@spareparts/contracts/admin';
 
 import { apiClient } from '../api';
 import { adminQueryKeys } from '../query/keys';
@@ -46,25 +52,6 @@ export const adminSearchHealthSchema = z.object({
 export type AdminPlatformHealth = z.infer<typeof adminPlatformHealthSchema>;
 export type AdminSearchHealth = z.infer<typeof adminSearchHealthSchema>;
 
-/** Explicit client-side availability status for a dashboard capability. */
-export interface AdminDashboardCapabilityStatus {
-  /** Whether a backend contract currently exists for the capability. */
-  available: false;
-  /** Safe explanation of the missing backend capability. */
-  reason: string;
-}
-
-function capabilityStatus(reason: string): AdminDashboardCapabilityStatus {
-  return { available: false, reason };
-}
-
-const tenantStatusCapability = capabilityStatus(
-  'Tenant lifecycle status counts are not currently exposed through a platform-safe aggregate backend contract.',
-);
-const paymentsReliabilityCapability = capabilityStatus(
-  'Privacy-safe aggregated payment reliability metrics are not currently exposed through a platform backend contract.',
-);
-
 /**
  * Creates query options for the public platform readiness summary.
  *
@@ -101,28 +88,37 @@ export function searchHealthSummaryQueryOptions() {
 }
 
 /**
- * Creates query options representing the explicit tenant-status capability boundary.
+ * Creates query options for privacy-safe tenant lifecycle aggregate metrics.
  *
- * @returns TanStack Query options for the tenant capability status.
+ * @returns TanStack Query options for aggregate tenant metrics.
  */
 export function tenantStatusCountsQueryOptions() {
   return {
-    queryKey: [...adminQueryKeys.dashboard(), 'tenant-status-capability'] as const,
-    queryFn: async () => tenantStatusCapability,
-    staleTime: Number.POSITIVE_INFINITY,
+    queryKey: [...adminQueryKeys.dashboard(), 'tenant-metrics'] as const,
+    queryFn: () =>
+      apiClient.get('/admin/tenants/metrics', {
+        schema: AdminTenantMetricsResponseSchema,
+        auth: 'required',
+      }),
+    staleTime: ADMIN_QUERY_STALE_TIME.dashboard,
   };
 }
 
 /**
- * Creates query options representing the explicit payments-reliability capability boundary.
+ * Creates query options for privacy-safe aggregate payment metrics.
  *
- * @returns TanStack Query options for the payments capability status.
+ * @param window - Bounded server-side aggregation window.
+ * @returns TanStack Query options for aggregate payment metrics.
  */
-export function paymentsReliabilityQueryOptions() {
+export function paymentsReliabilityQueryOptions(window: AdminPaymentMetricsWindow = '7d') {
   return {
-    queryKey: [...adminQueryKeys.dashboard(), 'payments-reliability-capability'] as const,
-    queryFn: async () => paymentsReliabilityCapability,
-    staleTime: Number.POSITIVE_INFINITY,
+    queryKey: [...adminQueryKeys.dashboard(), 'payment-metrics', window] as const,
+    queryFn: () =>
+      apiClient.get(`/admin/payments/metrics?${new URLSearchParams({ window })}`, {
+        schema: AdminPaymentMetricsResponseSchema,
+        auth: 'required',
+      }),
+    staleTime: ADMIN_QUERY_STALE_TIME.dashboard,
   };
 }
 
@@ -158,6 +154,6 @@ export function useTenantStatusCountsQuery() {
  *
  * @returns The payments capability query result.
  */
-export function usePaymentsReliabilityQuery() {
-  return useQuery(paymentsReliabilityQueryOptions());
+export function usePaymentsReliabilityQuery(window: AdminPaymentMetricsWindow = '7d') {
+  return useQuery(paymentsReliabilityQueryOptions(window));
 }

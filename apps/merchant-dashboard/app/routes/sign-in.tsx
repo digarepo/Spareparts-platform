@@ -63,7 +63,7 @@ export default function SignInRoute() {
 
   return (
     <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
-      <div className="flex w-full max-w-sm flex-col gap-6">
+      <div className="flex w-full max-w-md flex-col gap-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
             <LockKeyhole aria-hidden="true" className="size-5" />
@@ -77,20 +77,23 @@ export default function SignInRoute() {
             <CardDescription>Use your staff account to continue.</CardDescription>
           </CardHeader>
           <CardContent>
-            <MerchantSignInForm />
+            <MerchantSignInForm
+              footer={
+                <p className="text-center text-xs text-muted-foreground">
+                  New merchant?{' '}
+                  <Link
+                    to="/register"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Register your store
+                  </Link>
+                </p>
+              }
+            />
           </CardContent>
         </Card>
         <p className="text-center text-xs leading-5 text-muted-foreground">
           Store staff only. Sign-in activity is recorded for security.
-        </p>
-        <p className="text-center text-xs leading-5 text-muted-foreground">
-          New merchant?{' '}
-          <Link
-            to="/register"
-            className="font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Register your store
-          </Link>
         </p>
       </div>
     </main>

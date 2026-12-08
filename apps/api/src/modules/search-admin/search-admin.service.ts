@@ -27,6 +27,7 @@ import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.module';
 import { Inject } from '@nestjs/common';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { SearchRelevanceConfigService } from '../search/search-relevance-config.service';
+import { SearchProjectionSyncService } from './search-projection-sync.service';
 
 type SearchInfraConfig = ReturnType<typeof validateSearchInfrastructureConfig>;
 
@@ -38,6 +39,7 @@ export class SearchAdminService {
     @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
     private readonly relevanceConfig: SearchRelevanceConfigService,
     private readonly authService: AuthService,
+    private readonly projectionSync: SearchProjectionSyncService,
   ) {}
 
   private async requirePermission(auth: AuthContext, action: 'view' | 'act') {
@@ -164,6 +166,7 @@ export class SearchAdminService {
     const parsed = SearchReindexRequestSchema.parse(input);
     if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
 
+    const reindexStartedAt = new Date();
     const started = await this.startReindexMetadata(auth, requestContext, parsed);
     const physicalIndexName = `${this.config.productAlias}-v${started.version}`;
     try {
@@ -183,6 +186,7 @@ export class SearchAdminService {
         auth,
         requestContext,
         parsed.reason,
+        reindexStartedAt,
       );
       this.relevanceConfig.invalidate();
       return {
@@ -435,11 +439,19 @@ export class SearchAdminService {
     auth: AuthContext,
     requestContext: RequestContext,
     reason: string,
+    reindexStartedAt: Date,
   ): Promise<string> {
     const auditReference = generateULID();
     await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
       const before = await tx.searchIndexMetadata.findUnique({ where: { id: metadataId } });
+      // Outbox rows enqueued before the build started are superseded: the
+      // fresh projection already reflects their mutations. Rows enqueued
+      // during the build must survive so the next sync pass reprojects
+      // them into the newly active index.
+      await tx.searchProjectionQueue.deleteMany({
+        where: { enqueuedAt: { lt: reindexStartedAt } },
+      });
       await tx.searchIndexMetadata.updateMany({
         where: { indexName: this.config.productAlias, active: true, id: { not: metadataId } },
         data: { active: false },
@@ -517,47 +529,7 @@ export class SearchAdminService {
       systemType: 'admin',
       reason: 'project approved catalog discovery fields into search index',
     };
-    return await AuthContextManager.withContext(context, async () => {
-      const products = await this.prisma.db.product.findMany({
-        include: {
-          variants: true,
-          taxonomy: { include: { taxonomy: true } },
-          // Domain AO: declared fitment edges project into discovery with
-          // the vehicle span embedded so year coverage is computable at
-          // indexing time. Only explicit declarations are read; nothing is
-          // inferred from taxonomy, text, or behavior.
-          fitmentEdges: { include: { vehicle: true } },
-        },
-        orderBy: { id: 'asc' },
-      });
-      return products.map((product) => ({
-        id: product.id,
-        tenantId: product.tenantId,
-        slug: product.slug,
-        name: product.name,
-        status: product.status as 'draft' | 'published' | 'inactive',
-        description: product.description,
-        publishedAt: product.publishedAt,
-        updatedAt: product.updatedAt,
-        taxonomy: product.taxonomy.map((entry) => ({
-          taxonomyId: entry.taxonomyId,
-          taxonomy: entry.taxonomy ? { id: entry.taxonomy.id, label: entry.taxonomy.label } : null,
-        })),
-        variants: product.variants.map((variant) => ({
-          sku: variant.sku,
-          name: variant.name,
-          description: variant.description,
-          attributes: variant.attributes,
-        })),
-        fitment: product.fitmentEdges.map((edge) => ({
-          vehicleId: edge.vehicleId,
-          kind: edge.kind as 'fit' | 'exclusion',
-          yearStart: edge.yearStart,
-          yearEnd: edge.yearEnd,
-          vehicle: { yearStart: edge.vehicle.yearStart, yearEnd: edge.vehicle.yearEnd },
-        })),
-      }));
-    });
+    return await AuthContextManager.withContext(context, () => this.projectionSync.loadFacts());
   }
 }
 

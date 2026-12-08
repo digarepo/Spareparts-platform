@@ -16,7 +16,6 @@ import {
   Sidebar,
   SidebarContent,
   SidebarHeader,
-  SidebarInset,
   SidebarProvider,
   useSidebar,
 } from '@spareparts/ui/components/ui/sidebar';
@@ -103,9 +102,9 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
       </a>
       <Sidebar
         collapsible="offcanvas"
+        variant="inset"
         mobileTitle="Platform administration navigation"
         mobileDescription="Navigate platform-scope operational areas."
-        className="border-r border-sidebar-border"
       >
         <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
           <AdminSidebarBrand />
@@ -125,11 +124,15 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
         </SidebarContent>
       </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">
         <AdminShellHeader />
-        <SidebarInset id="admin-main-content" tabIndex={-1} className="min-w-0 outline-none">
+        <main
+          id="admin-main-content"
+          tabIndex={-1}
+          className="flex min-w-0 flex-1 flex-col outline-none"
+        >
           {children}
-        </SidebarInset>
+        </main>
       </div>
     </SidebarProvider>
   );

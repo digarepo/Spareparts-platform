@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { LoaderCircle } from 'lucide-react';
 
 import { Button } from '@spareparts/ui/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@spareparts/ui/components/ui/card';
 import { useCustomer } from '../../lib/auth/customer-context';
 import { ROUTES } from '../../shell/nav';
 import { safeInternalPath, signInPathFor } from './auth-navigation';
@@ -35,14 +36,7 @@ export function SignUpPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-sm flex-col gap-4 py-10">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Create your account</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Keep order history and checkout details. Guest checkout remains available.
-        </p>
-      </div>
-
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-10">
       {status === 'unavailable' ? (
         <p
           role="alert"
@@ -52,28 +46,37 @@ export function SignUpPage() {
         </p>
       ) : null}
 
-      <CustomerSignUpForm next={next} />
+      <Card>
+        <CardHeader className="text-center">
+          <h1 className="text-xl font-semibold text-foreground">Create your account</h1>
+          <CardDescription>
+            Keep your order history and checkout details in one place.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CustomerSignUpForm
+            next={next}
+            footer={
+              <p className="text-center text-xs text-muted-foreground">
+                Already have an account?{' '}
+                <Link
+                  to={signInPathFor(nextParam ?? undefined)}
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Sign in
+                </Link>
+              </p>
+            }
+          />
+        </CardContent>
+      </Card>
 
-      <div className="flex flex-col gap-2 text-center text-sm text-muted-foreground">
-        <p>
-          Already have an account?{' '}
-          <Link
-            to={signInPathFor(nextParam ?? undefined)}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Sign in
-          </Link>
-        </p>
-        <p>
-          Shopping as a guest?{' '}
-          <Link
-            to={ROUTES.cart}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Continue to your cart
-          </Link>
-        </p>
-      </div>
+      <p className="text-center text-xs text-muted-foreground">
+        An account is optional.{' '}
+        <Link to={ROUTES.cart} className="font-medium text-foreground underline underline-offset-4">
+          Continue to your cart as a guest
+        </Link>
+      </p>
     </div>
   );
 }

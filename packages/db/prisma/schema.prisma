@@ -429,6 +429,11 @@ model Variant {
   ///    * Standard audit timestamps.
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// *
+  ///    * Soft-delete marker. Deleted variants keep their SKU reservation
+  ///    * and order history but are excluded from catalog discovery,
+  ///    * storefront pricing, cart validation, and the search projection.
+  deletedAt   DateTime? @map("deleted_at")
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   partNumbers PartNumber[]
 
@@ -1902,6 +1907,37 @@ model SearchAuditLog {
   @@index([changeType, createdAt])
   @@index([entityType, entityId])
   @@map("search_audit_log")
+}
+
+/// *
+///  * Transactional outbox for incremental search projection.
+///  *
+///  * Notes:
+///  * - Catalog and fitment mutations upsert one row per affected product
+///    inside the same transaction, so a committed write can never be missed
+///    by the projection sweep.
+///  * - `productId` is unique: repeated changes collapse into a single row.
+///  * - `trigger` carries the projection trigger vocabulary from Domain U
+///    (`catalog_updated`, `taxonomy_changed`, `product_published`,
+///    `product_unpublished`, `product_deleted`) for observability; the sweep
+///    treats `product_deleted` as a document purge and every other trigger
+///    as a reprojection.
+///  * - Rows are claimed, indexed, then deleted by the advisory-locked sync
+///    scheduler; `attempts`/`lastError` bound poison rows before they are
+///    dropped (a governed reindex remains the reconciliation backstop).
+///
+model SearchProjectionQueue {
+  id         String   @id
+  productId  String   @unique @map("product_id")
+  tenantId   String   @map("tenant_id")
+  trigger    String
+  attempts   Int      @default(0)
+  lastError  String?  @map("last_error")
+  enqueuedAt DateTime @default(now()) @map("enqueued_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([enqueuedAt])
+  @@map("search_projection_queue")
 }
 
 /// *

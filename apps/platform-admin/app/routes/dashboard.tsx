@@ -86,7 +86,7 @@ export default function DashboardRoute() {
       <AdminPageHeader
         eyebrow="Platform administration"
         title="Dashboard"
-        description="Read-only platform observability across health, tenants, payments, and search. Missing backend capabilities are shown explicitly rather than replaced with guessed data."
+        description="Read-only platform observability across health, tenants, payments, and search. Aggregate metrics expose operational posture without tenant or payment record details."
         metadata={
           <>
             <Badge variant="secondary">Read-only</Badge>
@@ -119,7 +119,7 @@ export default function DashboardRoute() {
 
       <AdminSection
         title="Platform oversight"
-        description="Aggregated tenant and payment posture. These widgets fail closed when privacy-safe backend contracts are not yet available."
+        description="Privacy-safe aggregate tenant and payment posture with explicit loading, permission, and error states."
         contentClassName="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
       >
         <TenantStatusWidget />

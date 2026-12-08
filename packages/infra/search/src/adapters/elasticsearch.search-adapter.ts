@@ -165,6 +165,27 @@ export class ElasticsearchSearchAdapter {
     }
   }
 
+  /**
+   * Removes product documents from an index. Missing documents are
+   * tolerated (a document that was never indexed is already gone), while
+   * other bulk failures still surface — same honesty boundary as upserts.
+   */
+  async deleteProductDocuments(indexName: string, productIds: string[]): Promise<void> {
+    if (productIds.length === 0) return;
+    const operations = productIds.map((productId) => ({
+      delete: { _index: indexName, _id: productId },
+    }));
+    const response = (await this.client.bulk({ operations, refresh: true } as never)) as any;
+    if (response?.errors) {
+      const first = response.items
+        ?.map((item: any) => item?.delete?.error)
+        .find((error: any) => error && error.status !== 404);
+      if (first) {
+        throw new Error(`Search bulk delete failed: ${first?.type ?? 'unknown_error'}`);
+      }
+    }
+  }
+
   async swapProductIndexAlias(aliasName: string, indexName: string): Promise<void> {
     const existing = (await this.client.indices
       .existsAlias({ name: aliasName } as never)
