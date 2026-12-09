@@ -2,7 +2,11 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { generateULID } from '@spareparts/contracts';
 import { Decimal } from 'decimal.js';
-import { CART_LIFETIME_DAYS, CART_MAX_LINE_QUANTITY } from '../../policy/operational-policies';
+import {
+  CART_LIFETIME_DAYS,
+  CART_MAX_LINE_QUANTITY,
+  CART_MAX_LINES,
+} from '../../policy/operational-policies';
 
 /**
  * Server cart service for the storefront.
@@ -66,6 +70,13 @@ export class CartsService {
   ): Promise<{ cart: ServerCartView; outcomes: SyncLineOutcome[] }> {
     if (!Array.isArray(lines)) {
       throw new BadRequestException('lines must be an array');
+    }
+
+    // Resource bound (SEC13-041): the submitted set replaces the whole cart,
+    // so capping the request caps the cart itself. Explicit rejection, no
+    // partial application.
+    if (lines.length > CART_MAX_LINES) {
+      throw new BadRequestException(`cart supports at most ${CART_MAX_LINES} lines`);
     }
 
     // Normalize: merge duplicate variants, validate quantities.

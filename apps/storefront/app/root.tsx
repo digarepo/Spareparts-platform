@@ -1,4 +1,5 @@
 import {
+  data,
   isRouteErrorResponse,
   Links,
   Meta,
@@ -9,6 +10,7 @@ import {
 
 import type { Route } from './+types/root';
 import './app.css';
+import { documentSecurityHeaders } from '@spareparts/ui/lib/security-headers';
 import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
@@ -31,17 +33,24 @@ export const links: Route.LinksFunction = () => [
   },
 ];
 
+/**
+ * Applies the shared baseline security headers (SEC13-002) to document
+ * and data responses. The CSP carries no inline-script exception; pre-paint
+ * bootstrap scripts are static files under `public/`.
+ */
+export function loader({ request }: Route.LoaderArgs) {
+  return data(null, { headers: documentSecurityHeaders(request.url) });
+}
+
+export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeaders;
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('ui-theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.classList.add(t)}catch(e){}`,
-          }}
-        />
+        <script src="/theme-init.js" />
         <Meta />
         <Links />
       </head>

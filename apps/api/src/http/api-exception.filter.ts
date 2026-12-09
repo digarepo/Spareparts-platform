@@ -66,6 +66,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         apiError: {
           code: this.mapStatusToCode(status),
+          // Authored HttpException messages are deliberate client-facing
+          // reasons at every status (e.g. ServiceUnavailableException);
+          // unclassified faults below are masked instead (SEC13-021).
           message: exception.message || 'Request failed',
         },
       };
@@ -100,12 +103,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
 
-    const message = exception instanceof Error ? exception.message : 'Internal error';
+    // Unhandled faults never surface their internal message to clients.
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       apiError: {
         code: 'INTERNAL',
-        message,
+        message: 'Internal server error',
       },
     };
   }

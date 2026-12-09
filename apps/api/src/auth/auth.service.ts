@@ -28,6 +28,15 @@ import type { AuthResponse, MfaChallengeResponse } from '@spareparts/contracts/i
 import type { PasswordAuthRequest } from '@spareparts/contracts/iam';
 import type { Scope } from '@spareparts/contracts';
 
+/**
+ * Precomputed argon2id hash (current parameter version) of a fixed
+ * nonexistent credential. Early login failures verify against it so response
+ * timing cannot reveal whether the identity or scoped account exists
+ * (SEC13-021). The value is never a real credential.
+ */
+const LOGIN_TIMING_EQUALIZER_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$qbRogTvIjeKd93o/JQoLxQ$ol81eaW/EGXIi0gU4xj5Z8GMV6TZqagWIQ/xmoqACnI';
+
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -394,6 +403,12 @@ export class AuthService {
       });
 
       if (!identity || identity.passwordCredentials.length === 0) {
+        // Equalize verification cost before the failure path: skipping the
+        // argon2 verify would let timing distinguish "identity does not
+        // exist" from "wrong password".
+        await this.passwordService
+          .verifyPassword(params.password, LOGIN_TIMING_EQUALIZER_HASH)
+          .catch(() => undefined);
         await this.auditService.recordAuthFailure({
           identityId: identity?.id,
           eventType: 'login_failure',
@@ -427,6 +442,9 @@ export class AuthService {
       const account = accounts[0] ?? null;
 
       if (!account) {
+        await this.passwordService
+          .verifyPassword(params.password, LOGIN_TIMING_EQUALIZER_HASH)
+          .catch(() => undefined);
         await this.auditService.recordAuthFailure({
           identityId: identity.id,
           eventType: 'login_failure',
