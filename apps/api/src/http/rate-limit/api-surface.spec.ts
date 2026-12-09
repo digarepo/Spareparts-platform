@@ -3,6 +3,8 @@ import {
   authAbuseRateLimitPolicyForRoute,
   authAbuseRateLimitRouteForPath,
   classifyApiSurface,
+  operationalAbuseRateLimitPolicyForRoute,
+  operationalAbuseRateLimitRouteForPath,
   rateLimitPolicyForSurface,
 } from './api-surface';
 
@@ -83,5 +85,42 @@ describe('API surface classification', () => {
         RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE: '0',
       } as NodeJS.ProcessEnv),
     ).toThrow('RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE');
+  });
+});
+
+describe('operational abuse lanes (SEC13-040/041/042)', () => {
+  it('classifies only the guarded routes and methods', () => {
+    expect(operationalAbuseRateLimitRouteForPath('/search', 'GET')).toBe('search_read');
+    expect(operationalAbuseRateLimitRouteForPath('/search/products', 'GET')).toBe('search_read');
+    expect(operationalAbuseRateLimitRouteForPath('/search', 'POST')).toBeUndefined();
+    expect(operationalAbuseRateLimitRouteForPath('/carts/session', 'POST')).toBe('cart_mutation');
+    expect(operationalAbuseRateLimitRouteForPath('/carts/lines', 'PUT')).toBe('cart_mutation');
+    expect(operationalAbuseRateLimitRouteForPath('/carts', 'GET')).toBeUndefined();
+    expect(operationalAbuseRateLimitRouteForPath('/checkout', 'POST')).toBe('checkout_attempt');
+    expect(operationalAbuseRateLimitRouteForPath('/checkout/abc/status', 'GET')).toBeUndefined();
+    expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'POST')).toBe('payment_attempt');
+    expect(operationalAbuseRateLimitRouteForPath('/payments/sessions', 'POST')).toBe('payment_attempt');
+    expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'GET')).toBeUndefined();
+  });
+
+  it('uses strict defaults and operational env overrides', () => {
+    expect(operationalAbuseRateLimitPolicyForRoute('search_read', {} as NodeJS.ProcessEnv)).toEqual({
+      limit: 60,
+      windowSeconds: 60,
+    });
+    expect(operationalAbuseRateLimitPolicyForRoute('checkout_attempt', {} as NodeJS.ProcessEnv)).toEqual({
+      limit: 10,
+      windowSeconds: 60,
+    });
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('payment_attempt', {
+        RATE_LIMIT_PAYMENT_ATTEMPT_PER_MINUTE: '5',
+      } as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 5, windowSeconds: 60 });
+    expect(() =>
+      operationalAbuseRateLimitPolicyForRoute('cart_mutation', {
+        RATE_LIMIT_CART_MUTATION_PER_MINUTE: '0',
+      } as NodeJS.ProcessEnv),
+    ).toThrow('RATE_LIMIT_CART_MUTATION_PER_MINUTE');
   });
 });

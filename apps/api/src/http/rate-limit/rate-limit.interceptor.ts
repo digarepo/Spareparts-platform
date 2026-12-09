@@ -16,6 +16,8 @@ import {
   authAbuseRateLimitPolicyForRoute,
   authAbuseRateLimitRouteForPath,
   classifyApiSurface,
+  operationalAbuseRateLimitPolicyForRoute,
+  operationalAbuseRateLimitRouteForPath,
   rateLimitPolicyForSurface,
   type AuthAbuseRateLimitRoute,
 } from './api-surface';
@@ -63,6 +65,7 @@ export class RateLimitInterceptor implements NestInterceptor {
     }
 
     await this.consumeAuthAbuseRateLimits(request, response);
+    await this.consumeOperationalAbuseRateLimits(request, response);
     return next.handle();
   }
 
@@ -84,6 +87,63 @@ export class RateLimitInterceptor implements NestInterceptor {
 
     const policy = authAbuseRateLimitPolicyForRoute(route);
     for (const lane of authAbuseRateLimitLanes(route, request)) {
+      let decision;
+      try {
+        decision = await this.rateLimit.consume(
+          rateLimitKey({
+            routeClass: lane.routeClass,
+            actorScope: lane.actorScope,
+            actorIdentifier: actorFingerprint(lane.actorIdentifier),
+          }),
+          policy,
+        );
+      } catch {
+        throw new ServiceUnavailableException('Rate-limiting dependency unavailable');
+      }
+
+      if (!decision.allowed) {
+        response.setHeader('x-ratelimit-limit', String(policy.limit));
+        response.setHeader('x-ratelimit-remaining', String(decision.remaining));
+        response.setHeader('x-ratelimit-reset', String(decision.resetAtUnixSeconds));
+        rejectRateLimited(response, decision.retryAfterSeconds);
+      }
+    }
+  }
+
+  /**
+   * Applies operational abuse lanes for search scraping, cart hoarding,
+   * checkout spam, and payment-attempt spam (SEC13-040/041/042). Each lane
+   * is bounded by client IP and, when verified, by account, so rotating
+   * addresses cannot amplify attempts against a single identity and a
+   * single address cannot hide behind many identities.
+   *
+   * @param request - HTTP request with optional verified authentication context.
+   * @param response - HTTP response receiving bounded rate-limit metadata.
+   */
+  private async consumeOperationalAbuseRateLimits(
+    request: Request & { auth?: AuthContext },
+    response: Response,
+  ): Promise<void> {
+    const route = operationalAbuseRateLimitRouteForPath(request.path, request.method);
+    if (!route) return;
+
+    const policy = operationalAbuseRateLimitPolicyForRoute(route);
+    const lanes: AuthAbuseRateLimitLane[] = [
+      {
+        routeClass: `op_${route}_ip`,
+        actorScope: 'anonymous',
+        actorIdentifier: `ip:${request.ip ?? 'unknown'}`,
+      },
+    ];
+    if (request.auth?.accountId) {
+      lanes.push({
+        routeClass: `op_${route}_account`,
+        actorScope: request.auth.scope,
+        actorIdentifier: `account:${request.auth.accountId}`,
+      });
+    }
+
+    for (const lane of lanes) {
       let decision;
       try {
         decision = await this.rateLimit.consume(

@@ -75,9 +75,9 @@ flowchart LR
 | T4 | Tenant-scoped reads/writes | E, I | Cross-tenant IDOR via ids in path/body | RLS `tenant_id` + FORCE on every tenant table (`packages/db/rls/*.sql`), GUCs set only inside `withRlsTransaction` | High (impact) / Low (likelihood) | Mitigate: SEC13-020 IDOR/leakage regression suite across every tenant surface |
 | T5 | Permission enforcement | E | Tenant actor gaining `act:*` or platform scope | `PermissionsGuard` evaluates grants in caller's own scope; mandatory MFA for `act:*` accounts; owner-invariant on last owner | Medium | Accept; covered by SEC13-020 regression checks |
 | T6 | `app.*` GUC context | S, E | Actor-kind/tenant claims spoofed to defeat RLS | Claims derive from verified JWT server-side in `AuthContextManager`; no request input is copied into GUCs | High (impact) | Mitigate: SEC13-020 tests assert GUC provenance; keep claim installation code-path-only |
-| T7 | Public catalog/search | D, I | Search scraping, enumeration, inferred stock | `RateLimitInterceptor` surface policies; published-only docs + `status:published` term filter | Medium | Mitigate: SEC13-040 scraping/bot controls |
-| T8 | Cart/checkout | D | Cart hoarding, checkout spam, stock probing | Server carts keyed by guest token hash; validation reports without mutating; transactional inventory-backed conversion | Medium | Mitigate: SEC13-041 hoarding/spam controls |
-| T9 | Payment initiation | D | Attempt spam triggering provider calls/cost | Provider registry + reconciliation bounds (`RECONCILIATION_MAX_BATCH_SIZE`) | Medium | Mitigate: SEC13-042 payment-attempt abuse controls |
+| T7 | Public catalog/search | D, I | Search scraping, enumeration, inferred stock | `RateLimitInterceptor` surface policies + strict `/search*` lane 60/min IP+account; published-only docs + `status:published` term filter | Low | Accept |
+| T8 | Cart/checkout | D | Cart hoarding, checkout spam, stock probing | `CART_MAX_LINES`=100 explicit rejection, cart lane 60/min, checkout lane 10/min IP+account, guest token-hash sessions, transactional inventory-backed conversion | Low | Accept |
+| T9 | Payment initiation | D | Attempt spam triggering provider calls/cost | Payment-attempt lane 10/min IP+account; `IdempotencyService` on intent/session creation (header/body mismatch rejected); provider verify never trusts webhooks | Low | Accept |
 | T10 | `/admin/search/reindex`, config writes | T, R, D | Operator abuse/misuse of index or relevance | `act:search-governance`, exact `REINDEX <alias> v<N>` confirmation, advisory lock, `search_audit_log`, capped config reads (100) | Low | Accept; audit is append-only evidence |
 | T11 | Media uploads | T, I | Malicious/oversized binary, unauthorized asset access | HMAC-signed intents, confirm-time size verification, capability-key serving, `public_read_active_product_media` exposes only active assets | Low | Accept |
 | T12 | Error/log surfaces | I | PII, secrets, or internals leaked via errors/logs | Contract-parsed envelopes; audit explorers project no customerId/payloads; mail send failures isolated | Medium | Mitigate: SEC13-021 inference guardrails + review error surface |
@@ -104,9 +104,9 @@ flowchart LR
 
 - [x] SEC13-002 headers/CSP middleware
 - [x] SEC13-004 lockout + per-ticket MFA attempt bound
-- [ ] SEC13-020 IDOR regression coverage on tenant surfaces
-- [ ] SEC13-021 inference guardrails
-- [ ] SEC13-040/041/042 abuse controls
+- [x] SEC13-020 IDOR regression coverage on tenant surfaces
+- [x] SEC13-021 inference guardrails
+- [x] SEC13-040/041/042 abuse controls
 - [ ] SEC13-060 secrets inventory/rotation
 - [ ] SEC13-200 baseline smoke + sign-off
 

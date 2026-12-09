@@ -1,5 +1,6 @@
 export const CART_LIFETIME_DAYS = 30;
 export const CART_MAX_LINE_QUANTITY = 999;
+export const CART_MAX_LINES = 100;
 export const DEFAULT_RESERVATION_HOLD_MS = 60 * 60 * 1000;
 export const RECONCILIATION_MAX_BATCH_SIZE = 100;
 

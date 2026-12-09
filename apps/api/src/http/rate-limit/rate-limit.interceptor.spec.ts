@@ -175,6 +175,36 @@ describe('RateLimitInterceptor', () => {
     expect(keys.join(':')).not.toContain(ticket);
   });
 
+  it('bounds payment attempt initiation by IP and verified account (SEC13-042)', async () => {
+    const keys: string[] = [];
+    const interceptor = new RateLimitInterceptor({
+      consume: async (key: string) => {
+        keys.push(key);
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 2,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const context = executionContext({
+      path: '/payments/intents',
+      method: 'POST',
+      ip: '192.0.2.40',
+      body: { orderId: 'order-1' },
+      auth: { accountId: 'account-secret-42', scope: 'customer' },
+    });
+
+    const result = await interceptor.intercept(context, handler());
+    expect(result).toBeDefined();
+    expect(keys.some((key) => key.includes('op_payment_attempt_ip'))).toBe(true);
+    expect(keys.some((key) => key.includes('op_payment_attempt_account'))).toBe(true);
+    expect(keys.join(':')).not.toContain('192.0.2.40');
+    expect(keys.join(':')).not.toContain('account-secret-42');
+  });
+
   it('scopes verification resend lanes by verified account and IP without raw identifiers', async () => {
     const keys: string[] = [];
     const interceptor = new RateLimitInterceptor({

@@ -160,3 +160,83 @@ function perMinutePolicy(
   }
   return { limit: parsed, windowSeconds: 60 };
 }
+
+/**
+ * Operational abuse lanes for high-value public and customer endpoints
+ * (SEC13-040/041/042). These bound attempt frequency only; domain truth
+ * remains with the services behind the routes.
+ */
+export type OperationalAbuseRoute =
+  | 'search_read'
+  | 'cart_mutation'
+  | 'checkout_attempt'
+  | 'payment_attempt';
+
+const DEFAULT_OPERATIONAL_ABUSE_POLICIES: Record<OperationalAbuseRoute, RateLimitPolicyConfig> = {
+  search_read: { limit: 60, windowSeconds: 60 },
+  cart_mutation: { limit: 60, windowSeconds: 60 },
+  checkout_attempt: { limit: 10, windowSeconds: 60 },
+  payment_attempt: { limit: 10, windowSeconds: 60 },
+};
+
+const OPERATIONAL_ABUSE_RATE_LIMIT_ENV: Record<OperationalAbuseRoute, string> = {
+  search_read: 'RATE_LIMIT_SEARCH_READ_PER_MINUTE',
+  cart_mutation: 'RATE_LIMIT_CART_MUTATION_PER_MINUTE',
+  checkout_attempt: 'RATE_LIMIT_CHECKOUT_ATTEMPT_PER_MINUTE',
+  payment_attempt: 'RATE_LIMIT_PAYMENT_ATTEMPT_PER_MINUTE',
+};
+
+/**
+ * Classifies routes carrying operational abuse lanes (scraping, hoarding,
+ * attempt spam). Read-heavy search gets a generous bound; attempt surfaces
+ * get tight bounds because each call is a real commitment or provider call.
+ *
+ * @param path - Request path, with or without query string.
+ * @param method - HTTP method for the request.
+ * @returns The operational abuse lane route, or undefined.
+ */
+export function operationalAbuseRateLimitRouteForPath(
+  path: string,
+  method: string,
+): OperationalAbuseRoute | undefined {
+  const normalized = ((path.split('?')[0] ?? '').replace(/\/+$/, '') || '/').toLowerCase();
+  const upper = method.toUpperCase();
+
+  if (upper === 'GET' && (normalized === '/search' || normalized === '/search/products')) {
+    return 'search_read';
+  }
+  if (
+    (upper === 'POST' && normalized === '/carts/session') ||
+    (upper === 'PUT' && normalized === '/carts/lines')
+  ) {
+    return 'cart_mutation';
+  }
+  if (upper === 'POST' && (normalized === '/checkout' || normalized.startsWith('/checkout/'))) {
+    return 'checkout_attempt';
+  }
+  if (
+    upper === 'POST' &&
+    (normalized === '/payments/intents' || normalized === '/payments/sessions')
+  ) {
+    return 'payment_attempt';
+  }
+  return undefined;
+}
+
+/**
+ * Returns the configurable fixed-window policy for one operational abuse lane.
+ *
+ * @param route - Abuse lane route to configure.
+ * @param env - Environment source for operational overrides.
+ * @returns The lane request limit and fixed window in seconds.
+ */
+export function operationalAbuseRateLimitPolicyForRoute(
+  route: OperationalAbuseRoute,
+  env: NodeJS.ProcessEnv = process.env,
+): RateLimitPolicyConfig {
+  return perMinutePolicy(
+    OPERATIONAL_ABUSE_RATE_LIMIT_ENV[route],
+    DEFAULT_OPERATIONAL_ABUSE_POLICIES[route],
+    env,
+  );
+}
