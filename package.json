@@ -36,9 +36,10 @@
       "follow-redirects": "1.16.3",
       "smol-toml": "1.9.1",
       "undici": "7.30.2",
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
     },
     "qs": "6.17.1",
+    "minimatch": "11.0.7",
     "@prisma/config@7.10.1": {
       "effect": "3.22.4"
     },
@@ -57,10 +58,13 @@
     "ajv@^8.0.0": "$ajv",
     "@tootallnate/once": "2.0.0",
     "@nx/devkit": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
     },
     "@nx/react": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
+    },
+    "@nestjs/cli": {
+      "minimatch": "11.0.7"
     }
   },
   "devDependencies": {
@@ -94,7 +98,7 @@
     "jiti": "2.6.1",
     "jsdom": "~29.0.0",
     "lint-staged": "^16.4.0",
-    "minimatch": "11.0.5",
+    "minimatch": "11.0.7",
     "nx": "24.0.6",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
