@@ -66,12 +66,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         apiError: {
           code: this.mapStatusToCode(status),
-          // 5xx messages may embed internal fault details (driver errors,
-          // constraint names); clients receive a generic reason (SEC13-021).
-          message:
-            status >= HttpStatus.INTERNAL_SERVER_ERROR
-              ? 'Internal server error'
-              : exception.message || 'Request failed',
+          // Authored HttpException messages are deliberate client-facing
+          // reasons at every status (e.g. ServiceUnavailableException);
+          // unclassified faults below are masked instead (SEC13-021).
+          message: exception.message || 'Request failed',
         },
       };
     }

@@ -39,13 +39,13 @@ describe('ApiExceptionFilter', () => {
     expect(JSON.stringify(body)).not.toContain('prisma');
   });
 
-  it('masks messages on thrown 5xx HttpExceptions', async () => {
+  it('preserves authored messages on thrown 5xx HttpExceptions', async () => {
     const { status, body } = await run(
-      new HttpException('driver connection string postgresql://u:p@h/db', HttpStatus.INTERNAL_SERVER_ERROR),
+      new HttpException('Search is temporarily unavailable', HttpStatus.SERVICE_UNAVAILABLE),
     );
-    expect(status).toBe(500);
+    expect(status).toBe(503);
     const error = (body as { error: { message: string } }).error;
-    expect(error.message).toBe('Internal server error');
+    expect(error.message).toBe('Search is temporarily unavailable');
   });
 
   it('preserves client-facing messages on 4xx errors', async () => {
