@@ -338,9 +338,8 @@ describe('Catalog API boundary E2E', () => {
 
     for (const [method, path] of mutationRoutes) {
       it(`rejects anonymous ${method.toUpperCase()} ${path} before service execution`, async () => {
-        const response = await request(server)
-          [method as 'post' | 'patch' | 'delete'](path)
-          .send({});
+        const agent = request(server);
+        const response = await agent[method as 'post' | 'patch' | 'delete'](path).send({});
         expect(
           response.status,
           `${method.toUpperCase()} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,
