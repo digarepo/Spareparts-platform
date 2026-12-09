@@ -50,7 +50,6 @@ if (!privilegedUrl) {
     fail('SEED_DATABASE_URL or DATABASE_URL is required for the privileged migration role');
   privilegedUrl = devUrl.replace(/\/[^/?]+(\?.*)?$/, `/${testDbName}`);
 }
-const parsedPrivileged = new URL(privilegedUrl);
 
 function maintenanceUrl() {
   const u = new URL(privilegedUrl);

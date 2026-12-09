@@ -344,10 +344,8 @@ describe('Catalog API boundary E2E', () => {
       });
 
       it(`rejects view-only tenant staff for ${method.toUpperCase()} ${path}`, async () => {
-        const response = await request(server)
-          [method as 'post' | 'patch' | 'delete'](path)
-          .set('authorization', `Bearer ${operationsToken}`)
-          .send({});
+        const agent = request(server)[method as 'post' | 'patch' | 'delete'](path);
+        const response = await agent.set('authorization', `Bearer ${operationsToken}`).send({});
         expect(
           response.status,
           `${method.toUpperCase()} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,
