@@ -97,8 +97,8 @@ flowchart LR
 - Cross-tenant IDOR/leakage regression suite → SEC13-020.
 - Aggregation/timing inference guardrails → SEC13-021.
 - Abuse controls for search scraping, cart hoarding, payment attempts → SEC13-040/041/042.
-- Secrets inventory + rotation plan → SEC13-060.
-- Webhook replay-window check (provider-dependent) → evaluate under SEC13-042.
+- ~~Secrets inventory + rotation plan~~ — **done (SEC13-060)**: `docs/security/secrets-inventory.md`.
+- Webhook replay-window check (provider-dependent) → carry to real-provider onboarding; sandbox/chapa verify + reconciliation already bounds forged-event risk.
 
 ## Actions
 
@@ -107,8 +107,8 @@ flowchart LR
 - [x] SEC13-020 IDOR regression coverage on tenant surfaces
 - [x] SEC13-021 inference guardrails
 - [x] SEC13-040/041/042 abuse controls
-- [ ] SEC13-060 secrets inventory/rotation
-- [ ] SEC13-200 baseline smoke + sign-off
+- [x] SEC13-060 secrets inventory/rotation
+- [x] SEC13-200 baseline smoke + sign-off (`tooling/security-baseline-smoke.mjs`, dev sign-off PASS 10/10)
 
 ## Accepted risks
 
