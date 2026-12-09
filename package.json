@@ -27,7 +27,10 @@
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
     "prepare": "husky",
-    "check:env-parity": "node tooling/check-environment-parity.mjs"
+    "check:env-parity": "node tooling/check-environment-parity.mjs",
+    "test": "nx run-many -t test --all",
+    "db:provision:test": "node tooling/provision-test-database.mjs",
+    "security:smoke": "node tooling/security-baseline-smoke.mjs"
   },
   "overrides": {
     "nx": {
@@ -100,6 +103,7 @@
     "lint-staged": "^16.4.0",
     "minimatch": "11.0.7",
     "nx": "24.0.6",
+    "pg": "^8.23.1",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
     "typescript": "^5.9.3",

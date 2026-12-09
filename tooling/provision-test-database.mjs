@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// Deterministic test-database provisioning for local development and CI.
+//
+// Steps (all idempotent):
+//   1. create the test database if missing (privileged connection)
+//   2. prisma migrate deploy against the test database (privileged)
+//   3. apply every numerically prefixed packages/db/rls/[0-9]*.sql file in
+//      lexical order (privileged), per docs/ops/deployment-runbook.md
+//   4. create the restricted test login role (NOSUPERUSER NOBYPASSRLS) with
+//      membership in spareparts_app, per docs/engineering/TESTING-PRINCIPLES.md
+//
+// Inputs:
+//   TEST_DATABASE_URL   restricted-role URL, e.g.
+//                       postgresql://test_spareparts:test_spareparts@host:5434/test_spareparts
+//                       (its path is the database, its user is the login role)
+//   SEED_DATABASE_URL   privileged migration-role URL pointing at the same
+//                       test database. Falls back to DATABASE_URL repointed
+//                       at the test database path (same rule as the vitest harness).
+//
+// The privileged principal performs migrations and RLS bootstrap only; the
+// application never uses it, per the deployment runbook operating model.
+
+import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function fail(message) {
+  console.error(`provision-test-database: ${message}`);
+  process.exit(1);
+}
+
+const testUrl = process.env.TEST_DATABASE_URL;
+if (!testUrl) fail('TEST_DATABASE_URL is required');
+
+const parsedTest = new URL(testUrl);
+const testDbName = decodeURIComponent(parsedTest.pathname.slice(1));
+const roleName = decodeURIComponent(parsedTest.username);
+const rolePassword = decodeURIComponent(parsedTest.password);
+if (!testDbName || !roleName)
+  fail('TEST_DATABASE_URL must include user, password, and database path');
+
+let privilegedUrl = process.env.SEED_DATABASE_URL;
+if (!privilegedUrl) {
+  const devUrl = process.env.DATABASE_URL;
+  if (!devUrl)
+    fail('SEED_DATABASE_URL or DATABASE_URL is required for the privileged migration role');
+  privilegedUrl = devUrl.replace(/\/[^/?]+(\?.*)?$/, `/${testDbName}`);
+}
+const parsedPrivileged = new URL(privilegedUrl);
+
+function maintenanceUrl() {
+  const u = new URL(privilegedUrl);
+  u.pathname = '/postgres';
+  u.search = '';
+  return u.toString();
+}
+
+function dbUrl() {
+  const u = new URL(privilegedUrl);
+  u.pathname = `/${testDbName}`;
+  u.search = '';
+  return u.toString();
+}
+
+async function withClient(url, fn) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+function ident(name) {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) fail(`unsafe identifier: ${name}`);
+  return `"${name}"`;
+}
+
+async function ensureDatabase() {
+  await withClient(maintenanceUrl(), async (client) => {
+    const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
+      testDbName,
+    ]);
+    if (existing.rowCount === 0) {
+      console.log(`creating database ${testDbName}`);
+      await client.query(`CREATE DATABASE ${ident(testDbName)}`);
+    } else {
+      console.log(`database ${testDbName} exists`);
+    }
+  });
+}
+
+function prisma(args) {
+  execFileSync('npx', ['prisma', ...args, '--config', 'packages/db/prisma.config.ts'], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, DATABASE_URL: dbUrl() },
+  });
+}
+
+function applyMigrations() {
+  console.log('applying prisma migrations');
+  prisma(['migrate', 'deploy', '--schema', 'packages/db/prisma/schema.prisma']);
+}
+
+function applyRls() {
+  const rlsDir = resolve(root, 'packages/db/rls');
+  const files = readdirSync(rlsDir)
+    .filter((name) => /^[0-9].*\.sql$/.test(name))
+    .sort();
+  console.log(`applying ${files.length} RLS files in lexical order`);
+  for (const file of files) {
+    prisma(['db', 'execute', '--file', resolve(rlsDir, file)]);
+  }
+}
+
+async function ensureRestrictedRole() {
+  await withClient(dbUrl(), async (client) => {
+    const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [roleName]);
+    if (existing.rowCount === 0) {
+      console.log(`creating restricted role ${roleName}`);
+      const literal = rolePassword.replace(/'/g, "''");
+      await client.query(
+        `CREATE ROLE ${ident(roleName)} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '${literal}'`,
+      );
+    } else {
+      console.log(`role ${roleName} exists; ensuring posture`);
+      await client.query(
+        `ALTER ROLE ${ident(roleName)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
+      );
+    }
+    // Membership grants are idempotent in Postgres (duplicate grant is a no-op).
+    await client.query(`GRANT spareparts_app TO ${ident(roleName)}`);
+    await client.query(`GRANT USAGE ON SCHEMA public TO ${ident(roleName)}`);
+    // Ordinary DML + sequence usage on current fixture tables, excluding the
+    // prisma migration ledger and materialized views (testing principles).
+    const tables = await client.query(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
+    );
+    for (const row of tables.rows) {
+      await client.query(
+        `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${ident(row.tablename)} TO ${ident(roleName)}`,
+      );
+    }
+    const sequences = await client.query(
+      `SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'`,
+    );
+    for (const row of sequences.rows) {
+      await client.query(
+        `GRANT USAGE ON SEQUENCE ${ident(row.sequencename)} TO ${ident(roleName)}`,
+      );
+    }
+  });
+}
+
+async function verify() {
+  const client = new pg.Client({ connectionString: testUrl });
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+    console.log('restricted role connects successfully');
+  } catch (error) {
+    fail(`restricted role cannot connect: ${error.message}`);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+await ensureDatabase();
+applyMigrations();
+applyRls();
+await ensureRestrictedRole();
+await verify();
+console.log('test database provisioned');

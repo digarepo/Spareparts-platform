@@ -1,0 +1,94 @@
+{
+  "$comment": "Authoritative test-tier and release-gate manifest (TEST14-001). Release-blocking suites must pass in CI before a merge to dev is considered release-safe; any failure stops the pipeline. Consumed by the CI test job and the TEST14-200 release readiness report generator.",
+  "tiers": {
+    "unit": {
+      "description": "Fast, no external services. Services, utilities, components.",
+      "maxExpectedMinutes": 5
+    },
+    "integration": {
+      "description": "Service boundaries over HTTP and RLS-enforced Postgres + Redis. Correctness under failure.",
+      "maxExpectedMinutes": 20
+    },
+    "e2e": {
+      "description": "UI flows through real browsers against the three applications.",
+      "maxExpectedMinutes": 15
+    },
+    "perf": {
+      "description": "Bounded load/latency smokes on hot paths. Baselines, not SLAs.",
+      "maxExpectedMinutes": 10
+    }
+  },
+  "suites": [
+    {
+      "id": "api",
+      "tier": "integration",
+      "command": "npx nx run @spareparts/api:test",
+      "releaseBlocking": true,
+      "covers": [
+        "contract tests",
+        "cross-tenant isolation regression",
+        "authz deny-by-default regression",
+        "idor and scope boundary suite",
+        "critical-path integration (cart, checkout, payments, fulfillment)",
+        "unit tests colocated in apps/api/src"
+      ],
+      "requires": ["postgres:5434", "redis:6379"]
+    },
+    {
+      "id": "packages",
+      "tier": "unit",
+      "command": "npx nx run-many -t test -p @spareparts/contracts @spareparts/db @spareparts/observability @spareparts/search-infrastructure",
+      "releaseBlocking": true,
+      "covers": ["contract schema validation", "db client and seed logic", "search infrastructure"],
+      "requires": []
+    },
+    {
+      "id": "ui-apps",
+      "tier": "unit",
+      "command": "npx nx run-many -t test -p @spareparts/storefront @spareparts/merchant-dashboard @spareparts/admin-panel",
+      "releaseBlocking": true,
+      "covers": ["component tests", "route specs", "navigation smoke"],
+      "requires": []
+    },
+    {
+      "id": "storefront-e2e",
+      "tier": "e2e",
+      "command": "npx playwright test --config playwright.config.ts --project=storefront",
+      "releaseBlocking": true,
+      "covers": ["guest checkout e2e (TEST14-060)"],
+      "requires": ["api:3000", "storefront:3001"],
+      "status": "pending TEST14-060"
+    },
+    {
+      "id": "merchant-e2e",
+      "tier": "e2e",
+      "command": "npx playwright test --config playwright.config.ts --project=merchant-dashboard",
+      "releaseBlocking": true,
+      "covers": ["merchant dashboard ops e2e (TEST14-061)"],
+      "requires": ["api:3000", "merchant-dashboard:3002"],
+      "status": "pending TEST14-061"
+    },
+    {
+      "id": "admin-e2e",
+      "tier": "e2e",
+      "command": "npx playwright test --config playwright.config.ts --project=platform-admin",
+      "releaseBlocking": true,
+      "covers": ["platform admin governance e2e (TEST14-062)"],
+      "requires": ["api:3000", "platform-admin:3003"],
+      "status": "pending TEST14-062"
+    },
+    {
+      "id": "perf-smoke",
+      "tier": "perf",
+      "command": "node tooling/perf-smoke.mjs",
+      "releaseBlocking": false,
+      "covers": [
+        "search load smoke (TEST14-080)",
+        "checkout hot-path smoke (TEST14-081)",
+        "ssr ttfb smoke (TEST14-082)"
+      ],
+      "requires": ["api:3000", "storefront:3001"],
+      "status": "pending TEST14-080/081/082"
+    }
+  ]
+}
