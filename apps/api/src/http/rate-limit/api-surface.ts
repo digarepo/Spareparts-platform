@@ -62,25 +62,31 @@ export function rateLimitPolicyForSurface(
   return perMinutePolicy(name, DEFAULT_POLICIES[surface], env);
 }
 
-export type AuthRecoveryRateLimitRoute =
+export type AuthAbuseRateLimitRoute =
+  | 'login'
+  | 'mfa_verify'
   | 'password_reset_request'
   | 'password_reset_confirm'
   | 'email_verification_resend'
   | 'email_verification_confirm';
 
 /**
- * Stricter authentication recovery lanes layered beneath the broad
+ * Stricter authentication abuse lanes layered beneath the broad
  * authentication ceiling. These bounds constrain frequency only; account and
  * token truth remain exclusively with the authentication authority.
  */
-const DEFAULT_AUTH_RECOVERY_POLICIES: Record<AuthRecoveryRateLimitRoute, RateLimitPolicyConfig> = {
+const DEFAULT_AUTH_RECOVERY_POLICIES: Record<AuthAbuseRateLimitRoute, RateLimitPolicyConfig> = {
+  login: { limit: 10, windowSeconds: 60 },
+  mfa_verify: { limit: 10, windowSeconds: 60 },
   password_reset_request: { limit: 3, windowSeconds: 60 },
   password_reset_confirm: { limit: 5, windowSeconds: 60 },
   email_verification_resend: { limit: 2, windowSeconds: 60 },
   email_verification_confirm: { limit: 5, windowSeconds: 60 },
 };
 
-const AUTH_RECOVERY_RATE_LIMIT_ENV: Record<AuthRecoveryRateLimitRoute, string> = {
+const AUTH_RECOVERY_RATE_LIMIT_ENV: Record<AuthAbuseRateLimitRoute, string> = {
+  login: 'RATE_LIMIT_AUTH_LOGIN_PER_MINUTE',
+  mfa_verify: 'RATE_LIMIT_AUTH_MFA_VERIFY_PER_MINUTE',
   password_reset_request: 'RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST_PER_MINUTE',
   password_reset_confirm: 'RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE',
   email_verification_resend: 'RATE_LIMIT_AUTH_EMAIL_VERIFICATION_RESEND_PER_MINUTE',
@@ -88,19 +94,23 @@ const AUTH_RECOVERY_RATE_LIMIT_ENV: Record<AuthRecoveryRateLimitRoute, string> =
 };
 
 /**
- * Classifies the small set of authentication recovery routes requiring strict bounded lanes.
+ * Classifies the small set of authentication abuse routes requiring strict bounded lanes.
  *
  * @param path - Request path, with or without query string.
  * @param method - HTTP method for the request.
- * @returns The recovery lane route, or undefined when no strict lane applies.
+ * @returns The abuse lane route, or undefined when no strict lane applies.
  */
-export function authRecoveryRateLimitRouteForPath(
+export function authAbuseRateLimitRouteForPath(
   path: string,
   method: string,
-): AuthRecoveryRateLimitRoute | undefined {
+): AuthAbuseRateLimitRoute | undefined {
   if (method.toUpperCase() !== 'POST') return undefined;
   const normalized = ((path.split('?')[0] ?? '').replace(/\/+$/, '') || '/').toLowerCase();
   switch (normalized) {
+    case '/auth/login':
+      return 'login';
+    case '/auth/mfa/verify':
+      return 'mfa_verify';
     case '/auth/password/reset':
       return 'password_reset_request';
     case '/auth/password/reset/confirm':
@@ -115,14 +125,14 @@ export function authRecoveryRateLimitRouteForPath(
 }
 
 /**
- * Returns the configurable fixed-window policy for one authentication recovery lane.
+ * Returns the configurable fixed-window policy for one authentication abuse lane.
  *
- * @param route - Recovery lane route to configure.
+ * @param route - Abuse lane route to configure.
  * @param env - Environment map used as the operational configuration source.
  * @returns The lane request limit and fixed window in seconds.
  */
-export function authRecoveryRateLimitPolicyForRoute(
-  route: AuthRecoveryRateLimitRoute,
+export function authAbuseRateLimitPolicyForRoute(
+  route: AuthAbuseRateLimitRoute,
   env: NodeJS.ProcessEnv = process.env,
 ): RateLimitPolicyConfig {
   return perMinutePolicy(

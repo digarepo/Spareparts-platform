@@ -57,7 +57,7 @@ describe('RateLimitInterceptor', () => {
     else process.env.RATE_LIMIT_AUTHENTICATION_PER_MINUTE = previousOverride;
   });
 
-  it('fails closed when a strict recovery lane cannot consult the coordination dependency', async () => {
+  it('fails closed when a strict abuse lane cannot consult the coordination dependency', async () => {
     let calls = 0;
     const interceptor = new RateLimitInterceptor({
       consume: async () => {
@@ -113,6 +113,66 @@ describe('RateLimitInterceptor', () => {
     expect(keys.join(':')).not.toContain('192.0.2.10');
     expect(keys.join(':')).not.toContain('Customer@Example.com');
     expect(keys.join(':')).not.toContain('customer@example.com');
+  });
+
+  it('bounds login by IP and normalized email before credential evaluation', async () => {
+    const keys: string[] = [];
+    const interceptor = new RateLimitInterceptor({
+      consume: async (key: string) => {
+        keys.push(key);
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 2,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const context = executionContext({
+      path: '/auth/login',
+      method: 'POST',
+      ip: '192.0.2.20',
+      body: { email: 'Owner@Example.com', password: 'secret' },
+    });
+
+    const result = await interceptor.intercept(context, handler());
+    expect(result).toBeDefined();
+    expect(keys.some((key) => key.includes('auth_login_ip'))).toBe(true);
+    expect(keys.some((key) => key.includes('auth_login_email'))).toBe(true);
+    expect(keys.join(':')).not.toContain('192.0.2.20');
+    expect(keys.join(':')).not.toContain('Owner@Example.com');
+    expect(keys.join(':')).not.toContain('owner@example.com');
+  });
+
+  it('bounds MFA verification by IP and challenge ticket without raw ticket material', async () => {
+    const keys: string[] = [];
+    const interceptor = new RateLimitInterceptor({
+      consume: async (key: string) => {
+        keys.push(key);
+        return {
+          allowed: true,
+          current: 1,
+          remaining: 2,
+          retryAfterSeconds: 0,
+          resetAtUnixSeconds: 1000,
+        };
+      },
+    } as never);
+    const ticket = 'challenge-ticket-value';
+    const context = executionContext({
+      path: '/auth/mfa/verify',
+      method: 'POST',
+      ip: '192.0.2.30',
+      body: { mfaTicket: ticket, code: '123456' },
+    });
+
+    const result = await interceptor.intercept(context, handler());
+    expect(result).toBeDefined();
+    expect(keys.some((key) => key.includes('auth_mfa_verify_ip'))).toBe(true);
+    expect(keys.some((key) => key.includes('auth_mfa_verify_ticket'))).toBe(true);
+    expect(keys.join(':')).not.toContain('192.0.2.30');
+    expect(keys.join(':')).not.toContain(ticket);
   });
 
   it('scopes verification resend lanes by verified account and IP without raw identifiers', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  authRecoveryRateLimitPolicyForRoute,
-  authRecoveryRateLimitRouteForPath,
+  authAbuseRateLimitPolicyForRoute,
+  authAbuseRateLimitRouteForPath,
   classifyApiSurface,
   rateLimitPolicyForSurface,
 } from './api-surface';
@@ -38,38 +38,48 @@ describe('API surface classification', () => {
   });
 
   it('classifies strict authentication recovery lanes only for their POST routes', () => {
-    expect(authRecoveryRateLimitRouteForPath('/auth/password/reset', 'POST')).toBe(
+    expect(authAbuseRateLimitRouteForPath('/auth/login', 'POST')).toBe('login');
+    expect(authAbuseRateLimitRouteForPath('/auth/mfa/verify', 'POST')).toBe('mfa_verify');
+    expect(authAbuseRateLimitRouteForPath('/auth/password/reset', 'POST')).toBe(
       'password_reset_request',
     );
-    expect(authRecoveryRateLimitRouteForPath('/auth/password/reset/confirm/', 'POST')).toBe(
+    expect(authAbuseRateLimitRouteForPath('/auth/password/reset/confirm/', 'POST')).toBe(
       'password_reset_confirm',
     );
-    expect(authRecoveryRateLimitRouteForPath('/auth/email/verification/resend', 'POST')).toBe(
+    expect(authAbuseRateLimitRouteForPath('/auth/email/verification/resend', 'POST')).toBe(
       'email_verification_resend',
     );
-    expect(authRecoveryRateLimitRouteForPath('/auth/email/verification/confirm', 'POST')).toBe(
+    expect(authAbuseRateLimitRouteForPath('/auth/email/verification/confirm', 'POST')).toBe(
       'email_verification_confirm',
     );
-    expect(authRecoveryRateLimitRouteForPath('/AUTH/PASSWORD/RESET', 'POST')).toBe(
+    expect(authAbuseRateLimitRouteForPath('/AUTH/PASSWORD/RESET', 'POST')).toBe(
       'password_reset_request',
     );
     expect(
-      authRecoveryRateLimitRouteForPath('/auth/email/verification/confirm', 'GET'),
+      authAbuseRateLimitRouteForPath('/auth/email/verification/confirm', 'GET'),
     ).toBeUndefined();
-    expect(authRecoveryRateLimitRouteForPath('/auth/login', 'POST')).toBeUndefined();
+    expect(authAbuseRateLimitRouteForPath('/auth/login', 'GET')).toBeUndefined();
   });
 
-  it('uses strict bounded recovery defaults and validates operational overrides', () => {
+  it('uses strict bounded abuse defaults and validates operational overrides', () => {
     expect(
-      authRecoveryRateLimitPolicyForRoute('password_reset_request', {} as NodeJS.ProcessEnv),
+      authAbuseRateLimitPolicyForRoute('login', {} as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 10, windowSeconds: 60 });
+    expect(
+      authAbuseRateLimitPolicyForRoute('mfa_verify', {
+        RATE_LIMIT_AUTH_MFA_VERIFY_PER_MINUTE: '6',
+      } as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 6, windowSeconds: 60 });
+    expect(
+      authAbuseRateLimitPolicyForRoute('password_reset_request', {} as NodeJS.ProcessEnv),
     ).toEqual({ limit: 3, windowSeconds: 60 });
     expect(
-      authRecoveryRateLimitPolicyForRoute('email_verification_resend', {
+      authAbuseRateLimitPolicyForRoute('email_verification_resend', {
         RATE_LIMIT_AUTH_EMAIL_VERIFICATION_RESEND_PER_MINUTE: '7',
       } as NodeJS.ProcessEnv),
     ).toEqual({ limit: 7, windowSeconds: 60 });
     expect(() =>
-      authRecoveryRateLimitPolicyForRoute('password_reset_confirm', {
+      authAbuseRateLimitPolicyForRoute('password_reset_confirm', {
         RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE: '0',
       } as NodeJS.ProcessEnv),
     ).toThrow('RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE');

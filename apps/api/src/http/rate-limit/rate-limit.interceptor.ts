@@ -13,11 +13,11 @@ import type { AuthContext } from '../../prisma/auth-context.extension';
 import { RateLimitService } from '../../redis/rate-limit.service';
 import { rateLimitKey } from '../../redis/redis-keys';
 import {
-  authRecoveryRateLimitPolicyForRoute,
-  authRecoveryRateLimitRouteForPath,
+  authAbuseRateLimitPolicyForRoute,
+  authAbuseRateLimitRouteForPath,
   classifyApiSurface,
   rateLimitPolicyForSurface,
-  type AuthRecoveryRateLimitRoute,
+  type AuthAbuseRateLimitRoute,
 } from './api-surface';
 
 /**
@@ -62,12 +62,12 @@ export class RateLimitInterceptor implements NestInterceptor {
       rejectRateLimited(response, decision.retryAfterSeconds);
     }
 
-    await this.consumeAuthRecoveryRateLimits(request, response);
+    await this.consumeAuthAbuseRateLimits(request, response);
     return next.handle();
   }
 
   /**
-   * Applies strict recovery/verification lanes in addition to the broad
+   * Applies strict authentication abuse lanes in addition to the broad
    * authentication ceiling. The broad ceiling is intentionally consumed first
    * so these lanes tighten, rather than replace or weaken, the existing
    * protective boundary.
@@ -75,15 +75,15 @@ export class RateLimitInterceptor implements NestInterceptor {
    * @param request - HTTP request with optional verified authentication context.
    * @param response - HTTP response receiving bounded rate-limit metadata.
    */
-  private async consumeAuthRecoveryRateLimits(
+  private async consumeAuthAbuseRateLimits(
     request: Request & { auth?: AuthContext },
     response: Response,
   ): Promise<void> {
-    const route = authRecoveryRateLimitRouteForPath(request.path, request.method);
+    const route = authAbuseRateLimitRouteForPath(request.path, request.method);
     if (!route) return;
 
-    const policy = authRecoveryRateLimitPolicyForRoute(route);
-    for (const lane of authRecoveryRateLimitLanes(route, request)) {
+    const policy = authAbuseRateLimitPolicyForRoute(route);
+    for (const lane of authAbuseRateLimitLanes(route, request)) {
       let decision;
       try {
         decision = await this.rateLimit.consume(
@@ -108,37 +108,39 @@ export class RateLimitInterceptor implements NestInterceptor {
   }
 }
 
-interface AuthRecoveryRateLimitLane {
+interface AuthAbuseRateLimitLane {
   routeClass: string;
   actorScope: string;
   actorIdentifier: string;
 }
 
 /**
- * Selects bounded actor dimensions for authentication recovery traffic.
+ * Selects bounded actor dimensions for authentication abuse traffic.
  *
- * Reset requests are limited by client IP and normalized email so a distributed
- * caller cannot use unrelated addresses to bypass either dimension. The email
- * counter is consumed before account lookup, so it cannot reveal whether the
- * account exists. Token-confirmation lanes are client-IP bounded; the bearer
- * token itself is never placed in a coordination key. Authenticated resend is
- * bounded by both verified account and client IP.
+ * Login and reset requests are limited by client IP and normalized email so a
+ * distributed caller cannot use unrelated addresses to bypass either dimension.
+ * The email counter is consumed before account lookup, so it cannot reveal
+ * whether the account exists. MFA verification is bounded by client IP and by
+ * the challenge ticket digest, so the 6-digit code space cannot be swept from
+ * rotating addresses. Token-confirmation lanes are client-IP bounded; bearer
+ * tokens themselves are never placed in a coordination key. Authenticated
+ * resend is bounded by both verified account and client IP.
  *
- * @param route - Recovery lane route selected at the API boundary.
+ * @param route - Abuse lane route selected at the API boundary.
  * @param request - HTTP request with optional verified authentication context.
  * @returns Bounded lane identities without raw actor or bearer-token material.
  */
-function authRecoveryRateLimitLanes(
-  route: AuthRecoveryRateLimitRoute,
+function authAbuseRateLimitLanes(
+  route: AuthAbuseRateLimitRoute,
   request: Request & { auth?: AuthContext },
-): AuthRecoveryRateLimitLane[] {
-  const ipLane: AuthRecoveryRateLimitLane = {
+): AuthAbuseRateLimitLane[] {
+  const ipLane: AuthAbuseRateLimitLane = {
     routeClass: `auth_${route}_ip`,
     actorScope: 'anonymous',
     actorIdentifier: `ip:${request.ip ?? 'unknown'}`,
   };
 
-  if (route === 'password_reset_request') {
+  if (route === 'login' || route === 'password_reset_request') {
     const lanes = [ipLane];
     const email = normalizedEmail(request.body);
     if (email) {
@@ -146,6 +148,19 @@ function authRecoveryRateLimitLanes(
         routeClass: `auth_${route}_email`,
         actorScope: 'anonymous',
         actorIdentifier: `email:${email}`,
+      });
+    }
+    return lanes;
+  }
+
+  if (route === 'mfa_verify') {
+    const lanes = [ipLane];
+    const ticket = normalizedMfaTicket(request.body);
+    if (ticket) {
+      lanes.push({
+        routeClass: `auth_${route}_ticket`,
+        actorScope: 'anonymous',
+        actorIdentifier: `mfa_ticket:${ticket}`,
       });
     }
     return lanes;
@@ -163,6 +178,14 @@ function authRecoveryRateLimitLanes(
   }
 
   return [ipLane];
+}
+
+function normalizedMfaTicket(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const ticket = (body as { mfaTicket?: unknown }).mfaTicket;
+  if (typeof ticket !== 'string') return undefined;
+  const normalized = ticket.trim();
+  return normalized.length > 0 && normalized.length <= 1024 ? normalized : undefined;
 }
 
 function normalizedEmail(body: unknown): string | undefined {

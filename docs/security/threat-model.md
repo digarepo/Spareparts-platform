@@ -69,8 +69,8 @@ flowchart LR
 
 | ID | Element / flow | STRIDE | Threat | Existing mitigation | Risk | Response |
 | --- | --- | --- | --- | --- | --- | --- |
-| T1 | `POST /auth/*` | S, D | Credential stuffing / password brute force | `RateLimitInterceptor` global + auth-recovery policies keyed by IP+email (`http/rate-limit/`), argon2 hashing, generic 401s | Medium | Mitigate: SEC13-004 explicit lockout policy + regression coverage |
-| T2 | `/auth/mfa/verify` | S, D | TOTP/recovery-code brute force over 6-digit space | 6-digit codes, argon2-hashed recovery codes, ±1-step window, 5-min `mfa_challenge` ticket | Medium | Mitigate: SEC13-004 bounded attempt count per ticket; verify rate limit covers this route |
+| T1 | `POST /auth/*` | S, D | Credential stuffing / password brute force | `RateLimitInterceptor` global 30/min IP + strict `/auth/login` lane 10/min keyed by IP and normalized email (`http/rate-limit/`), argon2 hashing, generic 401s, 429 + retry-after | Low | Accept; lanes consumed before credential check so failures stay non-informative |
+| T2 | `/auth/mfa/verify` | S, D | TOTP/recovery-code brute force over 6-digit space | 6-digit codes, argon2-hashed recovery codes, ±1-step window, 5-min `mfa_challenge` ticket, strict lane 10/min keyed by IP and hashed ticket | Low | Accept |
 | T3 | Payment webhooks | S, T, R | Forged webhook marks obligations paid; replay | HMAC signature verify constant-time; append-only provider-event inbox; reconciliation re-verifies against provider API (`payment-reconciliation.service.ts`) | Low | Accept; SEC13-042 adds attempt-abuse bounds |
 | T4 | Tenant-scoped reads/writes | E, I | Cross-tenant IDOR via ids in path/body | RLS `tenant_id` + FORCE on every tenant table (`packages/db/rls/*.sql`), GUCs set only inside `withRlsTransaction` | High (impact) / Low (likelihood) | Mitigate: SEC13-020 IDOR/leakage regression suite across every tenant surface |
 | T5 | Permission enforcement | E | Tenant actor gaining `act:*` or platform scope | `PermissionsGuard` evaluates grants in caller's own scope; mandatory MFA for `act:*` accounts; owner-invariant on last owner | Medium | Accept; covered by SEC13-020 regression checks |
@@ -93,7 +93,7 @@ flowchart LR
 ## Missing / planned controls (phase inputs)
 
 - ~~Security headers + CSP~~ — **done (SEC13-002)**: `securityHeadersMiddleware` on every API response; `documentSecurityHeaders` via root loader/`headers` export on all three apps; `script-src 'self'` with no inline exceptions (bootstrap scripts moved to `public/` static files). Static assets still need the same headers at the edge in deployment.
-- Explicit auth lockout/backoff semantics beyond rate limits → SEC13-004.
+- ~~Explicit auth lockout/backoff beyond the broad ceiling~~ — **done (SEC13-004)**: strict `/auth/login` (IP + email) and `/auth/mfa/verify` (IP + ticket digest) lanes, 429 + retry-after, all counters hashed.
 - Cross-tenant IDOR/leakage regression suite → SEC13-020.
 - Aggregation/timing inference guardrails → SEC13-021.
 - Abuse controls for search scraping, cart hoarding, payment attempts → SEC13-040/041/042.
@@ -103,7 +103,7 @@ flowchart LR
 ## Actions
 
 - [x] SEC13-002 headers/CSP middleware
-- [ ] SEC13-004 lockout + per-ticket MFA attempt bound
+- [x] SEC13-004 lockout + per-ticket MFA attempt bound
 - [ ] SEC13-020 IDOR regression coverage on tenant surfaces
 - [ ] SEC13-021 inference guardrails
 - [ ] SEC13-040/041/042 abuse controls
