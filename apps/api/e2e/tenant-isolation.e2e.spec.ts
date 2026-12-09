@@ -95,7 +95,8 @@ describe('Tenant isolation regression E2E', () => {
         ('view:catalog', 'tenant', 'view', 'View tenant catalog', now(), now()),
         ('act:catalog', 'tenant', 'act', 'Mutate tenant catalog', now(), now()),
         ('view:orders', 'tenant', 'view', 'View tenant orders', now(), now()),
-        ('view:settings', 'tenant', 'view', 'View tenant settings', now(), now())
+        ('view:settings', 'tenant', 'view', 'View tenant settings', now(), now()),
+        ('view:dashboard', 'tenant', 'view', 'View tenant dashboard', now(), now())
       ON CONFLICT (code, "scopeCode") DO NOTHING
     `);
     await db.$executeRawUnsafe(`
@@ -108,7 +109,8 @@ describe('Tenant isolation regression E2E', () => {
         (${ulid()}, 'tenant_isolation_staff', 'view:catalog', 'tenant', 'isolation fixture'),
         (${ulid()}, 'tenant_isolation_staff', 'act:catalog', 'tenant', 'isolation fixture'),
         (${ulid()}, 'tenant_isolation_staff', 'view:orders', 'tenant', 'isolation fixture'),
-        (${ulid()}, 'tenant_isolation_staff', 'view:settings', 'tenant', 'isolation fixture')
+        (${ulid()}, 'tenant_isolation_staff', 'view:settings', 'tenant', 'isolation fixture'),
+        (${ulid()}, 'tenant_isolation_staff', 'view:dashboard', 'tenant', 'isolation fixture')
       ON CONFLICT ("roleCode", "permissionCode", "permissionScopeCode") DO NOTHING`;
     await db.$executeRaw`
       INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
@@ -213,6 +215,39 @@ describe('Tenant isolation regression E2E', () => {
         .set('authorization', `Bearer ${staffToken}`)
         .expect(200);
       expect(response.body.orders ?? []).toHaveLength(0);
+    });
+  });
+
+  describe('aggregate inference (SEC13-021)', () => {
+    it('scopes dashboard aggregates to the caller tenant', async () => {
+      const response = await request(server)
+        .get('/tenant/dashboard')
+        .set('authorization', `Bearer ${staffToken}`)
+        .expect(200);
+      const payload = JSON.stringify(response.body);
+      expect(payload).not.toContain('Isolation Tenant B');
+      expect(payload).not.toContain(productB);
+      expect(payload).not.toContain(variantB);
+    });
+
+    it('keeps error envelopes consistent across denial reasons', async () => {
+      const notFound = await request(server)
+        .get(`/catalog/products/${ulid()}`)
+        .set('authorization', `Bearer ${staffToken}`);
+      const forbidden = await request(server)
+        .get('/tenant/settings')
+        .set('authorization', `Bearer ${customerToken}`);
+      const unauthenticated = await request(server).get('/tenant/settings');
+
+      for (const response of [notFound, forbidden, unauthenticated]) {
+        expect(response.body.ok).toBe(false);
+        expect(typeof response.body.error?.code).toBe('string');
+        expect(typeof response.body.error?.message).toBe('string');
+        expect(Object.keys(response.body.error).sort()).toEqual(
+          expect.arrayContaining(['code', 'message']),
+        );
+      }
+      expect(JSON.stringify(notFound.body)).not.toContain('Isolation');
     });
   });
 

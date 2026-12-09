@@ -66,7 +66,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         apiError: {
           code: this.mapStatusToCode(status),
-          message: exception.message || 'Request failed',
+          // 5xx messages may embed internal fault details (driver errors,
+          // constraint names); clients receive a generic reason (SEC13-021).
+          message:
+            status >= HttpStatus.INTERNAL_SERVER_ERROR
+              ? 'Internal server error'
+              : exception.message || 'Request failed',
         },
       };
     }
@@ -100,12 +105,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
 
-    const message = exception instanceof Error ? exception.message : 'Internal error';
+    // Unhandled faults never surface their internal message to clients.
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       apiError: {
         code: 'INTERNAL',
-        message,
+        message: 'Internal server error',
       },
     };
   }
