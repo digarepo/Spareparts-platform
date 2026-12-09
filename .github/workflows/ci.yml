@@ -60,6 +60,10 @@ jobs:
 
       - name: lint errors
         run: npm run lint -- --quiet
+        env:
+          # Type-aware linting (typescript-eslint projectService) across the
+          # monorepo exceeds node's default heap on ubuntu runners.
+          NODE_OPTIONS: '--max-old-space-size=6144'
 
       - name: lint tooling regression tests
         run: npm run test:lint
