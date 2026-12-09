@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ApiExceptionFilter } from './http/api-exception.filter';
 import { AppModule } from './app.module';
+import { securityHeadersMiddleware } from './http/security-headers.middleware';
 import { assertRuntimeConfig } from './infrastructure/runtime-config';
 import { StructuredNestLogger } from './infrastructure/structured-nest-logger';
 
@@ -17,6 +18,7 @@ async function bootstrap(): Promise<void> {
   assertRuntimeConfig();
   Logger.overrideLogger(new StructuredNestLogger());
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  app.use(securityHeadersMiddleware);
 
   const configuredOrigins = (
     process.env.CORS_ORIGINS ??

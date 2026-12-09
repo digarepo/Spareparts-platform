@@ -92,7 +92,7 @@ flowchart LR
 
 ## Missing / planned controls (phase inputs)
 
-- Security headers + CSP on API responses — **none found** (`main.ts` configures CORS only) → SEC13-002.
+- ~~Security headers + CSP~~ — **done (SEC13-002)**: `securityHeadersMiddleware` on every API response; `documentSecurityHeaders` via root loader/`headers` export on all three apps; `script-src 'self'` with no inline exceptions (bootstrap scripts moved to `public/` static files). Static assets still need the same headers at the edge in deployment.
 - Explicit auth lockout/backoff semantics beyond rate limits → SEC13-004.
 - Cross-tenant IDOR/leakage regression suite → SEC13-020.
 - Aggregation/timing inference guardrails → SEC13-021.
@@ -102,7 +102,7 @@ flowchart LR
 
 ## Actions
 
-- [ ] SEC13-002 headers/CSP middleware
+- [x] SEC13-002 headers/CSP middleware
 - [ ] SEC13-004 lockout + per-ticket MFA attempt bound
 - [ ] SEC13-020 IDOR regression coverage on tenant surfaces
 - [ ] SEC13-021 inference guardrails

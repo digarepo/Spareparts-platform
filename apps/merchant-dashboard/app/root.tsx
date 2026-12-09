@@ -1,7 +1,15 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
+import {
+  data,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+} from 'react-router';
 
 import type { Route } from './+types/root';
 import './app.css';
+import { documentSecurityHeaders } from '@spareparts/ui/lib/security-headers';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
@@ -28,6 +36,17 @@ export const links: Route.LinksFunction = () => [
 ];
 
 /**
+ * Applies the shared baseline security headers (SEC13-002) to document
+ * and data responses. The CSP carries no inline-script exception; pre-paint
+ * bootstrap scripts are static files under `public/`.
+ */
+export function loader({ request }: Route.LoaderArgs) {
+  return data(null, { headers: documentSecurityHeaders(request.url) });
+}
+
+export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeaders;
+
+/**
  * Provides the HTML document and global client-side providers for the admin SPA.
  *
  * @param props - Layout props.
@@ -45,16 +64,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <script src="/web-streams-polyfill.js" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if((typeof TextEncoderStream==='undefined'||window.__webStreamsPolyfillActive===true)&&typeof TransformStream==='function'){window.TextEncoderStream=function(){var encoder=new TextEncoder();var transformer=new TransformStream({transform:function(chunk,controller){var encoded=encoder.encode(String(chunk));if(encoded.byteLength>0){controller.enqueue(encoded)}}});this.readable=transformer.readable;this.writable=transformer.writable};}}catch(error){}`,
-          }}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('ui-theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.classList.add(t)}catch(e){}`,
-          }}
-        />
+        <script src="/streams-activate.js" />
+        <script src="/theme-init.js" />
         <Meta />
         <Links />
       </head>
