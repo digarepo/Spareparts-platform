@@ -132,7 +132,9 @@ export class CatalogService {
     let slug = baseSlug;
     for (let suffix = 2; await this.catalogRepository.findBySlug(slug, tenantId); suffix += 1) {
       if (requestedSlug) {
-        throw new ConflictException(`Product with slug '${requestedSlug}' already exists in tenant`);
+        throw new ConflictException(
+          `Product with slug '${requestedSlug}' already exists in tenant`,
+        );
       }
       slug = `${baseSlug}-${suffix}`.slice(0, 100);
     }
@@ -213,7 +215,10 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, tenantId)
       : [];
-    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), updatedProduct);
+    return this.attachAuditReference(
+      this.mapToProductDetail(updatedProduct, media),
+      updatedProduct,
+    );
   }
 
   /**
@@ -351,7 +356,10 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, ctx.tenantId!)
       : [];
-    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), updatedProduct);
+    return this.attachAuditReference(
+      this.mapToProductDetail(updatedProduct, media),
+      updatedProduct,
+    );
   }
 
   /**
@@ -520,7 +528,9 @@ export class CatalogService {
   /** Batch-loads active image media for a page of products, grouped by product. */
   private async loadMediaByProduct(
     productIds: string[],
-  ): Promise<Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>> {
+  ): Promise<
+    Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>
+  > {
     if (!this.mediaService) return new Map();
     return this.mediaService.listActiveImagesForProducts(productIds);
   }
@@ -535,9 +545,15 @@ export class CatalogService {
     variantId: string,
   ) {
     if (!images || images.length === 0) return undefined;
-    const applicable = images.filter((entry) => entry.variantId === null || entry.variantId === variantId);
+    const applicable = images.filter(
+      (entry) => entry.variantId === null || entry.variantId === variantId,
+    );
     if (applicable.length === 0) return undefined;
-    return applicable.map((entry) => ({ url: entry.url, alt: entry.alt, sortOrder: entry.position }));
+    return applicable.map((entry) => ({
+      url: entry.url,
+      alt: entry.alt,
+      sortOrder: entry.position,
+    }));
   }
 
   private mapToVariantResponse(
@@ -1063,7 +1079,12 @@ export class CatalogService {
       );
     }
 
-    const auditReference = await this.catalogRepository.deleteClassificationAssignment(productId, taxonomyId, ctx, reason);
+    const auditReference = await this.catalogRepository.deleteClassificationAssignment(
+      productId,
+      taxonomyId,
+      ctx,
+      reason,
+    );
 
     this.logger.debug(
       `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId!}`,
@@ -1347,7 +1368,10 @@ function normalizeProductIdsFilter(raw: string | string[] | undefined): string[]
  * queries. Falls back to a pre-projected taxonomyIds field when a caller
  * already shaped one.
  */
-function deriveTaxonomyIds(product: { taxonomyIds?: string[]; taxonomy?: Array<{ taxonomyId: string }> }): string[] {
+function deriveTaxonomyIds(product: {
+  taxonomyIds?: string[];
+  taxonomy?: Array<{ taxonomyId: string }>;
+}): string[] {
   if (Array.isArray(product.taxonomy)) {
     return product.taxonomy.map((entry) => entry.taxonomyId);
   }

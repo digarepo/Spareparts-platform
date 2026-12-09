@@ -67,12 +67,14 @@ function renderDocument(
 
   doc.fontSize(16).font('Helvetica-Bold').text('Audit evidence record', { align: 'left' });
   doc.moveDown(0.25);
-  doc.fontSize(9).font('Helvetica').fillColor('#444444')
-    .text(`Merchant store: ${tenantName}`);
+  doc.fontSize(9).font('Helvetica').fillColor('#444444').text(`Merchant store: ${tenantName}`);
   doc.text(`Generated at: ${new Date().toISOString()}`);
-  doc.text('This document is a read-only rendering of immutable audit evidence. The authoritative record is the audit row identified by the event reference below.');
+  doc.text(
+    'This document is a read-only rendering of immutable audit evidence. The authoritative record is the audit row identified by the event reference below.',
+  );
   doc.moveDown(0.6);
-  doc.moveTo(doc.page.margins.left, doc.y)
+  doc
+    .moveTo(doc.page.margins.left, doc.y)
     .lineTo(doc.page.margins.left + pageWidth, doc.y)
     .strokeColor('#999999')
     .lineWidth(0.5)
@@ -113,11 +115,15 @@ function renderDocument(
   field(doc, 'Correlation ID', event.correlationId ?? 'Not recorded');
 
   doc.moveDown(1);
-  doc.fontSize(8).fillColor('#666666').font('Helvetica').text(
-    'Integrity note: this PDF is encrypted and permission-locked against modification, copying, and annotation. ' +
-    'If any value in this document is disputed, the immutable audit row resolvable by the event reference is authoritative.',
-    { width: pageWidth },
-  );
+  doc
+    .fontSize(8)
+    .fillColor('#666666')
+    .font('Helvetica')
+    .text(
+      'Integrity note: this PDF is encrypted and permission-locked against modification, copying, and annotation. ' +
+        'If any value in this document is disputed, the immutable audit row resolvable by the event reference is authoritative.',
+      { width: pageWidth },
+    );
 }
 
 function section(doc: PDFKit.PDFDocument, title: string): void {
@@ -127,7 +133,8 @@ function section(doc: PDFKit.PDFDocument, title: string): void {
   doc.moveDown(0.5);
   doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(title);
   doc.moveDown(0.15);
-  doc.moveTo(doc.page.margins.left, doc.y)
+  doc
+    .moveTo(doc.page.margins.left, doc.y)
     .lineTo(doc.page.width - doc.page.margins.right, doc.y)
     .strokeColor('#cccccc')
     .lineWidth(0.5)
@@ -141,10 +148,18 @@ function field(doc: PDFKit.PDFDocument, label: string, value: string): void {
   }
   const x = doc.page.margins.left;
   const y = doc.y;
-  doc.fontSize(8).font('Helvetica-Bold').fillColor('#555555').text(label.toUpperCase(), x, y, { width: 150 });
-  doc.fontSize(10).font('Helvetica').fillColor('#000000').text(value, x + 160, y, {
-    width: doc.page.width - doc.page.margins.right - x - 160,
-  });
+  doc
+    .fontSize(8)
+    .font('Helvetica-Bold')
+    .fillColor('#555555')
+    .text(label.toUpperCase(), x, y, { width: 150 });
+  doc
+    .fontSize(10)
+    .font('Helvetica')
+    .fillColor('#000000')
+    .text(value, x + 160, y, {
+      width: doc.page.width - doc.page.margins.right - x - 160,
+    });
   doc.moveDown(0.35);
   doc.y = Math.max(doc.y, y + 14);
 }

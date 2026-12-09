@@ -128,7 +128,10 @@ export const TenantProductCreateInputSchema = z.object({
       .trim()
       .min(1)
       .max(80)
-      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'SKU must be alphanumeric with dashes, dots, or underscores'),
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9._-]*$/,
+        'SKU must be alphanumeric with dashes, dots, or underscores',
+      ),
     price: z.number().nonnegative().max(100_000_000).nullable().optional(),
     stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
   }),

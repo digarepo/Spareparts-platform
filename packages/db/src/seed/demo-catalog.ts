@@ -58,7 +58,9 @@ function skuFor(arch: PartArchetype, brand: string, rand: () => number): string 
 function vehicleLabel(vehicleId: string): string {
   const vehicle = demoVehicles.find((candidate) => candidate.id === vehicleId);
   if (!vehicle) return '';
-  const years = vehicle.yearEnd ? `${vehicle.yearStart} to ${vehicle.yearEnd}` : `${vehicle.yearStart} onwards`;
+  const years = vehicle.yearEnd
+    ? `${vehicle.yearStart} to ${vehicle.yearEnd}`
+    : `${vehicle.yearStart} onwards`;
   return `${vehicle.make} ${vehicle.model} ${vehicle.generation} (${years})`;
 }
 
@@ -253,7 +255,8 @@ export async function seedDemoMarketplace(
 ): Promise<DemoSeedReceipt> {
   const context: SeedContext = {
     operator: options.operator,
-    reason: 'Demonstration marketplace seeding for local development review; not commercial activity',
+    reason:
+      'Demonstration marketplace seeding for local development review; not commercial activity',
   };
   const marker = await db.tenant.findFirst({ where: { name: demoTenants[0]!.name } });
   const counts: DemoSeedReceipt = {
@@ -272,234 +275,243 @@ export async function seedDemoMarketplace(
     skippedExisting: Boolean(marker),
   };
 
-  const products = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`
+  const products = await db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`
       SELECT set_config('app.current_identity_id', ${context.operator}, true),
              set_config('app.audit_reason', ${context.reason}, true),
              set_config('app.audit_metadata', ${JSON.stringify({ demoSeed: revision })}, true)
     `;
-    const taxonomyIds = await seedTaxonomies(tx, context);
-    const tenantResults = await seedTenants(tx, context, options.merchantPassword);
-    const seeded: DemoProduct[] = [];
+      const taxonomyIds = await seedTaxonomies(tx, context);
+      const tenantResults = await seedTenants(tx, context, options.merchantPassword);
+      const seeded: DemoProduct[] = [];
 
-    for (const tenant of demoTenants) {
-      const result = tenantResults.get(tenant.slug)!;
-      if (!result.created || !tenant.approved) continue;
-      counts.tenants++;
-      const rand = mulberry32(tenant.slug.length * 7919 + tenant.slug.charCodeAt(0) * 131);
-      const archetypePool = partArchetypes.filter((arch) => tenant.categories.includes(arch.category));
-      if (archetypePool.length === 0) continue;
+      for (const tenant of demoTenants) {
+        const result = tenantResults.get(tenant.slug)!;
+        if (!result.created || !tenant.approved) continue;
+        counts.tenants++;
+        const rand = mulberry32(tenant.slug.length * 7919 + tenant.slug.charCodeAt(0) * 131);
+        const archetypePool = partArchetypes.filter((arch) =>
+          tenant.categories.includes(arch.category),
+        );
+        if (archetypePool.length === 0) continue;
 
-      const usedKeys = new Set<string>();
-      let produced = 0;
-      let guard = 0;
-      while (produced < tenant.productCount && guard < tenant.productCount * 20) {
-        guard++;
-        const arch = pick(rand, archetypePool);
-        const brand = pick(rand, arch.brands);
-        const vehicleId = pick(rand, arch.vehicles);
-        const key = `${arch.partType}|${brand}|${vehicleId}`;
-        if (usedKeys.has(key) && rand() < 0.85) continue;
-        usedKeys.add(key);
+        const usedKeys = new Set<string>();
+        let produced = 0;
+        let guard = 0;
+        while (produced < tenant.productCount && guard < tenant.productCount * 20) {
+          guard++;
+          const arch = pick(rand, archetypePool);
+          const brand = pick(rand, arch.brands);
+          const vehicleId = pick(rand, arch.vehicles);
+          const key = `${arch.partType}|${brand}|${vehicleId}`;
+          if (usedKeys.has(key) && rand() < 0.85) continue;
+          usedKeys.add(key);
 
-        const productId = await nextId(tx);
-        const variantId = await nextId(tx);
-        const inventoryId = await nextId(tx);
-        const sku = skuFor(arch, brand, rand);
-        const vehicle = demoVehicles.find((candidate) => candidate.id === vehicleId)!;
-        const side = arch.partType.includes('Front') || arch.partType.includes('Rear') ? '' : '';
-        const name = `${brand} ${arch.partType} for ${vehicle.make} ${vehicle.model} ${vehicle.generation}${side}`;
-        const price = intIn(rand, arch.priceBand);
-        // Deliberate low-stock tail so restocking workflows have honest cases.
-        const stock = rand() < 0.2 ? intIn(rand, [0, 3]) : intIn(rand, arch.stockBand);
+          const productId = await nextId(tx);
+          const variantId = await nextId(tx);
+          const inventoryId = await nextId(tx);
+          const sku = skuFor(arch, brand, rand);
+          const vehicle = demoVehicles.find((candidate) => candidate.id === vehicleId)!;
+          const side = arch.partType.includes('Front') || arch.partType.includes('Rear') ? '' : '';
+          const name = `${brand} ${arch.partType} for ${vehicle.make} ${vehicle.model} ${vehicle.generation}${side}`;
+          const price = intIn(rand, arch.priceBand);
+          // Deliberate low-stock tail so restocking workflows have honest cases.
+          const stock = rand() < 0.2 ? intIn(rand, [0, 3]) : intIn(rand, arch.stockBand);
 
-        await tx.product.create({
-          data: {
-            id: productId,
-            tenantId: result.tenantId,
-            name,
-            slug: `${tenant.slug}-${sku.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-            status: 'draft',
-            description: composeDescription(arch, brand, vehicleId),
-          },
-        });
-        await tx.variant.create({
-          data: {
-            id: variantId,
-            tenantId: result.tenantId,
-            productId,
-            sku,
-            name: 'Standard',
-            attributes: { price, stock, demoSeed: revision },
-          },
-        });
-        await tx.inventoryItem.create({
-          data: {
-            id: inventoryId,
-            tenantId: result.tenantId,
-            catalogVariantId: variantId,
-            onHandQuantity: stock,
-            isActive: true,
-            isSellable: true,
-            source: revision,
-          },
-        });
-        if (stock > 0) {
-          await tx.stockMovement.create({
+          await tx.product.create({
             data: {
-              id: await nextId(tx),
+              id: productId,
               tenantId: result.tenantId,
-              inventoryId,
-              movementType: 'increase',
-              quantity: stock,
-              initiatedBy: context.operator,
-              reason: context.reason,
+              name,
+              slug: `${tenant.slug}-${sku.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+              status: 'draft',
+              description: composeDescription(arch, brand, vehicleId),
             },
           });
-          counts.stockMovements++;
-        }
-        const taxonomyId = taxonomyIds.get(arch.category);
-        if (taxonomyId) {
-          await tx.productTaxonomy.create({
-            data: { productId, taxonomyId, tenantId: result.tenantId },
+          await tx.variant.create({
+            data: {
+              id: variantId,
+              tenantId: result.tenantId,
+              productId,
+              sku,
+              name: 'Standard',
+              attributes: { price, stock, demoSeed: revision },
+            },
           });
-          await tx.productTaxonomyHistory.create({
+          await tx.inventoryItem.create({
+            data: {
+              id: inventoryId,
+              tenantId: result.tenantId,
+              catalogVariantId: variantId,
+              onHandQuantity: stock,
+              isActive: true,
+              isSellable: true,
+              source: revision,
+            },
+          });
+          if (stock > 0) {
+            await tx.stockMovement.create({
+              data: {
+                id: await nextId(tx),
+                tenantId: result.tenantId,
+                inventoryId,
+                movementType: 'increase',
+                quantity: stock,
+                initiatedBy: context.operator,
+                reason: context.reason,
+              },
+            });
+            counts.stockMovements++;
+          }
+          const taxonomyId = taxonomyIds.get(arch.category);
+          if (taxonomyId) {
+            await tx.productTaxonomy.create({
+              data: { productId, taxonomyId, tenantId: result.tenantId },
+            });
+            await tx.productTaxonomyHistory.create({
+              data: {
+                id: await nextId(tx),
+                productId,
+                taxonomyId,
+                tenantId: result.tenantId,
+                action: 'assign',
+                changedBy: context.operator,
+                actorType: 'system',
+                reason: context.reason,
+              },
+            });
+            counts.classifications++;
+            counts.classificationChanges++;
+          }
+          // Deterministic publication spread across the past month so
+          // published-at ordering interleaves sellers instead of reflecting
+          // seed execution order.
+          const jitterSeconds =
+            (productId.charCodeAt(0) * 7919 + productId.charCodeAt(5) * 131) % 2592000;
+          await tx.product.update({
+            where: { id: productId },
+            data: {
+              status: 'published',
+              publishedAt: new Date(Date.now() - jitterSeconds * 1000),
+            },
+          });
+          await tx.productStatusHistory.create({
             data: {
               id: await nextId(tx),
               productId,
-              taxonomyId,
               tenantId: result.tenantId,
-              action: 'assign',
+              previousStatus: 'draft',
+              newStatus: 'published',
               changedBy: context.operator,
               actorType: 'system',
               reason: context.reason,
             },
           });
-          counts.classifications++;
-          counts.classificationChanges++;
-        }
-        // Deterministic publication spread across the past month so
-        // published-at ordering interleaves sellers instead of reflecting
-        // seed execution order.
-        const jitterSeconds = (productId.charCodeAt(0) * 7919 + productId.charCodeAt(5) * 131) % 2592000;
-        await tx.product.update({
-          where: { id: productId },
-          data: {
-            status: 'published',
-            publishedAt: new Date(Date.now() - jitterSeconds * 1000),
-          },
-        });
-        await tx.productStatusHistory.create({
-          data: {
-            id: await nextId(tx),
+
+          // Declared fitment for every vehicle the archetype fits: the primary
+          // application plus additional declared applications so vehicle-first
+          // browsing has real breadth. Edges are merchant-sourced assertions
+          // attributed to the seed operator, exactly as the fixture precedent.
+          const edgeVehicles = new Set<string>([vehicleId]);
+          for (const extra of arch.vehicles) {
+            if (edgeVehicles.size >= Math.min(3, arch.vehicles.length)) break;
+            if (rand() < 0.6) edgeVehicles.add(extra);
+          }
+          for (const edgeVehicleId of edgeVehicles) {
+            await tx.fitmentEdge.create({
+              data: {
+                id: await nextId(tx),
+                tenantId: result.tenantId,
+                productId,
+                vehicleId: edgeVehicleId,
+                kind: 'fit',
+                yearStart: null,
+                yearEnd: null,
+                source: 'merchant',
+                assertedBy: context.operator,
+                note: 'Demonstration declaration for local development review; not verified merchant evidence.',
+              },
+            });
+            counts.fitmentEdges++;
+          }
+
+          seeded.push({
             productId,
+            variantId,
             tenantId: result.tenantId,
-            previousStatus: 'draft',
-            newStatus: 'published',
-            changedBy: context.operator,
-            actorType: 'system',
-            reason: context.reason,
-          },
-        });
-
-        // Declared fitment for every vehicle the archetype fits: the primary
-        // application plus additional declared applications so vehicle-first
-        // browsing has real breadth. Edges are merchant-sourced assertions
-        // attributed to the seed operator, exactly as the fixture precedent.
-        const edgeVehicles = new Set<string>([vehicleId]);
-        for (const extra of arch.vehicles) {
-          if (edgeVehicles.size >= Math.min(3, arch.vehicles.length)) break;
-          if (rand() < 0.6) edgeVehicles.add(extra);
-        }
-        for (const edgeVehicleId of edgeVehicles) {
-          await tx.fitmentEdge.create({
-            data: {
-              id: await nextId(tx),
-              tenantId: result.tenantId,
-              productId,
-              vehicleId: edgeVehicleId,
-              kind: 'fit',
-              yearStart: null,
-              yearEnd: null,
-              source: 'merchant',
-              assertedBy: context.operator,
-              note: 'Demonstration declaration for local development review; not verified merchant evidence.',
-            },
+            sku,
+            name,
+            arch,
+            brand,
+            vehicleId,
+            price,
           });
-          counts.fitmentEdges++;
+          counts.products++;
+          counts.variants++;
+          counts.inventoryItems++;
+          counts.inventoryAuditEvents++;
+          counts.statusChanges++;
+          produced++;
         }
-
-        seeded.push({
-          productId,
-          variantId,
-          tenantId: result.tenantId,
-          sku,
-          name,
-          arch,
-          brand,
-          vehicleId,
-          price,
-        });
-        counts.products++;
-        counts.variants++;
-        counts.inventoryItems++;
-        counts.inventoryAuditEvents++;
-        counts.statusChanges++;
-        produced++;
       }
-    }
-    return seeded;
-  }, { timeout: 120000, maxWait: 120000 });
+      return seeded;
+    },
+    { timeout: 120000, maxWait: 120000 },
+  );
 
   // ---- Media (filesystem objects + rows replicating the confirmed state) ----
   // The dev API process runs with apps/api as its working directory, so its
   // default `.data/media` resolves there; the seed must target the same root.
   const mediaRoot =
     process.env.MEDIA_STORAGE_ROOT ?? join(__dirname, '../../../../apps/api/.data/media');
-  await db.$transaction(async (tx) => {
-    for (const product of products) {
-      const rand = mulberry32(product.sku.length * 31337 + product.sku.charCodeAt(0));
-      const imageCount = 2 + Math.floor(rand() * 2); // 2 to 3 images per product
-      for (let index = 0; index < imageCount; index++) {
-        const assetId = await nextId(tx);
-        const objectKey = `tenant/${product.tenantId}/${assetId}`;
-        const seed = `${product.sku}-${index}`;
-        const png = renderProductImage(seed, product.arch.shape);
-        const filePath = join(mediaRoot, ...objectKey.split('/'));
-        mkdirSync(join(mediaRoot, 'tenant', product.tenantId), { recursive: true });
-        if (!existsSync(filePath)) writeFileSync(filePath, png);
-        const bytes = statSync(filePath).size;
-        const altText = `${product.brand} ${product.arch.partType} illustration, view ${index + 1}`;
-        await tx.mediaAsset.create({
-          data: {
-            id: assetId,
-            tenantId: product.tenantId,
-            kind: 'image',
-            status: 'active',
-            contentType: 'image/png',
-            byteSize: BigInt(bytes),
-            objectKey,
-            altText,
-            widthPx: 640,
-            heightPx: 640,
-            createdBy: product.tenantId,
-          },
-        });
-        await tx.productMedia.create({
-          data: {
-            id: await nextId(tx),
-            tenantId: product.tenantId,
-            productId: product.productId,
-            mediaAssetId: assetId,
-            position: index,
-            altText,
-          },
-        });
-        counts.mediaAssets++;
-        counts.productMedia++;
+  await db.$transaction(
+    async (tx) => {
+      for (const product of products) {
+        const rand = mulberry32(product.sku.length * 31337 + product.sku.charCodeAt(0));
+        const imageCount = 2 + Math.floor(rand() * 2); // 2 to 3 images per product
+        for (let index = 0; index < imageCount; index++) {
+          const assetId = await nextId(tx);
+          const objectKey = `tenant/${product.tenantId}/${assetId}`;
+          const seed = `${product.sku}-${index}`;
+          const png = renderProductImage(seed, product.arch.shape);
+          const filePath = join(mediaRoot, ...objectKey.split('/'));
+          mkdirSync(join(mediaRoot, 'tenant', product.tenantId), { recursive: true });
+          if (!existsSync(filePath)) writeFileSync(filePath, png);
+          const bytes = statSync(filePath).size;
+          const altText = `${product.brand} ${product.arch.partType} illustration, view ${index + 1}`;
+          await tx.mediaAsset.create({
+            data: {
+              id: assetId,
+              tenantId: product.tenantId,
+              kind: 'image',
+              status: 'active',
+              contentType: 'image/png',
+              byteSize: BigInt(bytes),
+              objectKey,
+              altText,
+              widthPx: 640,
+              heightPx: 640,
+              createdBy: product.tenantId,
+            },
+          });
+          await tx.productMedia.create({
+            data: {
+              id: await nextId(tx),
+              tenantId: product.tenantId,
+              productId: product.productId,
+              mediaAssetId: assetId,
+              position: index,
+              altText,
+            },
+          });
+          counts.mediaAssets++;
+          counts.productMedia++;
+        }
       }
-    }
-  }, { timeout: 120000, maxWait: 120000 });
+    },
+    { timeout: 120000, maxWait: 120000 },
+  );
 
   return counts;
 }

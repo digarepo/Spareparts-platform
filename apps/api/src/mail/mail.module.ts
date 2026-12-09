@@ -22,9 +22,7 @@ import { ResendMailProvider } from './resend-mail.provider';
     {
       provide: MAIL_PROVIDER,
       useFactory: (): MailProvider =>
-        process.env.MAIL_PROVIDER === 'resend'
-          ? new ResendMailProvider()
-          : new LogMailProvider(),
+        process.env.MAIL_PROVIDER === 'resend' ? new ResendMailProvider() : new LogMailProvider(),
     },
   ],
   exports: [MailService],

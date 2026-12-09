@@ -1,4 +1,5 @@
 # Blueprint Domain G2 — Product Media Model
+
 **(Authoritative Source of Truth — Implemented v1)**
 
 ---
@@ -7,7 +8,7 @@
 
 This blueprint defines how **media assets** (images and videos) attach to the
 product catalog. It extends Domain G without weakening it: a Product remains a
-semantic offering; media is presentation evidence *about* the product, never
+semantic offering; media is presentation evidence _about_ the product, never
 part of its identity.
 
 This document is written **before** implementation per the project's documented
@@ -121,16 +122,16 @@ to storage uploads. No exceptions for "small" images — one mechanism only.
 
 ## 5. Constraints and Validation
 
-| Concern | v1 limit | Rationale |
-|---|---|---|
-| Image types | `image/jpeg`, `image/png`, `image/webp` | universal decode support |
-| Image max size | 10 MB | generous for source photos |
-| Video types | `video/mp4` | single progressive format |
-| Video max size | 100 MB | bounded without transcoding |
-| Video max duration | 120 s (advisory) | short product clips only |
-| Images per product | 10 | matches Amazon/Shopify practice |
-| Videos per product | 2 | video is supplementary |
-| Alt text | required for images at confirm time | accessibility is not optional |
+| Concern            | v1 limit                                | Rationale                       |
+| ------------------ | --------------------------------------- | ------------------------------- |
+| Image types        | `image/jpeg`, `image/png`, `image/webp` | universal decode support        |
+| Image max size     | 10 MB                                   | generous for source photos      |
+| Video types        | `video/mp4`                             | single progressive format       |
+| Video max size     | 100 MB                                  | bounded without transcoding     |
+| Video max duration | 120 s (advisory)                        | short product clips only        |
+| Images per product | 10                                      | matches Amazon/Shopify practice |
+| Videos per product | 2                                       | video is supplementary          |
+| Alt text           | required for images at confirm time     | accessibility is not optional   |
 
 Validation happens twice: at intent time (declared metadata) and at confirm
 time (verified against the actual object). Clients cannot lie their way to
@@ -176,14 +177,14 @@ not found, never as permission errors.
 
 ## 7. API Surface (planned)
 
-| Endpoint | Permission | Purpose |
-|---|---|---|
-| `POST /tenant/catalog/media/upload-intents` | `act:catalog` | declare upload, receive presigned URL |
-| `POST /tenant/catalog/media/:id/complete` | `act:catalog` | verify + activate |
-| `GET /tenant/catalog/products/:id/media` | `view:catalog` | ordered media list |
-| `POST /tenant/catalog/products/:id/media` | `act:catalog` | attach asset with position |
-| `PATCH /tenant/catalog/products/:id/media/:mediaId` | `act:catalog` | reorder / alt text |
-| `DELETE /tenant/catalog/products/:id/media/:mediaId` | `act:catalog` | detach (asset retained until unreferenced) |
+| Endpoint                                             | Permission     | Purpose                                    |
+| ---------------------------------------------------- | -------------- | ------------------------------------------ |
+| `POST /tenant/catalog/media/upload-intents`          | `act:catalog`  | declare upload, receive presigned URL      |
+| `POST /tenant/catalog/media/:id/complete`            | `act:catalog`  | verify + activate                          |
+| `GET /tenant/catalog/products/:id/media`             | `view:catalog` | ordered media list                         |
+| `POST /tenant/catalog/products/:id/media`            | `act:catalog`  | attach asset with position                 |
+| `PATCH /tenant/catalog/products/:id/media/:mediaId`  | `act:catalog`  | reorder / alt text                         |
+| `DELETE /tenant/catalog/products/:id/media/:mediaId` | `act:catalog`  | detach (asset retained until unreferenced) |
 
 All mutations are governed: mandatory reason, audit correlation references,
 suppressed in degraded mode — the same posture as other catalog mutations.
@@ -225,7 +226,6 @@ does not need a second round trip for the common case.
 5. Merchant UI: media section on product detail (upload, reorder, alt text,
    remove) following the same card/section standard as the rest of the page
 6. Storefront read-path consumption (separate storefront task, not phase 11)
-
 
 ---
 

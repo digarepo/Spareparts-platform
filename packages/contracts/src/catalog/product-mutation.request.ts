@@ -36,7 +36,10 @@ export const ProductCreateRequestSchema = z.object({
         .trim()
         .min(1)
         .max(100)
-        .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'SKU must be alphanumeric with dashes, dots, or underscores'),
+        .regex(
+          /^[A-Za-z0-9][A-Za-z0-9._-]*$/,
+          'SKU must be alphanumeric with dashes, dots, or underscores',
+        ),
       name: z.string().trim().min(1).max(255),
       description: z.string().max(1000).optional(),
       price: z.number().nonnegative().nullable().optional(),

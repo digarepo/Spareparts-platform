@@ -661,92 +661,95 @@ export class StaffAdminService {
     const inviteTokenHash = createHash('sha256').update(inviteToken).digest('hex');
     const inviteExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    const created = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
+    const created = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
 
-      const roles = await tx.role.findMany({
-        where: { code: { in: request.roleCodes }, scopeCode: 'platform' },
-        select: { code: true, name: true },
-      });
-      if (roles.length !== new Set(request.roleCodes).size) {
-        throw new BadRequestException('roleCodes must reference platform roles');
-      }
+        const roles = await tx.role.findMany({
+          where: { code: { in: request.roleCodes }, scopeCode: 'platform' },
+          select: { code: true, name: true },
+        });
+        if (roles.length !== new Set(request.roleCodes).size) {
+          throw new BadRequestException('roleCodes must reference platform roles');
+        }
 
-      const registered = await tx.identity.findUnique({
-        where: { email: request.email },
-        select: { id: true },
-      });
-      if (registered) {
-        throw new ConflictException(
-          'This email is already registered. Check the staff directory or use a different address.',
-        );
-      }
+        const registered = await tx.identity.findUnique({
+          where: { email: request.email },
+          select: { id: true },
+        });
+        if (registered) {
+          throw new ConflictException(
+            'This email is already registered. Check the staff directory or use a different address.',
+          );
+        }
 
-      const identity = await tx.identity.create({
-        data: { id: generateULID(), email: request.email },
-        select: { id: true, createdAt: true },
-      });
-      const account = await tx.account.create({
-        data: {
-          id: generateULID(),
-          identityId: identity.id,
-          scopeCode: 'platform',
-          tenantId: null,
-          accountStatusCode: 'active',
-        },
-        select: { id: true, accountStatusCode: true, createdAt: true },
-      });
-      await tx.staffInvitationToken.create({
-        data: {
-          id: generateULID(),
-          tokenHash: inviteTokenHash,
-          identityId: identity.id,
-          accountId: account.id,
-          expiresAt: inviteExpiresAt,
-          createdByAccountId: auth.accountId,
-        },
-      });
-      await tx.accountRole.createMany({
-        data: roles.map((role) => ({
-          id: generateULID(),
-          accountId: account.id,
-          roleCode: role.code,
-          assignedBy: auth.accountId,
-          reason: request.reason,
-        })),
-      });
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: account.id,
-          actorAccountId: auth.accountId,
-          action: 'invite_staff_account',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
+        const identity = await tx.identity.create({
+          data: { id: generateULID(), email: request.email },
+          select: { id: true, createdAt: true },
+        });
+        const account = await tx.account.create({
+          data: {
+            id: generateULID(),
+            identityId: identity.id,
+            scopeCode: 'platform',
+            tenantId: null,
+            accountStatusCode: 'active',
+          },
+          select: { id: true, accountStatusCode: true, createdAt: true },
+        });
+        await tx.staffInvitationToken.create({
+          data: {
+            id: generateULID(),
+            tokenHash: inviteTokenHash,
+            identityId: identity.id,
+            accountId: account.id,
+            expiresAt: inviteExpiresAt,
+            createdByAccountId: auth.accountId,
+          },
+        });
+        await tx.accountRole.createMany({
+          data: roles.map((role) => ({
+            id: generateULID(),
+            accountId: account.id,
+            roleCode: role.code,
+            assignedBy: auth.accountId,
+            reason: request.reason,
+          })),
+        });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: account.id,
+            actorAccountId: auth.accountId,
+            action: 'invite_staff_account',
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
 
-      return {
-        staff: {
-          id: account.id,
-          email: request.email,
-          displayName: null,
-          roles: roles.map((role) => ({ code: role.code, name: role.name })),
-          status: AdminStaffAccountStatusSchema.parse(account.accountStatusCode),
-          createdAt: account.createdAt.toISOString(),
-          lastLoginAt: null,
-        },
-        inviteToken,
-        inviteExpiresAt: inviteExpiresAt.toISOString(),
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      };
-    });
+        return {
+          staff: {
+            id: account.id,
+            email: request.email,
+            displayName: null,
+            roles: roles.map((role) => ({ code: role.code, name: role.name })),
+            status: AdminStaffAccountStatusSchema.parse(account.accountStatusCode),
+            createdAt: account.createdAt.toISOString(),
+            lastLoginAt: null,
+          },
+          inviteToken,
+          inviteExpiresAt: inviteExpiresAt.toISOString(),
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        };
+      },
+    );
 
     // Deliver the acceptance link after the account commits; a mail outage
     // must not roll back the invite. The admin still receives the raw token
@@ -1018,9 +1021,7 @@ export class StaffAdminService {
       select: { id: true },
     });
     if (!grant) {
-      throw new ForbiddenException(
-        'The act:staff or act:support-tools permission is required',
-      );
+      throw new ForbiddenException('The act:staff or act:support-tools permission is required');
     }
   }
 }

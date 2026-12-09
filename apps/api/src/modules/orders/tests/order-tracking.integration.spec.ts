@@ -283,9 +283,27 @@ describe('Customer order tracking reads (real HTTP + RLS)', () => {
 
     await admin.orderStatus.createMany({
       data: [
-        { code: 'pending', label: 'Pending', isModifiable: true, isTerminal: false, allowsAddressUpdates: true },
-        { code: 'confirmed', label: 'Confirmed', isModifiable: true, isTerminal: false, allowsAddressUpdates: false },
-        { code: 'shipped', label: 'Shipped', isModifiable: true, isTerminal: false, allowsAddressUpdates: false },
+        {
+          code: 'pending',
+          label: 'Pending',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+        },
+        {
+          code: 'confirmed',
+          label: 'Confirmed',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: false,
+        },
+        {
+          code: 'shipped',
+          label: 'Shipped',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: false,
+        },
       ],
       skipDuplicates: true,
     });

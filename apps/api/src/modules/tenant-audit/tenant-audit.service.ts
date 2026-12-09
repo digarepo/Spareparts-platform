@@ -75,21 +75,24 @@ export class TenantAuditService {
 
     // $queryRaw bypasses per-operation RLS context; the feed must run inside an
     // RLS-scoped transaction or FORCE-RLS source tables silently return zero rows.
-    const { rows, total } = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      const union = auditUnion(tenantId);
-      const rows = await tx.$queryRaw<FeedRow[]>`
+    const { rows, total } = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        const union = auditUnion(tenantId);
+        const rows = await tx.$queryRaw<FeedRow[]>`
         SELECT * FROM (${union}) e
         ${where}
         ORDER BY e.occurred_at DESC, e.ref_id DESC
         LIMIT ${query.limit} OFFSET ${(query.page - 1) * query.limit}
       `;
-      const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
+        const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
         SELECT COUNT(*)::bigint AS count FROM (${union}) e
         ${where}
       `;
-      return { rows, total: Number(countRows[0]?.count ?? 0) };
-    });
+        return { rows, total: Number(countRows[0]?.count ?? 0) };
+      },
+    );
 
     return TenantAuditListResponseSchema.parse({
       events: rows.map((row) => ({
@@ -229,7 +232,10 @@ export class TenantAuditService {
           actorType: 'tenant',
           reason: row.reason,
           failureReason: null,
-          correlationId: ((row.metadata as Record<string, unknown> | null)?.['correlationId'] as string | undefined) ?? null,
+          correlationId:
+            ((row.metadata as Record<string, unknown> | null)?.['correlationId'] as
+              | string
+              | undefined) ?? null,
           entityType: 'inventory',
           entityId: row.inventoryId,
           createdAt: row.createdAt.toISOString(),
@@ -334,7 +340,8 @@ function sanitizeInventoryMetadata(metadata: unknown): Record<string, unknown> |
   const source = metadata as Record<string, unknown>;
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'ip_address' || key === 'user_agent' || key === 'table' || key === 'timestamp') continue;
+    if (key === 'ip_address' || key === 'user_agent' || key === 'table' || key === 'timestamp')
+      continue;
     sanitized[key] = value;
   }
   return sanitized;

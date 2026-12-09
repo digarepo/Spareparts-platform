@@ -39,9 +39,7 @@ describe('CustomerCsrfGuard', () => {
 
   it('allows safe methods unconditionally', () => {
     for (const method of ['GET', 'HEAD', 'OPTIONS']) {
-      expect(
-        guard.canActivate(contextFor(requestFor({ method, url: '/carts' }))),
-      ).toBe(true);
+      expect(guard.canActivate(contextFor(requestFor({ method, url: '/carts' })))).toBe(true);
     }
   });
 
@@ -56,9 +54,7 @@ describe('CustomerCsrfGuard', () => {
   });
 
   it('bypasses the check when no customer session cookies exist', () => {
-    expect(
-      guard.canActivate(contextFor(requestFor({ url: '/carts' }))),
-    ).toBe(true);
+    expect(guard.canActivate(contextFor(requestFor({ url: '/carts' })))).toBe(true);
   });
 
   it('allows exempt pre-auth endpoints', () => {
@@ -79,9 +75,7 @@ describe('CustomerCsrfGuard', () => {
     expect(guard.canActivate(contextFor(withBodyToken))).toBe(true);
 
     const cookieOnly = requestFor({ url: '/auth/refresh', headers: { cookie } });
-    expect(() => guard.canActivate(contextFor(cookieOnly))).toThrow(
-      ForbiddenException,
-    );
+    expect(() => guard.canActivate(contextFor(cookieOnly))).toThrow(ForbiddenException);
   });
 
   it('rejects a mutation with cookies but no CSRF header', () => {
@@ -89,9 +83,7 @@ describe('CustomerCsrfGuard', () => {
       url: '/customer/profile',
       headers: { cookie: `${REFRESH_COOKIE}=refresh; ${CSRF_COOKIE}=abc` },
     });
-    expect(() => guard.canActivate(contextFor(request))).toThrow(
-      ForbiddenException,
-    );
+    expect(() => guard.canActivate(contextFor(request))).toThrow(ForbiddenException);
   });
 
   it('rejects a mismatched CSRF header', () => {
@@ -102,9 +94,7 @@ describe('CustomerCsrfGuard', () => {
         'x-csrf-token': 'different',
       },
     });
-    expect(() => guard.canActivate(contextFor(request))).toThrow(
-      ForbiddenException,
-    );
+    expect(() => guard.canActivate(contextFor(request))).toThrow(ForbiddenException);
   });
 
   it('allows a mutation echoing the CSRF cookie value', () => {

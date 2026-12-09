@@ -89,7 +89,9 @@ export type TenantStaffRoleMutationRequest = z.infer<typeof TenantStaffRoleMutat
 export const TenantStaffStatusMutationRequestSchema = z.object({
   reason: z.string().trim().min(10).max(500),
 });
-export type TenantStaffStatusMutationRequest = z.infer<typeof TenantStaffStatusMutationRequestSchema>;
+export type TenantStaffStatusMutationRequest = z.infer<
+  typeof TenantStaffStatusMutationRequestSchema
+>;
 
 /** Shared governance-mutation response: the account state plus the audit reference. */
 export const TenantStaffMutationResponseSchema = z.object({

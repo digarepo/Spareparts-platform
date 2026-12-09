@@ -19,7 +19,17 @@ import { AuthModule } from '../../auth/auth.module';
 @Module({
   imports: [PrismaModule, AuthModule],
   controllers: [InventoryController, InventoryQueryController],
-  providers: [StockAdjustmentService, ReservationService, InventoryLifecycleService, InventoryRepository],
-  exports: [StockAdjustmentService, ReservationService, InventoryLifecycleService, InventoryRepository],
+  providers: [
+    StockAdjustmentService,
+    ReservationService,
+    InventoryLifecycleService,
+    InventoryRepository,
+  ],
+  exports: [
+    StockAdjustmentService,
+    ReservationService,
+    InventoryLifecycleService,
+    InventoryRepository,
+  ],
 })
 export class InventoryModule {}

@@ -22,10 +22,12 @@ vi.mock('../../../prisma/auth-context.extension', async (importOriginal) => {
     ...original,
     AuthContextManager: {
       ...original.AuthContextManager,
-      withRlsTransaction: vi.fn(async (_db: unknown, operation: (tx: unknown) => Promise<unknown>) => {
-        const tx = rlsTxQueue[0] ?? {};
-        return await operation(tx);
-      }),
+      withRlsTransaction: vi.fn(
+        async (_db: unknown, operation: (tx: unknown) => Promise<unknown>) => {
+          const tx = rlsTxQueue[0] ?? {};
+          return await operation(tx);
+        },
+      ),
     },
   };
 });
@@ -126,7 +128,8 @@ describe('TenantComplianceController', () => {
     const create = vi.fn().mockResolvedValue({});
     rlsTxQueue.push({ tenantComplianceDocument: { create } });
     mockStorage.prepareUpload.mockResolvedValue({
-      uploadUrl: 'http://localhost:3000/catalog/media-upload/tenant/tenant-1/compliance/doc-1?token=x',
+      uploadUrl:
+        'http://localhost:3000/catalog/media-upload/tenant/tenant-1/compliance/doc-1?token=x',
       uploadMethod: 'PUT',
       uploadHeaders: { 'content-type': 'application/pdf' },
       expiresAt: new Date('2026-12-03T15:00:00.000Z'),
@@ -200,11 +203,14 @@ describe('TenantComplianceController', () => {
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
 
-    const result = await controller.completeUpload('doc-1', {}, makeRequest(tenantAuth), mockContext as never);
-
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: 'active' } }),
+    const result = await controller.completeUpload(
+      'doc-1',
+      {},
+      makeRequest(tenantAuth),
+      mockContext as never,
     );
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'active' } }));
     expect(result.document.status).toBe('active');
     expect(result.correlationReference).toBe('corr-test-123');
   });
@@ -331,7 +337,11 @@ describe('TenantComplianceController', () => {
     const update = vi.fn().mockResolvedValue({});
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
 
-    const result = await controller.deleteDocument('doc-1', makeRequest(tenantAuth), mockContext as never);
+    const result = await controller.deleteDocument(
+      'doc-1',
+      makeRequest(tenantAuth),
+      mockContext as never,
+    );
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({

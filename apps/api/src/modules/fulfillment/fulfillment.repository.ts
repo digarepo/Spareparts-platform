@@ -56,7 +56,18 @@ export class FulfillmentRepository {
   async listTenantFulfillmentsPaginated(
     tenantId: string,
     options: { status?: string; search?: string; page: number; limit: number },
-  ): Promise<{ rows: Array<{ id: string; orderId: string; fulfillmentMethod: string; status: string; itemCount: number; createdAt: Date; updatedAt: Date }>; total: number }> {
+  ): Promise<{
+    rows: Array<{
+      id: string;
+      orderId: string;
+      fulfillmentMethod: string;
+      status: string;
+      itemCount: number;
+      createdAt: Date;
+      updatedAt: Date;
+    }>;
+    total: number;
+  }> {
     const where: Prisma.FulfillmentWhereInput = { tenantId };
     if (options.status) where.status = options.status;
     if (options.search) {

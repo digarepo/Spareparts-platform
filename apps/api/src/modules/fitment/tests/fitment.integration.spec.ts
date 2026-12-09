@@ -64,10 +64,18 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
     const identityId = generateULID();
     const accountId = generateULID();
     const email = `${label}-${RUN}-${generateULID().toLowerCase()}@example.com`;
-    await admin.tenant.create({ data: { id: tenantId, name: `${label} tenant`, status: 'active' } });
+    await admin.tenant.create({
+      data: { id: tenantId, name: `${label} tenant`, status: 'active' },
+    });
     await admin.identity.create({ data: { id: identityId, email } });
     await admin.account.create({
-      data: { id: accountId, identityId, scopeCode: 'tenant', tenantId, accountStatusCode: 'active' },
+      data: {
+        id: accountId,
+        identityId,
+        scopeCode: 'tenant',
+        tenantId,
+        accountStatusCode: 'active',
+      },
     });
     await admin.passwordCredential.create({
       data: {
@@ -106,7 +114,9 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
     return productId;
   }
 
-  async function createVehicle(overrides?: Partial<{ make: string; model: string; yearStart: number; yearEnd: number }>) {
+  async function createVehicle(
+    overrides?: Partial<{ make: string; model: string; yearStart: number; yearEnd: number }>,
+  ) {
     const id = generateULID();
     await admin.vehicle.create({
       data: {
@@ -148,7 +158,12 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
     }
     await admin.role.upsert({
       where: { code: 'tenant_owner' },
-      create: { code: 'tenant_owner', scopeCode: 'tenant', name: 'Tenant Owner', description: 'fixture' },
+      create: {
+        code: 'tenant_owner',
+        scopeCode: 'tenant',
+        name: 'Tenant Owner',
+        description: 'fixture',
+      },
       update: {},
     });
     for (const code of ['view:catalog', 'act:catalog']) {
@@ -256,18 +271,19 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
     // The overlapping fit/exclusion pair surfaces as a conflict rather than
     // being silently resolved.
     expect(list.body.conflicts).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ vehicleId: otherVehicleId }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ vehicleId: otherVehicleId })]),
     );
   });
 
   it('tenant isolation: merchant B cannot read or write merchant A product fitment', async () => {
     const accountB = await admin.account.findFirstOrThrow({ where: { tenantId: tenantBId } });
     const identity = await admin.identity.findUniqueOrThrow({ where: { id: accountB.identityId } });
-    const login = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ email: identity.email, password: PASSWORD, scopeCode: 'tenant', tenantId: tenantBId });
+    const login = await request(app.getHttpServer()).post('/auth/login').send({
+      email: identity.email,
+      password: PASSWORD,
+      scopeCode: 'tenant',
+      tenantId: tenantBId,
+    });
     const tokenB = login.body.accessToken as string;
 
     const write = await request(app.getHttpServer())
@@ -285,22 +301,25 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
   });
 
   it('public evaluation: declared fit for a covered vehicle and year', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${productAId}?vehicleId=${vehicleId}&year=2004`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${productAId}?vehicleId=${vehicleId}&year=2004`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.evaluation).toBe('fit');
   });
 
   it('public evaluation: exclusion wins over an overlapping positive edge', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}&year=2008`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}&year=2008`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.evaluation).toBe('excluded');
   });
 
   it('public evaluation: constrained edges cannot confirm without a buyer year', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}`,
+    );
     expect(res.status).toBe(200);
     // The only fit edge for otherVehicleId is constrained to 2005-2010, so
     // without a year the honest answer is unconfirmed, never a silent fit.
@@ -308,16 +327,18 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
   });
 
   it('public evaluation: fit inside the constrained subrange', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}&year=2007`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${productAId}?vehicleId=${otherVehicleId}&year=2007`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.evaluation).toBe('fit');
   });
 
   it('public evaluation: unconfirmed for vehicles with no edges, never incompatible', async () => {
     const unknownVehicle = await createVehicle({ model: 'Unknown-van' });
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${productAId}?vehicleId=${unknownVehicle}&year=2006`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${productAId}?vehicleId=${unknownVehicle}&year=2006`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.evaluation).toBe('unconfirmed');
   });
@@ -334,16 +355,18 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
         assertedBy: 'fixture',
       },
     });
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/products/${draftProductId}?vehicleId=${vehicleId}&year=2004`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/products/${draftProductId}?vehicleId=${vehicleId}&year=2004`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.edges).toEqual([]);
     expect(res.body.evaluation).toBe('unconfirmed');
   });
 
   it('tier-2 relatedness: declared fit products surface for the vehicle', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${vehicleId}/products`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${vehicleId}/products`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.productIds).toContain(productAId);
     // The draft product carries a fit edge for the same vehicle but is not
@@ -352,32 +375,37 @@ describe('Domain AO fitment (real HTTP + RLS)', () => {
   });
 
   it('tier-2 relatedness: constrained edges need a buyer year to confirm', async () => {
-    const withoutYear = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products`);
+    const withoutYear = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${otherVehicleId}/products`,
+    );
     expect(withoutYear.status).toBe(200);
     expect(withoutYear.body.productIds).not.toContain(productAId);
 
-    const withYear = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products?year=2007`);
+    const withYear = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${otherVehicleId}/products?year=2007`,
+    );
     expect(withYear.status).toBe(200);
     expect(withYear.body.productIds).toContain(productAId);
   });
 
   it('tier-2 relatedness: exclusions subtract overlapping coverage', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${otherVehicleId}/products?year=2008`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${otherVehicleId}/products?year=2008`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.productIds).not.toContain(productAId);
   });
 
   it('tier-2 relatedness: excludes the host product and bounds the output', async () => {
-    const res = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${vehicleId}/products?excludeProductId=${productAId}`);
+    const res = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${vehicleId}/products?excludeProductId=${productAId}`,
+    );
     expect(res.status).toBe(200);
     expect(res.body.productIds).not.toContain(productAId);
 
-    const overLimit = await request(app.getHttpServer())
-      .get(`/catalog/fitment/vehicles/${vehicleId}/products?limit=99`);
+    const overLimit = await request(app.getHttpServer()).get(
+      `/catalog/fitment/vehicles/${vehicleId}/products?limit=99`,
+    );
     // The contract caps discovery input at 24 identities.
     expect(overLimit.status).toBe(400);
   });

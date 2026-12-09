@@ -9,11 +9,7 @@ import type { NextFunction, Request, Response } from 'express';
  * request arrived over TLS (directly or via a trusted `x-forwarded-proto`)
  * because browsers ignore HSTS on plaintext responses.
  */
-export function securityHeadersMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');

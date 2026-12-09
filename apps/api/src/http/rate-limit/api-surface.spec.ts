@@ -64,9 +64,10 @@ describe('API surface classification', () => {
   });
 
   it('uses strict bounded abuse defaults and validates operational overrides', () => {
-    expect(
-      authAbuseRateLimitPolicyForRoute('login', {} as NodeJS.ProcessEnv),
-    ).toEqual({ limit: 10, windowSeconds: 60 });
+    expect(authAbuseRateLimitPolicyForRoute('login', {} as NodeJS.ProcessEnv)).toEqual({
+      limit: 10,
+      windowSeconds: 60,
+    });
     expect(
       authAbuseRateLimitPolicyForRoute('mfa_verify', {
         RATE_LIMIT_AUTH_MFA_VERIFY_PER_MINUTE: '6',
@@ -98,17 +99,25 @@ describe('operational abuse lanes (SEC13-040/041/042)', () => {
     expect(operationalAbuseRateLimitRouteForPath('/carts', 'GET')).toBeUndefined();
     expect(operationalAbuseRateLimitRouteForPath('/checkout', 'POST')).toBe('checkout_attempt');
     expect(operationalAbuseRateLimitRouteForPath('/checkout/abc/status', 'GET')).toBeUndefined();
-    expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'POST')).toBe('payment_attempt');
-    expect(operationalAbuseRateLimitRouteForPath('/payments/sessions', 'POST')).toBe('payment_attempt');
+    expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'POST')).toBe(
+      'payment_attempt',
+    );
+    expect(operationalAbuseRateLimitRouteForPath('/payments/sessions', 'POST')).toBe(
+      'payment_attempt',
+    );
     expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'GET')).toBeUndefined();
   });
 
   it('uses strict defaults and operational env overrides', () => {
-    expect(operationalAbuseRateLimitPolicyForRoute('search_read', {} as NodeJS.ProcessEnv)).toEqual({
-      limit: 60,
-      windowSeconds: 60,
-    });
-    expect(operationalAbuseRateLimitPolicyForRoute('checkout_attempt', {} as NodeJS.ProcessEnv)).toEqual({
+    expect(operationalAbuseRateLimitPolicyForRoute('search_read', {} as NodeJS.ProcessEnv)).toEqual(
+      {
+        limit: 60,
+        windowSeconds: 60,
+      },
+    );
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('checkout_attempt', {} as NodeJS.ProcessEnv),
+    ).toEqual({
       limit: 10,
       windowSeconds: 60,
     });

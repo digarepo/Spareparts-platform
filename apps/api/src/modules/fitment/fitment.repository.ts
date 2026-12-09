@@ -267,7 +267,9 @@ export class FitmentRepository {
   }
 
   async deleteCustomerVehicle(customerVehicleId: string) {
-    return await (this.prisma.db as any).customerVehicle.delete({ where: { id: customerVehicleId } });
+    return await (this.prisma.db as any).customerVehicle.delete({
+      where: { id: customerVehicleId },
+    });
   }
 
   async findCustomerVehicleById(customerVehicleId: string) {

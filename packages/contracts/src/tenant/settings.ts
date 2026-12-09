@@ -22,7 +22,12 @@ export const BusinessFormSchema = z.enum([
 export type BusinessForm = z.infer<typeof BusinessFormSchema>;
 
 /** Platform-governed licensing verification states. */
-export const VerificationStatusSchema = z.enum(['unverified', 'pending_review', 'verified', 'rejected']);
+export const VerificationStatusSchema = z.enum([
+  'unverified',
+  'pending_review',
+  'verified',
+  'rejected',
+]);
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
 
 const nullableTrimmed = (max: number) => z.string().trim().max(max).nullable();
@@ -82,12 +87,33 @@ const editableFields = {
   description: nullableTrimmed(2000).optional(),
   legalName: nullableTrimmed(200).optional(),
   businessForm: BusinessFormSchema.nullable().optional(),
-  tinNumber: z.string().trim().regex(/^\d{10}$/, 'TIN must be exactly 10 digits').nullable().optional(),
+  tinNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{10}$/, 'TIN must be exactly 10 digits')
+    .nullable()
+    .optional(),
   commercialRegistrationNumber: nullableTrimmed(80).optional(),
   businessLicenseNumber: nullableTrimmed(80).optional(),
-  licenseRenewedUntil: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the YYYY-MM-DD date format').nullable().optional(),
-  contactEmail: z.string().trim().email('Enter a valid email address').max(320).nullable().optional(),
-  contactPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number').nullable().optional(),
+  licenseRenewedUntil: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the YYYY-MM-DD date format')
+    .nullable()
+    .optional(),
+  contactEmail: z
+    .string()
+    .trim()
+    .email('Enter a valid email address')
+    .max(320)
+    .nullable()
+    .optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number')
+    .nullable()
+    .optional(),
   addressLine: nullableTrimmed(300).optional(),
   city: nullableTrimmed(120).optional(),
   subcity: nullableTrimmed(120).optional(),
@@ -100,9 +126,15 @@ export const UpdateTenantSettingsRequestSchema = z
     /** Governance reason, minimum 10 characters, recorded in audit evidence. */
     reason: z.string().trim().min(10).max(1000),
   })
-  .refine((value) => Object.keys(editableFields).some((key) => value[key as keyof typeof editableFields] !== undefined), {
-    message: 'At least one settings field must be provided',
-  });
+  .refine(
+    (value) =>
+      Object.keys(editableFields).some(
+        (key) => value[key as keyof typeof editableFields] !== undefined,
+      ),
+    {
+      message: 'At least one settings field must be provided',
+    },
+  );
 export type UpdateTenantSettingsRequest = z.infer<typeof UpdateTenantSettingsRequestSchema>;
 
 /** Tenant settings mutation response with truthful audit evidence. */

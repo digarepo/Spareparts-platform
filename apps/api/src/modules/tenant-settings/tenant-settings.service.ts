@@ -43,7 +43,9 @@ const TENANT_SELECT = {
 } as const;
 
 type TenantRow = {
-  [K in keyof typeof TENANT_SELECT]: K extends 'licenseRenewedUntil' | 'updatedAt' ? Date | null : string | null;
+  [K in keyof typeof TENANT_SELECT]: K extends 'licenseRenewedUntil' | 'updatedAt'
+    ? Date | null
+    : string | null;
 };
 
 /** Editable nullable string fields beyond name. */
@@ -190,7 +192,10 @@ export class TenantSettingsService {
         afterValues[key] = next;
         // licenseRenewedUntil is a DateTime column; the contract carries the
         // calendar date string, so persistence converts it explicitly.
-        data[key] = key === 'licenseRenewedUntil' && next !== null ? (new Date(`${next}T00:00:00.000Z`) as unknown as string) : next;
+        data[key] =
+          key === 'licenseRenewedUntil' && next !== null
+            ? (new Date(`${next}T00:00:00.000Z`) as unknown as string)
+            : next;
       };
 
       consider('name', current.name, request.name);

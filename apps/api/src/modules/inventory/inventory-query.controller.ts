@@ -1,6 +1,10 @@
 import { Controller, Get, Query, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { InventoryOperationalListResponse, InventoryUntrackedVariantsResponse, RequestContext } from '@spareparts/contracts';
+import type {
+  InventoryOperationalListResponse,
+  InventoryUntrackedVariantsResponse,
+  RequestContext,
+} from '@spareparts/contracts';
 
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
@@ -59,7 +63,9 @@ export class InventoryQueryController {
   @Scopes('tenant')
   @RequiresPermission('view:inventory')
   @ApiOperation({ summary: 'List variants not yet tracked by inventory' })
-  async listUntrackedVariants(@Query('search') search?: string): Promise<InventoryUntrackedVariantsResponse> {
+  async listUntrackedVariants(
+    @Query('search') search?: string,
+  ): Promise<InventoryUntrackedVariantsResponse> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) {
       throw new UnauthorizedException('Tenant context is required');
@@ -70,5 +76,4 @@ export class InventoryQueryController {
       limit: 100,
     });
   }
-
 }

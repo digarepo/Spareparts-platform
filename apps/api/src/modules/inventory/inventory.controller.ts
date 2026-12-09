@@ -75,7 +75,9 @@ export class InventoryController {
     summary: 'Adjust inventory quantities',
     description: 'Atomically adjusts inventory with proper domain validation and audit trail',
   })
-  async adjustStock(@Body() request: CreateAdjustmentDto): Promise<StockAdjustmentResponse & { auditReference: string; correlationReference: string }> {
+  async adjustStock(
+    @Body() request: CreateAdjustmentDto,
+  ): Promise<StockAdjustmentResponse & { auditReference: string; correlationReference: string }> {
     // Extract tenant context from authenticated token (ZERO TRUST - no fallbacks)
     const context: RequestContext = getRequestContext();
 
@@ -95,7 +97,10 @@ export class InventoryController {
       },
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
 
@@ -156,7 +161,10 @@ export class InventoryController {
       referenceId: request.referenceId,
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
 
@@ -208,7 +216,10 @@ export class InventoryController {
       tenantId: context.tenantId, // FORCED from authenticated context
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
 
@@ -231,7 +242,9 @@ export class InventoryController {
   @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Set inventory sellability' })
-  async setSellability(@Body() request: SetSellabilityDto): Promise<SetInventorySellabilityResponse & { correlationReference: string }> {
+  async setSellability(
+    @Body() request: SetSellabilityDto,
+  ): Promise<SetInventorySellabilityResponse & { correlationReference: string }> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) throw new UnauthorizedException('Tenant context is required');
 
@@ -242,7 +255,10 @@ export class InventoryController {
       reason: request.reason,
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
     const result = await this.inventoryLifecycleService.setSellability(secureRequest, context);
@@ -267,7 +283,10 @@ export class InventoryController {
       referenceId: request.referenceId,
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
     return this.inventoryLifecycleService.createAllocation(secureRequest, context);
@@ -279,7 +298,9 @@ export class InventoryController {
   @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reverse inventory allocation' })
-  async reverseAllocation(@Body() request: ReverseAllocationDto): Promise<ReverseAllocationResponse> {
+  async reverseAllocation(
+    @Body() request: ReverseAllocationDto,
+  ): Promise<ReverseAllocationResponse> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) throw new UnauthorizedException('Tenant context is required');
 
@@ -288,7 +309,10 @@ export class InventoryController {
       allocationId: request.allocationId,
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
     return this.inventoryLifecycleService.reverseAllocation(secureRequest, context);
@@ -300,7 +324,9 @@ export class InventoryController {
   @RequiresPermission('act:inventory')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Initialize inventory tracking' })
-  async initializeInventory(@Body() request: InitializeInventoryDto): Promise<InventoryInitializationResponse & { correlationReference: string }> {
+  async initializeInventory(
+    @Body() request: InitializeInventoryDto,
+  ): Promise<InventoryInitializationResponse & { correlationReference: string }> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) throw new UnauthorizedException('Tenant context is required');
 
@@ -314,11 +340,13 @@ export class InventoryController {
       referenceId: request.referenceId,
       metadata: {
         ...request.metadata,
-        initiatedBy: context.actor.kind === 'tenant' || context.actor.kind === 'platform' ? context.actor.userId : 'system',
+        initiatedBy:
+          context.actor.kind === 'tenant' || context.actor.kind === 'platform'
+            ? context.actor.userId
+            : 'system',
       },
     };
     const result = await this.inventoryLifecycleService.initializeInventory(secureRequest, context);
     return { ...result, correlationReference: context.correlationId };
   }
-
 }

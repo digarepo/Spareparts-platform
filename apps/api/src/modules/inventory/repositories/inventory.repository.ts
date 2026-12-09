@@ -2,7 +2,12 @@ import { Injectable, Logger, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import type { RequestContext } from '@spareparts/contracts';
-import type { InventoryAllocation, InventoryItem, InventoryReservation, StockMovement } from '@prisma/client';
+import type {
+  InventoryAllocation,
+  InventoryItem,
+  InventoryReservation,
+  StockMovement,
+} from '@prisma/client';
 import { generateULID, StockMovementType } from '@spareparts/contracts';
 
 /**
@@ -212,7 +217,13 @@ export class InventoryRepository {
       purpose?: 'cart' | 'order' | 'manual' | 'system';
       expiresAt?: Date;
     },
-  ): Promise<InventoryItem & { reservationId: string; stockMovementId: string; reservation: InventoryReservation }> {
+  ): Promise<
+    InventoryItem & {
+      reservationId: string;
+      stockMovementId: string;
+      reservation: InventoryReservation;
+    }
+  > {
     // ZERO TRUST: Verify tenant context matches request
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
@@ -291,7 +302,11 @@ export class InventoryRepository {
 
         return { ...updatedInventory, reservationId, stockMovementId: reservationId, reservation };
       } catch (error: any) {
-        if (error instanceof ConflictException || error.code === 'P2025' || error.code === 'P2002') {
+        if (
+          error instanceof ConflictException ||
+          error.code === 'P2025' ||
+          error.code === 'P2002'
+        ) {
           throw new ConflictException(
             `Insufficient available stock or inventory not found for tenant=${tenantId}, variant=${catalogVariantId}, requested=${quantity}`,
           );
@@ -339,7 +354,9 @@ export class InventoryRepository {
       });
 
       if (!reservation) {
-        throw new ConflictException(`Active reservation not found for tenant=${tenantId}, reservation=${reservationId}`);
+        throw new ConflictException(
+          `Active reservation not found for tenant=${tenantId}, reservation=${reservationId}`,
+        );
       }
 
       const releaseMovementId = generateULID();
@@ -410,7 +427,11 @@ export class InventoryRepository {
           `quantity=${reservation.quantity}, movementId=${releaseMovementId}`,
       );
 
-      return { ...updatedInventory, stockMovementId: releaseMovementId, reservation: releasedReservation };
+      return {
+        ...updatedInventory,
+        stockMovementId: releaseMovementId,
+        reservation: releasedReservation,
+      };
     });
   }
 
@@ -538,11 +559,15 @@ export class InventoryRepository {
           },
         });
 
-        const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({ where: { id: inventoryId } });
+        const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({
+          where: { id: inventoryId },
+        });
         return { ...updatedInventory, allocation, stockMovementId: allocationId };
       } catch (error: any) {
         if (error.code === 'P2002') {
-          throw new ConflictException(`Allocation reference already exists for tenant=${tenantId}, reference=${referenceId}`);
+          throw new ConflictException(
+            `Allocation reference already exists for tenant=${tenantId}, reference=${referenceId}`,
+          );
         }
         throw error;
       }
@@ -569,7 +594,9 @@ export class InventoryRepository {
         where: { id: allocationId, tenantId, reversedAt: null },
       });
       if (!allocation) {
-        throw new ConflictException(`Active allocation not found for tenant=${tenantId}, allocation=${allocationId}`);
+        throw new ConflictException(
+          `Active allocation not found for tenant=${tenantId}, allocation=${allocationId}`,
+        );
       }
 
       const reversalMovementId = generateULID();
@@ -592,7 +619,9 @@ export class InventoryRepository {
         RETURNING id
       `;
       if (updatedRows.length !== 1) {
-        throw new ConflictException(`Unable to reverse allocation ${allocation.id} without corrupting stock`);
+        throw new ConflictException(
+          `Unable to reverse allocation ${allocation.id} without corrupting stock`,
+        );
       }
 
       const reversedCount = await tx.inventoryAllocation.updateMany({
@@ -617,9 +646,17 @@ export class InventoryRepository {
         },
       });
 
-      const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({ where: { id: allocation.inventoryId } });
-      const reversedAllocation = await tx.inventoryAllocation.findUniqueOrThrow({ where: { id: allocation.id } });
-      return { ...updatedInventory, allocation: reversedAllocation, stockMovementId: reversalMovementId };
+      const updatedInventory = await tx.inventoryItem.findUniqueOrThrow({
+        where: { id: allocation.inventoryId },
+      });
+      const reversedAllocation = await tx.inventoryAllocation.findUniqueOrThrow({
+        where: { id: allocation.id },
+      });
+      return {
+        ...updatedInventory,
+        allocation: reversedAllocation,
+        stockMovementId: reversalMovementId,
+      };
     });
   }
 
@@ -650,7 +687,9 @@ export class InventoryRepository {
         select: { id: true },
       });
       if (!variant) {
-        throw new ConflictException(`Catalog variant not found for tenant=${tenantId}, variant=${catalogVariantId}`);
+        throw new ConflictException(
+          `Catalog variant not found for tenant=${tenantId}, variant=${catalogVariantId}`,
+        );
       }
 
       const existing = await tx.inventoryItem.findFirst({
@@ -658,7 +697,9 @@ export class InventoryRepository {
         select: { id: true },
       });
       if (existing) {
-        throw new ConflictException(`Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`);
+        throw new ConflictException(
+          `Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`,
+        );
       }
 
       const inventoryId = generateULID();
@@ -689,7 +730,9 @@ export class InventoryRepository {
         });
       } catch (error: any) {
         if (error.code === 'P2002') {
-          throw new ConflictException(`Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`);
+          throw new ConflictException(
+            `Inventory already exists for tenant=${tenantId}, variant=${catalogVariantId}`,
+          );
         }
         throw error;
       }
@@ -739,14 +782,16 @@ export class InventoryRepository {
     const search = options.search?.trim() || null;
     return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
-      const rows = await tx.$queryRaw<Array<{
-        catalogVariantId: string;
-        productId: string;
-        productName: string;
-        variantName: string;
-        sku: string;
-        createdAt: Date;
-      }>>`
+      const rows = await tx.$queryRaw<
+        Array<{
+          catalogVariantId: string;
+          productId: string;
+          productName: string;
+          variantName: string;
+          sku: string;
+          createdAt: Date;
+        }>
+      >`
         SELECT
           v.id AS "catalogVariantId",
           v."productId" AS "productId",
@@ -772,21 +817,25 @@ export class InventoryRepository {
       `;
 
       return {
-        items: rows.slice(0, options.limit).map((row: {
-          catalogVariantId: string;
-          productId: string;
-          productName: string;
-          variantName: string;
-          sku: string;
-          createdAt: Date;
-        }) => ({
-          catalogVariantId: row.catalogVariantId,
-          productId: row.productId,
-          productName: row.productName,
-          variantName: row.variantName,
-          sku: row.sku,
-          createdAt: row.createdAt.toISOString(),
-        })),
+        items: rows
+          .slice(0, options.limit)
+          .map(
+            (row: {
+              catalogVariantId: string;
+              productId: string;
+              productName: string;
+              variantName: string;
+              sku: string;
+              createdAt: Date;
+            }) => ({
+              catalogVariantId: row.catalogVariantId,
+              productId: row.productId,
+              productName: row.productName,
+              variantName: row.variantName,
+              sku: row.sku,
+              createdAt: row.createdAt.toISOString(),
+            }),
+          ),
         truncated: rows.length > options.limit,
       };
     });
@@ -854,32 +903,36 @@ export class InventoryRepository {
           include: { product: true },
         })
       : [];
-    const variantsById = new Map<string, any>(variants.map((variant: any) => [variant.id, variant]));
+    const variantsById = new Map<string, any>(
+      variants.map((variant: any) => [variant.id, variant]),
+    );
 
     const items = rows.flatMap((row) => {
       const variant = variantsById.get(row.catalogVariantId);
       if (!variant?.product) return [];
       const available = row.onHandQuantity - row.reservedQuantity - row.allocatedQuantity;
-      return [{
-        inventoryId: row.id,
-        catalogVariantId: row.catalogVariantId,
-        productId: variant.productId,
-        productName: variant.product.name,
-        variantName: variant.name,
-        sku: variant.sku,
-        quantities: {
-          onHand: row.onHandQuantity,
-          reserved: row.reservedQuantity,
-          allocated: row.allocatedQuantity,
-          available,
+      return [
+        {
+          inventoryId: row.id,
+          catalogVariantId: row.catalogVariantId,
+          productId: variant.productId,
+          productName: variant.product.name,
+          variantName: variant.name,
+          sku: variant.sku,
+          quantities: {
+            onHand: row.onHandQuantity,
+            reserved: row.reservedQuantity,
+            allocated: row.allocatedQuantity,
+            available,
+          },
+          status: {
+            isActive: row.isActive,
+            isSellable: row.isSellable,
+            lowStockThreshold: row.lowStockThreshold ?? null,
+          },
+          updatedAt: row.updatedAt.toISOString(),
         },
-        status: {
-          isActive: row.isActive,
-          isSellable: row.isSellable,
-          lowStockThreshold: row.lowStockThreshold ?? null,
-        },
-        updatedAt: row.updatedAt.toISOString(),
-      }];
+      ];
     });
 
     return {

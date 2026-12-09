@@ -10,7 +10,12 @@ import { TenantSettingsService } from './tenant-settings.service';
 
 @Module({
   imports: [AuthModule],
-  controllers: [TenantSettingsController, MerchantProfileController, TenantComplianceController, TenantProfileController],
+  controllers: [
+    TenantSettingsController,
+    MerchantProfileController,
+    TenantComplianceController,
+    TenantProfileController,
+  ],
   providers: [TenantSettingsService, TenantProfileService],
 })
 export class TenantSettingsModule {}

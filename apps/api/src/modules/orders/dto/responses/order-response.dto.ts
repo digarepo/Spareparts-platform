@@ -256,8 +256,7 @@ export class OrderResponseDto implements OrderResponseContract {
   };
 
   @ApiPropertyOptional({
-    description:
-      'Customer-safe status transition evidence (status and time only, chronological)',
+    description: 'Customer-safe status transition evidence (status and time only, chronological)',
     type: Array,
   })
   @IsOptional()

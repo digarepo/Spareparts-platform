@@ -106,11 +106,13 @@ describe('InventoryRepository', () => {
   it('creates the durable reservation row atomically with quantity and movement writes', async () => {
     tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
     tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, reservedQuantity: 4 });
-    tx.inventoryReservation.create.mockImplementation(({ data }: any) => Promise.resolve({
-      ...data,
-      createdAt: new Date(),
-      releasedAt: null,
-    }));
+    tx.inventoryReservation.create.mockImplementation(({ data }: any) =>
+      Promise.resolve({
+        ...data,
+        createdAt: new Date(),
+        releasedAt: null,
+      }),
+    );
 
     const result = await repository.reserveStock(
       'tenant-123',
@@ -148,15 +150,17 @@ describe('InventoryRepository', () => {
   it('rejects reservation creation when the guarded atomic availability update matches no row', async () => {
     tx.$queryRaw.mockResolvedValue([]);
 
-    await expect(repository.reserveStock(
-      'tenant-123',
-      'variant-123',
-      2,
-      'Reservation for manual',
-      undefined,
-      undefined,
-      context,
-    )).rejects.toThrow(ConflictException);
+    await expect(
+      repository.reserveStock(
+        'tenant-123',
+        'variant-123',
+        2,
+        'Reservation for manual',
+        undefined,
+        undefined,
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(tx.inventoryReservation.create).not.toHaveBeenCalled();
     expect(tx.stockMovement.create).not.toHaveBeenCalled();
   });
@@ -211,23 +215,27 @@ describe('InventoryRepository', () => {
 
   it('refuses to release a missing or inactive reservation', async () => {
     tx.inventoryReservation.findFirst.mockResolvedValue(null);
-    await expect(repository.releaseReservedStock(
-      'tenant-123',
-      'reservation-123',
-      'Reservation release (manual)',
-      undefined,
-      context,
-    )).rejects.toThrow(ConflictException);
+    await expect(
+      repository.releaseReservedStock(
+        'tenant-123',
+        'reservation-123',
+        'Reservation release (manual)',
+        undefined,
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('creates durable allocation rows and movements atomically', async () => {
     tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
-    tx.inventoryAllocation.create.mockImplementation(({ data }: any) => Promise.resolve({
-      ...data,
-      reversedAt: null,
-      createdAt: new Date(),
-    }));
+    tx.inventoryAllocation.create.mockImplementation(({ data }: any) =>
+      Promise.resolve({
+        ...data,
+        reversedAt: null,
+        createdAt: new Date(),
+      }),
+    );
     tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, allocatedQuantity: 2 });
 
     const result = await repository.createAllocation(
@@ -268,7 +276,10 @@ describe('InventoryRepository', () => {
     tx.$queryRaw.mockResolvedValue([{ id: inventory.id }]);
     tx.inventoryItem.findUniqueOrThrow.mockResolvedValue({ ...inventory, allocatedQuantity: 0 });
     tx.inventoryAllocation.updateMany.mockResolvedValue({ count: 1 });
-    tx.inventoryAllocation.findUniqueOrThrow.mockResolvedValue({ ...allocation, reversedAt: new Date() });
+    tx.inventoryAllocation.findUniqueOrThrow.mockResolvedValue({
+      ...allocation,
+      reversedAt: new Date(),
+    });
 
     const result = await repository.reverseAllocation(
       'tenant-123',
@@ -291,11 +302,13 @@ describe('InventoryRepository', () => {
   it('initializes inventory only for a tenant-owned untracked variant', async () => {
     tx.variant.findFirst.mockResolvedValue({ id: 'variant-123' });
     tx.inventoryItem.findFirst.mockResolvedValue(null);
-    tx.inventoryItem.create.mockImplementation(({ data }: any) => Promise.resolve({
-      ...data,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }));
+    tx.inventoryItem.create.mockImplementation(({ data }: any) =>
+      Promise.resolve({
+        ...data,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
     tx.inventoryAuditEvent.findFirst.mockResolvedValue({ id: 'audit-123' });
 
     const result = await repository.initializeInventory(
@@ -333,12 +346,14 @@ describe('InventoryRepository', () => {
     tx.variant.findFirst.mockResolvedValue({ id: 'variant-123' });
     tx.inventoryItem.findFirst.mockResolvedValue({ id: inventory.id });
 
-    await expect(repository.initializeInventory(
-      'tenant-123',
-      'variant-123',
-      { openingQuantity: 0, isSellable: false, reason: 'Start tracking verified variant' },
-      context,
-    )).rejects.toThrow(ConflictException);
+    await expect(
+      repository.initializeInventory(
+        'tenant-123',
+        'variant-123',
+        { openingQuantity: 0, isSellable: false, reason: 'Start tracking verified variant' },
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(tx.inventoryItem.create).not.toHaveBeenCalled();
   });
 });

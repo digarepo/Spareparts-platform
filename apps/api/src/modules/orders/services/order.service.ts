@@ -25,7 +25,13 @@ import {
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
-import { Order, OrderItem, OrderStatusHistory, PaymentCoverageProjection, CartItem as PrismaCartItem } from '@prisma/client';
+import {
+  Order,
+  OrderItem,
+  OrderStatusHistory,
+  PaymentCoverageProjection,
+  CartItem as PrismaCartItem,
+} from '@prisma/client';
 import { Cart, CartItem as RepositoryCartItem } from '../repositories/cart.repository';
 
 /**
@@ -607,7 +613,9 @@ export class OrderService {
       totalAmount: order.totalAmount,
       totalItems: order.totalItems,
       paymentStatus:
-        order.paymentCoverageProjection?.coverageStatus ?? order.payments?.[0]?.status ?? 'not_recorded',
+        order.paymentCoverageProjection?.coverageStatus ??
+        order.payments?.[0]?.status ??
+        'not_recorded',
       fulfillmentStatus: order.fulfillments?.[0]?.status ?? 'not_started',
     };
   }
@@ -700,10 +708,7 @@ export class OrderService {
       ...(projection
         ? {
             paymentCoverage: {
-              coverageStatus: projection.coverageStatus as
-                | 'insufficient'
-                | 'partial'
-                | 'complete',
+              coverageStatus: projection.coverageStatus as 'insufficient' | 'partial' | 'complete',
               amountDueMinor: Number(projection.amountDueMinor),
               amountCoveredMinor: Number(projection.amountCoveredMinor),
               currency: projection.currency,

@@ -3,7 +3,10 @@ import { buildProductSearchDocument, type ProductProjectionFact } from '@sparepa
 import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthContextManager, type InternalSystemContext } from '../../prisma/auth-context.extension';
+import {
+  AuthContextManager,
+  type InternalSystemContext,
+} from '../../prisma/auth-context.extension';
 import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.module';
 
 type SearchInfraConfig = ReturnType<typeof validateSearchInfrastructureConfig>;

@@ -210,12 +210,7 @@ export class StaffAdminController {
     @Req() request: Request & { auth?: AuthContext },
     @CurrentRequest() context: RequestContext,
   ) {
-    return await this.service.resetStaffMfa(
-      staffId,
-      body,
-      requirePlatformAuth(request),
-      context,
-    );
+    return await this.service.resetStaffMfa(staffId, body, requirePlatformAuth(request), context);
   }
 }
 

@@ -229,72 +229,75 @@ export class TenantAdminService {
     let ownerEmails: string[] = [];
     let transitionAction = '';
     let tenantName = '';
-    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      const tenant = await tx.tenant.findUnique({
-        where: { id: safeTenantId },
-        select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
-      });
-      if (!tenant) throw new NotFoundException('Tenant not found');
-      if (tenant.status === request.status) {
-        throw new ConflictException(`Tenant is already ${request.status}`);
-      }
+    const response = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        const tenant = await tx.tenant.findUnique({
+          where: { id: safeTenantId },
+          select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+        });
+        if (!tenant) throw new NotFoundException('Tenant not found');
+        if (tenant.status === request.status) {
+          throw new ConflictException(`Tenant is already ${request.status}`);
+        }
 
-      // Lifecycle transition matrix. Onboarding states (pending/rejected) are
-      // one-way decisions: a rejected tenant cannot re-enter review through
-      // this surface, and only pending tenants can be approved or rejected.
-      const TRANSITIONS: Record<string, Record<string, string>> = {
-        pending: { active: 'approve_tenant_onboarding', rejected: 'reject_tenant_onboarding' },
-        active: { suspended: 'suspend_tenant' },
-        suspended: { active: 'reinstate_tenant' },
-        rejected: {},
-      };
-      const action = TRANSITIONS[tenant.status]?.[request.status];
-      if (!action) {
-        throw new ConflictException(
-          `Tenant cannot transition from ${tenant.status} to ${request.status}`,
-        );
-      }
+        // Lifecycle transition matrix. Onboarding states (pending/rejected) are
+        // one-way decisions: a rejected tenant cannot re-enter review through
+        // this surface, and only pending tenants can be approved or rejected.
+        const TRANSITIONS: Record<string, Record<string, string>> = {
+          pending: { active: 'approve_tenant_onboarding', rejected: 'reject_tenant_onboarding' },
+          active: { suspended: 'suspend_tenant' },
+          suspended: { active: 'reinstate_tenant' },
+          rejected: {},
+        };
+        const action = TRANSITIONS[tenant.status]?.[request.status];
+        if (!action) {
+          throw new ConflictException(
+            `Tenant cannot transition from ${tenant.status} to ${request.status}`,
+          );
+        }
 
-      transitionAction = action;
-      tenantName = tenant.name;
-      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
+        transitionAction = action;
+        tenantName = tenant.name;
+        ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
 
-      const updated = await tx.tenant.update({
-        where: { id: safeTenantId },
-        data: { status: request.status },
-        select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
-      });
-      const event = await tx.tenantGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          tenantId: safeTenantId,
-          actorAccountId: auth.accountId,
-          action,
-          previousStatus: tenant.status,
-          nextStatus: updated.status,
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
+        const updated = await tx.tenant.update({
+          where: { id: safeTenantId },
+          data: { status: request.status },
+          select: { id: true, name: true, status: true, createdAt: true, updatedAt: true },
+        });
+        const event = await tx.tenantGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            tenantId: safeTenantId,
+            actorAccountId: auth.accountId,
+            action,
+            previousStatus: tenant.status,
+            nextStatus: updated.status,
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
 
-      return AdminTenantStatusUpdateResponseSchema.parse({
-        tenant: {
-          id: updated.id,
-          name: updated.name,
-          status: updated.status,
-          createdAt: updated.createdAt.toISOString(),
-          updatedAt: updated.updatedAt.toISOString(),
-        },
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
-    });
+        return AdminTenantStatusUpdateResponseSchema.parse({
+          tenant: {
+            id: updated.id,
+            name: updated.name,
+            status: updated.status,
+            createdAt: updated.createdAt.toISOString(),
+            updatedAt: updated.updatedAt.toISOString(),
+          },
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        });
+      },
+    );
 
     // Notify owners after the transition commits; a mail outage must never
     // roll back governed state. Delivery rows land in notification_events
@@ -324,7 +327,10 @@ export class TenantAdminService {
     correlationId: string,
   ): Promise<void> {
     if (ownerEmails.length === 0) return;
-    const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(/\/+$/, '');
+    const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(
+      /\/+$/,
+      '',
+    );
     const compose = lifecycleNotification(action, tenantName, reason, merchantBaseUrl);
     await Promise.all(
       ownerEmails.map((to) =>
@@ -444,10 +450,18 @@ export class TenantAdminService {
     const tenant = await this.prisma.db.tenant.findUnique({
       where: { id: safeTenantId },
       select: {
-        id: true, name: true, status: true, createdAt: true, updatedAt: true,
-        legalName: true, businessForm: true, tinNumber: true,
-        commercialRegistrationNumber: true, businessLicenseNumber: true,
-        licenseRenewedUntil: true, verificationStatus: true,
+        id: true,
+        name: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        legalName: true,
+        businessForm: true,
+        tinNumber: true,
+        commercialRegistrationNumber: true,
+        businessLicenseNumber: true,
+        licenseRenewedUntil: true,
+        verificationStatus: true,
       },
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
@@ -573,48 +587,51 @@ export class TenantAdminService {
 
     let ownerEmails: string[] = [];
     let tenantName = '';
-    const response = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      const tenant = await tx.tenant.findUnique({
-        where: { id: safeTenantId },
-        select: { id: true, name: true, verificationStatus: true },
-      });
-      if (!tenant) throw new NotFoundException('Tenant not found');
-      tenantName = tenant.name;
-      if (tenant.verificationStatus === request.status) {
-        throw new ConflictException(`Tenant verification is already ${request.status}`);
-      }
+    const response = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        const tenant = await tx.tenant.findUnique({
+          where: { id: safeTenantId },
+          select: { id: true, name: true, verificationStatus: true },
+        });
+        if (!tenant) throw new NotFoundException('Tenant not found');
+        tenantName = tenant.name;
+        if (tenant.verificationStatus === request.status) {
+          throw new ConflictException(`Tenant verification is already ${request.status}`);
+        }
 
-      ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
-      await tx.tenant.update({
-        where: { id: safeTenantId },
-        data: { verificationStatus: request.status },
-      });
-      const event = await tx.tenantGovernanceEvent.create({
-        data: {
-          id: generateULID(),
+        ownerEmails = await resolveOwnerEmails(tx, safeTenantId);
+        await tx.tenant.update({
+          where: { id: safeTenantId },
+          data: { verificationStatus: request.status },
+        });
+        const event = await tx.tenantGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            tenantId: safeTenantId,
+            actorAccountId: auth.accountId,
+            action: actionMap[request.status as keyof typeof actionMap],
+            previousStatus: tenant.verificationStatus,
+            nextStatus: request.status,
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
+
+        return AdminTenantVerificationUpdateResponseSchema.parse({
           tenantId: safeTenantId,
-          actorAccountId: auth.accountId,
-          action: actionMap[request.status as keyof typeof actionMap],
-          previousStatus: tenant.verificationStatus,
-          nextStatus: request.status,
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-
-      return AdminTenantVerificationUpdateResponseSchema.parse({
-        tenantId: safeTenantId,
-        verificationStatus: request.status,
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
-    });
+          verificationStatus: request.status,
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        });
+      },
+    );
 
     await this.notifyOwners(
       ownerEmails,
@@ -663,7 +680,11 @@ export class TenantAdminService {
    * @param documentId - Document identifier supplied by the platform route.
    * @returns The document row needed to stream content, or null when absent.
    */
-  async getTenantComplianceDocumentForReview(tenantId: string, documentId: string, accountId: string) {
+  async getTenantComplianceDocumentForReview(
+    tenantId: string,
+    documentId: string,
+    accountId: string,
+  ) {
     const safeTenantId = AdminTenantDetailParamsSchema.parse({ tenantId }).tenantId;
     await this.requireTenantReadPermission(accountId);
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
@@ -830,4 +851,3 @@ function lifecycleNotification(
       };
   }
 }
-

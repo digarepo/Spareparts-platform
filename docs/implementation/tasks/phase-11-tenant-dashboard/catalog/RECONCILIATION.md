@@ -12,18 +12,18 @@ tenant-catalog contracts built in the first pass.
 `apps/api/src/http/controllers/catalog.controller.ts` (module: `apps/api/src/catalog/catalog.module.ts`,
 wired in `app.module.ts` as `CatalogModule`):
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /catalog/products` | create product (slug client-supplied) |
-| `PATCH /catalog/products/:productId` | update name/slug/description/status |
-| `GET /catalog/products` | list with filters (status, taxonomy, search) |
-| `GET /catalog/products/:productId` | detail |
-| `POST /catalog/products/:productId/publish` | explicit publication |
-| `POST /catalog/variants` / `PATCH /catalog/variants/:id` / `GET` | variant CRUD |
-| `GET /catalog/products/:productId/variants` | variants per product |
-| `POST /catalog/taxonomies` / `PATCH` / `GET` / list | hierarchical category trees |
-| `POST /catalog/products/:id/classifications` / `DELETE` / `GET` / bulk | product↔taxonomy assignment |
-| soft/hard delete endpoints for taxonomies and variants | lifecycle |
+| Endpoint                                                               | Purpose                                      |
+| ---------------------------------------------------------------------- | -------------------------------------------- |
+| `POST /catalog/products`                                               | create product (slug client-supplied)        |
+| `PATCH /catalog/products/:productId`                                   | update name/slug/description/status          |
+| `GET /catalog/products`                                                | list with filters (status, taxonomy, search) |
+| `GET /catalog/products/:productId`                                     | detail                                       |
+| `POST /catalog/products/:productId/publish`                            | explicit publication                         |
+| `POST /catalog/variants` / `PATCH /catalog/variants/:id` / `GET`       | variant CRUD                                 |
+| `GET /catalog/products/:productId/variants`                            | variants per product                         |
+| `POST /catalog/taxonomies` / `PATCH` / `GET` / list                    | hierarchical category trees                  |
+| `POST /catalog/products/:id/classifications` / `DELETE` / `GET` / bulk | product↔taxonomy assignment                  |
+| soft/hard delete endpoints for taxonomies and variants                 | lifecycle                                    |
 
 Contracts: `packages/contracts/src/catalog/` — entities, product-mutation,
 catalog-listing, taxonomy-mutation, classification-assignment, pricing.
@@ -87,6 +87,7 @@ than keeping the duplicate alive.
 ## 5. Frontend state to migrate
 
 `apps/merchant-dashboard`:
+
 - `app/lib/catalog/` — re-point at `/catalog/*` contracts; media.ts stays mostly intact
 - `app/routes/products.tsx`, `product-detail.tsx` — adapt to canonical shapes
 - `app/components/catalog/` — media section is good; table may need column

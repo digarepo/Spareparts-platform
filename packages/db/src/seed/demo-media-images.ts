@@ -94,7 +94,11 @@ function hueToRgb(h: number): Rgb {
 
 class Canvas {
   px: Uint8Array;
-  constructor(public w: number, public h: number, bg: Rgb) {
+  constructor(
+    public w: number,
+    public h: number,
+    bg: Rgb,
+  ) {
     this.px = new Uint8Array(w * h * 3);
     for (let i = 0; i < w * h; i++) {
       this.px[i * 3] = bg[0];
@@ -165,13 +169,19 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.circle(cx, cy, 62, STEEL);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        cv.circle(cx + Math.round(Math.cos(a) * 36), cy + Math.round(Math.sin(a) * 36), 10, [60, 64, 70]);
+        cv.circle(
+          cx + Math.round(Math.cos(a) * 36),
+          cy + Math.round(Math.sin(a) * 36),
+          10,
+          [60, 64, 70],
+        );
       }
       cv.circle(cx, cy, 14, METAL_DARK);
       break;
     case 'filter':
       cv.rect(cx - 160, cy - 110, cx + 160, cy + 110, mix(brand, [255, 255, 255], 0.12));
-      for (let x = cx - 150; x < cx + 160; x += 18) cv.rect(x, cy - 100, x + 8, cy + 100, mix(brand, [255, 255, 255], 0.35));
+      for (let x = cx - 150; x < cx + 160; x += 18)
+        cv.rect(x, cy - 100, x + 8, cy + 100, mix(brand, [255, 255, 255], 0.35));
       cv.rect(cx - 160, cy - 110, cx + 160, cy - 92, METAL_DARK);
       cv.rect(cx - 160, cy + 92, cx + 160, cy + 110, METAL_DARK);
       break;
@@ -185,7 +195,8 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
     case 'plug':
       cv.rect(cx - 16, cy - 130, cx + 16, cy + 40, [235, 238, 242]);
       cv.rect(cx - 22, cy - 30, cx + 22, cy + 30, METAL);
-      for (let i = 0; i < 4; i++) cv.rect(cx - 24, cy - 24 + i * 14, cx + 24, cy - 16 + i * 14, METAL_DARK);
+      for (let i = 0; i < 4; i++)
+        cv.rect(cx - 24, cy - 24 + i * 14, cx + 24, cy - 16 + i * 14, METAL_DARK);
       cv.rect(cx - 6, cy + 30, cx + 6, cy + 90, METAL_DARK);
       cv.roundedBar(cx + 12, cy + 96, 40, 8, METAL_DARK, 0.5);
       cv.rect(cx - 8, cy - 160, cx + 8, cy - 130, RUBBER);
@@ -215,7 +226,12 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.ring(cx, cy, 150, 142, mix(RUBBER, [255, 255, 255], 0.15));
       for (let i = 0; i < 40; i++) {
         const a = (i / 40) * Math.PI * 2;
-        cv.circle(cx + Math.round(Math.cos(a) * 136), cy + Math.round(Math.sin(a) * 136), 3, mix(RUBBER, [255, 255, 255], 0.22));
+        cv.circle(
+          cx + Math.round(Math.cos(a) * 136),
+          cy + Math.round(Math.sin(a) * 136),
+          3,
+          mix(RUBBER, [255, 255, 255], 0.22),
+        );
       }
       break;
     case 'pump':
@@ -223,7 +239,14 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.circle(cx, cy, 40, METAL_DARK);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        cv.roundedBar(cx + Math.round(Math.cos(a) * 66), cy + Math.round(Math.sin(a) * 66), 64, 26, STEEL, a + 0.8);
+        cv.roundedBar(
+          cx + Math.round(Math.cos(a) * 66),
+          cy + Math.round(Math.sin(a) * 66),
+          64,
+          26,
+          STEEL,
+          a + 0.8,
+        );
       }
       cv.circle(cx, cy, 16, [70, 74, 80]);
       break;
@@ -237,7 +260,14 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.circle(cx, cy, 110, METAL);
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
-        cv.roundedBar(cx + Math.round(Math.cos(a) * 86), cy + Math.round(Math.sin(a) * 86), 40, 16, METAL_DARK, a);
+        cv.roundedBar(
+          cx + Math.round(Math.cos(a) * 86),
+          cy + Math.round(Math.sin(a) * 86),
+          40,
+          16,
+          METAL_DARK,
+          a,
+        );
       }
       cv.circle(cx, cy, 54, STEEL);
       cv.circle(cx, cy, 24, RUBBER);
@@ -246,7 +276,8 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.circle(cx, cy - 60, 66, [235, 240, 245]);
       cv.circle(cx, cy - 60, 46, mix(brand, [255, 255, 255], 0.6));
       cv.rect(cx - 30, cy + 6, cx + 30, cy + 80, METAL);
-      for (let i = 0; i < 3; i++) cv.rect(cx - 34, cy + 16 + i * 20, cx + 34, cy + 26 + i * 20, METAL_DARK);
+      for (let i = 0; i < 3; i++)
+        cv.rect(cx - 34, cy + 16 + i * 20, cx + 34, cy + 26 + i * 20, METAL_DARK);
       break;
     case 'lamp':
       cv.roundedBar(cx, cy, 340, 150, mix([200, 210, 220], brand, 0.12), -0.06);
@@ -260,7 +291,12 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
       cv.ring(cx, cy, 54, 20, STEEL);
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
-        cv.circle(cx + Math.round(Math.cos(a) * 75), cy + Math.round(Math.sin(a) * 75), 10, [210, 214, 220]);
+        cv.circle(
+          cx + Math.round(Math.cos(a) * 75),
+          cy + Math.round(Math.sin(a) * 75),
+          10,
+          [210, 214, 220],
+        );
       }
       break;
     case 'joint':
@@ -277,7 +313,8 @@ function drawShape(cv: Canvas, shape: ImageShape, brand: Rgb) {
     case 'sensor':
       cv.rect(cx - 12, cy - 120, cx + 12, cy + 20, STEEL);
       cv.circle(cx, cy + 40, 30, METAL_DARK);
-      for (let i = 0; i < 3; i++) cv.rect(cx - 20, cy + 24 + i * 12, cx + 20, cy + 30 + i * 12, RUBBER);
+      for (let i = 0; i < 3; i++)
+        cv.rect(cx - 20, cy + 24 + i * 12, cx + 20, cy + 30 + i * 12, RUBBER);
       cv.roundedBar(cx + 40, cy - 90, 130, 10, brand, -0.5);
       cv.rect(cx + 82, cy - 130, cx + 110, cy - 100, RUBBER);
       break;
@@ -324,7 +361,13 @@ export function renderProductImage(seed: string, shape: ImageShape): Buffer {
   // soft shadow ellipse under the part
   for (let y = 0; y < 26; y++) {
     const t = 1 - y / 26;
-    cv.rect(SIZE / 2 - 150 - y * 2, Math.round(SIZE * 0.68) + y, SIZE / 2 + 150 + y * 2, Math.round(SIZE * 0.68) + y + 1, mix(backdrop, [40, 42, 46], 0.28 * t));
+    cv.rect(
+      SIZE / 2 - 150 - y * 2,
+      Math.round(SIZE * 0.68) + y,
+      SIZE / 2 + 150 + y * 2,
+      Math.round(SIZE * 0.68) + y + 1,
+      mix(backdrop, [40, 42, 46], 0.28 * t),
+    );
   }
   drawShape(cv, shape, brand);
   return encodePng(cv.px, SIZE, SIZE);

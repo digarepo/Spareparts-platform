@@ -35,7 +35,10 @@ function makeService(options: { permissions?: string[]; tx?: object } = {}) {
   const prisma = {
     db: {
       mfaEnrollment: { findFirst: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
-      mfaRecoveryCode: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
+      mfaRecoveryCode: {
+        count: vi.fn().mockResolvedValue(0),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
     },
   };
   const auditService = { recordAuthSuccess: vi.fn(), recordAuthFailure: vi.fn() };

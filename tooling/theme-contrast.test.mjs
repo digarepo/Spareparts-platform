@@ -29,8 +29,7 @@ function oklchToSrgb(color) {
 }
 
 function luminance(rgb) {
-  const channel = (value) =>
-    value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  const channel = (value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
   return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
 }
 
@@ -49,7 +48,10 @@ function parseOklch(value) {
   assert.ok(match, `expected OKLCH color, got ${value}`);
   return {
     color: [Number(match[1]), Number(match[2]), Number(match[3])],
-    alpha: match[4] === undefined ? 1 : Number(match[4].replace('%', '')) / (match[4].includes('%') ? 100 : 1),
+    alpha:
+      match[4] === undefined
+        ? 1
+        : Number(match[4].replace('%', '')) / (match[4].includes('%') ? 100 : 1),
   };
 }
 
@@ -74,10 +76,7 @@ function assertPair(css, selector, foreground, background, minimum, label) {
   const fg = color(css, selector, foreground);
   const bg = color(css, selector, background);
   const ratio = contrastRgb(oklchToSrgb(fg.color), oklchToSrgb(bg.color));
-  assert.ok(
-    ratio >= minimum,
-    `${label} contrast ${ratio.toFixed(2)}:1 is below ${minimum}:1`,
-  );
+  assert.ok(ratio >= minimum, `${label} contrast ${ratio.toFixed(2)}:1 is below ${minimum}:1`);
 }
 
 function assertDestructiveErrorSurface(css, selector, minimum, label) {

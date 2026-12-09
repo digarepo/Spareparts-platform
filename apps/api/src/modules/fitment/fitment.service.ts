@@ -98,12 +98,14 @@ function scopesOverlap(
  * year inside the subrange: without a year they remain unconfirmed rather
  * than silently broadening, per Domain AO section 5.2.
  */
-function edgeCovers(edge: { yearStart: number | null; yearEnd: number | null }, year?: number): boolean {
+function edgeCovers(
+  edge: { yearStart: number | null; yearEnd: number | null },
+  year?: number,
+): boolean {
   if (edge.yearStart === null) return true;
   if (year === undefined) return false;
   return year >= edge.yearStart && year <= (edge.yearEnd ?? edge.yearStart);
 }
-
 
 /**
  * Returns the tenant id from a request context or throws. Tenant fitment
@@ -209,7 +211,9 @@ export class FitmentService {
 
   // ------------------------------------------------------------- tenant edges
 
-  async listTenantEdges(productId: string): Promise<{ edges: FitmentEdge[]; conflicts: FitmentConflict[] }> {
+  async listTenantEdges(
+    productId: string,
+  ): Promise<{ edges: FitmentEdge[]; conflicts: FitmentConflict[] }> {
     const rows: EdgeRow[] = await this.repository.listEdgesForProduct(productId);
     const edges = rows.map(mapEdge);
     const conflicts: FitmentConflict[] = [];
@@ -218,7 +222,11 @@ export class FitmentService {
     for (const fit of fits) {
       for (const exclusion of exclusions) {
         if (fit.vehicleId === exclusion.vehicleId && scopesOverlap(fit, exclusion)) {
-          conflicts.push({ vehicleId: fit.vehicleId, fitEdgeId: fit.id, exclusionEdgeId: exclusion.id });
+          conflicts.push({
+            vehicleId: fit.vehicleId,
+            fitEdgeId: fit.id,
+            exclusionEdgeId: exclusion.id,
+          });
         }
       }
     }
@@ -238,9 +246,7 @@ export class FitmentService {
 
     if (input.yearStart !== undefined && input.yearEnd !== undefined) {
       if (input.yearStart < vehicle.yearStart || input.yearEnd > vehicle.yearEnd) {
-        throw new BadRequestException(
-          'Year subrange must sit inside the vehicle definition span',
-        );
+        throw new BadRequestException('Year subrange must sit inside the vehicle definition span');
       }
     }
 
@@ -253,7 +259,10 @@ export class FitmentService {
         yearStart: input.yearStart ?? null,
         yearEnd: input.yearEnd ?? null,
         source: ctx.actor.kind === 'platform' ? 'platform' : 'merchant',
-        assertedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+        assertedBy:
+          ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+            ? ctx.actor.userId
+            : 'unknown',
         note: input.note ?? null,
       });
       const audit = await this.repository.recordCatalogAudit({
@@ -268,7 +277,10 @@ export class FitmentService {
       });
       return { edge: mapEdge(created), auditReference: audit.id };
     } catch (error) {
-      if (error instanceof Error && error.message.includes('fitment_edges_product_vehicle_kind_scope_key')) {
+      if (
+        error instanceof Error &&
+        error.message.includes('fitment_edges_product_vehicle_kind_scope_key')
+      ) {
         throw new ConflictException('An identical assertion already exists for this vehicle scope');
       }
       throw error;
@@ -323,7 +335,10 @@ export class FitmentService {
     if (!(await this.repository.productExistsInTenant(productId))) {
       throw new NotFoundException('Product not found');
     }
-    if (input.variantId && !(await this.repository.variantBelongsToProduct(input.variantId, productId))) {
+    if (
+      input.variantId &&
+      !(await this.repository.variantBelongsToProduct(input.variantId, productId))
+    ) {
       throw new BadRequestException('Variant does not belong to this product');
     }
     const normalizedValue = normalizePartNumber(input.value);
@@ -406,7 +421,11 @@ export class FitmentService {
   async evaluatePublic(
     productId: string,
     query: { vehicleId?: string; year?: number },
-  ): Promise<{ productId: string; evaluation: FitmentEvaluationState | null; edges: FitmentEdge[] }> {
+  ): Promise<{
+    productId: string;
+    evaluation: FitmentEvaluationState | null;
+    edges: FitmentEdge[];
+  }> {
     const rows: EdgeRow[] = await this.repository.listPublicEdgesForProduct(productId);
     const edges = rows.map(mapEdge);
     if (!query.vehicleId) {
@@ -446,9 +465,7 @@ export class FitmentService {
         (edge) => edge.kind === 'exclusion' && edgeCovers(edge, query.year),
       );
       if (excluded) continue;
-      const fits = productEdges.some(
-        (edge) => edge.kind === 'fit' && edgeCovers(edge, query.year),
-      );
+      const fits = productEdges.some((edge) => edge.kind === 'fit' && edgeCovers(edge, query.year));
       if (fits) productIds.push(productId);
       if (productIds.length >= query.limit) break;
     }
@@ -470,10 +487,16 @@ export class FitmentService {
     }));
   }
 
-  async saveCustomerVehicle(input: CustomerVehicleSaveRequest, accountId: string): Promise<CustomerVehicle> {
+  async saveCustomerVehicle(
+    input: CustomerVehicleSaveRequest,
+    accountId: string,
+  ): Promise<CustomerVehicle> {
     const vehicle = await this.repository.findVehicleById(input.vehicleId);
     if (!vehicle) throw new BadRequestException('Vehicle definition does not exist');
-    if (input.year !== undefined && (input.year < vehicle.yearStart || input.year > vehicle.yearEnd)) {
+    if (
+      input.year !== undefined &&
+      (input.year < vehicle.yearStart || input.year > vehicle.yearEnd)
+    ) {
       throw new BadRequestException('Year must sit inside the vehicle definition range');
     }
     try {
@@ -493,7 +516,10 @@ export class FitmentService {
         vehicle: mapVehicle(created.vehicle),
       };
     } catch (error) {
-      if (error instanceof Error && error.message.includes('customer_vehicles_account_vehicle_year_key')) {
+      if (
+        error instanceof Error &&
+        error.message.includes('customer_vehicles_account_vehicle_year_key')
+      ) {
         throw new ConflictException('This vehicle selection is already saved');
       }
       throw error;

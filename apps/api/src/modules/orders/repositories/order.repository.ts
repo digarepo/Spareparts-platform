@@ -612,7 +612,10 @@ export class OrderRepository {
       page?: number;
       limit?: number;
     } = {},
-  ): Promise<{ orders: any[]; pagination: { page: number; limit: number; total: number; totalPages: number } }> {
+  ): Promise<{
+    orders: any[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
     const page = Math.max(1, options.page ?? 1);
     const limit = Math.min(100, Math.max(1, options.limit ?? 20));
     const where: Prisma.OrderWhereInput = { tenantId };
@@ -777,7 +780,12 @@ export class OrderRepository {
         },
       });
 
-      return { order: updatedOrder, previousStatus: order.status, statusHistoryId, transitionAuditId };
+      return {
+        order: updatedOrder,
+        previousStatus: order.status,
+        statusHistoryId,
+        transitionAuditId,
+      };
     });
   }
 

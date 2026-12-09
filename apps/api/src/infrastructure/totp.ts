@@ -97,9 +97,7 @@ export function otpauthUri(params: { issuer: string; account: string; secret: st
 export function generateRecoveryCodes(count = 8): string[] {
   const codes: string[] = [];
   for (let index = 0; index < count; index += 1) {
-    codes.push(
-      `${randomBytes(4).toString('hex')}-${randomBytes(4).toString('hex')}`.toUpperCase(),
-    );
+    codes.push(`${randomBytes(4).toString('hex')}-${randomBytes(4).toString('hex')}`.toUpperCase());
   }
   return codes;
 }

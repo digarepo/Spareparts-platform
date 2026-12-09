@@ -256,7 +256,9 @@ describe('Catalog API boundary E2E', () => {
       expect(ids).not.toContain(tenantBTaxonomy);
 
       const publicResponse = await request(server).get('/catalog/taxonomies').expect(200);
-      const publicIds = publicResponse.body.taxonomies.map((taxonomy: { id: string }) => taxonomy.id);
+      const publicIds = publicResponse.body.taxonomies.map(
+        (taxonomy: { id: string }) => taxonomy.id,
+      );
       expect(publicIds).toContain(platformTaxonomy);
       expect(publicIds).not.toEqual(expect.arrayContaining([tenantATaxonomy, tenantBTaxonomy]));
     });
@@ -336,7 +338,9 @@ describe('Catalog API boundary E2E', () => {
 
     for (const [method, path] of mutationRoutes) {
       it(`rejects anonymous ${method.toUpperCase()} ${path} before service execution`, async () => {
-        const response = await request(server)[method as 'post' | 'patch' | 'delete'](path).send({});
+        const response = await request(server)
+          [method as 'post' | 'patch' | 'delete'](path)
+          .send({});
         expect(
           response.status,
           `${method.toUpperCase()} ${path} returned ${response.status}: ${JSON.stringify(response.body)}`,

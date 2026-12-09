@@ -24,13 +24,7 @@ const BUDGETS = Object.freeze({
   totalCssKb: 40,
 });
 
-const assetsDir = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'build',
-  'client',
-  'assets',
-);
+const assetsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'build', 'client', 'assets');
 
 if (!existsSync(assetsDir)) {
   console.error(`Bundle assets not found at ${assetsDir}. Run the production build first.`);

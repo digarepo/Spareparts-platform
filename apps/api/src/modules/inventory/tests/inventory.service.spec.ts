@@ -73,12 +73,17 @@ describe('Inventory services', () => {
 
   it('rejects adjustment when inventory does not exist', async () => {
     repository.findByTenantAndVariant.mockResolvedValue(null);
-    await expect(adjustments.adjustStock({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      adjustment: { adjustmentType: 'increase', quantity: 1, reason: 'Verified restock' },
-      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
-    }, context)).rejects.toThrow(NotFoundException);
+    await expect(
+      adjustments.adjustStock(
+        {
+          tenantId: 'tenant-123',
+          catalogVariantId: 'variant-123',
+          adjustment: { adjustmentType: 'increase', quantity: 1, reason: 'Verified restock' },
+          metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+        },
+        context,
+      ),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('returns truthful quantities and the persisted movement id for adjustment', async () => {
@@ -90,39 +95,51 @@ describe('Inventory services', () => {
       auditEventId: 'audit-event-123',
     });
 
-    const result = await adjustments.adjustStock({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      adjustment: { adjustmentType: 'increase', quantity: 2, reason: 'Verified restock' },
-      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
-    }, context);
+    const result = await adjustments.adjustStock(
+      {
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        adjustment: { adjustmentType: 'increase', quantity: 2, reason: 'Verified restock' },
+        metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+      },
+      context,
+    );
 
     expect(result.movementId).toBe('01M8V37E444X1M5097FMM4ENPZ');
     expect(result.quantities).toEqual({ onHand: 12, reserved: 2, allocated: 1, available: 9 });
   });
 
-
   it('rejects reservation creation when inventory does not exist', async () => {
     repository.findByTenantAndVariant.mockResolvedValue(null);
-    await expect(reservations.createReservation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'missing-variant',
-      quantity: 1,
-      purpose: 'manual',
-      metadata: { initiatedBy: 'user-123' },
-    }, context)).rejects.toThrow(NotFoundException);
+    await expect(
+      reservations.createReservation(
+        {
+          tenantId: 'tenant-123',
+          catalogVariantId: 'missing-variant',
+          quantity: 1,
+          purpose: 'manual',
+          metadata: { initiatedBy: 'user-123' },
+        },
+        context,
+      ),
+    ).rejects.toThrow(NotFoundException);
     expect(repository.reserveStock).not.toHaveBeenCalled();
   });
 
   it('rejects reservation before persistence when availability is insufficient', async () => {
     repository.findByTenantAndVariant.mockResolvedValue(inventory);
-    await expect(reservations.createReservation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      quantity: 8,
-      purpose: 'manual',
-      metadata: { initiatedBy: 'user-123' },
-    }, context)).rejects.toThrow(ConflictException);
+    await expect(
+      reservations.createReservation(
+        {
+          tenantId: 'tenant-123',
+          catalogVariantId: 'variant-123',
+          quantity: 8,
+          purpose: 'manual',
+          metadata: { initiatedBy: 'user-123' },
+        },
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(repository.reserveStock).not.toHaveBeenCalled();
   });
 
@@ -137,13 +154,16 @@ describe('Inventory services', () => {
       reservation: activeReservation,
     });
 
-    const result = await reservations.createReservation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      quantity: 2,
-      purpose: 'manual',
-      metadata: { initiatedBy: 'user-123' },
-    }, context);
+    const result = await reservations.createReservation(
+      {
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        quantity: 2,
+        purpose: 'manual',
+        metadata: { initiatedBy: 'user-123' },
+      },
+      context,
+    );
 
     expect(repository.reserveStock).toHaveBeenCalledWith(
       'tenant-123',
@@ -168,11 +188,14 @@ describe('Inventory services', () => {
       reservation: releasedReservation,
     });
 
-    const result = await reservations.releaseReservation({
-      tenantId: 'tenant-123',
-      reservationId: releasedReservation.id,
-      metadata: { initiatedBy: 'user-123', reason: 'manual', notes: 'Release verification hold' },
-    }, context);
+    const result = await reservations.releaseReservation(
+      {
+        tenantId: 'tenant-123',
+        reservationId: releasedReservation.id,
+        metadata: { initiatedBy: 'user-123', reason: 'manual', notes: 'Release verification hold' },
+      },
+      context,
+    );
 
     expect(repository.releaseReservedStock).toHaveBeenCalledWith(
       'tenant-123',
@@ -186,42 +209,58 @@ describe('Inventory services', () => {
   });
 
   it('returns the real audit reference for sellability mutations', async () => {
-    repository.setSellability.mockResolvedValue({ ...inventory, isSellable: false, auditEventId: 'audit-123' });
-    const result = await lifecycle.setSellability({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
+    repository.setSellability.mockResolvedValue({
+      ...inventory,
       isSellable: false,
-      reason: 'Temporarily remove from sale',
-      metadata: { initiatedBy: 'user-123' },
-    }, context);
+      auditEventId: 'audit-123',
+    });
+    const result = await lifecycle.setSellability(
+      {
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        isSellable: false,
+        reason: 'Temporarily remove from sale',
+        metadata: { initiatedBy: 'user-123' },
+      },
+      context,
+    );
     expect(result.auditReference).toBe('audit-123');
     expect(result.isSellable).toBe(false);
   });
 
-
   it('rejects allocation when inventory does not exist', async () => {
     repository.findByTenantAndVariant.mockResolvedValue(null);
-    await expect(lifecycle.createAllocation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'missing-variant',
-      quantity: 1,
-      purpose: 'order',
-      referenceId: '01M8V37E444X1M5097FMM4ENPX',
-      metadata: { initiatedBy: 'user-123' },
-    }, context)).rejects.toThrow(NotFoundException);
+    await expect(
+      lifecycle.createAllocation(
+        {
+          tenantId: 'tenant-123',
+          catalogVariantId: 'missing-variant',
+          quantity: 1,
+          purpose: 'order',
+          referenceId: '01M8V37E444X1M5097FMM4ENPX',
+          metadata: { initiatedBy: 'user-123' },
+        },
+        context,
+      ),
+    ).rejects.toThrow(NotFoundException);
     expect(repository.createAllocation).not.toHaveBeenCalled();
   });
 
   it('rejects allocation before persistence when availability is insufficient', async () => {
     repository.findByTenantAndVariant.mockResolvedValue(inventory);
-    await expect(lifecycle.createAllocation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      quantity: 8,
-      purpose: 'order',
-      referenceId: '01M8V37E444X1M5097FMM4ENPX',
-      metadata: { initiatedBy: 'user-123' },
-    }, context)).rejects.toThrow(ConflictException);
+    await expect(
+      lifecycle.createAllocation(
+        {
+          tenantId: 'tenant-123',
+          catalogVariantId: 'variant-123',
+          quantity: 8,
+          purpose: 'order',
+          referenceId: '01M8V37E444X1M5097FMM4ENPX',
+          metadata: { initiatedBy: 'user-123' },
+        },
+        context,
+      ),
+    ).rejects.toThrow(ConflictException);
     expect(repository.createAllocation).not.toHaveBeenCalled();
   });
 
@@ -243,14 +282,17 @@ describe('Inventory services', () => {
       },
     });
 
-    const result = await lifecycle.createAllocation({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      quantity: 1,
-      purpose: 'order',
-      referenceId: '01M8V37E444X1M5097FMM4ENPX',
-      metadata: { initiatedBy: 'user-123' },
-    }, context);
+    const result = await lifecycle.createAllocation(
+      {
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        quantity: 1,
+        purpose: 'order',
+        referenceId: '01M8V37E444X1M5097FMM4ENPX',
+        metadata: { initiatedBy: 'user-123' },
+      },
+      context,
+    );
 
     expect(result.allocation.id).toBe('01M8V37E444X1M5097FMM4ENPA');
     expect(result.quantities.available).toBe(6);
@@ -267,14 +309,17 @@ describe('Inventory services', () => {
       stockMovementId: undefined,
     });
 
-    const result = await lifecycle.initializeInventory({
-      tenantId: 'tenant-123',
-      catalogVariantId: 'variant-123',
-      openingQuantity: 0,
-      isSellable: false,
-      reason: 'Start tracking verified variant',
-      metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
-    }, context);
+    const result = await lifecycle.initializeInventory(
+      {
+        tenantId: 'tenant-123',
+        catalogVariantId: 'variant-123',
+        openingQuantity: 0,
+        isSellable: false,
+        reason: 'Start tracking verified variant',
+        metadata: { initiatedBy: 'user-123', reasonCode: 'restock' },
+      },
+      context,
+    );
 
     expect(result.auditReference).toBe('audit-initialize-123');
     expect(result.quantities.available).toBe(0);

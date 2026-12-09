@@ -115,9 +115,12 @@ describe('Customer cookie transport (real path)', () => {
 
   describe('cookie issuance', () => {
     it('register with cookie transport sets HttpOnly credential cookies and returns no body tokens', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer', credentialTransport: 'cookie' });
+      const res = await request(app.getHttpServer()).post('/auth/register').send({
+        email: EMAIL,
+        password: PASSWORD,
+        scopeCode: 'customer',
+        credentialTransport: 'cookie',
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.accessToken).toBeUndefined();
@@ -140,9 +143,12 @@ describe('Customer cookie transport (real path)', () => {
     });
 
     it('login with cookie transport sets session cookies without body tokens', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer', credentialTransport: 'cookie' });
+      const res = await request(app.getHttpServer()).post('/auth/login').send({
+        email: EMAIL,
+        password: PASSWORD,
+        scopeCode: 'customer',
+        credentialTransport: 'cookie',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.accessToken).toBeUndefined();
@@ -154,15 +160,13 @@ describe('Customer cookie transport (real path)', () => {
     });
 
     it('rejects cookie transport for non-customer scopes', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({
-          email: EMAIL,
-          password: PASSWORD,
-          scopeCode: 'tenant',
-          tenantId: 'tenant_x',
-          credentialTransport: 'cookie',
-        });
+      const res = await request(app.getHttpServer()).post('/auth/login').send({
+        email: EMAIL,
+        password: PASSWORD,
+        scopeCode: 'tenant',
+        tenantId: 'tenant_x',
+        credentialTransport: 'cookie',
+      });
       expect(res.status).toBe(400);
     });
 
@@ -183,9 +187,12 @@ describe('Customer cookie transport (real path)', () => {
     let jar: CookieJar;
 
     beforeAll(async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer', credentialTransport: 'cookie' });
+      const res = await request(app.getHttpServer()).post('/auth/login').send({
+        email: EMAIL,
+        password: PASSWORD,
+        scopeCode: 'customer',
+        credentialTransport: 'cookie',
+      });
       expect(res.status).toBe(200);
       jar = parseSetCookies(res).jar;
     });
@@ -231,7 +238,9 @@ describe('Customer cookie transport (real path)', () => {
       `;
       expect(sessions.length).toBeGreaterThanOrEqual(2);
       expect(
-        sessions.some((row) => row.revokedAt !== null && row.revokedReasonCode === 'token_rotation'),
+        sessions.some(
+          (row) => row.revokedAt !== null && row.revokedReasonCode === 'token_rotation',
+        ),
       ).toBe(true);
       expect(sessions.some((row) => row.revokedAt === null)).toBe(true);
       jar = { ...rotated, csrf: jar.csrf };
@@ -277,9 +286,12 @@ describe('Customer cookie transport (real path)', () => {
     let jar: CookieJar;
 
     beforeAll(async () => {
-      const res = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({ email: EMAIL, password: PASSWORD, scopeCode: 'customer', credentialTransport: 'cookie' });
+      const res = await request(app.getHttpServer()).post('/auth/login').send({
+        email: EMAIL,
+        password: PASSWORD,
+        scopeCode: 'customer',
+        credentialTransport: 'cookie',
+      });
       expect(res.status).toBe(200);
       jar = parseSetCookies(res).jar;
     });

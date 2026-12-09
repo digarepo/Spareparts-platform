@@ -98,7 +98,8 @@ function catalogAuditData(
     productId,
     variantId,
     action,
-    actorAccountId: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : null,
+    actorAccountId:
+      ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : null,
     actorType: ctx.actor.kind,
     reason: reason ?? null,
     correlationId: ctx.correlationId,
@@ -196,7 +197,10 @@ export class CatalogRepository {
             tenantId: ctx.tenantId,
             previousStatus: null,
             newStatus: created.status,
-            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
             actorType: 'user',
             reason,
           },
@@ -257,7 +261,10 @@ export class CatalogRepository {
 
     const { reason, ...productFields } = updateData;
     const product = await (prisma as any).$transaction(async (tx: any) => {
-      const before = await tx.product.findUnique({ where: { id: productId }, select: { status: true } });
+      const before = await tx.product.findUnique({
+        where: { id: productId },
+        select: { status: true },
+      });
       const updated = await tx.product.update({
         where: { id: productId },
         data: {
@@ -277,7 +284,10 @@ export class CatalogRepository {
             tenantId: ctx.tenantId,
             previousStatus: before.status,
             newStatus: updateData.status,
-            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
             actorType: 'user',
             reason: reason ?? null,
           },
@@ -489,7 +499,10 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
 
     const product = await (prisma as any).$transaction(async (tx: any) => {
-      const before = await tx.product.findUnique({ where: { id: productId }, select: { status: true } });
+      const before = await tx.product.findUnique({
+        where: { id: productId },
+        select: { status: true },
+      });
       const updated = await tx.product.update({
         where: { id: productId },
         data: {
@@ -509,7 +522,10 @@ export class CatalogRepository {
             tenantId: ctx.tenantId,
             previousStatus: before.status,
             newStatus: 'published',
-            changedBy: ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
             actorType: 'user',
             reason: null,
           },
@@ -1472,7 +1488,12 @@ export class CatalogRepository {
   private mapToProductListResponse(products: ProductEntity[]): ProductListResponse {
     return {
       products: products.map((product) => this.mapToProductResponse(product)),
-      pagination: { page: 0, limit: products.length || 20, total: products.length, totalPages: products.length ? 1 : 0 },
+      pagination: {
+        page: 0,
+        limit: products.length || 20,
+        total: products.length,
+        totalPages: products.length ? 1 : 0,
+      },
     };
   }
 
@@ -1540,7 +1561,10 @@ export class CatalogRepository {
  * queries. Falls back to a pre-projected taxonomyIds field when a caller
  * already shaped one.
  */
-function deriveTaxonomyIds(product: { taxonomyIds?: string[]; taxonomy?: Array<{ taxonomyId: string }> }): string[] {
+function deriveTaxonomyIds(product: {
+  taxonomyIds?: string[];
+  taxonomy?: Array<{ taxonomyId: string }>;
+}): string[] {
   if (Array.isArray(product.taxonomy)) {
     return product.taxonomy.map((entry) => entry.taxonomyId);
   }
