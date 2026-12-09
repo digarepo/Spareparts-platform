@@ -50,12 +50,60 @@ export const developmentFixtures = {
    * copy a merchant selector can browse.
    */
   vehicles: [
-    { id: fixtureId(41), make: 'Toyota', model: 'Corolla', generation: 'E140', yearStart: 2006, yearEnd: 2013, marketVariant: '' },
-    { id: fixtureId(42), make: 'Toyota', model: 'Corolla', generation: 'E170', yearStart: 2013, yearEnd: 2019, marketVariant: '' },
-    { id: fixtureId(43), make: 'Toyota', model: 'Hilux', generation: 'AN120', yearStart: 2015, yearEnd: 2100, marketVariant: '' },
-    { id: fixtureId(44), make: 'Nissan', model: 'Patrol', generation: 'Y61', yearStart: 1997, yearEnd: 2010, marketVariant: '' },
-    { id: fixtureId(45), make: 'Hyundai', model: 'Tucson', generation: 'TL', yearStart: 2015, yearEnd: 2020, marketVariant: '' },
-    { id: fixtureId(46), make: 'Suzuki', model: 'Jimny', generation: 'JB74', yearStart: 2018, yearEnd: 2100, marketVariant: '' },
+    {
+      id: fixtureId(41),
+      make: 'Toyota',
+      model: 'Corolla',
+      generation: 'E140',
+      yearStart: 2006,
+      yearEnd: 2013,
+      marketVariant: '',
+    },
+    {
+      id: fixtureId(42),
+      make: 'Toyota',
+      model: 'Corolla',
+      generation: 'E170',
+      yearStart: 2013,
+      yearEnd: 2019,
+      marketVariant: '',
+    },
+    {
+      id: fixtureId(43),
+      make: 'Toyota',
+      model: 'Hilux',
+      generation: 'AN120',
+      yearStart: 2015,
+      yearEnd: 2100,
+      marketVariant: '',
+    },
+    {
+      id: fixtureId(44),
+      make: 'Nissan',
+      model: 'Patrol',
+      generation: 'Y61',
+      yearStart: 1997,
+      yearEnd: 2010,
+      marketVariant: '',
+    },
+    {
+      id: fixtureId(45),
+      make: 'Hyundai',
+      model: 'Tucson',
+      generation: 'TL',
+      yearStart: 2015,
+      yearEnd: 2020,
+      marketVariant: '',
+    },
+    {
+      id: fixtureId(46),
+      make: 'Suzuki',
+      model: 'Jimny',
+      generation: 'JB74',
+      yearStart: 2018,
+      yearEnd: 2100,
+      marketVariant: '',
+    },
   ] as const,
 };
 
@@ -102,7 +150,9 @@ export async function seedDevelopmentFixtures(
   };
   const reason = 'Explicit development fixture initialization; not commercial activity';
   const [bootstrap] = await tx.$queryRaw<{ ready: boolean }[]>`
-    SELECT to_regprocedure('app.bootstrap_register_customer(text,text,text,text)') IS NOT NULL
+    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
+                   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                   WHERE n.nspname = 'app' AND p.proname = 'bootstrap_register_customer')
       AND to_regprocedure('public.generate_ulid()') IS NOT NULL
       AND EXISTS (SELECT 1 FROM pg_catalog.pg_trigger
                   WHERE tgrelid = 'public.inventory_items'::regclass
