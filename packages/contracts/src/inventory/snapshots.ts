@@ -85,7 +85,6 @@ export const InventoryListResponseSchema = z.object({
 });
 export type InventoryListResponse = z.infer<typeof InventoryListResponseSchema>;
 
-
 /** Operational inventory list row for tenant inventory management transport. */
 export const InventoryOperationalListItemSchema = z.object({
   inventoryId: z.string().min(1),
@@ -119,7 +118,9 @@ export const InventoryOperationalListResponseSchema = z.object({
     totalPages: z.number().int().nonnegative(),
   }),
 });
-export type InventoryOperationalListResponse = z.infer<typeof InventoryOperationalListResponseSchema>;
+export type InventoryOperationalListResponse = z.infer<
+  typeof InventoryOperationalListResponseSchema
+>;
 
 /**
  * Inventory detail query request schema.
@@ -182,4 +183,6 @@ export const InventoryUntrackedVariantsResponseSchema = z.object({
   items: z.array(InventoryUntrackedVariantSchema),
   truncated: z.boolean(),
 });
-export type InventoryUntrackedVariantsResponse = z.infer<typeof InventoryUntrackedVariantsResponseSchema>;
+export type InventoryUntrackedVariantsResponse = z.infer<
+  typeof InventoryUntrackedVariantsResponseSchema
+>;

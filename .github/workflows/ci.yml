@@ -60,6 +60,10 @@ jobs:
 
       - name: lint errors
         run: npm run lint -- --quiet
+        env:
+          # Type-aware linting (typescript-eslint projectService) across the
+          # monorepo exceeds node's default heap on ubuntu runners.
+          NODE_OPTIONS: '--max-old-space-size=6144'
 
       - name: lint tooling regression tests
         run: npm run test:lint
@@ -98,3 +102,57 @@ jobs:
 
       - name: formatting
         run: npm run format:check
+
+  test:
+    name: test
+    needs:
+      - typecheck
+      - lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: spareparts
+          POSTGRES_PASSWORD: spareparts
+          POSTGRES_DB: spareparts
+        ports:
+          - '5434:5432'
+        options: >-
+          --health-cmd "pg_isready -U spareparts -d spareparts"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - '6379:6379'
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://test_spareparts:test_spareparts@localhost:5434/test_spareparts
+      SEED_DATABASE_URL: postgresql://spareparts:spareparts@localhost:5434/test_spareparts
+      NX_NO_CLOUD: 'true'
+      NX_DAEMON: 'false'
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: provision test database
+        run: node tooling/provision-test-database.mjs
+
+      - name: release-blocking test suites
+        run: npx nx run-many -t test --all --skip-nx-cache

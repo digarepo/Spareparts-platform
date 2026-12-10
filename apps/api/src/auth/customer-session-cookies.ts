@@ -121,7 +121,9 @@ export function extractCustomerCsrfCookie(request: CookieCarrier): string | null
 
 /** True when the request carries any customer session credential cookie. */
 export function hasCustomerSessionCookies(request: CookieCarrier): boolean {
-  return extractCustomerAccessCookie(request) !== null || extractCustomerRefreshCookie(request) !== null;
+  return (
+    extractCustomerAccessCookie(request) !== null || extractCustomerRefreshCookie(request) !== null
+  );
 }
 
 /** Generates a new double-submit CSRF token. Not a session credential. */

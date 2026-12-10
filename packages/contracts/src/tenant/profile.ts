@@ -33,7 +33,10 @@ export const TenantProfileSchema = z.object({
   middleName: NameSchema.nullable(),
   lastName: NameSchema.nullable(),
   /** Canonical E.164 when set. */
-  phone: z.string().regex(/^\+251[79]\d{8}$/).nullable(),
+  phone: z
+    .string()
+    .regex(/^\+251[79]\d{8}$/)
+    .nullable(),
   jobTitle: z.string().max(80).nullable(),
   /** Computed display name; falls back to email when no names are set. */
   displayName: z.string().max(200),

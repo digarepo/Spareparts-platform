@@ -84,10 +84,9 @@ describe('SearchProjectionSyncService', () => {
 
     const result = await service.runPass();
 
-    expect(adapter.indexProductDocuments).toHaveBeenCalledWith(
-      'products-v3',
-      [expect.objectContaining({ productId: 'product-1' })],
-    );
+    expect(adapter.indexProductDocuments).toHaveBeenCalledWith('products-v3', [
+      expect.objectContaining({ productId: 'product-1' }),
+    ]);
     expect(adapter.deleteProductDocuments).toHaveBeenCalledWith('products-v3', []);
     expect(db.searchProjectionQueue.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ['queue-1'] } },
@@ -97,9 +96,7 @@ describe('SearchProjectionSyncService', () => {
 
   it('purges documents for product_deleted rows without loading facts', async () => {
     const { service, db, adapter } = fixture();
-    db.searchProjectionQueue.findMany.mockResolvedValue([
-      queueRow({ trigger: 'product_deleted' }),
-    ]);
+    db.searchProjectionQueue.findMany.mockResolvedValue([queueRow({ trigger: 'product_deleted' })]);
 
     const result = await service.runPass();
 

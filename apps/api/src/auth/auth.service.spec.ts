@@ -11,8 +11,9 @@ function makeService(options: {
 }) {
   const verifyPassword = vi
     .fn()
-    .mockImplementation(async (plain: string, hash: string) =>
-      options.verifyResults?.get(`${plain}:${hash}`) ?? plain === hash,
+    .mockImplementation(
+      async (plain: string, hash: string) =>
+        options.verifyResults?.get(`${plain}:${hash}`) ?? plain === hash,
     );
   const tx = {
     passwordHistory: { create: vi.fn().mockResolvedValue({}) },
@@ -230,9 +231,9 @@ describe('AuthService.verifyMfa', () => {
       passwordService as never,
     );
 
-    await expect(
-      service.verifyMfa({ mfaTicket, code: '000000' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.verifyMfa({ mfaTicket, code: '000000' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
     expect(auditService.recordAuthFailure).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'mfa_failure' }),
     );

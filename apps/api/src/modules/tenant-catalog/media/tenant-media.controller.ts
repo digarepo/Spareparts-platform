@@ -240,7 +240,9 @@ export class TenantMediaTransferController {
     const stream = createReadStream(storage.pathFor(key));
     stream.on('error', () => {
       if (!response.headersSent) {
-        response.status(404).json({ ok: false, error: { code: 'NOT_FOUND', message: 'Media not found' } });
+        response
+          .status(404)
+          .json({ ok: false, error: { code: 'NOT_FOUND', message: 'Media not found' } });
       } else {
         response.destroy();
       }

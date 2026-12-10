@@ -10,7 +10,10 @@ import type {
   SetInventorySellabilityRequest,
   SetInventorySellabilityResponse,
 } from '@spareparts/contracts';
-import { InventoryAggregateFactory, InventoryQuantityCalculator } from '@spareparts/domains/inventory';
+import {
+  InventoryAggregateFactory,
+  InventoryQuantityCalculator,
+} from '@spareparts/domains/inventory';
 import { InventoryRepository } from '../../repositories/inventory.repository';
 
 /** Tenant inventory lifecycle commands outside ordinary stock adjustment. */
@@ -67,14 +70,18 @@ export class InventoryLifecycleService {
       context,
     );
     if (!inventory) {
-      throw new NotFoundException(`Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`);
+      throw new NotFoundException(
+        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
+      );
     }
     const aggregate = InventoryAggregateFactory.fromPrismaEntity({
       ...inventory,
       unitCost: inventory.unitCost ? Number(inventory.unitCost) : undefined,
     });
     if (!InventoryQuantityCalculator.canAllocate(aggregate.quantities, request.quantity)) {
-      throw new ConflictException(`Insufficient available quantity for allocation of ${request.quantity}`);
+      throw new ConflictException(
+        `Insufficient available quantity for allocation of ${request.quantity}`,
+      );
     }
 
     const result = await this.inventoryRepository.createAllocation(
@@ -87,7 +94,9 @@ export class InventoryLifecycleService {
       context,
     );
 
-    this.logger.log(`Allocation created: tenant=${request.tenantId}, allocation=${result.allocation.id}`);
+    this.logger.log(
+      `Allocation created: tenant=${request.tenantId}, allocation=${result.allocation.id}`,
+    );
     return {
       success: true,
       allocation: {
@@ -118,7 +127,9 @@ export class InventoryLifecycleService {
       context,
     );
 
-    this.logger.log(`Allocation reversed: tenant=${request.tenantId}, allocation=${request.allocationId}`);
+    this.logger.log(
+      `Allocation reversed: tenant=${request.tenantId}, allocation=${request.allocationId}`,
+    );
     return {
       success: true,
       allocation: {

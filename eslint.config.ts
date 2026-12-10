@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import jsdoc from 'eslint-plugin-jsdoc';
+import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 const typescriptFiles = ['**/*.{ts,tsx}'];
@@ -17,6 +18,7 @@ export default tseslint.config(
       '**/*.config.js',
       '**/*.config.ts',
       'apps/platform-admin/public/web-streams-polyfill.js',
+      'apps/merchant-dashboard/public/web-streams-polyfill.js',
     ],
   },
   {
@@ -30,6 +32,20 @@ export default tseslint.config(
         module: 'readonly',
         __dirname: 'readonly',
       },
+    },
+  },
+  {
+    // Static browser bootstrap scripts served from each app's public/ dir.
+    files: ['apps/*/public/**/*.js'],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
+  },
+  {
+    // Node tooling scripts use the full node global surface (URL, fetch, …).
+    files: ['tooling/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node },
     },
   },
   {

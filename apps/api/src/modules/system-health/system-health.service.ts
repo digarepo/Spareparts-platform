@@ -84,8 +84,7 @@ export class SystemHealthService {
         where: { receivedAt: { gte: since } },
         _count: { _all: true },
       });
-      const failed =
-        groups.find((group) => group.processingStatus === 'failed')?._count._all ?? 0;
+      const failed = groups.find((group) => group.processingStatus === 'failed')?._count._all ?? 0;
       const total = groups.reduce((sum, group) => sum + group._count._all, 0);
       if (total === 0) {
         return {

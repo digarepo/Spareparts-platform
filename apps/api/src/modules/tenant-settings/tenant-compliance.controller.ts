@@ -273,12 +273,15 @@ export class TenantComplianceController {
     this.requireTenant(request.auth);
     const auth = request.auth;
 
-    const document = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as typeof this.prisma.db;
-      return await tx.tenantComplianceDocument.findFirst({
-        where: { id: documentId, tenantId: auth.tenantId, deletedAt: null, status: 'active' },
-      });
-    });
+    const document = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as typeof this.prisma.db;
+        return await tx.tenantComplianceDocument.findFirst({
+          where: { id: documentId, tenantId: auth.tenantId, deletedAt: null, status: 'active' },
+        });
+      },
+    );
     if (!document) throw new NotFoundException('Document not found');
 
     const stream = await this.storage.openReadStream(document.objectKey);

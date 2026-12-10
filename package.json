@@ -27,7 +27,10 @@
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
     "prepare": "husky",
-    "check:env-parity": "node tooling/check-environment-parity.mjs"
+    "check:env-parity": "node tooling/check-environment-parity.mjs",
+    "test": "nx run-many -t test --all",
+    "db:provision:test": "node tooling/provision-test-database.mjs",
+    "security:smoke": "node tooling/security-baseline-smoke.mjs"
   },
   "overrides": {
     "nx": {
@@ -78,6 +81,7 @@
     "@nx/vite": "24.0.6",
     "@nx/vitest": "24.0.6",
     "@nx/web": "24.0.6",
+    "@playwright/test": "1.57.0",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.18",
     "@swc/helpers": "~0.5.24",
@@ -94,12 +98,14 @@
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-jsdoc": "65.4.12",
     "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
     "husky": "^9.1.7",
     "jiti": "2.6.1",
     "jsdom": "~29.0.0",
     "lint-staged": "^16.4.0",
     "minimatch": "11.0.7",
     "nx": "24.0.6",
+    "pg": "^8.23.1",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
     "typescript": "^5.9.3",

@@ -91,8 +91,6 @@ describe('SystemHealthService', () => {
     const { service } = fixture([]);
     await expect(service.health(platform)).rejects.toBeInstanceOf(ForbiddenException);
     const withPermission = fixture(['view:system-health']);
-    await expect(withPermission.service.health(tenant)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(withPermission.service.health(tenant)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

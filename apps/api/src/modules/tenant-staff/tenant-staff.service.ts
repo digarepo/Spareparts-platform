@@ -339,100 +339,103 @@ export class TenantStaffService {
     const inviteTokenHash = createHash('sha256').update(inviteToken).digest('hex');
     const inviteExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    const created = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
+    const created = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
 
-      const tenant = await tx.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true },
-      });
-      if (!tenant) {
-        throw new NotFoundException('Tenant not found');
-      }
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { id: true },
+        });
+        if (!tenant) {
+          throw new NotFoundException('Tenant not found');
+        }
 
-      const roles = await tx.role.findMany({
-        where: { code: { in: request.roleCodes }, scopeCode: 'tenant' },
-        select: { code: true, name: true },
-      });
-      if (roles.length !== new Set(request.roleCodes).size) {
-        throw new BadRequestException('roleCodes must reference tenant roles');
-      }
+        const roles = await tx.role.findMany({
+          where: { code: { in: request.roleCodes }, scopeCode: 'tenant' },
+          select: { code: true, name: true },
+        });
+        if (roles.length !== new Set(request.roleCodes).size) {
+          throw new BadRequestException('roleCodes must reference tenant roles');
+        }
 
-      const registered = await tx.identity.findUnique({
-        where: { email: request.email },
-        select: { id: true },
-      });
-      if (registered) {
-        throw new ConflictException(
-          'This email is already registered. Check the staff directory or use a different address.',
-        );
-      }
+        const registered = await tx.identity.findUnique({
+          where: { email: request.email },
+          select: { id: true },
+        });
+        if (registered) {
+          throw new ConflictException(
+            'This email is already registered. Check the staff directory or use a different address.',
+          );
+        }
 
-      const identity = await tx.identity.create({
-        data: { id: generateULID(), email: request.email },
-        select: { id: true, createdAt: true },
-      });
-      const account = await tx.account.create({
-        data: {
-          id: generateULID(),
-          identityId: identity.id,
-          scopeCode: 'tenant',
-          tenantId,
-          accountStatusCode: 'active',
-        },
-        select: { id: true, accountStatusCode: true, createdAt: true },
-      });
-      await tx.staffInvitationToken.create({
-        data: {
-          id: generateULID(),
-          tokenHash: inviteTokenHash,
-          identityId: identity.id,
-          accountId: account.id,
-          expiresAt: inviteExpiresAt,
-          createdByAccountId: auth.accountId,
-        },
-      });
-      await tx.accountRole.createMany({
-        data: roles.map((role) => ({
-          id: generateULID(),
-          accountId: account.id,
-          roleCode: role.code,
-          assignedBy: auth.accountId,
-          reason: request.reason,
-        })),
-      });
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: account.id,
-          actorAccountId: auth.accountId,
-          action: 'invite_staff_account',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
+        const identity = await tx.identity.create({
+          data: { id: generateULID(), email: request.email },
+          select: { id: true, createdAt: true },
+        });
+        const account = await tx.account.create({
+          data: {
+            id: generateULID(),
+            identityId: identity.id,
+            scopeCode: 'tenant',
+            tenantId,
+            accountStatusCode: 'active',
+          },
+          select: { id: true, accountStatusCode: true, createdAt: true },
+        });
+        await tx.staffInvitationToken.create({
+          data: {
+            id: generateULID(),
+            tokenHash: inviteTokenHash,
+            identityId: identity.id,
+            accountId: account.id,
+            expiresAt: inviteExpiresAt,
+            createdByAccountId: auth.accountId,
+          },
+        });
+        await tx.accountRole.createMany({
+          data: roles.map((role) => ({
+            id: generateULID(),
+            accountId: account.id,
+            roleCode: role.code,
+            assignedBy: auth.accountId,
+            reason: request.reason,
+          })),
+        });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: account.id,
+            actorAccountId: auth.accountId,
+            action: 'invite_staff_account',
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
 
-      return {
-        staff: {
-          id: account.id,
-          email: request.email,
-          displayName: null,
-          roles: roles.map((role) => ({ code: role.code, name: role.name })),
-          status: account.accountStatusCode,
-          createdAt: account.createdAt.toISOString(),
-          lastLoginAt: null,
-        },
-        inviteToken,
-        inviteExpiresAt: inviteExpiresAt.toISOString(),
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      };
-    });
+        return {
+          staff: {
+            id: account.id,
+            email: request.email,
+            displayName: null,
+            roles: roles.map((role) => ({ code: role.code, name: role.name })),
+            status: account.accountStatusCode,
+            createdAt: account.createdAt.toISOString(),
+            lastLoginAt: null,
+          },
+          inviteToken,
+          inviteExpiresAt: inviteExpiresAt.toISOString(),
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        };
+      },
+    );
 
     const merchantBaseUrl = (process.env.MERCHANT_DASHBOARD_URL ?? 'http://localhost:3002').replace(
       /\/+$/,
@@ -471,7 +474,14 @@ export class TenantStaffService {
     requestContext: RequestContext,
   ): Promise<TenantStaffMutationResponse> {
     const request = TenantStaffRoleMutationRequestSchema.parse(input);
-    return this.mutateRole(staffId, request.roleCode, 'assign', request.reason, auth, requestContext);
+    return this.mutateRole(
+      staffId,
+      request.roleCode,
+      'assign',
+      request.reason,
+      auth,
+      requestContext,
+    );
   }
 
   /**
@@ -484,7 +494,14 @@ export class TenantStaffService {
     requestContext: RequestContext,
   ): Promise<TenantStaffMutationResponse> {
     const request = TenantStaffRoleMutationRequestSchema.parse(input);
-    return this.mutateRole(staffId, request.roleCode, 'revoke', request.reason, auth, requestContext);
+    return this.mutateRole(
+      staffId,
+      request.roleCode,
+      'revoke',
+      request.reason,
+      auth,
+      requestContext,
+    );
   }
 
   private async mutateRole(
@@ -497,119 +514,124 @@ export class TenantStaffService {
   ): Promise<TenantStaffMutationResponse> {
     const tenantId = await this.resolveTenantBoundary(auth);
 
-    const result = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
+    const result = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
 
-      const account = await tx.account.findFirst({
-        where: { id: staffId, scopeCode: 'tenant', tenantId },
-        select: {
-          id: true,
-          accountStatusCode: true,
-          createdAt: true,
-          identity: { select: { email: true } },
-          staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
-          accountRoles: { select: { role: { select: { code: true, name: true } } } },
-        },
-      });
-      if (!account) {
-        throw new NotFoundException('Staff account not found in this tenant');
-      }
-
-      const role = await tx.role.findFirst({
-        where: { code: roleCode, scopeCode: 'tenant' },
-        select: { code: true, name: true },
-      });
-      if (!role) {
-        throw new BadRequestException('roleCode must reference a tenant role');
-      }
-
-      if (direction === 'assign') {
-        const existing = await tx.accountRole.findFirst({
-          where: { accountId: account.id, roleCode },
-          select: { id: true },
+        const account = await tx.account.findFirst({
+          where: { id: staffId, scopeCode: 'tenant', tenantId },
+          select: {
+            id: true,
+            accountStatusCode: true,
+            createdAt: true,
+            identity: { select: { email: true } },
+            staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+            accountRoles: { select: { role: { select: { code: true, name: true } } } },
+          },
         });
-        if (existing) {
-          throw new ConflictException('The account already holds this role');
+        if (!account) {
+          throw new NotFoundException('Staff account not found in this tenant');
         }
-        await tx.accountRole.create({
+
+        const role = await tx.role.findFirst({
+          where: { code: roleCode, scopeCode: 'tenant' },
+          select: { code: true, name: true },
+        });
+        if (!role) {
+          throw new BadRequestException('roleCode must reference a tenant role');
+        }
+
+        if (direction === 'assign') {
+          const existing = await tx.accountRole.findFirst({
+            where: { accountId: account.id, roleCode },
+            select: { id: true },
+          });
+          if (existing) {
+            throw new ConflictException('The account already holds this role');
+          }
+          await tx.accountRole.create({
+            data: {
+              id: generateULID(),
+              accountId: account.id,
+              roleCode,
+              assignedBy: auth.accountId,
+              reason,
+            },
+          });
+        } else {
+          if (roleCode === OWNER_ROLE) {
+            const owners = await tx.account.count({
+              where: {
+                tenantId,
+                scopeCode: 'tenant',
+                accountStatusCode: 'active',
+                accountRoles: { some: { roleCode: OWNER_ROLE } },
+              },
+            });
+            const isOwner = account.accountRoles.some(
+              (assignment) => assignment.role.code === OWNER_ROLE,
+            );
+            if (isOwner && owners <= 1) {
+              throw new ConflictException(
+                'The last active owner cannot lose the owner role. Assign another owner first.',
+              );
+            }
+          }
+          const removed = await tx.accountRole.deleteMany({
+            where: { accountId: account.id, roleCode },
+          });
+          if (removed.count === 0) {
+            throw new NotFoundException('The account does not hold this role');
+          }
+        }
+
+        const event = await tx.staffGovernanceEvent.create({
           data: {
             id: generateULID(),
             accountId: account.id,
-            roleCode,
-            assignedBy: auth.accountId,
+            actorAccountId: auth.accountId,
+            action: direction === 'assign' ? 'assign_staff_role' : 'revoke_staff_role',
             reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
+
+        const refreshed = await tx.account.findUniqueOrThrow({
+          where: { id: account.id },
+          select: {
+            id: true,
+            accountStatusCode: true,
+            createdAt: true,
+            identity: { select: { email: true } },
+            staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+            accountRoles: { select: { role: { select: { code: true, name: true } } } },
           },
         });
-      } else {
-        if (roleCode === OWNER_ROLE) {
-          const owners = await tx.account.count({
-            where: {
-              tenantId,
-              scopeCode: 'tenant',
-              accountStatusCode: 'active',
-              accountRoles: { some: { roleCode: OWNER_ROLE } },
-            },
-          });
-          const isOwner = account.accountRoles.some((assignment) => assignment.role.code === OWNER_ROLE);
-          if (isOwner && owners <= 1) {
-            throw new ConflictException(
-              'The last active owner cannot lose the owner role. Assign another owner first.',
-            );
-          }
-        }
-        const removed = await tx.accountRole.deleteMany({
-          where: { accountId: account.id, roleCode },
-        });
-        if (removed.count === 0) {
-          throw new NotFoundException('The account does not hold this role');
-        }
-      }
 
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: account.id,
-          actorAccountId: auth.accountId,
-          action: direction === 'assign' ? 'assign_staff_role' : 'revoke_staff_role',
-          reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-
-      const refreshed = await tx.account.findUniqueOrThrow({
-        where: { id: account.id },
-        select: {
-          id: true,
-          accountStatusCode: true,
-          createdAt: true,
-          identity: { select: { email: true } },
-          staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
-          accountRoles: { select: { role: { select: { code: true, name: true } } } },
-        },
-      });
-
-      return {
-        staff: {
-          id: refreshed.id,
-          email: refreshed.identity.email,
-          displayName: joinStaffName(refreshed.staffProfile),
-          roles: refreshed.accountRoles.map((assignment) => ({
-            code: assignment.role.code,
-            name: assignment.role.name,
-          })),
-          status: refreshed.accountStatusCode,
-          createdAt: refreshed.createdAt.toISOString(),
-          lastLoginAt: null,
-        },
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      };
-    });
+        return {
+          staff: {
+            id: refreshed.id,
+            email: refreshed.identity.email,
+            displayName: joinStaffName(refreshed.staffProfile),
+            roles: refreshed.accountRoles.map((assignment) => ({
+              code: assignment.role.code,
+              name: assignment.role.name,
+            })),
+            status: refreshed.accountStatusCode,
+            createdAt: refreshed.createdAt.toISOString(),
+            lastLoginAt: null,
+          },
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        };
+      },
+    );
 
     return TenantStaffMutationResponseSchema.parse(result);
   }
@@ -648,93 +670,99 @@ export class TenantStaffService {
     const request = TenantStaffStatusMutationRequestSchema.parse(input);
     const tenantId = await this.resolveTenantBoundary(auth);
 
-    const result = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
+    const result = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
 
-      const account = await tx.account.findFirst({
-        where: { id: staffId, scopeCode: 'tenant', tenantId },
-        select: {
-          id: true,
-          accountStatusCode: true,
-          accountRoles: { select: { role: { select: { code: true } } } },
-        },
-      });
-      if (!account) {
-        throw new NotFoundException('Staff account not found in this tenant');
-      }
-      if (account.accountStatusCode === targetStatus) {
-        throw new ConflictException(`The account is already ${targetStatus}`);
-      }
+        const account = await tx.account.findFirst({
+          where: { id: staffId, scopeCode: 'tenant', tenantId },
+          select: {
+            id: true,
+            accountStatusCode: true,
+            accountRoles: { select: { role: { select: { code: true } } } },
+          },
+        });
+        if (!account) {
+          throw new NotFoundException('Staff account not found in this tenant');
+        }
+        if (account.accountStatusCode === targetStatus) {
+          throw new ConflictException(`The account is already ${targetStatus}`);
+        }
 
-      if (targetStatus === 'suspended') {
-        const isOwner = account.accountRoles.some((assignment) => assignment.role.code === OWNER_ROLE);
-        if (isOwner) {
-          const owners = await tx.account.count({
-            where: {
-              tenantId,
-              scopeCode: 'tenant',
-              accountStatusCode: 'active',
-              accountRoles: { some: { roleCode: OWNER_ROLE } },
-            },
-          });
-          if (owners <= 1) {
-            throw new ConflictException(
-              'The last active owner cannot be disabled. Assign another owner first.',
-            );
+        if (targetStatus === 'suspended') {
+          const isOwner = account.accountRoles.some(
+            (assignment) => assignment.role.code === OWNER_ROLE,
+          );
+          if (isOwner) {
+            const owners = await tx.account.count({
+              where: {
+                tenantId,
+                scopeCode: 'tenant',
+                accountStatusCode: 'active',
+                accountRoles: { some: { roleCode: OWNER_ROLE } },
+              },
+            });
+            if (owners <= 1) {
+              throw new ConflictException(
+                'The last active owner cannot be disabled. Assign another owner first.',
+              );
+            }
           }
         }
-      }
 
-      await tx.account.update({
-        where: { id: account.id },
-        data: { accountStatusCode: targetStatus },
-      });
+        await tx.account.update({
+          where: { id: account.id },
+          data: { accountStatusCode: targetStatus },
+        });
 
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: account.id,
-          actorAccountId: auth.accountId,
-          action: targetStatus === 'suspended' ? 'disable_staff_account' : 'reactivate_staff_account',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: account.id,
+            actorAccountId: auth.accountId,
+            action:
+              targetStatus === 'suspended' ? 'disable_staff_account' : 'reactivate_staff_account',
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
 
-      const refreshed = await tx.account.findUniqueOrThrow({
-        where: { id: account.id },
-        select: {
-          id: true,
-          accountStatusCode: true,
-          createdAt: true,
-          identity: { select: { email: true } },
-          staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
-          accountRoles: { select: { role: { select: { code: true, name: true } } } },
-        },
-      });
+        const refreshed = await tx.account.findUniqueOrThrow({
+          where: { id: account.id },
+          select: {
+            id: true,
+            accountStatusCode: true,
+            createdAt: true,
+            identity: { select: { email: true } },
+            staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+            accountRoles: { select: { role: { select: { code: true, name: true } } } },
+          },
+        });
 
-      return {
-        staff: {
-          id: refreshed.id,
-          email: refreshed.identity.email,
-          displayName: joinStaffName(refreshed.staffProfile),
-          roles: refreshed.accountRoles.map((assignment) => ({
-            code: assignment.role.code,
-            name: assignment.role.name,
-          })),
-          status: refreshed.accountStatusCode,
-          createdAt: refreshed.createdAt.toISOString(),
-          lastLoginAt: null,
-        },
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      };
-    });
+        return {
+          staff: {
+            id: refreshed.id,
+            email: refreshed.identity.email,
+            displayName: joinStaffName(refreshed.staffProfile),
+            roles: refreshed.accountRoles.map((assignment) => ({
+              code: assignment.role.code,
+              name: assignment.role.name,
+            })),
+            status: refreshed.accountStatusCode,
+            createdAt: refreshed.createdAt.toISOString(),
+            lastLoginAt: null,
+          },
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        };
+      },
+    );
 
     return TenantStaffMutationResponseSchema.parse(result);
   }

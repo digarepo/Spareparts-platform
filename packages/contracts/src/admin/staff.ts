@@ -247,9 +247,7 @@ export type AdminStaffAccessEventsResponse = z.infer<typeof AdminStaffAccessEven
 export const AdminStaffPasswordResetRequestSchema = z.object({
   reason: z.string().trim().min(8).max(500),
 });
-export type AdminStaffPasswordResetRequest = z.infer<
-  typeof AdminStaffPasswordResetRequestSchema
->;
+export type AdminStaffPasswordResetRequest = z.infer<typeof AdminStaffPasswordResetRequestSchema>;
 
 /**
  * Result of one staff password-reset action plus its durable audit reference.
@@ -268,9 +266,7 @@ export const AdminStaffPasswordResetResponseSchema = z.object({
     occurredAt: z.iso.datetime(),
   }),
 });
-export type AdminStaffPasswordResetResponse = z.infer<
-  typeof AdminStaffPasswordResetResponseSchema
->;
+export type AdminStaffPasswordResetResponse = z.infer<typeof AdminStaffPasswordResetResponseSchema>;
 
 /**
  * Request to reset a staff member's MFA enrollment.

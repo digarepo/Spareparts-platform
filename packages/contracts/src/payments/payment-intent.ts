@@ -159,10 +159,12 @@ export const TenantPaymentOutcomesSummarySchema = z.object({
     failed: z.number().int().nonnegative(),
     refunded: z.number().int().nonnegative(),
   }),
-  failureReasons: z.array(z.object({
-    reason: z.string(),
-    count: z.number().int().nonnegative(),
-  })),
+  failureReasons: z.array(
+    z.object({
+      reason: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
 });
 export type TenantPaymentOutcomesSummary = z.infer<typeof TenantPaymentOutcomesSummarySchema>;
 
@@ -175,14 +177,16 @@ export const TenantPaymentDetailSchema = z.object({
   provider: PaymentProviderSchema,
   method: PaymentMethodSchema.optional(),
   amount: MoneyMinorSchema,
-  attempts: z.array(z.object({
-    id: PaymentAttemptIdSchema,
-    paymentId: PaymentIdSchema,
-    status: PaymentAttemptStatusSchema,
-    failureReason: z.string().optional(),
-    createdAt: z.iso.datetime(),
-    completedAt: z.iso.datetime().optional(),
-  })),
+  attempts: z.array(
+    z.object({
+      id: PaymentAttemptIdSchema,
+      paymentId: PaymentIdSchema,
+      status: PaymentAttemptStatusSchema,
+      failureReason: z.string().optional(),
+      createdAt: z.iso.datetime(),
+      completedAt: z.iso.datetime().optional(),
+    }),
+  ),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

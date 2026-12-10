@@ -39,7 +39,11 @@ export const links: Route.LinksFunction = () => [
  * bootstrap scripts are static files under `public/`.
  */
 export function loader({ request }: Route.LoaderArgs) {
-  return data(null, { headers: documentSecurityHeaders(request.url) });
+  const headers = { ...documentSecurityHeaders(request.url) };
+  // The CSP is owned by entry.server.tsx: script-src carries a per-request
+  // nonce because React Router hydration requires inline bootstrap scripts.
+  delete headers['Content-Security-Policy'];
+  return data(null, { headers });
 }
 
 export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeaders;

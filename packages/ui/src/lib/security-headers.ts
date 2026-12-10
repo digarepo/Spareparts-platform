@@ -31,7 +31,8 @@ export function documentSecurityHeaders(requestUrl: string): Record<string, stri
     isSecure = origin.protocol === 'https:';
     sameHostAnyPort = `${origin.protocol}//${origin.hostname}:*`;
   } catch {
-    sameHostAnyPort = '';
+    // Invalid URL: the same-host allowance stays empty, restricting
+    // connect-src to the strict default.
   }
 
   const apiSources = sameHostAnyPort ? ` ${sameHostAnyPort}` : '';

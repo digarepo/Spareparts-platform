@@ -5,10 +5,9 @@ import { MailService } from './mail.service';
 
 function makeService(sendImpl: MailProvider['send']) {
   const create = vi.fn().mockResolvedValue({});
-  const service = new MailService(
-    { db: { notificationEvent: { create } } } as never,
-    { send: sendImpl },
-  );
+  const service = new MailService({ db: { notificationEvent: { create } } } as never, {
+    send: sendImpl,
+  });
   return { service, create };
 }
 
@@ -61,7 +60,9 @@ describe('MailService', () => {
   it('still returns a result when ledger recording itself fails', async () => {
     const send = vi.fn().mockResolvedValue({ providerMessageId: null });
     const service = new MailService(
-      { db: { notificationEvent: { create: vi.fn().mockRejectedValue(new Error('db down')) } } } as never,
+      {
+        db: { notificationEvent: { create: vi.fn().mockRejectedValue(new Error('db down')) } },
+      } as never,
       { send },
     );
 

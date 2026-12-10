@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  NotFoundException,
-  Param,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, UseGuards } from '@nestjs/common';
 
 import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
 import { TenantSettingsService } from './tenant-settings.service';

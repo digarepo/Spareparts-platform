@@ -40,7 +40,9 @@ function serviceWith(rows: unknown[], total = rows.length) {
     } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
     { hashPassword: vi.fn() } as unknown as PasswordService,
-    { send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt' }) } as unknown as MailService,
+    {
+      send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt' }),
+    } as unknown as MailService,
   );
   return { service, findMany, count, findManyRoles, groupBy, getAuthorizationContext };
 }
@@ -854,7 +856,8 @@ describe('StaffAdminService detail and role governance', () => {
       }),
     ).rejects.toMatchObject({
       status: 409,
-      message: 'This email is already registered. Check the staff directory or use a different address.',
+      message:
+        'This email is already registered. Check the staff directory or use a different address.',
     });
     expect(createIdentity).not.toHaveBeenCalled();
     expect(createGovernanceEvent).not.toHaveBeenCalled();

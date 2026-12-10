@@ -78,7 +78,11 @@ describe('Fulfillment and delivery E2E', () => {
     await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('platform_auditor', 'platform', 'Platform Auditor', now(), now()) ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'platform_auditor', 'view:fulfillment', 'platform') ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${platformAccount}, 'platform_auditor', ${platformAccount}, 'fulfillment e2e fixture', now())`;
-    return tokens.generateAccessToken({ identityId: platformIdentity, accountId: platformAccount, scope: 'platform' });
+    return tokens.generateAccessToken({
+      identityId: platformIdentity,
+      accountId: platformAccount,
+      scope: 'platform',
+    });
   }
 
   async function ensureProductStatuses() {

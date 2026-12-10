@@ -173,9 +173,9 @@ describe('AuditAdminService', () => {
     );
     expect(created.view.name).toBe('Suspensions');
     expect(db.adminAuditSavedView.create.mock.calls[0]?.[0].data.accountId).toBe('staff-account');
-    await expect(
-      service.createView({ name: '', filters: {} }, platform),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createView({ name: '', filters: {} }, platform)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     await expect(
       service.createView({ name: 'x', filters: { source: 'nonsense' } }, platform),
     ).rejects.toBeInstanceOf(BadRequestException);

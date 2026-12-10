@@ -150,8 +150,7 @@ export const SearchIndexDropRequestSchema = z
     confirmation: z.string().min(1).max(250),
   })
   .refine(
-    (value) =>
-      value.confirmation === `DROP ${value.expectedIndexName} v${value.expectedVersion}`,
+    (value) => value.confirmation === `DROP ${value.expectedIndexName} v${value.expectedVersion}`,
     { path: ['confirmation'], message: 'Type the exact drop confirmation' },
   );
 export type SearchIndexDropRequest = z.infer<typeof SearchIndexDropRequestSchema>;

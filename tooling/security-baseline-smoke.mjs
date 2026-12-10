@@ -17,7 +17,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(
-  process.argv.slice(2).flatMap((a, i, arr) => (a.startsWith('--') ? [[a.slice(2), arr[i + 1]]] : [])),
+  process.argv
+    .slice(2)
+    .flatMap((a, i, arr) => (a.startsWith('--') ? [[a.slice(2), arr[i + 1]]] : [])),
 );
 const env = args.env ?? 'dev';
 const api = (args.api ?? 'http://localhost:3000').replace(/\/$/, '');
@@ -38,7 +40,10 @@ async function headersOf(url) {
 try {
   const h = await headersOf(`${api}/health`);
   check('api:x-content-type-options', h.get('x-content-type-options') === 'nosniff');
-  check('api:content-security-policy', (h.get('content-security-policy') ?? '').includes("default-src 'none'"));
+  check(
+    'api:content-security-policy',
+    (h.get('content-security-policy') ?? '').includes("default-src 'none'"),
+  );
   check('api:x-frame-options', h.get('x-frame-options') === 'DENY');
   check('api:referrer-policy', Boolean(h.get('referrer-policy')));
 } catch (e) {
@@ -50,7 +55,10 @@ try {
   const h = await headersOf(`${appUrl}/`);
   const csp = h.get('content-security-policy') ?? '';
   check('app:content-security-policy', csp.includes("script-src 'self'"));
-  check('app:no-inline-script-exception', !csp.includes('unsafe-inline') || !csp.includes('script-src \'self\' \'unsafe-inline\''));
+  check(
+    'app:no-inline-script-exception',
+    !csp.includes('unsafe-inline') || !csp.includes("script-src 'self' 'unsafe-inline'"),
+  );
   check('app:x-content-type-options', h.get('x-content-type-options') === 'nosniff');
 } catch (e) {
   check('app:reachable', false, String(e));
@@ -63,7 +71,11 @@ try {
     const res = await fetch(`${api}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: `smoke-${env}@example.invalid`, password: 'x', scope: 'customer' }),
+      body: JSON.stringify({
+        email: `smoke-${env}@example.invalid`,
+        password: 'x',
+        scope: 'customer',
+      }),
     });
     if (res.status === 429) {
       limited = true;
@@ -103,7 +115,11 @@ try {
 
 // 5. Tenant isolation suite is runnable (SEC13-020) — pointer check; the suite
 // itself runs in CI via `npx nx run @spareparts/api:test -- --run e2e/tenant-isolation`.
-check('isolation:suite-documented', true, 'npx nx run @spareparts/api:test -- --run e2e/tenant-isolation.e2e.spec.ts');
+check(
+  'isolation:suite-documented',
+  true,
+  'npx nx run @spareparts/api:test -- --run e2e/tenant-isolation.e2e.spec.ts',
+);
 
 const passed = results.filter((r) => r.ok).length;
 const failed = results.length - passed;

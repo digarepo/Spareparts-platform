@@ -30,7 +30,7 @@ No — not required now. Industry practice for internal/admin consoles:
 
 - **Credential sign-in + enforced MFA** is the baseline (Shopify, Stripe,
   Whatnot, Marketplacer all do this for staff/team accounts).
-- **SSO (OIDC/SAML, e.g. Google Workspace)** is an *enterprise upgrade path* —
+- **SSO (OIDC/SAML, e.g. Google Workspace)** is an _enterprise upgrade path_ —
   valuable once staff count grows or an org identity provider exists. It is
   additive later; the `Identity`/`Account` model already separates identity
   from credentials, so an `oidc_identities` link table can be added without
@@ -45,16 +45,16 @@ privileged roles next, SSO deferred.
 Industry-standard staff profile fields (Shopify staff, Marketplacer operator,
 AmeriCommerce groups, Whatnot team):
 
-| Field | Required | Notes |
-|---|---|---|
-| `firstName` | yes | Ethiopian naming fits: given name |
-| `middleName` | no | father's name convention |
-| `lastName` | yes | grandfather's/family name |
-| `phone` | no | canonical **E.164** via `EthiopianPhoneSchema` |
-| `jobTitle` | no | display only |
-| `avatarUrl` | no | deferred; initials avatar used in shell |
-| `email` | (identity) | login identifier; changes are a governed action, not profile self-service |
-| `roles` | (account) | assigned via staff governance, never self-service |
+| Field        | Required   | Notes                                                                     |
+| ------------ | ---------- | ------------------------------------------------------------------------- |
+| `firstName`  | yes        | Ethiopian naming fits: given name                                         |
+| `middleName` | no         | father's name convention                                                  |
+| `lastName`   | yes        | grandfather's/family name                                                 |
+| `phone`      | no         | canonical **E.164** via `EthiopianPhoneSchema`                            |
+| `jobTitle`   | no         | display only                                                              |
+| `avatarUrl`  | no         | deferred; initials avatar used in shell                                   |
+| `email`      | (identity) | login identifier; changes are a governed action, not profile self-service |
+| `roles`      | (account)  | assigned via staff governance, never self-service                         |
 
 Storage: `staff_profiles` keyed to `account_id` (platform accounts only).
 Editable by the owner (`PATCH /admin/profile` or auth-boundary `/me` routes)
@@ -69,7 +69,7 @@ and readable by `view:staff` admins for attribution.
   status, last login.
 - **`/settings/security`** (or section of profile): change password, MFA
   enrollment/status, active sessions list + revoke.
-- **System settings**: *not* a user surface — platform configuration belongs
+- **System settings**: _not_ a user surface — platform configuration belongs
   under governance (policies catalog is the precedent). Any `/settings`
   route stays personal-settings only.
 
@@ -82,7 +82,7 @@ Baseline aligned with NIST 800-63B and common enterprise admin practice:
 - **History**: cannot reuse the **last 10** passwords — `password_history`
   stores hashes per identity; verify on change.
 - **Expiry**: configurable `PASSWORD_MAX_AGE_DAYS`, default **365** for
-  platform staff. Note: NIST recommends rotation *only* on compromise
+  platform staff. Note: NIST recommends rotation _only_ on compromise
   evidence; we keep a long cycle because the user asked for periodic change.
   Response: `password_expires_at` on the credential; sign-in blocks when
   expired and routes to forced change.
@@ -123,13 +123,13 @@ Researched model: AWS job-function managed policies, Marketplacer operator
 roles, AmeriCommerce groups, Whatnot/Shopify team permissions. Common shape:
 one full-admin, one or two least-privilege read roles, functional action roles.
 
-| Role | Purpose | Permissions |
-|---|---|---|
-| `platform_admin` | Full platform control (existing) | all `view:*` + all `act:*` |
-| `platform_auditor` | Compliance review (existing) | `view:dashboard,audit,payments,payment-events,payment-event-detail,policies,system-health` + `act:audit` (export) |
-| `platform_support` | Tenant/user support: inspect state, answer questions, unblock stuck flows. Read-only + bounded assist actions. | `view:dashboard,tenants,staff,payments,payment-events,system-health` + `act:support-tools` (assist only: session revoke, password reset, MFA reset) |
-| `platform_operations` | Day-to-day ops: tenant lifecycle, catalog/search governance | `view:dashboard,tenants,staff,policies,search-governance,system-health` + `act:tenants,act:search-governance` |
-| `platform_security_admin` | Access governance only: staff lifecycle, roles, audit export | `view:dashboard,staff,roles,audit` + `act:staff,act:audit` |
+| Role                      | Purpose                                                                                                        | Permissions                                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform_admin`          | Full platform control (existing)                                                                               | all `view:*` + all `act:*`                                                                                                                          |
+| `platform_auditor`        | Compliance review (existing)                                                                                   | `view:dashboard,audit,payments,payment-events,payment-event-detail,policies,system-health` + `act:audit` (export)                                   |
+| `platform_support`        | Tenant/user support: inspect state, answer questions, unblock stuck flows. Read-only + bounded assist actions. | `view:dashboard,tenants,staff,payments,payment-events,system-health` + `act:support-tools` (assist only: session revoke, password reset, MFA reset) |
+| `platform_operations`     | Day-to-day ops: tenant lifecycle, catalog/search governance                                                    | `view:dashboard,tenants,staff,policies,search-governance,system-health` + `act:tenants,act:search-governance`                                       |
+| `platform_security_admin` | Access governance only: staff lifecycle, roles, audit export                                                   | `view:dashboard,staff,roles,audit` + `act:staff,act:audit`                                                                                          |
 
 Principles (fail closed, already enforced by the permission system):
 
@@ -146,15 +146,15 @@ Principles (fail closed, already enforced by the permission system):
 
 ## 8. Implementation order (easiest → complex)
 
-1. **Role taxonomy seed** — new Permission/Role/RolePermission rows + doc. *(done: `packages/db/ops/platform-staff-roles.sql`)*
-2. **Sign-out / user menu** — shell header menu calling `/auth/logout`. *(done: `admin-user-menu.tsx`; revokes the refresh-token session server-side, then clears the local session)*
+1. **Role taxonomy seed** — new Permission/Role/RolePermission rows + doc. _(done: `packages/db/ops/platform-staff-roles.sql`)_
+2. **Sign-out / user menu** — shell header menu calling `/auth/logout`. _(done: `admin-user-menu.tsx`; revokes the refresh-token session server-side, then clears the local session)_
 3. **Staff profile** — `staff_profiles` table + RLS, self-service profile
-   page, display name in shell + staff directory. *(done: `/admin/profile` self-service API gated by `view:profile`/`act:profile`, `/profile` and `/settings` routes; `displayName` flows into the staff directory and detail surfaces.)*
+   page, display name in shell + staff directory. _(done: `/admin/profile` self-service API gated by `view:profile`/`act:profile`, `/profile` and `/settings` routes; `displayName` flows into the staff directory and detail surfaces.)_
 4. **Password policy** — history table, expiry, must-change flag + forced
-   change flow. *(done: `password_histories` (hash-only, append-only, last 12 compared), `PasswordCredential.must_change`/`last_changed_at`, `POST /auth/password/change` revoking all sessions, invited/reset credentials flagged `mustChange` with a forced-change guard in the shell, staff-admin `POST /admin/staff/:id/password/reset` under `act:staff`. Calendar expiry is intentionally not implemented per NIST 800-63B.)*
+   change flow. _(done: `password_histories` (hash-only, append-only, last 12 compared), `PasswordCredential.must_change`/`last_changed_at`, `POST /auth/password/change` revoking all sessions, invited/reset credentials flagged `mustChange` with a forced-change guard in the shell, staff-admin `POST /admin/staff/:id/password/reset` under `act:staff`. Calendar expiry is intentionally not implemented per NIST 800-63B.)_
 5. **System settings surface** — personal settings route + admin settings
-   entry (read-only catalog of platform-level configuration). *(done: `/settings` carries account details, the change-password form, the MFA lifecycle card, and session status)*
-6. **MFA TOTP** — enrollment, challenge sign-in, recovery codes, admin reset. *(done: see §6; `mfa_enrollments` + `mfa_recovery_codes`, `/auth/mfa/verify`, `/admin/profile/mfa/*`, `/admin/staff/:id/mfa/reset`, sign-in challenge step, settings enrollment UI, staff-detail reset dialog)*
+   entry (read-only catalog of platform-level configuration). _(done: `/settings` carries account details, the change-password form, the MFA lifecycle card, and session status)_
+6. **MFA TOTP** — enrollment, challenge sign-in, recovery codes, admin reset. _(done: see §6; `mfa_enrollments` + `mfa_recovery_codes`, `/auth/mfa/verify`, `/admin/profile/mfa/_`, `/admin/staff/:id/mfa/reset`, sign-in challenge step, settings enrollment UI, staff-detail reset dialog)\*
 
 Delivered extensions since the base rollout:
 

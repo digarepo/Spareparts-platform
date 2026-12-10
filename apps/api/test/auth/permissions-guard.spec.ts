@@ -59,7 +59,7 @@ describe('PermissionsGuard (real boundary)', () => {
     const identityId = generateULID();
     const accountId = generateULID();
     const tenantId = generateULID();
-    await privileged.$executeRaw`INSERT INTO "Tenant" (id, name, status, "createdAt", "updatedAt") VALUES (${tenantId}, ${"Perm Probe Tenant " + RUN}, 'active', now(), now())`;
+    await privileged.$executeRaw`INSERT INTO "Tenant" (id, name, status, "createdAt", "updatedAt") VALUES (${tenantId}, ${'Perm Probe Tenant ' + RUN}, 'active', now(), now())`;
     await privileged.$executeRaw`INSERT INTO "Identity" (id, email, "createdAt", "updatedAt") VALUES (${identityId}, ${email}, now(), now())`;
     await privileged.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${accountId}, ${identityId}, 'tenant', ${tenantId}, 'active', now(), now())`;
     await privileged.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:inventory', 'tenant', 'act', now(), now()) ON CONFLICT DO NOTHING`;
@@ -89,5 +89,4 @@ describe('PermissionsGuard (real boundary)', () => {
     );
     expect(grant, 'seeded inventory manager must hold act:inventory grant').toBeTruthy();
   });
-
 });

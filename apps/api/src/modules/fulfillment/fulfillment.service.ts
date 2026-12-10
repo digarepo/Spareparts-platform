@@ -107,7 +107,9 @@ export class FulfillmentService {
   }
 
   async listShipments(fulfillmentId?: string): Promise<ShipmentView[]> {
-    return (await this.repository.listShipments(undefined, fulfillmentId)).map((row) => this.toShipmentView(row));
+    return (await this.repository.listShipments(undefined, fulfillmentId)).map((row) =>
+      this.toShipmentView(row),
+    );
   }
 
   async getShipment(id: string): Promise<ShipmentView> {

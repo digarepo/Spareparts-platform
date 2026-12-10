@@ -177,7 +177,11 @@ describe('InventoryController', () => {
     const reversalRequest: ReverseAllocationDto = {
       tenantId: 'client-supplied-tenant',
       allocationId: '01M8V37E444X1M5097FMM4ENPX',
-      metadata: { initiatedBy: 'client', reason: 'manual', notes: 'Reverse verification allocation' },
+      metadata: {
+        initiatedBy: 'client',
+        reason: 'manual',
+        notes: 'Reverse verification allocation',
+      },
     };
 
     await controller.createAllocation(allocationRequest);

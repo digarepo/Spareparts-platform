@@ -100,9 +100,7 @@ export class AuditAdminService {
       events,
       hasMore: rows.length > PAGE_SIZE,
       nextCursor:
-        rows.length > PAGE_SIZE && last
-          ? `${last.occurred_at.toISOString()}|${last.ref_id}`
-          : null,
+        rows.length > PAGE_SIZE && last ? `${last.occurred_at.toISOString()}|${last.ref_id}` : null,
     });
   }
 
@@ -509,9 +507,9 @@ function changedFields(before: unknown, after: unknown): string {
 }
 
 function toCsv(rows: FeedRow[]): string {
-  const header = 'ref,occurred_at,source,actor,action,outcome,reason,correlation_id,entity_type,entity_reference';
-  const escape = (value: string | null) =>
-    value === null ? '' : `"${value.replace(/"/g, '""')}"`;
+  const header =
+    'ref,occurred_at,source,actor,action,outcome,reason,correlation_id,entity_type,entity_reference';
+  const escape = (value: string | null) => (value === null ? '' : `"${value.replace(/"/g, '""')}"`);
   const lines = rows.map((row) =>
     [
       `"${row.source}:${row.ref_id}"`,

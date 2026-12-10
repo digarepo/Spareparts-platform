@@ -143,9 +143,8 @@ export class ProfileAdminService {
   ): AdminProfileResponse {
     const profile = account.staffProfile;
     const displayName =
-      [profile?.firstName, profile?.middleName, profile?.lastName]
-        .filter(Boolean)
-        .join(' ') || account.identity.email;
+      [profile?.firstName, profile?.middleName, profile?.lastName].filter(Boolean).join(' ') ||
+      account.identity.email;
     return AdminProfileResponseSchema.parse({
       profile: {
         accountId: account.id,
@@ -218,9 +217,7 @@ export class ProfileAdminService {
     }
 
     const codes = generateRecoveryCodes();
-    const hashes = await Promise.all(
-      codes.map((code) => this.passwordService.hashPassword(code)),
-    );
+    const hashes = await Promise.all(codes.map((code) => this.passwordService.hashPassword(code)));
     await this.prisma.db.$transaction([
       this.prisma.db.mfaEnrollment.update({
         where: { id: enrollment.id },

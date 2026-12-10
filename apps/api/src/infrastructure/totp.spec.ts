@@ -36,7 +36,11 @@ describe('totp', () => {
   });
 
   it('builds a parseable otpauth URI', () => {
-    const uri = otpauthUri({ issuer: 'Spareparts Platform', account: 'a@b.et', secret: RFC_SECRET });
+    const uri = otpauthUri({
+      issuer: 'Spareparts Platform',
+      account: 'a@b.et',
+      secret: RFC_SECRET,
+    });
     expect(uri.startsWith('otpauth://totp/')).toBe(true);
     expect(uri).toContain(`secret=${RFC_SECRET}`);
     expect(uri).toContain('period=30');

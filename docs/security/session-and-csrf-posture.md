@@ -10,11 +10,11 @@ Three cookies carry the customer browser session. Merchant and platform
 dashboards use the bearer transport (Authorization header) and set **no**
 session cookies.
 
-| Cookie | Contents | HttpOnly | Secure | SameSite | Path | TTL |
-| --- | --- | --- | --- | --- | --- | --- |
-| `__Host-spareparts_customer_access` | Access JWT | yes | prod | env (lax default) | `/` | 15 min (access TTL) |
-| `__Host-spareparts_customer_refresh` | Refresh token | yes | prod | env (lax default) | `/` | 7 days (session TTL) |
-| `__Host-spareparts_customer_csrf` | 32-byte random token | no (readable by design) | prod | env (lax default) | `/` | 7 days |
+| Cookie                               | Contents             | HttpOnly                | Secure | SameSite          | Path | TTL                  |
+| ------------------------------------ | -------------------- | ----------------------- | ------ | ----------------- | ---- | -------------------- |
+| `__Host-spareparts_customer_access`  | Access JWT           | yes                     | prod   | env (lax default) | `/`  | 15 min (access TTL)  |
+| `__Host-spareparts_customer_refresh` | Refresh token        | yes                     | prod   | env (lax default) | `/`  | 7 days (session TTL) |
+| `__Host-spareparts_customer_csrf`    | 32-byte random token | no (readable by design) | prod   | env (lax default) | `/`  | 7 days               |
 
 - `__Host-` prefix applies only when `Secure` is on (production default):
   host-only, `Path=/`, no `Domain`. Non-production names drop the prefix so a

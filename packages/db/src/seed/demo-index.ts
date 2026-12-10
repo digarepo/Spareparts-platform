@@ -17,7 +17,9 @@ async function main() {
   const options = getSeedOptions(process.env, false);
   const merchantPassword = process.env.SEED_MERCHANT_PASSWORD ?? '';
   if (merchantPassword.length < 12) {
-    throw new SeedSafetyError('Demo seeding requires SEED_MERCHANT_PASSWORD with at least 12 characters.');
+    throw new SeedSafetyError(
+      'Demo seeding requires SEED_MERCHANT_PASSWORD with at least 12 characters.',
+    );
   }
   console.log(
     JSON.stringify({

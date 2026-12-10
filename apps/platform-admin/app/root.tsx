@@ -1,15 +1,7 @@
-import {
-  data,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
-} from 'react-router';
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
 import type { Route } from './+types/root';
 import './app.css';
-import { documentSecurityHeaders } from '@spareparts/ui/lib/security-headers';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
@@ -34,17 +26,6 @@ export const links: Route.LinksFunction = () => [
     href: 'https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap',
   },
 ];
-
-/**
- * Applies the shared baseline security headers (SEC13-002) to document
- * and data responses. The CSP carries no inline-script exception; pre-paint
- * bootstrap scripts are static files under `public/`.
- */
-export function loader({ request }: Route.LoaderArgs) {
-  return data(null, { headers: documentSecurityHeaders(request.url) });
-}
-
-export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeaders;
 
 /**
  * Provides the HTML document and global client-side providers for the admin SPA.

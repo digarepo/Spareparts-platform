@@ -25,7 +25,10 @@ const TEST_DATABASE_URL =
 const ADMIN_DATABASE_URL =
   process.env.SEED_DATABASE_URL ||
   (process.env.DATABASE_URL
-    ? process.env.DATABASE_URL.replace(/\/[^/?]+(\?.*)?$/, '/test_spareparts')
+    ? process.env.DATABASE_URL.replace(
+        /\/[^/?]+(\?.*)?$/,
+        `/${new URL(process.env.TEST_DATABASE_URL ?? 'postgresql://x:x@localhost/test_spareparts').pathname.slice(1)}`,
+      )
     : 'postgresql://spareparts:spareparts@localhost:5433/test_spareparts');
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
@@ -244,13 +247,33 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
 
     await admin.cartStatus.createMany({
       data: [
-        { code: 'active', label: 'Active', isModifiable: true, isConvertible: true, isDeleted: false },
-        { code: 'deleted', label: 'Deleted', isModifiable: false, isConvertible: false, isDeleted: true },
+        {
+          code: 'active',
+          label: 'Active',
+          isModifiable: true,
+          isConvertible: true,
+          isDeleted: false,
+        },
+        {
+          code: 'deleted',
+          label: 'Deleted',
+          isModifiable: false,
+          isConvertible: false,
+          isDeleted: true,
+        },
       ],
       skipDuplicates: true,
     });
     await admin.orderStatus.createMany({
-      data: [{ code: 'pending', label: 'Pending', isModifiable: true, isTerminal: false, allowsAddressUpdates: true }],
+      data: [
+        {
+          code: 'pending',
+          label: 'Pending',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+        },
+      ],
       skipDuplicates: true,
     });
 
@@ -278,13 +301,45 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
     const newerCapture = new Date(Date.now() - 60 * 60 * 1000);
 
     const targetCart = await createCart(customer.accountId, tenantA);
-    await createCartLine(targetCart.id, customer.accountId, tenantA, 'variant-shared', 3, '110.00', oldCapture);
+    await createCartLine(
+      targetCart.id,
+      customer.accountId,
+      tenantA,
+      'variant-shared',
+      3,
+      '110.00',
+      oldCapture,
+    );
 
     const guestCartA = await createCart(guest.guestCustomerId, tenantA);
-    await createCartLine(guestCartA.id, guest.guestCustomerId, tenantA, 'variant-shared', 2, '100.00', newerCapture);
-    await createCartLine(guestCartA.id, guest.guestCustomerId, tenantA, 'variant-unique', 1, '25.00', newerCapture);
+    await createCartLine(
+      guestCartA.id,
+      guest.guestCustomerId,
+      tenantA,
+      'variant-shared',
+      2,
+      '100.00',
+      newerCapture,
+    );
+    await createCartLine(
+      guestCartA.id,
+      guest.guestCustomerId,
+      tenantA,
+      'variant-unique',
+      1,
+      '25.00',
+      newerCapture,
+    );
     const guestCartB = await createCart(guest.guestCustomerId, tenantB);
-    await createCartLine(guestCartB.id, guest.guestCustomerId, tenantB, 'variant-other-tenant', 4, '75.00', newerCapture);
+    await createCartLine(
+      guestCartB.id,
+      guest.guestCustomerId,
+      tenantB,
+      'variant-other-tenant',
+      4,
+      '75.00',
+      newerCapture,
+    );
 
     const res = await request(app.getHttpServer())
       .post('/customer/guest-conversion/cart-merge')
@@ -327,8 +382,12 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
     expect(transferredBItems[0]!.customerId).toBe(customer.accountId);
     expect(transferredBItems[0]!.quantity).toBe(4);
 
-    expect(await admin.cart.count({ where: { customerId: guest.guestCustomerId, status: 'active' } })).toBe(0);
-    expect(await admin.cart.count({ where: { customerId: customer.accountId, status: 'active' } })).toBe(2);
+    expect(
+      await admin.cart.count({ where: { customerId: guest.guestCustomerId, status: 'active' } }),
+    ).toBe(0);
+    expect(
+      await admin.cart.count({ where: { customerId: customer.accountId, status: 'active' } }),
+    ).toBe(2);
 
     const audit = await admin.guestConversionAudit.findUniqueOrThrow({
       where: { id: res.body.claimReference },
@@ -364,9 +423,25 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
     const customer = await verifiedCustomer('cart-overflow');
     const guest = await createGuestSession();
     const targetCart = await createCart(customer.accountId, tenantA);
-    await createCartLine(targetCart.id, customer.accountId, tenantA, 'variant-cap', 990, '10.00', new Date());
+    await createCartLine(
+      targetCart.id,
+      customer.accountId,
+      tenantA,
+      'variant-cap',
+      990,
+      '10.00',
+      new Date(),
+    );
     const guestCart = await createCart(guest.guestCustomerId, tenantA);
-    await createCartLine(guestCart.id, guest.guestCustomerId, tenantA, 'variant-cap', 10, '10.00', new Date());
+    await createCartLine(
+      guestCart.id,
+      guest.guestCustomerId,
+      tenantA,
+      'variant-cap',
+      10,
+      '10.00',
+      new Date(),
+    );
 
     const res = await request(app.getHttpServer())
       .post('/customer/guest-conversion/cart-merge')
@@ -378,7 +453,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
     expect((await admin.cart.findUniqueOrThrow({ where: { id: guestCart.id } })).customerId).toBe(
       guest.guestCustomerId,
     );
-    expect((await admin.cart.findUniqueOrThrow({ where: { id: guestCart.id } })).status).toBe('active');
+    expect((await admin.cart.findUniqueOrThrow({ where: { id: guestCart.id } })).status).toBe(
+      'active',
+    );
     expect(
       (await admin.cartItem.findFirstOrThrow({ where: { cartId: targetCart.id } })).quantity,
     ).toBe(990);
@@ -462,7 +539,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
 
     const beforeOrder = await admin.order.findUniqueOrThrow({ where: { id: eligible.id } });
     const beforeItem = await admin.orderItem.findUniqueOrThrow({ where: { id: eligible.itemId } });
-    const beforePayment = await admin.payment.findUniqueOrThrow({ where: { id: eligible.paymentId! } });
+    const beforePayment = await admin.payment.findUniqueOrThrow({
+      where: { id: eligible.paymentId! },
+    });
     const visibleBeforeClaim = await restricted.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.actor_kind', 'customer', true)`;
       await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${customer.accountId}, true)`;
@@ -487,7 +566,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
 
     const afterOrder = await admin.order.findUniqueOrThrow({ where: { id: eligible.id } });
     const afterItem = await admin.orderItem.findUniqueOrThrow({ where: { id: eligible.itemId } });
-    const afterPayment = await admin.payment.findUniqueOrThrow({ where: { id: eligible.paymentId! } });
+    const afterPayment = await admin.payment.findUniqueOrThrow({
+      where: { id: eligible.paymentId! },
+    });
 
     expect(afterOrder.customerId).toBe(customer.accountId);
     expect(afterItem.customerId).toBe(customer.accountId);
@@ -535,9 +616,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
     expect((await admin.order.findUniqueOrThrow({ where: { id: mismatched.id } })).customerId).toBe(
       guest.guestCustomerId,
     );
-    expect((await admin.order.findUniqueOrThrow({ where: { id: otherGuestOrder.id } })).customerId).toBe(
-      otherGuest.guestCustomerId,
-    );
+    expect(
+      (await admin.order.findUniqueOrThrow({ where: { id: otherGuestOrder.id } })).customerId,
+    ).toBe(otherGuest.guestCustomerId);
 
     const audit = await admin.guestConversionAudit.findUniqueOrThrow({
       where: { id: res.body.claimReference },
@@ -583,9 +664,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
       .send({});
     expect(unverified.status).toBe(403);
     expect(unverified.body.error.details).toEqual({ reason: 'email_unverified' });
-    expect((await admin.order.findUniqueOrThrow({ where: { id: unverifiedOrder.id } })).customerId).toBe(
-      unverifiedGuest.guestCustomerId,
-    );
+    expect(
+      (await admin.order.findUniqueOrThrow({ where: { id: unverifiedOrder.id } })).customerId,
+    ).toBe(unverifiedGuest.guestCustomerId);
     const unverifiedAudit = await admin.guestConversionAudit.findFirstOrThrow({
       where: {
         accountId: unverifiedRegistration.body.user.accountId,
@@ -611,9 +692,9 @@ describe('Guest-to-account conversion (real HTTP + RLS)', () => {
       .send({});
     expect(mismatch.status).toBe(403);
     expect(mismatch.body.error.details).toEqual({ reason: 'contact_email_mismatch' });
-    expect((await admin.order.findUniqueOrThrow({ where: { id: mismatchOrder.id } })).customerId).toBe(
-      mismatchGuest.guestCustomerId,
-    );
+    expect(
+      (await admin.order.findUniqueOrThrow({ where: { id: mismatchOrder.id } })).customerId,
+    ).toBe(mismatchGuest.guestCustomerId);
     const mismatchAudit = await admin.guestConversionAudit.findFirstOrThrow({
       where: { accountId: mismatchCustomer.accountId, operation: 'order_claim', outcome: 'failed' },
       orderBy: { createdAt: 'desc' },

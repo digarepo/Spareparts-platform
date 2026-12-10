@@ -271,7 +271,9 @@ export class PaymentsService {
     return TenantPaymentListResponseSchema.parse({
       payments: result.rows.map((payment) => {
         const view = this.toPaymentView(payment);
-        const latestFailure = view.attempts.find((attempt) => attempt.status === 'failed' && attempt.failureReason);
+        const latestFailure = view.attempts.find(
+          (attempt) => attempt.status === 'failed' && attempt.failureReason,
+        );
         return {
           id: view.id,
           orderId: view.orderId,
@@ -292,7 +294,9 @@ export class PaymentsService {
   async summarizeTenantPaymentOutcomes(tenantId: string): Promise<TenantPaymentOutcomesSummary> {
     const summary = await this.repository.summarizeTenantPaymentOutcomes(tenantId);
     const countFor = (...statuses: string[]) =>
-      summary.statusCounts.filter((row) => statuses.includes(row.status)).reduce((total, row) => total + row.count, 0);
+      summary.statusCounts
+        .filter((row) => statuses.includes(row.status))
+        .reduce((total, row) => total + row.count, 0);
     return TenantPaymentOutcomesSummarySchema.parse({
       counts: {
         paid: countFor('succeeded', 'held', 'authorized'),

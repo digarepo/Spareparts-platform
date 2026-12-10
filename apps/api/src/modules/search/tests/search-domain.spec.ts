@@ -188,7 +188,7 @@ describe('search projection plan', () => {
     const document = buildProductSearchDocument({
       ...product,
       variants: [
-        { ...product.variants[0]!, attributes: { 'inventory_quantity': 3, stockquantity: 5 } },
+        { ...product.variants[0]!, attributes: { inventory_quantity: 3, stockquantity: 5 } },
       ],
     });
 
@@ -253,9 +253,7 @@ describe('fitment projection (Domain AO)', () => {
     const document = buildProductSearchDocument(
       {
         ...baseProduct,
-        fitment: [
-          { vehicleId: 'veh-1', kind: 'fit', yearStart: null, yearEnd: null, vehicle },
-        ],
+        fitment: [{ vehicleId: 'veh-1', kind: 'fit', yearStart: null, yearEnd: null, vehicle }],
       },
       indexedAt,
     );

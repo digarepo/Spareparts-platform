@@ -127,7 +127,9 @@ export type PublicVehicleFitProductsQuery = z.infer<typeof PublicVehicleFitProdu
 export const PublicVehicleFitProductsResponseSchema = z.object({
   productIds: z.array(z.string().min(1)),
 });
-export type PublicVehicleFitProductsResponse = z.infer<typeof PublicVehicleFitProductsResponseSchema>;
+export type PublicVehicleFitProductsResponse = z.infer<
+  typeof PublicVehicleFitProductsResponseSchema
+>;
 
 /**
  * Public evaluation query: vehicle context for three-state evaluation.

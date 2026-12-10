@@ -49,10 +49,29 @@ describe('Inventory API boundary E2E', () => {
     await seedFixtures(privileged);
 
     const tokens = new TokenService();
-    managerToken = await tokens.generateAccessToken({ identityId: managerIdentity, accountId: managerAccount, scope: 'tenant', tenantId: tenantA });
-    operationsToken = await tokens.generateAccessToken({ identityId: operationsIdentity, accountId: operationsAccount, scope: 'tenant', tenantId: tenantA });
-    financeToken = await tokens.generateAccessToken({ identityId: financeIdentity, accountId: financeAccount, scope: 'tenant', tenantId: tenantA });
-    customerToken = await tokens.generateAccessToken({ identityId: ulid(), accountId: ulid(), scope: 'customer' });
+    managerToken = await tokens.generateAccessToken({
+      identityId: managerIdentity,
+      accountId: managerAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    operationsToken = await tokens.generateAccessToken({
+      identityId: operationsIdentity,
+      accountId: operationsAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    financeToken = await tokens.generateAccessToken({
+      identityId: financeIdentity,
+      accountId: financeAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    customerToken = await tokens.generateAccessToken({
+      identityId: ulid(),
+      accountId: ulid(),
+      scope: 'customer',
+    });
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
@@ -137,9 +156,18 @@ describe('Inventory API boundary E2E', () => {
 
   it('requires tenant authentication and view:inventory for list reads', async () => {
     await request(server).get('/inventory').expect(401);
-    await request(server).get('/inventory').set('authorization', `Bearer ${customerToken}`).expect(403);
-    await request(server).get('/inventory').set('authorization', `Bearer ${financeToken}`).expect(403);
-    await request(server).get('/inventory').set('authorization', `Bearer ${operationsToken}`).expect(200);
+    await request(server)
+      .get('/inventory')
+      .set('authorization', `Bearer ${customerToken}`)
+      .expect(403);
+    await request(server)
+      .get('/inventory')
+      .set('authorization', `Bearer ${financeToken}`)
+      .expect(403);
+    await request(server)
+      .get('/inventory')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .expect(200);
   });
 
   it('lists only caller tenant inventory with product, SKU, and quantity composition', async () => {
@@ -148,7 +176,9 @@ describe('Inventory API boundary E2E', () => {
       .set('authorization', `Bearer ${operationsToken}`)
       .expect(200);
 
-    const row = response.body.items.find((item: { inventoryId: string }) => item.inventoryId === inventoryA);
+    const row = response.body.items.find(
+      (item: { inventoryId: string }) => item.inventoryId === inventoryA,
+    );
     expect(row).toMatchObject({
       inventoryId: inventoryA,
       catalogVariantId: variantA,
@@ -158,18 +188,32 @@ describe('Inventory API boundary E2E', () => {
       sku: 'INV-BOUNDARY-A-001',
       quantities: { onHand: 12, reserved: 2, allocated: 1, available: 9 },
     });
-    expect(response.body.items.some((item: { inventoryId: string }) => item.inventoryId === inventoryB)).toBe(false);
+    expect(
+      response.body.items.some((item: { inventoryId: string }) => item.inventoryId === inventoryB),
+    ).toBe(false);
   });
 
   it('permission-gates adjustment and reservation mutations', async () => {
     const adjustment = {
       catalogVariantId: variantA,
-      adjustment: { adjustmentType: 'increase', quantity: 1, reason: 'Permission regression check' },
+      adjustment: {
+        adjustmentType: 'increase',
+        quantity: 1,
+        reason: 'Permission regression check',
+      },
       metadata: { initiatedBy: 'client-supplied', reasonCode: 'restock' },
     };
     await request(server).post('/inventory/adjust').send(adjustment).expect(401);
-    await request(server).post('/inventory/adjust').set('authorization', `Bearer ${customerToken}`).send(adjustment).expect(403);
-    await request(server).post('/inventory/adjust').set('authorization', `Bearer ${operationsToken}`).send(adjustment).expect(403);
+    await request(server)
+      .post('/inventory/adjust')
+      .set('authorization', `Bearer ${customerToken}`)
+      .send(adjustment)
+      .expect(403);
+    await request(server)
+      .post('/inventory/adjust')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .send(adjustment)
+      .expect(403);
     await request(server)
       .post('/inventory/reserve')
       .set('authorization', `Bearer ${operationsToken}`)
@@ -178,17 +222,31 @@ describe('Inventory API boundary E2E', () => {
     await request(server)
       .post('/inventory/sellability')
       .set('authorization', `Bearer ${operationsToken}`)
-      .send({ catalogVariantId: variantA, isSellable: false, reason: 'Permission regression check', metadata: { initiatedBy: 'client-supplied' } })
+      .send({
+        catalogVariantId: variantA,
+        isSellable: false,
+        reason: 'Permission regression check',
+        metadata: { initiatedBy: 'client-supplied' },
+      })
       .expect(403);
     await request(server)
       .post('/inventory/allocate')
       .set('authorization', `Bearer ${operationsToken}`)
-      .send({ catalogVariantId: variantA, quantity: 1, purpose: 'order', referenceId: ulid(), metadata: { initiatedBy: 'client-supplied' } })
+      .send({
+        catalogVariantId: variantA,
+        quantity: 1,
+        purpose: 'order',
+        referenceId: ulid(),
+        metadata: { initiatedBy: 'client-supplied' },
+      })
       .expect(403);
     await request(server)
       .post('/inventory/allocations/reverse')
       .set('authorization', `Bearer ${operationsToken}`)
-      .send({ allocationId: ulid(), metadata: { initiatedBy: 'client-supplied', reason: 'manual' } })
+      .send({
+        allocationId: ulid(),
+        metadata: { initiatedBy: 'client-supplied', reason: 'manual' },
+      })
       .expect(403);
   });
 
@@ -198,7 +256,11 @@ describe('Inventory API boundary E2E', () => {
       .set('authorization', `Bearer ${managerToken}`)
       .send({
         catalogVariantId: variantB,
-        adjustment: { adjustmentType: 'increase', quantity: 1, reason: 'Cross tenant mutation regression' },
+        adjustment: {
+          adjustmentType: 'increase',
+          quantity: 1,
+          reason: 'Cross tenant mutation regression',
+        },
         metadata: { initiatedBy: 'client-supplied', reasonCode: 'correction' },
       })
       .expect(404);
@@ -213,17 +275,32 @@ describe('Inventory API boundary E2E', () => {
       .set('authorization', `Bearer ${managerToken}`)
       .send({
         catalogVariantId: variantA,
-        adjustment: { adjustmentType: 'increase', quantity: 3, reason: 'Received verified supplier stock' },
-        metadata: { initiatedBy: 'client-supplied', reasonCode: 'restock', notes: 'Boundary regression' },
+        adjustment: {
+          adjustmentType: 'increase',
+          quantity: 3,
+          reason: 'Received verified supplier stock',
+        },
+        metadata: {
+          initiatedBy: 'client-supplied',
+          reasonCode: 'restock',
+          notes: 'Boundary regression',
+        },
       })
       .expect(200);
 
     expect(response.body.movementId).toBeTruthy();
     expect(response.body.auditReference).toBeTruthy();
     expect(response.body.correlationReference).toBeTruthy();
-    expect(response.body.quantities).toMatchObject({ onHand: 15, reserved: 2, allocated: 1, available: 12 });
+    expect(response.body.quantities).toMatchObject({
+      onHand: 15,
+      reserved: 2,
+      allocated: 1,
+      available: 12,
+    });
 
-    const movement = await privileged.stockMovement.findUnique({ where: { id: response.body.movementId } });
+    const movement = await privileged.stockMovement.findUnique({
+      where: { id: response.body.movementId },
+    });
     expect(movement).toMatchObject({
       tenantId: tenantA,
       inventoryId: inventoryA,
@@ -238,7 +315,10 @@ describe('Inventory API boundary E2E', () => {
       where: { inventoryId: inventoryA, eventType: 'inventory_updated' },
       orderBy: { createdAt: 'desc' },
     });
-    expect(auditEvent).toMatchObject({ reason: 'Received verified supplier stock', initiatedBy: managerAccount });
+    expect(auditEvent).toMatchObject({
+      reason: 'Received verified supplier stock',
+      initiatedBy: managerAccount,
+    });
     expect(response.body.auditReference).toBe(auditEvent?.id);
     expect(auditEvent?.metadata).toMatchObject({
       movementId: response.body.movementId,
@@ -254,14 +334,25 @@ describe('Inventory API boundary E2E', () => {
       .set('authorization', `Bearer ${managerToken}`)
       .send({
         catalogVariantId: variantA,
-        adjustment: { adjustmentType: 'decrease', quantity: 2, reason: 'Damaged units removed from stock' },
+        adjustment: {
+          adjustmentType: 'decrease',
+          quantity: 2,
+          reason: 'Damaged units removed from stock',
+        },
         metadata: { initiatedBy: 'client-supplied', reasonCode: 'damage' },
       })
       .expect(200);
 
-    const movement = await privileged.stockMovement.findUnique({ where: { id: response.body.movementId } });
+    const movement = await privileged.stockMovement.findUnique({
+      where: { id: response.body.movementId },
+    });
     expect(movement).toMatchObject({ movementType: 'decrease', quantity: 2, reasonCode: 'damage' });
-    expect(response.body.quantities).toMatchObject({ onHand: 13, reserved: 2, allocated: 1, available: 10 });
+    expect(response.body.quantities).toMatchObject({
+      onHand: 13,
+      reserved: 2,
+      allocated: 1,
+      available: 10,
+    });
   });
 
   it('lists only catalog variants that are not yet tracked by inventory', async () => {
@@ -270,9 +361,21 @@ describe('Inventory API boundary E2E', () => {
       .set('authorization', `Bearer ${operationsToken}`)
       .expect(200);
 
-    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA)).toBe(true);
-    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === variantA)).toBe(false);
-    expect(response.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === variantB)).toBe(false);
+    expect(
+      response.body.items.some(
+        (item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA,
+      ),
+    ).toBe(true);
+    expect(
+      response.body.items.some(
+        (item: { catalogVariantId: string }) => item.catalogVariantId === variantA,
+      ),
+    ).toBe(false);
+    expect(
+      response.body.items.some(
+        (item: { catalogVariantId: string }) => item.catalogVariantId === variantB,
+      ),
+    ).toBe(false);
   });
 
   it('initializes inventory explicitly with opening movement and audit evidence', async () => {
@@ -282,10 +385,18 @@ describe('Inventory API boundary E2E', () => {
       isSellable: false,
       lowStockThreshold: 1,
       reason: 'Start tracking verified supplier stock',
-      metadata: { initiatedBy: 'client-supplied', reasonCode: 'restock', notes: 'Initialization regression' },
+      metadata: {
+        initiatedBy: 'client-supplied',
+        reasonCode: 'restock',
+        notes: 'Initialization regression',
+      },
     };
     await request(server).post('/inventory/initialize').send(initializeBody).expect(401);
-    await request(server).post('/inventory/initialize').set('authorization', `Bearer ${operationsToken}`).send(initializeBody).expect(403);
+    await request(server)
+      .post('/inventory/initialize')
+      .set('authorization', `Bearer ${operationsToken}`)
+      .send(initializeBody)
+      .expect(403);
 
     const response = await request(server)
       .post('/inventory/initialize')
@@ -302,7 +413,9 @@ describe('Inventory API boundary E2E', () => {
     expect(response.body.movementId).toBeTruthy();
     expect(response.body.auditReference).toBeTruthy();
 
-    const initialized = await privileged.inventoryItem.findUnique({ where: { id: response.body.inventoryId } });
+    const initialized = await privileged.inventoryItem.findUnique({
+      where: { id: response.body.inventoryId },
+    });
     expect(initialized).toMatchObject({
       tenantId: tenantA,
       catalogVariantId: untrackedVariantA,
@@ -310,16 +423,32 @@ describe('Inventory API boundary E2E', () => {
       isSellable: false,
       lowStockThreshold: 1,
     });
-    const movement = await privileged.stockMovement.findUnique({ where: { id: response.body.movementId } });
-    expect(movement).toMatchObject({ movementType: 'increase', quantity: 4, reasonCode: 'restock', initiatedBy: managerAccount });
-    const auditEvent = await privileged.inventoryAuditEvent.findUnique({ where: { id: response.body.auditReference } });
-    expect(auditEvent).toMatchObject({ eventType: 'inventory_created', initiatedBy: managerAccount });
+    const movement = await privileged.stockMovement.findUnique({
+      where: { id: response.body.movementId },
+    });
+    expect(movement).toMatchObject({
+      movementType: 'increase',
+      quantity: 4,
+      reasonCode: 'restock',
+      initiatedBy: managerAccount,
+    });
+    const auditEvent = await privileged.inventoryAuditEvent.findUnique({
+      where: { id: response.body.auditReference },
+    });
+    expect(auditEvent).toMatchObject({
+      eventType: 'inventory_created',
+      initiatedBy: managerAccount,
+    });
 
     const untrackedAfter = await request(server)
       .get('/inventory/untracked-variants')
       .set('authorization', `Bearer ${operationsToken}`)
       .expect(200);
-    expect(untrackedAfter.body.items.some((item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA)).toBe(false);
+    expect(
+      untrackedAfter.body.items.some(
+        (item: { catalogVariantId: string }) => item.catalogVariantId === untrackedVariantA,
+      ),
+    ).toBe(false);
   });
 
   it('rejects duplicate initialization without creating another inventory row', async () => {
@@ -335,7 +464,9 @@ describe('Inventory API boundary E2E', () => {
       })
       .expect(409);
 
-    const rows = await privileged.inventoryItem.findMany({ where: { tenantId: tenantA, catalogVariantId: untrackedVariantA } });
+    const rows = await privileged.inventoryItem.findMany({
+      where: { tenantId: tenantA, catalogVariantId: untrackedVariantA },
+    });
     expect(rows).toHaveLength(1);
   });
 
@@ -351,12 +482,24 @@ describe('Inventory API boundary E2E', () => {
       })
       .expect(200);
 
-    expect(response.body).toMatchObject({ success: true, catalogVariantId: untrackedVariantA, isSellable: true });
+    expect(response.body).toMatchObject({
+      success: true,
+      catalogVariantId: untrackedVariantA,
+      isSellable: true,
+    });
     expect(response.body.auditReference).toBeTruthy();
-    const updated = await privileged.inventoryItem.findFirst({ where: { tenantId: tenantA, catalogVariantId: untrackedVariantA } });
+    const updated = await privileged.inventoryItem.findFirst({
+      where: { tenantId: tenantA, catalogVariantId: untrackedVariantA },
+    });
     expect(updated?.isSellable).toBe(true);
-    const auditEvent = await privileged.inventoryAuditEvent.findUnique({ where: { id: response.body.auditReference } });
-    expect(auditEvent).toMatchObject({ eventType: 'inventory_updated', initiatedBy: managerAccount, reason: 'Verified stock approved for sale' });
+    const auditEvent = await privileged.inventoryAuditEvent.findUnique({
+      where: { id: response.body.auditReference },
+    });
+    expect(auditEvent).toMatchObject({
+      eventType: 'inventory_updated',
+      initiatedBy: managerAccount,
+      reason: 'Verified stock approved for sale',
+    });
 
     await request(server)
       .post('/inventory/sellability')
@@ -394,7 +537,9 @@ describe('Inventory API boundary E2E', () => {
       available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity - 2,
     });
 
-    const reservation = await privileged.inventoryReservation.findUnique({ where: { id: reservationId } });
+    const reservation = await privileged.inventoryReservation.findUnique({
+      where: { id: reservationId },
+    });
     expect(reservation).toMatchObject({
       tenantId: tenantA,
       inventoryId: inventoryA,
@@ -404,14 +549,23 @@ describe('Inventory API boundary E2E', () => {
       referenceId,
     });
     const movement = await privileged.stockMovement.findUnique({ where: { id: reservationId } });
-    expect(movement).toMatchObject({ movementType: 'reservation', quantity: 2, referenceId, initiatedBy: managerAccount });
+    expect(movement).toMatchObject({
+      movementType: 'reservation',
+      quantity: 2,
+      referenceId,
+      initiatedBy: managerAccount,
+    });
 
     const release = await request(server)
       .post('/inventory/release')
       .set('authorization', `Bearer ${managerToken}`)
       .send({
         reservationId,
-        metadata: { initiatedBy: 'client-supplied', reason: 'manual', notes: 'Release durable reservation regression' },
+        metadata: {
+          initiatedBy: 'client-supplied',
+          reason: 'manual',
+          notes: 'Release durable reservation regression',
+        },
       })
       .expect(200);
 
@@ -425,11 +579,18 @@ describe('Inventory API boundary E2E', () => {
         available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity,
       },
     });
-    const released = await privileged.inventoryReservation.findUnique({ where: { id: reservationId } });
+    const released = await privileged.inventoryReservation.findUnique({
+      where: { id: reservationId },
+    });
     expect(released).toMatchObject({ status: 'released' });
     expect(released?.releasedAt).toBeTruthy();
     const releaseMovement = await privileged.stockMovement.findFirst({
-      where: { tenantId: tenantA, inventoryId: inventoryA, movementType: 'release', referenceId: reservationId },
+      where: {
+        tenantId: tenantA,
+        inventoryId: inventoryA,
+        movementType: 'release',
+        referenceId: reservationId,
+      },
       orderBy: { createdAt: 'desc' },
     });
     expect(releaseMovement).toMatchObject({ quantity: 2, initiatedBy: managerAccount });
@@ -443,7 +604,8 @@ describe('Inventory API boundary E2E', () => {
 
   it('rejects oversubscribing reservations before durable writes', async () => {
     const current = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
-    const excessive = current.onHandQuantity - current.reservedQuantity - current.allocatedQuantity + 1;
+    const excessive =
+      current.onHandQuantity - current.reservedQuantity - current.allocatedQuantity + 1;
     await request(server)
       .post('/inventory/reserve')
       .set('authorization', `Bearer ${managerToken}`)
@@ -455,7 +617,9 @@ describe('Inventory API boundary E2E', () => {
       })
       .expect(409);
 
-    const unchanged = await privileged.inventoryItem.findUniqueOrThrow({ where: { id: inventoryA } });
+    const unchanged = await privileged.inventoryItem.findUniqueOrThrow({
+      where: { id: inventoryA },
+    });
     expect(unchanged.reservedQuantity).toBe(current.reservedQuantity);
   });
 
@@ -482,17 +646,37 @@ describe('Inventory API boundary E2E', () => {
       allocated: before.allocatedQuantity + 1,
       available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity - 1,
     });
-    const allocation = await privileged.inventoryAllocation.findUnique({ where: { id: allocationId } });
-    expect(allocation).toMatchObject({ tenantId: tenantA, inventoryId: inventoryA, quantity: 1, purpose: 'order', referenceId, reversedAt: null });
-    const allocationMovement = await privileged.stockMovement.findUnique({ where: { id: allocationId } });
-    expect(allocationMovement).toMatchObject({ movementType: 'allocation', quantity: 1, referenceId, initiatedBy: managerAccount });
+    const allocation = await privileged.inventoryAllocation.findUnique({
+      where: { id: allocationId },
+    });
+    expect(allocation).toMatchObject({
+      tenantId: tenantA,
+      inventoryId: inventoryA,
+      quantity: 1,
+      purpose: 'order',
+      referenceId,
+      reversedAt: null,
+    });
+    const allocationMovement = await privileged.stockMovement.findUnique({
+      where: { id: allocationId },
+    });
+    expect(allocationMovement).toMatchObject({
+      movementType: 'allocation',
+      quantity: 1,
+      referenceId,
+      initiatedBy: managerAccount,
+    });
 
     const reversal = await request(server)
       .post('/inventory/allocations/reverse')
       .set('authorization', `Bearer ${managerToken}`)
       .send({
         allocationId,
-        metadata: { initiatedBy: 'client-supplied', reason: 'manual', notes: 'Reverse allocation regression' },
+        metadata: {
+          initiatedBy: 'client-supplied',
+          reason: 'manual',
+          notes: 'Reverse allocation regression',
+        },
       })
       .expect(200);
     expect(reversal.body).toMatchObject({
@@ -505,10 +689,17 @@ describe('Inventory API boundary E2E', () => {
         available: before.onHandQuantity - before.reservedQuantity - before.allocatedQuantity,
       },
     });
-    const reversed = await privileged.inventoryAllocation.findUnique({ where: { id: allocationId } });
+    const reversed = await privileged.inventoryAllocation.findUnique({
+      where: { id: allocationId },
+    });
     expect(reversed?.reversedAt).toBeTruthy();
     const deallocation = await privileged.stockMovement.findFirst({
-      where: { tenantId: tenantA, inventoryId: inventoryA, movementType: 'deallocation', referenceId: allocationId },
+      where: {
+        tenantId: tenantA,
+        inventoryId: inventoryA,
+        movementType: 'deallocation',
+        referenceId: allocationId,
+      },
       orderBy: { createdAt: 'desc' },
     });
     expect(deallocation).toMatchObject({ quantity: 1, initiatedBy: managerAccount });
@@ -519,5 +710,4 @@ describe('Inventory API boundary E2E', () => {
       .send({ allocationId, metadata: { initiatedBy: 'client-supplied', reason: 'manual' } })
       .expect(409);
   });
-
 });

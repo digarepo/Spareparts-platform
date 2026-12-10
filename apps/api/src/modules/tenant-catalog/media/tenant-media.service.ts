@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { generateULID } from '@spareparts/contracts';
 import {
   TENANT_MEDIA_IMAGE_MAX_BYTES,
@@ -68,16 +64,16 @@ export class TenantMediaService {
       input.kind === 'image' ? TENANT_MEDIA_IMAGE_TYPES : TENANT_MEDIA_VIDEO_TYPES;
     if (!(allowedTypes as readonly string[]).includes(input.contentType)) {
       throw new UnprocessableEntityException(
-        input.kind === 'image'
-          ? 'Images must be JPEG, PNG, or WebP'
-          : 'Videos must be MP4',
+        input.kind === 'image' ? 'Images must be JPEG, PNG, or WebP' : 'Videos must be MP4',
       );
     }
     const maxBytes =
       input.kind === 'image' ? TENANT_MEDIA_IMAGE_MAX_BYTES : TENANT_MEDIA_VIDEO_MAX_BYTES;
     if (input.byteSize > maxBytes) {
       throw new UnprocessableEntityException(
-        input.kind === 'image' ? 'Images must be 10 MB or smaller' : 'Videos must be 100 MB or smaller',
+        input.kind === 'image'
+          ? 'Images must be 10 MB or smaller'
+          : 'Videos must be 100 MB or smaller',
       );
     }
 
@@ -176,7 +172,10 @@ export class TenantMediaService {
   ): Promise<void> {
     const tenantId = this.requireTenant(auth);
     await this.prisma.db.$transaction(async (tx) => {
-      const product = await tx.product.findFirst({ where: { id: productId, tenantId }, select: { id: true } });
+      const product = await tx.product.findFirst({
+        where: { id: productId, tenantId },
+        select: { id: true },
+      });
       if (!product) throw new NotFoundException('Product not found');
 
       const asset = await tx.mediaAsset.findFirst({
@@ -192,7 +191,9 @@ export class TenantMediaService {
       });
       const kindCount = existing.filter((entry) => entry.mediaAsset.kind === asset.kind).length;
       const cap =
-        asset.kind === 'image' ? TENANT_MEDIA_MAX_IMAGES_PER_PRODUCT : TENANT_MEDIA_MAX_VIDEOS_PER_PRODUCT;
+        asset.kind === 'image'
+          ? TENANT_MEDIA_MAX_IMAGES_PER_PRODUCT
+          : TENANT_MEDIA_MAX_VIDEOS_PER_PRODUCT;
       if (kindCount >= cap) {
         throw new UnprocessableEntityException(
           asset.kind === 'image'
@@ -251,7 +252,10 @@ export class TenantMediaService {
           const used = new Set(positions.map((row) => row.position));
           let free = 0;
           while (used.has(free)) free += 1;
-          await tx.productMedia.update({ where: { id: occupant.id }, data: { position: free + 1000 } });
+          await tx.productMedia.update({
+            where: { id: occupant.id },
+            data: { position: free + 1000 },
+          });
           await tx.productMedia.update({
             where: { id: entry.id },
             data: {
@@ -297,10 +301,7 @@ export class TenantMediaService {
   /**
    * Resolves the ordered media list for one product detail response.
    */
-  async listForProduct(
-    productId: string,
-    tenantId: string,
-  ): Promise<TenantProductMediaEntry[]> {
+  async listForProduct(productId: string, tenantId: string): Promise<TenantProductMediaEntry[]> {
     const rows = await this.prisma.db.productMedia.findMany({
       where: { productId, tenantId },
       orderBy: { position: 'asc' },
@@ -320,7 +321,10 @@ export class TenantMediaService {
         widthPx: row.mediaAsset.widthPx,
         heightPx: row.mediaAsset.heightPx,
         durationMs: row.mediaAsset.durationMs,
-        url: row.mediaAsset.status === 'active' ? this.storage.readUrl(row.mediaAsset.objectKey) : null,
+        url:
+          row.mediaAsset.status === 'active'
+            ? this.storage.readUrl(row.mediaAsset.objectKey)
+            : null,
         createdAt: row.mediaAsset.createdAt.toISOString(),
       },
     }));
@@ -403,7 +407,10 @@ export class TenantMediaService {
         widthPx: row.mediaAsset.widthPx,
         heightPx: row.mediaAsset.heightPx,
         durationMs: row.mediaAsset.durationMs,
-        url: row.mediaAsset.status === 'active' ? this.storage.readUrl(row.mediaAsset.objectKey) : null,
+        url:
+          row.mediaAsset.status === 'active'
+            ? this.storage.readUrl(row.mediaAsset.objectKey)
+            : null,
         createdAt: row.mediaAsset.createdAt.toISOString(),
       },
     }));

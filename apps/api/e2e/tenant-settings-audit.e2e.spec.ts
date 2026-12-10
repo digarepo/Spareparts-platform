@@ -27,7 +27,8 @@ describe('Tenant settings and audit API boundary E2E', () => {
   beforeAll(async () => {
     const adminDatabaseUrl = process.env.SEED_DATABASE_URL;
     const restrictedDatabaseUrl = process.env.TEST_DATABASE_URL;
-    if (!adminDatabaseUrl || !restrictedDatabaseUrl) throw new Error('SEED_DATABASE_URL and TEST_DATABASE_URL are required');
+    if (!adminDatabaseUrl || !restrictedDatabaseUrl)
+      throw new Error('SEED_DATABASE_URL and TEST_DATABASE_URL are required');
     privileged = createPrismaClient(adminDatabaseUrl);
     await privileged.$connect();
 
@@ -69,8 +70,18 @@ describe('Tenant settings and audit API boundary E2E', () => {
         (${ulid()}, ${viewerAccount}, 'tenant_settings_viewer', ${managerAccount}, 'settings fixture', now())`;
 
     const tokens = new TokenService();
-    managerToken = await tokens.generateAccessToken({ identityId: managerIdentity, accountId: managerAccount, scope: 'tenant', tenantId: tenantA });
-    viewerToken = await tokens.generateAccessToken({ identityId: viewerIdentity, accountId: viewerAccount, scope: 'tenant', tenantId: tenantA });
+    managerToken = await tokens.generateAccessToken({
+      identityId: managerIdentity,
+      accountId: managerAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    viewerToken = await tokens.generateAccessToken({
+      identityId: viewerIdentity,
+      accountId: viewerAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
@@ -89,9 +100,15 @@ describe('Tenant settings and audit API boundary E2E', () => {
 
   it('enforces permissions on settings reads and writes', async () => {
     await request(server).get('/tenant/settings').expect(401);
-    await request(server).patch('/tenant/settings').send({ name: 'x', reason: 'no auth attempt here' }).expect(401);
+    await request(server)
+      .patch('/tenant/settings')
+      .send({ name: 'x', reason: 'no auth attempt here' })
+      .expect(401);
     // The viewer holds view:settings but not act:settings.
-    await request(server).get('/tenant/settings').set('authorization', `Bearer ${viewerToken}`).expect(200);
+    await request(server)
+      .get('/tenant/settings')
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(200);
     await request(server)
       .patch('/tenant/settings')
       .set('authorization', `Bearer ${viewerToken}`)
@@ -103,14 +120,19 @@ describe('Tenant settings and audit API boundary E2E', () => {
     const updated = await request(server)
       .patch('/tenant/settings')
       .set('authorization', `Bearer ${managerToken}`)
-      .send({ description: 'Boundary fixture description', reason: 'boundary verification of settings audit' })
+      .send({
+        description: 'Boundary fixture description',
+        reason: 'boundary verification of settings audit',
+      })
       .expect(200);
 
     expect(updated.body.settings.description).toBe('Boundary fixture description');
     expect(typeof updated.body.auditReference).toBe('string');
     expect(typeof updated.body.correlationId).toBe('string');
 
-    const auditRow = await privileged.tenantSettingsAudit.findUnique({ where: { id: updated.body.auditReference } });
+    const auditRow = await privileged.tenantSettingsAudit.findUnique({
+      where: { id: updated.body.auditReference },
+    });
     expect(auditRow?.tenantId).toBe(tenantA);
     expect(auditRow?.outcome).toBe('success');
     expect(auditRow?.actorAccountId).toBe(managerAccount);
@@ -119,7 +141,10 @@ describe('Tenant settings and audit API boundary E2E', () => {
     await request(server)
       .patch('/tenant/settings')
       .set('authorization', `Bearer ${managerToken}`)
-      .send({ description: 'Boundary fixture description', reason: 'identical values must conflict' })
+      .send({
+        description: 'Boundary fixture description',
+        reason: 'identical values must conflict',
+      })
       .expect(409);
 
     const persisted = await privileged.tenant.findUnique({ where: { id: tenantB } });
@@ -128,7 +153,10 @@ describe('Tenant settings and audit API boundary E2E', () => {
 
   it('enforces view:audit and serves only caller-tenant feed rows', async () => {
     await request(server).get('/tenant/audit').expect(401);
-    await request(server).get('/tenant/audit').set('authorization', `Bearer ${viewerToken}`).expect(403);
+    await request(server)
+      .get('/tenant/audit')
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(403);
 
     const feed = await request(server)
       .get('/tenant/audit?source=settings&limit=10')
@@ -176,7 +204,10 @@ describe('Tenant settings and audit API boundary E2E', () => {
     expect(auditRow?.changedKeys).toContain('verificationStatus');
     expect(auditRow?.afterValues).toMatchObject({ verificationStatus: 'unverified' });
 
-    await privileged.tenant.update({ where: { id: tenantA }, data: { verificationStatus: 'verified' } });
+    await privileged.tenant.update({
+      where: { id: tenantA },
+      data: { verificationStatus: 'verified' },
+    });
     const contactEdit = await request(server)
       .patch('/tenant/settings')
       .set('authorization', `Bearer ${managerToken}`)

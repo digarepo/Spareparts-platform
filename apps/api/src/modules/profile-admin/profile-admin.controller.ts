@@ -30,10 +30,7 @@ export class ProfileAdminController {
 
   @Patch()
   @Scopes('platform')
-  async updateProfile(
-    @Body() body: unknown,
-    @Req() request: Request & { auth?: AuthContext },
-  ) {
+  async updateProfile(@Body() body: unknown, @Req() request: Request & { auth?: AuthContext }) {
     return await this.service.updateProfile(body, requirePlatformAuth(request));
   }
 
@@ -47,20 +44,14 @@ export class ProfileAdminController {
   @Post('mfa/confirm')
   @HttpCode(HttpStatus.OK)
   @Scopes('platform')
-  async confirmMfa(
-    @Body() body: unknown,
-    @Req() request: Request & { auth?: AuthContext },
-  ) {
+  async confirmMfa(@Body() body: unknown, @Req() request: Request & { auth?: AuthContext }) {
     return await this.service.confirmMfaEnrollment(body, requirePlatformAuth(request));
   }
 
   @Post('mfa/disable')
   @HttpCode(HttpStatus.OK)
   @Scopes('platform')
-  async disableMfa(
-    @Body() body: unknown,
-    @Req() request: Request & { auth?: AuthContext },
-  ) {
+  async disableMfa(@Body() body: unknown, @Req() request: Request & { auth?: AuthContext }) {
     return await this.service.disableMfa(body, requirePlatformAuth(request));
   }
 }

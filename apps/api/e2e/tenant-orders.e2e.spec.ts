@@ -43,16 +43,36 @@ describe('Tenant orders API boundary E2E', () => {
   beforeAll(async () => {
     const adminDatabaseUrl = process.env.SEED_DATABASE_URL;
     const restrictedDatabaseUrl = process.env.TEST_DATABASE_URL;
-    if (!adminDatabaseUrl || !restrictedDatabaseUrl) throw new Error('SEED_DATABASE_URL and TEST_DATABASE_URL are required');
+    if (!adminDatabaseUrl || !restrictedDatabaseUrl)
+      throw new Error('SEED_DATABASE_URL and TEST_DATABASE_URL are required');
     privileged = createPrismaClient(adminDatabaseUrl);
     await privileged.$connect();
     await seedFixtures(privileged);
 
     const tokens = new TokenService();
-    managerToken = await tokens.generateAccessToken({ identityId: managerIdentity, accountId: managerAccount, scope: 'tenant', tenantId: tenantA });
-    viewerToken = await tokens.generateAccessToken({ identityId: viewerIdentity, accountId: viewerAccount, scope: 'tenant', tenantId: tenantA });
-    financeToken = await tokens.generateAccessToken({ identityId: financeIdentity, accountId: financeAccount, scope: 'tenant', tenantId: tenantA });
-    customerToken = await tokens.generateAccessToken({ identityId: ulid(), accountId: customerA, scope: 'customer' });
+    managerToken = await tokens.generateAccessToken({
+      identityId: managerIdentity,
+      accountId: managerAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    viewerToken = await tokens.generateAccessToken({
+      identityId: viewerIdentity,
+      accountId: viewerAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    financeToken = await tokens.generateAccessToken({
+      identityId: financeIdentity,
+      accountId: financeAccount,
+      scope: 'tenant',
+      tenantId: tenantA,
+    });
+    customerToken = await tokens.generateAccessToken({
+      identityId: ulid(),
+      accountId: customerA,
+      scope: 'customer',
+    });
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
@@ -120,7 +140,12 @@ describe('Tenant orders API boundary E2E', () => {
         (${ulid()}, ${viewerAccount}, 'tenant_order_viewer', ${managerAccount}, 'orders boundary fixture', now()),
         (${ulid()}, ${financeAccount}, 'tenant_order_finance', ${managerAccount}, 'orders boundary fixture', now())`;
 
-    const address = JSON.stringify({ street: '1 Boundary Road', city: 'Addis Ababa', state: 'Addis Ababa', country: 'ET' });
+    const address = JSON.stringify({
+      street: '1 Boundary Road',
+      city: 'Addis Ababa',
+      state: 'Addis Ababa',
+      country: 'ET',
+    });
     await db.$executeRaw`
       INSERT INTO orders (id, customer_id, tenant_id, status, currency, subtotal_amount, tax_amount, shipping_amount, total_amount, shipping_address, billing_address, total_items, created_at, updated_at) VALUES
         (${pendingOrder}, ${customerA}, ${tenantA}, 'pending', 'ETB', '100.00', '15.00', '10.00', '125.00', ${address}::jsonb, ${address}::jsonb, 1, now(), now()),
@@ -145,9 +170,18 @@ describe('Tenant orders API boundary E2E', () => {
 
   it('requires tenant scope and view:orders for reads', async () => {
     await request(server).get('/orders/tenant/orders').expect(401);
-    await request(server).get('/orders/tenant/orders').set('authorization', `Bearer ${customerToken}`).expect(403);
-    await request(server).get('/orders/tenant/orders').set('authorization', `Bearer ${financeToken}`).expect(403);
-    await request(server).get('/orders/tenant/orders').set('authorization', `Bearer ${viewerToken}`).expect(200);
+    await request(server)
+      .get('/orders/tenant/orders')
+      .set('authorization', `Bearer ${customerToken}`)
+      .expect(403);
+    await request(server)
+      .get('/orders/tenant/orders')
+      .set('authorization', `Bearer ${financeToken}`)
+      .expect(403);
+    await request(server)
+      .get('/orders/tenant/orders')
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(200);
   });
 
   it('lists only caller tenant orders through the privacy-safe contract', async () => {
@@ -156,8 +190,12 @@ describe('Tenant orders API boundary E2E', () => {
       .set('authorization', `Bearer ${viewerToken}`)
       .expect(200);
 
-    expect(response.body.orders.some((order: { id: string }) => order.id === pendingOrder)).toBe(true);
-    expect(response.body.orders.some((order: { id: string }) => order.id === tenantBOrder)).toBe(false);
+    expect(response.body.orders.some((order: { id: string }) => order.id === pendingOrder)).toBe(
+      true,
+    );
+    expect(response.body.orders.some((order: { id: string }) => order.id === tenantBOrder)).toBe(
+      false,
+    );
     expect(response.body.orders[0]).not.toHaveProperty('customerId');
     expect(response.body.orders[0]).not.toHaveProperty('addresses');
     expect(response.body.pagination).toMatchObject({ page: 1, limit: 20 });
@@ -166,7 +204,9 @@ describe('Tenant orders API boundary E2E', () => {
       .get(`/orders/tenant/orders?search=${pendingOrder.slice(0, 12)}`)
       .set('authorization', `Bearer ${viewerToken}`)
       .expect(200);
-    expect(search.body.orders.some((order: { id: string }) => order.id === pendingOrder)).toBe(true);
+    expect(search.body.orders.some((order: { id: string }) => order.id === pendingOrder)).toBe(
+      true,
+    );
   });
 
   it('returns tenant-scoped detail with lines and timeline but no customer PII projection', async () => {
@@ -183,17 +223,33 @@ describe('Tenant orders API boundary E2E', () => {
       fulfillmentStatus: 'not_started',
     });
     expect(response.body.items).toHaveLength(1);
-    expect(response.body.items[0]).toMatchObject({ productName: 'Boundary Brake Kit', quantity: 1 });
+    expect(response.body.items[0]).toMatchObject({
+      productName: 'Boundary Brake Kit',
+      quantity: 1,
+    });
     expect(response.body.timeline.length).toBeGreaterThan(0);
     expect(response.body).not.toHaveProperty('customerId');
     expect(response.body).not.toHaveProperty('addresses');
-    await request(server).get(`/orders/tenant/orders/${tenantBOrder}`).set('authorization', `Bearer ${viewerToken}`).expect(404);
+    await request(server)
+      .get(`/orders/tenant/orders/${tenantBOrder}`)
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(404);
   });
 
   it('permission-gates tenant transitions and audits confirmation truthfully', async () => {
-    const body = { targetStatus: 'confirmed', reason: 'Tenant verified stock and accepted the order' };
-    await request(server).patch(`/orders/tenant/orders/${pendingOrder}/status`).send(body).expect(401);
-    await request(server).patch(`/orders/tenant/orders/${pendingOrder}/status`).set('authorization', `Bearer ${viewerToken}`).send(body).expect(403);
+    const body = {
+      targetStatus: 'confirmed',
+      reason: 'Tenant verified stock and accepted the order',
+    };
+    await request(server)
+      .patch(`/orders/tenant/orders/${pendingOrder}/status`)
+      .send(body)
+      .expect(401);
+    await request(server)
+      .patch(`/orders/tenant/orders/${pendingOrder}/status`)
+      .set('authorization', `Bearer ${viewerToken}`)
+      .send(body)
+      .expect(403);
 
     const response = await request(server)
       .patch(`/orders/tenant/orders/${pendingOrder}/status`)
@@ -201,8 +257,15 @@ describe('Tenant orders API boundary E2E', () => {
       .send(body)
       .expect(200);
 
-    expect(response.body).toMatchObject({ success: true, orderId: pendingOrder, previousStatus: 'pending', newStatus: 'confirmed' });
-    const audit = await privileged.orderTransitionAudit.findUnique({ where: { id: response.body.auditReference } });
+    expect(response.body).toMatchObject({
+      success: true,
+      orderId: pendingOrder,
+      previousStatus: 'pending',
+      newStatus: 'confirmed',
+    });
+    const audit = await privileged.orderTransitionAudit.findUnique({
+      where: { id: response.body.auditReference },
+    });
     expect(audit).toMatchObject({
       orderId: pendingOrder,
       tenantId: tenantA,
@@ -216,8 +279,18 @@ describe('Tenant orders API boundary E2E', () => {
       reason: body.reason,
     });
     expect(audit?.correlationId).toBeTruthy();
-    const history = await privileged.orderStatusHistory.findUnique({ where: { id: audit?.statusHistoryId ?? '' } });
-    expect(history).toMatchObject({ orderId: pendingOrder, tenantId: tenantA, previousStatus: 'pending', newStatus: 'confirmed', changedBy: managerAccount, actorType: 'tenant', reason: body.reason });
+    const history = await privileged.orderStatusHistory.findUnique({
+      where: { id: audit?.statusHistoryId ?? '' },
+    });
+    expect(history).toMatchObject({
+      orderId: pendingOrder,
+      tenantId: tenantA,
+      previousStatus: 'pending',
+      newStatus: 'confirmed',
+      changedBy: managerAccount,
+      actorType: 'tenant',
+      reason: body.reason,
+    });
 
     await request(server)
       .patch(`/orders/tenant/orders/${pendingOrder}/status`)
@@ -241,14 +314,27 @@ describe('Tenant orders API boundary E2E', () => {
     const response = await request(server)
       .patch(`/orders/tenant/orders/${cancellingOrder}/status`)
       .set('authorization', `Bearer ${managerToken}`)
-      .send({ targetStatus: 'cancelled', reason: 'Customer requested cancellation before fulfilment' })
+      .send({
+        targetStatus: 'cancelled',
+        reason: 'Customer requested cancellation before fulfilment',
+      })
       .expect(200);
 
-    expect(response.body).toMatchObject({ success: true, orderId: cancellingOrder, previousStatus: 'confirmed', newStatus: 'cancelled' });
+    expect(response.body).toMatchObject({
+      success: true,
+      orderId: cancellingOrder,
+      previousStatus: 'confirmed',
+      newStatus: 'cancelled',
+    });
     const order = await privileged.order.findUnique({ where: { id: cancellingOrder } });
-    const reservation = await privileged.inventoryReservation.findUnique({ where: { id: reservationA } });
+    const reservation = await privileged.inventoryReservation.findUnique({
+      where: { id: reservationA },
+    });
     const inventory = await privileged.inventoryItem.findUnique({ where: { id: inventoryA } });
-    const movement = await privileged.stockMovement.findFirst({ where: { inventoryId: inventoryA, movementType: 'release' }, orderBy: { createdAt: 'desc' } });
+    const movement = await privileged.stockMovement.findFirst({
+      where: { inventoryId: inventoryA, movementType: 'release' },
+      orderBy: { createdAt: 'desc' },
+    });
     expect(order?.status).toBe('cancelled');
     expect(reservation?.status).toBe('released');
     expect(inventory?.reservedQuantity).toBe(0);
