@@ -81,6 +81,7 @@
     "@nx/vite": "24.0.6",
     "@nx/vitest": "24.0.6",
     "@nx/web": "24.0.6",
+    "@playwright/test": "1.57.0",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.18",
     "@swc/helpers": "~0.5.24",
