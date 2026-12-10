@@ -56,8 +56,7 @@
       "command": "npx playwright test --config playwright.config.ts --project=storefront",
       "releaseBlocking": true,
       "covers": ["guest checkout e2e (TEST14-060)"],
-      "requires": ["api:3000", "storefront:3001"],
-      "status": "pending TEST14-060"
+      "requires": ["api:3000", "storefront:3001"]
     },
     {
       "id": "merchant-e2e",
@@ -65,8 +64,7 @@
       "command": "npx playwright test --config playwright.config.ts --project=merchant-dashboard",
       "releaseBlocking": true,
       "covers": ["merchant dashboard ops e2e (TEST14-061)"],
-      "requires": ["api:3000", "merchant-dashboard:3002"],
-      "status": "pending TEST14-061"
+      "requires": ["api:3000", "merchant-dashboard:3002"]
     },
     {
       "id": "admin-e2e",
@@ -74,8 +72,7 @@
       "command": "npx playwright test --config playwright.config.ts --project=platform-admin",
       "releaseBlocking": true,
       "covers": ["platform admin governance e2e (TEST14-062)"],
-      "requires": ["api:3000", "platform-admin:3003"],
-      "status": "pending TEST14-062"
+      "requires": ["api:3000", "platform-admin:3003"]
     },
     {
       "id": "perf-smoke",
@@ -89,5 +86,6 @@
       ],
       "requires": ["api:3000", "storefront:3001"]
     }
-  ]
+  ],
+  "": "undefined Browser e2e suites (storefront/merchant/admin) are release-blocking evidence but intentionally not part of the per-push CI test job: they require seeded development fixtures, credential provisioning, and four running applications. Operator execution path: npm run db:seed:fixtures && node tooling/provision-e2e-accounts.mjs && npx playwright test. Their results feed the TEST14-200 readiness report as evidence."
 }

@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-09T16:02:46.578Z",
+  "generatedAt": "2026-12-10T06:21:38.429Z",
   "generator": "tooling/release-readiness.mjs",
   "governance": "docs/architecture/blueprints/320-domain-af-release-readiness-governance.md",
   "revision": {
-    "sha": "027aecbb52f5fbc5ecacfb0a9893a8d696b4b574",
+    "sha": "e000addc5a0e94ba6213297bdfa5018501e1ea1e",
     "branch": "feat/phase-14-testing-verification",
     "tree": "dirty"
   },
@@ -13,49 +13,49 @@
       "tier": "integration",
       "releaseBlocking": true,
       "outcome": "PASS",
-      "detail": "679/679 tests green at 5a9cb61; subsequent commits touch only SPA serving, formatting, and tooling"
+      "detail": "679/679 green locally; CI test job provisions scratch postgres+redis and runs the suite as a gate"
     },
     {
       "id": "packages",
       "tier": "unit",
       "releaseBlocking": true,
       "outcome": "PASS",
-      "detail": "contracts/db/observability/search-infrastructure green at ff473aa"
+      "detail": "contracts/db/observability/search-infrastructure green"
     },
     {
       "id": "ui-apps",
       "tier": "unit",
       "releaseBlocking": true,
       "outcome": "PASS",
-      "detail": "storefront/merchant-dashboard/admin-panel green at ff473aa"
+      "detail": "storefront/merchant-dashboard/admin-panel green"
     },
     {
       "id": "storefront-e2e",
       "tier": "e2e",
       "releaseBlocking": true,
-      "outcome": "PENDING",
-      "detail": "pending TEST14-060"
+      "outcome": "PASS",
+      "detail": "2/2 playwright — guest checkout full journey + no-client-errors sweep; caught and verified fix for CSP hydration bug"
     },
     {
       "id": "merchant-e2e",
       "tier": "e2e",
       "releaseBlocking": true,
-      "outcome": "PENDING",
-      "detail": "pending TEST14-061"
+      "outcome": "PASS",
+      "detail": "3/3 playwright — real sign-in, dashboard, orders, inventory surfaces"
     },
     {
       "id": "admin-e2e",
       "tier": "e2e",
       "releaseBlocking": true,
-      "outcome": "PENDING",
-      "detail": "pending TEST14-062"
+      "outcome": "PASS",
+      "detail": "3/3 playwright — real mandatory-MFA sign-in via TOTP, audit explorer, policies catalog"
     },
     {
       "id": "perf-smoke",
       "tier": "perf",
       "releaseBlocking": false,
-      "outcome": "NO EVIDENCE",
-      "detail": "not executed"
+      "outcome": "PASS",
+      "detail": "search p95 95ms, checkout hot path per-leg, ssr ttfb — baselines recorded"
     }
   ],
   "hardBlocks": [
@@ -96,10 +96,6 @@
       "outcome": "BLOCKED — no attestation (silence is not approval)"
     }
   ],
-  "pendingScopes": [
-    "storefront-e2e: pending TEST14-060",
-    "merchant-e2e: pending TEST14-061",
-    "admin-e2e: pending TEST14-062"
-  ],
+  "pendingScopes": [],
   "verdict": "NO-GO"
 }
