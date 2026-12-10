@@ -29,7 +29,15 @@ import { MailModule } from '../../mail/mail.module';
  * - Production-grade error handling
  */
 @Module({
-  imports: [ObservabilityModule, PrismaModule, OrdersModule, CartsModule, AuthModule, RedisModule, MailModule],
+  imports: [
+    ObservabilityModule,
+    PrismaModule,
+    OrdersModule,
+    CartsModule,
+    AuthModule,
+    RedisModule,
+    MailModule,
+  ],
   controllers: [CheckoutController],
   providers: [CheckoutService, CheckoutGuard, CartRepository, IdempotencyService],
   exports: [CheckoutService, CheckoutGuard],
