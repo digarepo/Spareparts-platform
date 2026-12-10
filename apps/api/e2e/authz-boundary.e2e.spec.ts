@@ -248,7 +248,16 @@ describe('AuthZ boundary regression E2E', () => {
         .get(`/orders/tenant/orders/${ulid()}`)
         .set('authorization', `Bearer ${customerToken}`)
         .expect(403);
-      expect(detail.body).toEqual(missing.body);
+      // Existence non-leakage: status, code, and message must be
+      // indistinguishable. correlationId is a random per-request reference
+      // and carries no resource information, so it is excluded by design.
+      const strip = (body: { error?: Record<string, unknown> }) => {
+        const error = { ...(body.error ?? {}) };
+        delete error.correlationId;
+        return { ...body, error };
+      };
+      expect(strip(detail.body)).toEqual(strip(missing.body));
+      expect(detail.body.error.correlationId).toBeTruthy();
     });
   });
 });

@@ -71,4 +71,19 @@ describe('shared observability primitives', () => {
       averageMs: 20,
     });
   });
+
+  it('redacts credential and contact keys at any nesting depth', () => {
+    const line = formatStructuredLog('info', 'probe', null, {
+      password: 'secret',
+      sessionToken: 'tok',
+      nested: { authorization: 'Bearer x', recipientPhone: '+251911000000' },
+      benign: 'visible',
+    });
+    const metadata = JSON.parse(line).metadata;
+    expect(metadata.password).toBe('[redacted]');
+    expect(metadata.sessionToken).toBe('[redacted]');
+    expect(metadata.nested.authorization).toBe('[redacted]');
+    expect(metadata.nested.recipientPhone).toBe('[redacted]');
+    expect(metadata.benign).toBe('visible');
+  });
 });

@@ -62,6 +62,7 @@ import {
 } from '../../redis/distributed-lock.service';
 import { paymentWebhookIdempotencyKey, providerEventLockKey } from '../../redis/redis-keys';
 import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
+import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 /**
  * Payment application service.
@@ -86,10 +87,41 @@ export class PaymentsService {
     private readonly reconciliation: OrderReconciliationPort,
     private readonly locks: DistributedLockService,
     private readonly idempotency: IdempotencyService,
+    private readonly metrics: MetricsHooks,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
   async initiatePayment(input: {
+    customerId: string;
+    body: unknown;
+    idempotencyKeyHeader?: string;
+  }): Promise<CreatePaymentIntentResponse> {
+    const started = performance.now();
+    try {
+      const result = await this.initiatePaymentCore(input);
+      safeObserve('payment_initiation_metrics', () => {
+        this.metrics.incrementCounter('payment_initiation_total', {
+          route_class: 'payments',
+          result: 'success',
+        });
+        this.metrics.observeLatency('payment_initiation_duration_ms', performance.now() - started, {
+          route_class: 'payments',
+          result: 'success',
+        });
+      });
+      return result;
+    } catch (error) {
+      safeObserve('payment_initiation_metrics', () => {
+        this.metrics.incrementCounter('payment_initiation_total', {
+          route_class: 'payments',
+          result: 'failure',
+        });
+      });
+      throw error;
+    }
+  }
+
+  private async initiatePaymentCore(input: {
     customerId: string;
     body: unknown;
     idempotencyKeyHeader?: string;

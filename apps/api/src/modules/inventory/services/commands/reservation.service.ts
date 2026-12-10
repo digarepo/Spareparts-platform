@@ -1,5 +1,6 @@
 import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
 import { InventoryRepository } from '../../repositories/inventory.repository';
+import { MetricsHooks, safeObserve } from '../../../../infrastructure/observability';
 import type { CreateReservationDto } from '../../dto/requests/create-reservation.dto';
 import type { RequestContext } from '@spareparts/contracts';
 import type { CreateReservationResponse, ReleaseReservationResponse } from '@spareparts/contracts';
@@ -26,7 +27,10 @@ import {
 export class ReservationService {
   private readonly logger = new Logger(ReservationService.name);
 
-  constructor(private readonly inventoryRepository: InventoryRepository) {}
+  constructor(
+    private readonly inventoryRepository: InventoryRepository,
+    private readonly metrics: MetricsHooks,
+  ) {}
 
   /**
    * Creates a reservation with pure domain delegation and atomic audit trail.
@@ -37,6 +41,39 @@ export class ReservationService {
    * @throws ConflictException - If insufficient stock or business rules violated
    */
   async createReservation(
+    request: CreateReservationDto,
+    context: RequestContext,
+  ): Promise<CreateReservationResponse> {
+    const started = performance.now();
+    try {
+      const result = await this.createReservationCore(request, context);
+      safeObserve('inventory_reservation_metrics', () => {
+        this.metrics.incrementCounter('inventory_reservation_total', {
+          route_class: 'inventory',
+          result: 'success',
+        });
+        this.metrics.observeLatency(
+          'inventory_reservation_duration_ms',
+          performance.now() - started,
+          {
+            route_class: 'inventory',
+            result: 'success',
+          },
+        );
+      });
+      return result;
+    } catch (error) {
+      safeObserve('inventory_reservation_metrics', () => {
+        this.metrics.incrementCounter('inventory_reservation_total', {
+          route_class: 'inventory',
+          result: error instanceof ConflictException ? 'conflict' : 'failure',
+        });
+      });
+      throw error;
+    }
+  }
+
+  private async createReservationCore(
     request: CreateReservationDto,
     context: RequestContext,
   ): Promise<CreateReservationResponse> {

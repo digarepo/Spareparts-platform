@@ -1,3 +1,4 @@
+import { MetricsHooks } from '../../../infrastructure/observability';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { StockAdjustmentService } from '../services/commands/stock-adjustment.service';
@@ -67,7 +68,7 @@ describe('Inventory services', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adjustments = new StockAdjustmentService(repository as any);
-    reservations = new ReservationService(repository as any);
+    reservations = new ReservationService(repository as any, new MetricsHooks());
     lifecycle = new InventoryLifecycleService(repository as any);
   });
 
