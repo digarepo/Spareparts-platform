@@ -55,6 +55,26 @@ export function safeObserve(
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+/**
+ * Key fragments whose values must never appear in telemetry (OBS15-002/020).
+ * Covers credential material, session tokens, and direct customer contact
+ * data. Matching is case-insensitive on the full key path.
+ */
+const REDACTED_KEY_PATTERN =
+  /password|passwd|secret|token|authorization|cookie|credential|otp|totp|recovery|api[-_]?key|phone|email|recipient/i;
+
+const REDACTED = '[redacted]';
+
+function redactObjectEntries(
+  entries: [string, unknown][],
+  seen: WeakSet<object>,
+): [string, unknown][] {
+  return entries.map(([key, item]) => [
+    key,
+    REDACTED_KEY_PATTERN.test(key) ? REDACTED : safeJsonValue(item, seen),
+  ]);
+}
+
 function safeJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value instanceof Error) return { name: value.name, message: value.message };
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
@@ -63,12 +83,7 @@ function safeJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'object') {
     if (seen.has(value)) return '[circular]';
     seen.add(value);
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-        key,
-        safeJsonValue(item, seen),
-      ]),
-    );
+    return Object.fromEntries(redactObjectEntries(Object.entries(value as Record<string, unknown>), seen));
   }
   return String(value);
 }
