@@ -58,8 +58,8 @@ of these terms in non-spec code is a review blocker). Specifically forbidden:
 
 Support workflows use the bounded staff-assist actions (session revoke,
 password reset, MFA reset) which are themselves permission-gated and audited.
-There is no way for an operator to act *as* a customer or tenant; operators
-can only act *on* accounts through governed, audited transitions.
+There is no way for an operator to act _as_ a customer or tenant; operators
+can only act _on_ accounts through governed, audited transitions.
 
 ## Break-glass procedure
 

@@ -12,31 +12,31 @@ Signals that a domain invariant may be under pressure. These never mean an
 invariant was violated (enforcement fails closed); they mean enforcement
 is firing or rejecting unexpectedly often.
 
-| Signal | Source | Human response |
-|---|---|---|
-| Invariant rejection spike (`order_creation_total{result=failure}` ratio) | API metrics | Inspect audit records; verify whether client behavior or data drift is driving rejections |
-| Idempotency conflict rate rising | API metrics | Investigate client retry integration or possible duplicate-submit bugs |
-| Payment reconciliation mismatch | payments audit surface (`/payments` admin) | Manual reconciliation review; never automated reversal |
-| Checkout drift rejection rate | checkout metrics | Inspect catalog/pricing deployment timing |
+| Signal                                                                   | Source                                     | Human response                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Invariant rejection spike (`order_creation_total{result=failure}` ratio) | API metrics                                | Inspect audit records; verify whether client behavior or data drift is driving rejections |
+| Idempotency conflict rate rising                                         | API metrics                                | Investigate client retry integration or possible duplicate-submit bugs                    |
+| Payment reconciliation mismatch                                          | payments audit surface (`/payments` admin) | Manual reconciliation review; never automated reversal                                    |
+| Checkout drift rejection rate                                            | checkout metrics                           | Inspect catalog/pricing deployment timing                                                 |
 
 ### 2. Isolation-risk alerts
 
 Signals that cross-tenant or cross-scope access may have been attempted.
 
-| Signal | Source | Human response |
-|---|---|---|
+| Signal                                              | Source                        | Human response                                                            |
+| --------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
 | RLS denial rate spike (5xx on tenant-scoped routes) | API metrics + structured logs | Review audit explorer for scope escalation attempts; verify actor binding |
-| Authz boundary denials concentrated on one actor | audit explorer | Investigate compromised credential or misconfigured client |
-| Unexpected platform-scope reads of tenant data | audit explorer | Governance review of the acting staff account |
+| Authz boundary denials concentrated on one actor    | audit explorer                | Investigate compromised credential or misconfigured client                |
+| Unexpected platform-scope reads of tenant data      | audit explorer                | Governance review of the acting staff account                             |
 
 ### 3. Availability/performance alerts
 
-| Signal | Source | Human response |
-|---|---|---|
-| Search unavailable (`search_queries_total{result=unavailable}`) | API metrics | Check Elasticsearch cluster health per search-reindex-playbook |
-| HTTP 5xx rate by route class | `http_requests_total` | Standard incident runbook |
-| p95 latency regression on hot paths | `http_request_duration_ms` + perf-smoke evidence | Performance investigation |
-| Redis dependency failures | dependency health checks | Incident runbook; checkout/idempotency degrade paths |
+| Signal                                                          | Source                                           | Human response                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| Search unavailable (`search_queries_total{result=unavailable}`) | API metrics                                      | Check Elasticsearch cluster health per search-reindex-playbook |
+| HTTP 5xx rate by route class                                    | `http_requests_total`                            | Standard incident runbook                                      |
+| p95 latency regression on hot paths                             | `http_request_duration_ms` + perf-smoke evidence | Performance investigation                                      |
+| Redis dependency failures                                       | dependency health checks                         | Incident runbook; checkout/idempotency degrade paths           |
 
 ## Hard rules (non-negotiable)
 

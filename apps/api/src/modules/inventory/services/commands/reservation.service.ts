@@ -52,10 +52,14 @@ export class ReservationService {
           route_class: 'inventory',
           result: 'success',
         });
-        this.metrics.observeLatency('inventory_reservation_duration_ms', performance.now() - started, {
-          route_class: 'inventory',
-          result: 'success',
-        });
+        this.metrics.observeLatency(
+          'inventory_reservation_duration_ms',
+          performance.now() - started,
+          {
+            route_class: 'inventory',
+            result: 'success',
+          },
+        );
       });
       return result;
     } catch (error) {

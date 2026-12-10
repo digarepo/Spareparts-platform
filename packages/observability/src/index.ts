@@ -83,7 +83,9 @@ function safeJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'object') {
     if (seen.has(value)) return '[circular]';
     seen.add(value);
-    return Object.fromEntries(redactObjectEntries(Object.entries(value as Record<string, unknown>), seen));
+    return Object.fromEntries(
+      redactObjectEntries(Object.entries(value as Record<string, unknown>), seen),
+    );
   }
   return String(value);
 }
