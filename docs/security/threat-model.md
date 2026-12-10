@@ -92,7 +92,7 @@ flowchart LR
 
 ## Missing / planned controls (phase inputs)
 
-- ~~Security headers + CSP~~ — **done (SEC13-002)**: `securityHeadersMiddleware` on every API response; `documentSecurityHeaders` via root loader/`headers` export on all three apps; `script-src 'self'` with no inline exceptions (bootstrap scripts moved to `public/` static files). Static assets still need the same headers at the edge in deployment.
+- ~~Security headers + CSP~~ — **done (SEC13-002)**: `securityHeadersMiddleware` on every API response; `documentSecurityHeaders` on all three apps (vite serving layer for the SPA dashboards, per-request response headers for the SSR storefront); the storefront CSP carries a per-request nonce in `script-src` because React Router hydration bootstraps inline — strict nonceless `script-src 'self'` was found to render every SSR page dead (caught by the first Playwright e2e, fixed in phase 14). Bootstrap scripts live in `public/` static files; `unsafe-inline` appears only in dev for vite's fast-refresh preamble. Static assets still need the same headers at the edge in deployment.
 - ~~Explicit auth lockout/backoff beyond the broad ceiling~~ — **done (SEC13-004)**: strict `/auth/login` (IP + email) and `/auth/mfa/verify` (IP + ticket digest) lanes, 429 + retry-after, all counters hashed.
 - Cross-tenant IDOR/leakage regression suite → SEC13-020.
 - Aggregation/timing inference guardrails → SEC13-021.
