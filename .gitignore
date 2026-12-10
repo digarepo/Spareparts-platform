@@ -60,3 +60,5 @@ apps/platform-admin/public/web-streams-polyfill.js
 # Local dev object storage (Domain G2 filesystem adapter)
 apps/api/.data/
 .playwright-cli/
+test-results/
+playwright-report/
