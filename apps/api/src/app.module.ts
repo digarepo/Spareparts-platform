@@ -6,7 +6,7 @@ import { HealthService } from './health/health.service';
 import { RequestContextMiddleware } from './http/request-context.middleware';
 import { RateLimitInterceptor } from './http/rate-limit/rate-limit.interceptor';
 import { ObservabilityInterceptor } from './http/observability.interceptor';
-import { MetricsHooks } from './infrastructure/observability';
+import { ObservabilityModule } from './infrastructure/observability.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TenancyModule } from './tenancy/tenancy.module';
 import { AuthModule } from './auth/auth.module';
@@ -76,11 +76,11 @@ import { CustomerModule } from './modules/customer/customer.module';
     TenantCatalogModule,
     NotificationsModule,
     CustomerModule,
+    ObservabilityModule,
   ],
   controllers: [HealthController],
   providers: [
     HealthService,
-    MetricsHooks,
     // Observability is outermost so protective-control rejections are also
     // measured. Rate limiting and auth-context binding still execute after
     // route guards have established verified identity.
