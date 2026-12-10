@@ -35,6 +35,11 @@ export const ApiErrorSchema = z.object({
    * optional machine-readable details. Must be safe for clients.
    */
   details: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * Server-side correlation identifier for support and diagnosis. Never
+   * carries meaning beyond incident correlation (Domain AE non-interference).
+   */
+  correlationId: z.string().min(1).optional(),
 });
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;

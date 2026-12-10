@@ -26,12 +26,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<Request>();
 
-    const correlationIdHeader = req.header('x-correlation-id');
-    if (correlationIdHeader) {
-      res.setHeader('x-correlation-id', correlationIdHeader);
+    // The middleware-generated correlation ID lives on the request context;
+    // the header alone misses IDs generated for clients that sent none.
+    const contextCorrelation = (req as Request & { context?: { correlationId?: unknown } }).context
+      ?.correlationId;
+    const correlationId =
+      typeof contextCorrelation === 'string' && contextCorrelation.length > 0
+        ? contextCorrelation
+        : req.header('x-correlation-id');
+    if (correlationId) {
+      res.setHeader('x-correlation-id', correlationId);
     }
 
     const { status, apiError } = this.mapException(exception);
+    if (correlationId) {
+      apiError.correlationId = correlationId;
+    }
 
     res.status(status).json({ ok: false as const, error: apiError });
   }
