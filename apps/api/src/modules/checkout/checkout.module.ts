@@ -1,3 +1,4 @@
+import { ObservabilityModule } from '../../infrastructure/observability.module';
 import { Module } from '@nestjs/common';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
@@ -28,7 +29,7 @@ import { MailModule } from '../../mail/mail.module';
  * - Production-grade error handling
  */
 @Module({
-  imports: [PrismaModule, OrdersModule, CartsModule, AuthModule, RedisModule, MailModule],
+  imports: [ObservabilityModule, PrismaModule, OrdersModule, CartsModule, AuthModule, RedisModule, MailModule],
   controllers: [CheckoutController],
   providers: [CheckoutService, CheckoutGuard, CartRepository, IdempotencyService],
   exports: [CheckoutService, CheckoutGuard],

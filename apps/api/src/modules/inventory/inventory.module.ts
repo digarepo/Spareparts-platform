@@ -1,3 +1,4 @@
+import { ObservabilityModule } from '../../infrastructure/observability.module';
 import { Module } from '@nestjs/common';
 import { InventoryController } from './inventory.controller';
 import { InventoryQueryController } from './inventory-query.controller';
@@ -17,7 +18,7 @@ import { AuthModule } from '../../auth/auth.module';
  * - **Invariants:** strict tenant isolation, atomic audit trail
  */
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [ObservabilityModule, PrismaModule, AuthModule],
   controllers: [InventoryController, InventoryQueryController],
   providers: [
     StockAdjustmentService,
