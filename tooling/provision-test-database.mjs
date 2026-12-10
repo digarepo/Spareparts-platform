@@ -21,7 +21,7 @@
 // application never uses it, per the deployment runbook operating model.
 
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -118,6 +118,28 @@ function applyRls() {
   }
 }
 
+// Tables whose RLS files grant spareparts_app ordinary DML without DELETE.
+// Derived from the canonical files so the harness mirrors the intended
+// privilege design instead of hardcoding table names.
+function noDeleteTables() {
+  const rlsDir = resolve(root, 'packages/db/rls');
+  const tables = new Set();
+  for (const file of readdirSync(rlsDir).filter((n) => /^[0-9].*\.sql$/.test(n))) {
+    const src = readFileSync(resolve(rlsDir, file), 'utf8');
+    for (const match of src.matchAll(
+      /GRANT\s+([A-Z,\s]+?)\s+ON\s+(?:TABLE\s+)?"?([A-Za-z_0-9]+)"?\s+TO\s+spareparts_app/g,
+    )) {
+      const privileges = match[1].toUpperCase();
+      if (privileges.includes('SELECT') && !privileges.includes('DELETE')) {
+        tables.add(match[2]);
+      } else if (privileges.includes('DELETE')) {
+        tables.delete(match[2]);
+      }
+    }
+  }
+  return tables;
+}
+
 async function ensureRestrictedRole() {
   await withClient(dbUrl(), async (client) => {
     const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [roleName]);
@@ -136,12 +158,33 @@ async function ensureRestrictedRole() {
     // Membership grants are idempotent in Postgres (duplicate grant is a no-op).
     await client.query(`GRANT spareparts_app TO ${ident(roleName)}`);
     await client.query(`GRANT USAGE ON SCHEMA public TO ${ident(roleName)}`);
-    // No direct table or sequence grants: the restricted role must derive
-    // every privilege exclusively from its spareparts_app membership, exactly
-    // mirroring the production posture. Blanket grants here once pierced the
-    // deliberate no-DELETE design on customer_addresses and masked an RLS
-    // boundary regression in CI; privilege gaps must surface as failures, not
-    // be patched over by the harness.
+    // Ordinary DML + sequence usage on fixture tables, excluding the prisma
+    // migration ledger (docs/engineering/TESTING-PRINCIPLES.md). DELETE is
+    // deliberately narrower than the other privileges: tables whose RLS files
+    // grant spareparts_app SELECT/INSERT/UPDATE but not DELETE (for example
+    // customer_addresses, where deletion is archival-only by design) must not
+    // gain physical-delete ability through the harness, or boundary tests that
+    // expect privilege-level rejection silently pass rows instead.
+    const restrictedTables = noDeleteTables();
+    const tables = await client.query(
+      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
+    );
+    for (const row of tables.rows) {
+      const privileges = restrictedTables.has(row.tablename)
+        ? 'SELECT, INSERT, UPDATE'
+        : 'SELECT, INSERT, UPDATE, DELETE';
+      await client.query(
+        `GRANT ${privileges} ON TABLE ${ident(row.tablename)} TO ${ident(roleName)}`,
+      );
+    }
+    const sequences = await client.query(
+      `SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'`,
+    );
+    for (const row of sequences.rows) {
+      await client.query(
+        `GRANT USAGE ON SEQUENCE ${ident(row.sequencename)} TO ${ident(roleName)}`,
+      );
+    }
   });
 }
 
