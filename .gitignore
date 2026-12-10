@@ -62,3 +62,4 @@ apps/api/.data/
 .playwright-cli/
 test-results/
 playwright-report/
+e2e/.env.local

@@ -136,24 +136,12 @@ async function ensureRestrictedRole() {
     // Membership grants are idempotent in Postgres (duplicate grant is a no-op).
     await client.query(`GRANT spareparts_app TO ${ident(roleName)}`);
     await client.query(`GRANT USAGE ON SCHEMA public TO ${ident(roleName)}`);
-    // Ordinary DML + sequence usage on current fixture tables, excluding the
-    // prisma migration ledger and materialized views (testing principles).
-    const tables = await client.query(
-      `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
-    );
-    for (const row of tables.rows) {
-      await client.query(
-        `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${ident(row.tablename)} TO ${ident(roleName)}`,
-      );
-    }
-    const sequences = await client.query(
-      `SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'`,
-    );
-    for (const row of sequences.rows) {
-      await client.query(
-        `GRANT USAGE ON SEQUENCE ${ident(row.sequencename)} TO ${ident(roleName)}`,
-      );
-    }
+    // No direct table or sequence grants: the restricted role must derive
+    // every privilege exclusively from its spareparts_app membership, exactly
+    // mirroring the production posture. Blanket grants here once pierced the
+    // deliberate no-DELETE design on customer_addresses and masked an RLS
+    // boundary regression in CI; privilege gaps must surface as failures, not
+    // be patched over by the harness.
   });
 }
 
