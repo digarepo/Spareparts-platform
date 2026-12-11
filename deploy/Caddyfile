@@ -1,0 +1,25 @@
+# Reverse proxy topology (DEP153). One hostname per application surface.
+# Caddy terminates TLS automatically when the hosts are public DNS names;
+# for LAN/tunnel staging it serves HTTP when the host has no TLS metadata.
+
+{$API_HOST} {
+	reverse_proxy api:3000
+	encode gzip
+}
+
+{$STOREFRONT_HOST} {
+	reverse_proxy storefront:3001
+	encode gzip
+}
+
+{$MERCHANT_HOST} {
+	# Static SPA served by nginx inside the image; SPA fallback is handled
+	# there (try_files index.html).
+	reverse_proxy merchant-dashboard:80
+	encode gzip
+}
+
+{$ADMIN_HOST} {
+	reverse_proxy platform-admin:80
+	encode gzip
+}
