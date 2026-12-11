@@ -78,11 +78,11 @@ describe('runtime configuration validation', () => {
       expect.arrayContaining([
         'RESEND_API_KEY is required when MAIL_PROVIDER=resend outside development',
         'MAIL_FROM is required when MAIL_PROVIDER=resend outside development',
-        'MEDIA_S3_BUCKET is required outside development',
+        'MEDIA_S3_BUCKET is required outside development unless MEDIA_STORAGE_PROVIDER=filesystem is explicitly configured',
         'MERCHANT_DASHBOARD_URL is required outside development',
         'PLATFORM_ADMIN_URL is required outside development',
         'STOREFRONT_URL is required outside development',
-        'MEDIA_PUBLIC_BASE_URL is required outside development',
+        'MEDIA_PUBLIC_BASE_URL is required outside development for S3 media storage',
       ]),
     );
   });
@@ -139,5 +139,44 @@ describe('runtime configuration validation', () => {
       assertRuntimeConfig({ DATABASE_URL: 'postgresql://user:super-secret@localhost/db' }),
     ).not.toThrow('super-secret');
     expect(() => assertRuntimeConfig({})).toThrow('DATABASE_URL is required');
+  });
+
+  it('accepts explicit filesystem media storage in production with strong secret and persistent root', () => {
+    const result = validateRuntimeConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:secret@db.example:5432/spareparts',
+      REDIS_HOST: 'redis.example',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+      MEDIA_STORAGE_PROVIDER: 'filesystem',
+      MEDIA_UPLOAD_SECRET: 'c'.repeat(32),
+      MEDIA_STORAGE_ROOT: '/var/lib/spareparts/media',
+      API_PUBLIC_URL: 'https://api.example.com',
+      MERCHANT_DASHBOARD_URL: 'https://merchant.example.com',
+      PLATFORM_ADMIN_URL: 'https://admin.example.com',
+      STOREFRONT_URL: 'https://shop.example.com',
+    });
+    expect(result.issues.filter((issue) => issue.includes('MEDIA'))).toEqual([]);
+  });
+  it('rejects filesystem media storage in production without explicit secret and root', () => {
+    const result = validateRuntimeConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:secret@db.example:5432/spareparts',
+      REDIS_HOST: 'redis.example',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+      MEDIA_STORAGE_PROVIDER: 'filesystem',
+      MERCHANT_DASHBOARD_URL: 'https://merchant.example.com',
+      PLATFORM_ADMIN_URL: 'https://admin.example.com',
+      STOREFRONT_URL: 'https://shop.example.com',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        'MEDIA_UPLOAD_SECRET of at least 32 characters is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
+        'API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
+        'MEDIA_STORAGE_ROOT is required when MEDIA_STORAGE_PROVIDER=filesystem outside development (must map to a persistent volume)',
+      ]),
+    );
   });
 });

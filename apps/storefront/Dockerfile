@@ -2,7 +2,7 @@
 # Production SSR image for @spareparts/storefront. Build from the REPOSITORY ROOT:
 #   docker build -f apps/storefront/Dockerfile -t spareparts-storefront .
 
-FROM node:22-alpine AS deps
+FROM node:22-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
@@ -14,20 +14,21 @@ COPY packages/db/package.json packages/db/package.json
 COPY packages/observability/package.json packages/observability/package.json
 COPY packages/ui/package.json packages/ui/package.json
 COPY packages/infra/search/package.json packages/infra/search/package.json
-RUN apk add --no-cache python3 make g++ \
-  && npm ci --ignore-scripts \
-  && npm rebuild argon2 \
-  && npm cache clean --force
+RUN npm ci --ignore-scripts && npm cache clean --force
 
 FROM deps AS build
 COPY tsconfig.base.json nx.json ./
 COPY tooling ./tooling
 COPY packages ./packages
 COPY domains ./domains
-COPY apps/storefront ./apps/storefront
+# Full apps tree: the nx build graph has cross-application dependencies
+# (e.g. the API build chain includes the storefront build through shared
+# packages), so copying only one app breaks the build. Runtime stages copy
+# out only the artifacts they need — this stage is discarded.
+COPY apps ./apps
 RUN npx nx run @spareparts/storefront:build --skip-nx-cache
 
-FROM node:22-alpine AS prod-deps
+FROM node:22-slim AS prod-deps
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
@@ -38,10 +39,10 @@ COPY apps/platform-admin/package.json apps/platform-admin/package.json
 COPY packages ./packages
 RUN npm prune --omit=dev
 
-FROM node:22-alpine AS runtime
+FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S spareparts && adduser -S spareparts -G spareparts
+RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 COPY --from=build --chown=spareparts:spareparts /app/packages ./packages
 COPY --from=build --chown=spareparts:spareparts /app/apps/storefront/build ./apps/storefront/build

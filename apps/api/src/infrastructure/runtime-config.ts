@@ -85,15 +85,36 @@ function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[])
     }
   }
 
-  if (!env.MEDIA_S3_BUCKET?.trim()) {
-    issues.push('MEDIA_S3_BUCKET is required outside development');
+  // Media storage is provider-aware (DEP151): the approved lean deployment
+  // profile uses the filesystem adapter on a persistent volume, so S3 is not
+  // universally mandatory. What remains mandatory is an EXPLICIT choice:
+  // production never silently falls back to provider-default behavior.
+  const mediaProvider = (env.MEDIA_STORAGE_PROVIDER ?? '').trim().toLowerCase();
+  if (mediaProvider === 'filesystem') {
+    if (!env.MEDIA_UPLOAD_SECRET?.trim() || env.MEDIA_UPLOAD_SECRET.length < 32) {
+      issues.push(
+        'MEDIA_UPLOAD_SECRET of at least 32 characters is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
+      );
+    }
+    if (!env.API_PUBLIC_URL?.trim()) {
+      issues.push('API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development');
+    }
+    if (!env.MEDIA_STORAGE_ROOT?.trim()) {
+      issues.push(
+        'MEDIA_STORAGE_ROOT is required when MEDIA_STORAGE_PROVIDER=filesystem outside development (must map to a persistent volume)',
+      );
+    }
+  } else {
+    if (!env.MEDIA_S3_BUCKET?.trim()) {
+      issues.push(
+        'MEDIA_S3_BUCKET is required outside development unless MEDIA_STORAGE_PROVIDER=filesystem is explicitly configured',
+      );
+    }
+    if (!env.MEDIA_PUBLIC_BASE_URL?.trim()) {
+      issues.push('MEDIA_PUBLIC_BASE_URL is required outside development for S3 media storage');
+    }
   }
-  for (const name of [
-    'MERCHANT_DASHBOARD_URL',
-    'PLATFORM_ADMIN_URL',
-    'STOREFRONT_URL',
-    'MEDIA_PUBLIC_BASE_URL',
-  ] as const) {
+  for (const name of ['MERCHANT_DASHBOARD_URL', 'PLATFORM_ADMIN_URL', 'STOREFRONT_URL'] as const) {
     if (!env[name]?.trim()) issues.push(`${name} is required outside development`);
   }
 }

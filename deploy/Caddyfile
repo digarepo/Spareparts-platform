@@ -1,6 +1,10 @@
 # Reverse proxy topology (DEP153). One hostname per application surface.
-# Caddy terminates TLS automatically when the hosts are public DNS names;
-# for LAN/tunnel staging it serves HTTP when the host has no TLS metadata.
+# Every app host forwards /api/* to the API service with the prefix
+# stripped (mirroring the vite dev-proxy rewrite), so browser traffic is
+# same-origin: no CORS preflights, first-party cookies, no build-time API
+# host baking. The dedicated API hostname exists for webhooks, health
+# probes and non-browser clients. Caddy terminates TLS automatically for
+# public DNS names.
 
 {$API_HOST} {
 	reverse_proxy api:3000
@@ -8,6 +12,9 @@
 }
 
 {$STOREFRONT_HOST} {
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
 	reverse_proxy storefront:3001
 	encode gzip
 }
@@ -15,11 +22,17 @@
 {$MERCHANT_HOST} {
 	# Static SPA served by nginx inside the image; SPA fallback is handled
 	# there (try_files index.html).
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
 	reverse_proxy merchant-dashboard:80
 	encode gzip
 }
 
 {$ADMIN_HOST} {
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
 	reverse_proxy platform-admin:80
 	encode gzip
 }

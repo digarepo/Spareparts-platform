@@ -19,6 +19,18 @@ async function bootstrap(): Promise<void> {
   Logger.overrideLogger(new StructuredNestLogger());
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(securityHeadersMiddleware);
+  // Reverse-proxy trust (DEP153): in deployment every request arrives from
+  // the Caddy container, so request.ip would otherwise collapse to the proxy
+  // address for ALL clients — breaking per-IP rate limiting and audit IP
+  // attribution. Trust only private/loopback hops: the compose topology
+  // exposes no direct API port, so untrusted clients can never reach the
+  // listener with a spoofed X-Forwarded-For. Configurable for non-compose
+  // topologies; 'false' disables trust entirely.
+  const trustProxy = process.env.TRUST_PROXY ?? 'loopback,linklocal,uniquelocal';
+  if (trustProxy !== 'false') {
+    const expressInstance = app.getHttpAdapter().getInstance();
+    expressInstance.set('trust proxy', trustProxy);
+  }
 
   const configuredOrigins = (
     process.env.CORS_ORIGINS ??

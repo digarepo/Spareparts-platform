@@ -3,7 +3,7 @@
 #   docker build -f apps/api/Dockerfile -t spareparts-api .
 # Multi-stage: workspace-aware install, nx build, pruned runtime.
 
-FROM node:22-alpine AS deps
+FROM node:22-slim AS deps
 WORKDIR /app
 # Workspace manifests first for layer caching. npm ci requires every
 # workspace package.json present to resolve the lockfile.
@@ -17,23 +17,24 @@ COPY packages/db/package.json packages/db/package.json
 COPY packages/observability/package.json packages/observability/package.json
 COPY packages/ui/package.json packages/ui/package.json
 COPY packages/infra/search/package.json packages/infra/search/package.json
-# argon2 ships prebuilds for linux-x64 glibc; alpine (musl) compiles from
-# source, so toolchain is required in this stage only.
-RUN apk add --no-cache python3 make g++ \
-  && npm ci --ignore-scripts \
-  && npm rebuild argon2 \
-  && npm cache clean --force
+# node:22-slim (glibc): argon2 and other native modules resolve upstream
+# prebuilds, so no compile toolchain is required at all.
+RUN npm ci --ignore-scripts && npm cache clean --force
 
 FROM deps AS build
 COPY tsconfig.base.json nx.json ./
 COPY tooling ./tooling
 COPY packages ./packages
 COPY domains ./domains
-COPY apps/api ./apps/api
+# Full apps tree: the nx build graph has cross-application dependencies
+# (e.g. the API build chain includes the storefront build through shared
+# packages), so copying only one app breaks the build. Runtime stages copy
+# out only the artifacts they need — this stage is discarded.
+COPY apps ./apps
 RUN npx nx run @spareparts/api:build --skip-nx-cache
 
 # Production dependency tree: re-install without devDependencies.
-FROM node:22-alpine AS prod-deps
+FROM node:22-slim AS prod-deps
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
@@ -44,10 +45,10 @@ COPY apps/platform-admin/package.json apps/platform-admin/package.json
 COPY packages ./packages
 RUN npm prune --omit=dev
 
-FROM node:22-alpine AS runtime
+FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S spareparts && adduser -S spareparts -G spareparts
+RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 # Runtime tree: production node_modules, workspace package dists, API bundle.
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 # Generated Prisma client is produced by db:generate during the build stage

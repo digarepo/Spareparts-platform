@@ -1,0 +1,4 @@
+# Local validation secrets — never commit filled environment files.
+# Example templates (*.example) remain tracked.
+.env
+api.env

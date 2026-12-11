@@ -52,6 +52,12 @@ services:
       REDIS_URL: redis://redis:6379
       ELASTICSEARCH_URL: http://elastic:9200
       PORT: '3000'
+      MEDIA_STORAGE_ROOT: /var/lib/spareparts/media
+    volumes:
+      # Filesystem media adapter persistence — required when
+      # MEDIA_STORAGE_PROVIDER=filesystem. Without this volume uploads
+      # vanish on container recreation.
+      - mediadata:/var/lib/spareparts/media
     networks:
       - edge
       - internal
@@ -181,3 +187,4 @@ volumes:
   esdata:
   caddy_data:
   caddy_config:
+  mediadata:
