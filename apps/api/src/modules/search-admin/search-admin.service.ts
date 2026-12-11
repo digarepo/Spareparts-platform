@@ -16,14 +16,15 @@ import {
 } from '@spareparts/contracts/search';
 import { generateULID, type RequestContext } from '@spareparts/contracts';
 import { buildProductSearchDocument, type ProductProjectionFact } from '@spareparts/domains/search';
-import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
+import { SEARCH_ADAPTER } from '../search/search.tokens';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AuthContextManager,
   type AuthContext,
   type InternalSystemContext,
 } from '../../prisma/auth-context.extension';
-import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.module';
+import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.tokens';
 import { Inject } from '@nestjs/common';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { SearchRelevanceConfigService } from '../search/search-relevance-config.service';
@@ -35,7 +36,7 @@ type SearchInfraConfig = ReturnType<typeof validateSearchInfrastructureConfig>;
 export class SearchAdminService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly adapter: ElasticsearchSearchAdapter,
+    @Inject(SEARCH_ADAPTER) private readonly adapter: ProductSearchAdapter,
     @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
     private readonly relevanceConfig: SearchRelevanceConfigService,
     private readonly authService: AuthService,

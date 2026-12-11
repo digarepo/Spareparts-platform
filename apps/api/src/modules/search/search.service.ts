@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { SearchResultEnvelope, SearchVisibilityContext } from '@spareparts/contracts/search';
 import { SearchResultEnvelopeSchema } from '@spareparts/contracts/search';
 import { ZodError } from 'zod';
@@ -12,14 +12,15 @@ import {
   SearchUnavailableError,
   SearchVisibilityError,
 } from '@spareparts/domains/search';
-import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
+import { SEARCH_ADAPTER } from './search.tokens';
 import { SearchRelevanceConfigService } from './search-relevance-config.service';
 import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 @Injectable()
 export class SearchService {
   constructor(
-    private readonly adapter: ElasticsearchSearchAdapter,
+    @Inject(SEARCH_ADAPTER) private readonly adapter: ProductSearchAdapter,
     private readonly relevanceConfig: SearchRelevanceConfigService,
     private readonly metrics: MetricsHooks,
   ) {}

@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { buildProductSearchDocument, type ProductProjectionFact } from '@spareparts/domains/search';
-import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
+import { SEARCH_ADAPTER } from '../search/search.tokens';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AuthContextManager,
   type InternalSystemContext,
 } from '../../prisma/auth-context.extension';
-import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.module';
+import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.tokens';
 
 type SearchInfraConfig = ReturnType<typeof validateSearchInfrastructureConfig>;
 
@@ -64,7 +65,7 @@ export class SearchProjectionSyncService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly adapter: ElasticsearchSearchAdapter,
+    @Inject(SEARCH_ADAPTER) private readonly adapter: ProductSearchAdapter,
     @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
   ) {}
 

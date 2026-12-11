@@ -6,7 +6,8 @@ import {
   type AdminHealthStatus,
   type AdminSystemHealthResponse,
 } from '@spareparts/contracts/admin';
-import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
+import { SEARCH_ADAPTER } from '../search/search.tokens';
 import { AuthService } from '../../auth/auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
@@ -24,7 +25,7 @@ export class SystemHealthService {
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
     @Inject('REDIS_CLIENT') private readonly redis: Redis,
-    private readonly searchAdapter: ElasticsearchSearchAdapter,
+    @Inject(SEARCH_ADAPTER) private readonly searchAdapter: ProductSearchAdapter,
   ) {}
 
   async health(auth: AuthContext): Promise<AdminSystemHealthResponse> {
