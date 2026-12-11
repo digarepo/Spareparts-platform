@@ -27,15 +27,17 @@ Images are built externally (a development machine or CI), never on the
 staging server. Transfer options:
 
 ```sh
-# On the build host (arm64 macs need --platform linux/amd64):
-docker buildx build --platform linux/amd64 -f apps/api/Dockerfile -t spareparts-api:DEPLOY_TAG --load .
-docker buildx build --platform linux/amd64 -f apps/storefront/Dockerfile -t spareparts-storefront:DEPLOY_TAG --load .
-docker buildx build --platform linux/amd64 -f apps/merchant-dashboard/Dockerfile -t spareparts-merchant-dashboard:DEPLOY_TAG --load .
-docker buildx build --platform linux/amd64 -f apps/platform-admin/Dockerfile -t spareparts-platform-admin:DEPLOY_TAG --load .
+# On the build host — automated, commit-SHA tagged, digest-recorded:
+# (cross-builds linux/amd64 automatically from Apple Silicon when passed)
+node tooling/build-images.mjs --platform linux/amd64
 
-# Transfer (either a private registry, or):
-docker save spareparts-api:DEPLOY_TAG | ssh staging docker load
-# ... repeat per image
+# Produces spareparts-*:<commit-sha> tags plus image-manifest-<sha>.json
+# with digests and sizes. Record the manifest with the deployment evidence.
+
+# Transfer (either a private registry, or over ssh — note image sizes,
+# the API image is ~1.2 GB uncompressed, compress before transfer):
+docker save spareparts-api:<sha> | gzip | ssh staging 'gunzip | docker load'
+# ... repeat per image, or script the loop per the manifest
 ```
 
 On the staging server, copy the repository's `deploy/` directory plus
@@ -50,7 +52,14 @@ cp api.env.example api.env        # API runtime environment
 ```
 
 Fill both. Generate secrets with `openssl rand -base64 48`. Use sandbox
-payment credentials only. Set the image tags to the transferred DEPLOY_TAG.
+payment credentials only. Set the image tags to the transferred commit SHA.
+
+Validate before deploying — fails loudly on missing/placeholder secrets and
+CORS/hostname mismatches:
+
+```sh
+node tooling/validate-deploy-env.mjs
+```
 
 ## 5. Database initialization
 
@@ -86,7 +95,15 @@ docker compose --env-file .env -f docker-compose.deploy.yml up -d
 docker compose --env-file .env -f docker-compose.deploy.yml ps
 ```
 
-Verification checklist:
+Automated smoke checks (readiness, SPA fallback, HTML serving):
+
+```sh
+node tooling/deploy-smoke.mjs --api https://$API_HOST \
+  --storefront https://$STOREFRONT_HOST --merchant https://$MERCHANT_HOST \
+  --admin https://$ADMIN_HOST
+```
+
+Manual verification checklist:
 
 1. `curl -fs https://$API_HOST/health/ready` returns ready.
 2. Storefront renders catalog pages at `https://$STOREFRONT_HOST`.

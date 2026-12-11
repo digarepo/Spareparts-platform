@@ -28,7 +28,7 @@ COPY domains ./domains
 # packages), so copying only one app breaks the build. Runtime stages copy
 # out only the artifacts they need — this stage is discarded.
 COPY apps ./apps
-RUN npx nx run @spareparts/platform-admin:build --skip-nx-cache
+RUN npx nx run @spareparts/admin-panel:build --skip-nx-cache
 
 # Static-only runtime: nginx serves the built SPA. No application server.
 FROM nginx:1.27-alpine AS runtime
