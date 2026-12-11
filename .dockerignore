@@ -1,0 +1,15 @@
+.git
+node_modules
+**/node_modules
+**/dist
+**/build
+**/.react-router
+.data
+e2e/.env.local
+.env
+.env.local
+docs
+*.md
+!README.md
+.tmp
+private

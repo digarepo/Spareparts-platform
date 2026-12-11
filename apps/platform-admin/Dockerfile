@@ -1,22 +1,38 @@
-FROM node:20-alpine AS development-dependencies-env
-COPY . /app
-WORKDIR /app
-RUN npm ci
+# syntax=docker/dockerfile:1
+# Static asset build for the merchant dashboard SPA (ssr:false — no Node server).
+# Produces static files consumed by the reverse proxy / static file server.
+# Build from the REPOSITORY ROOT:
+#   docker build -f apps/platform-admin/Dockerfile -t spareparts-platform-admin .
 
-FROM node:20-alpine AS production-dependencies-env
-COPY ./package.json package-lock.json /app/
+FROM node:22-alpine AS deps
 WORKDIR /app
-RUN npm ci --omit=dev
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/storefront/package.json apps/storefront/package.json
+COPY apps/platform-admin/package.json apps/platform-admin/package.json
+COPY apps/platform-admin/package.json apps/platform-admin/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/observability/package.json packages/observability/package.json
+COPY packages/ui/package.json packages/ui/package.json
+COPY packages/infra/search/package.json packages/infra/search/package.json
+RUN apk add --no-cache python3 make g++ \
+  && npm ci --ignore-scripts \
+  && npm rebuild argon2 \
+  && npm cache clean --force
 
-FROM node:20-alpine AS build-env
-COPY . /app/
-COPY --from=development-dependencies-env /app/node_modules /app/node_modules
-WORKDIR /app
-RUN npm run build
+FROM deps AS build
+COPY tsconfig.base.json nx.json ./
+COPY tooling ./tooling
+COPY packages ./packages
+COPY domains ./domains
+COPY apps/platform-admin ./apps/platform-admin
+RUN npx nx run @spareparts/platform-admin:build --skip-nx-cache
 
-FROM node:20-alpine
-COPY ./package.json package-lock.json /app/
-COPY --from=production-dependencies-env /app/node_modules /app/node_modules
-COPY --from=build-env /app/build /app/build
-WORKDIR /app
-CMD ["npm", "run", "start"]
+# Static-only runtime: nginx serves the built SPA. No application server.
+FROM nginx:1.27-alpine AS runtime
+COPY --from=build /app/apps/platform-admin/build/client /usr/share/nginx/html
+COPY apps/platform-admin/nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1

@@ -1,22 +1,54 @@
-FROM node:20-alpine AS development-dependencies-env
-COPY . /app
-WORKDIR /app
-RUN npm ci
+# syntax=docker/dockerfile:1
+# Production SSR image for @spareparts/storefront. Build from the REPOSITORY ROOT:
+#   docker build -f apps/storefront/Dockerfile -t spareparts-storefront .
 
-FROM node:20-alpine AS production-dependencies-env
-COPY ./package.json package-lock.json /app/
+FROM node:22-alpine AS deps
 WORKDIR /app
-RUN npm ci --omit=dev
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/storefront/package.json apps/storefront/package.json
+COPY apps/merchant-dashboard/package.json apps/merchant-dashboard/package.json
+COPY apps/platform-admin/package.json apps/platform-admin/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/observability/package.json packages/observability/package.json
+COPY packages/ui/package.json packages/ui/package.json
+COPY packages/infra/search/package.json packages/infra/search/package.json
+RUN apk add --no-cache python3 make g++ \
+  && npm ci --ignore-scripts \
+  && npm rebuild argon2 \
+  && npm cache clean --force
 
-FROM node:20-alpine AS build-env
-COPY . /app/
-COPY --from=development-dependencies-env /app/node_modules /app/node_modules
-WORKDIR /app
-RUN npm run build
+FROM deps AS build
+COPY tsconfig.base.json nx.json ./
+COPY tooling ./tooling
+COPY packages ./packages
+COPY domains ./domains
+COPY apps/storefront ./apps/storefront
+RUN npx nx run @spareparts/storefront:build --skip-nx-cache
 
-FROM node:20-alpine
-COPY ./package.json package-lock.json /app/
-COPY --from=production-dependencies-env /app/node_modules /app/node_modules
-COPY --from=build-env /app/build /app/build
+FROM node:22-alpine AS prod-deps
 WORKDIR /app
-CMD ["npm", "run", "start"]
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/storefront/package.json apps/storefront/package.json
+COPY apps/merchant-dashboard/package.json apps/merchant-dashboard/package.json
+COPY apps/platform-admin/package.json apps/platform-admin/package.json
+COPY packages ./packages
+RUN npm prune --omit=dev
+
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+RUN addgroup -S spareparts && adduser -S spareparts -G spareparts
+COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
+COPY --from=build --chown=spareparts:spareparts /app/packages ./packages
+COPY --from=build --chown=spareparts:spareparts /app/apps/storefront/build ./apps/storefront/build
+COPY --from=build --chown=spareparts:spareparts /app/apps/storefront/package.json ./apps/storefront/package.json
+COPY --chown=spareparts:spareparts package.json ./package.json
+USER spareparts
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+CMD ["npx", "react-router-serve", "apps/storefront/build/server/index.js"]
