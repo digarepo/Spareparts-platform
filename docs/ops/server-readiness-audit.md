@@ -97,6 +97,34 @@ the future SSD server. fsync stays on (durability).
 - Redis has no password; acceptable because it publishes no port and joins
   only the internal network. Documented in the security review.
 
+## 4b. Lean-profile dynamic validation (2026-12-12, docker-compose on the build host)
+
+The complete lean profile was executed against an isolated validation
+project using the exact DIGA-RUNBOOK procedure. Verified live:
+
+| Check | Result |
+|---|---|
+| Runbook provisioning chain verbatim (migrations → 55 RLS files → ops roles → runtime role, all through the API image as runner) | PASS — migrations applied, 280 policies, 63 app functions |
+| Runtime role posture `rolsuper=f, rolbypassrls=f` | PASS |
+| API `/health/ready` through Caddy internal TLS | PASS — `{"ok":true,"dependencies":{"postgres":"ok","redis":"ok"}}` |
+| Storefront SSR through proxy | PASS after fix — initially **502: react-router-serve listened on 3000 while the image contract was 3001** (pinned `PORT=3001` in the image; genuine defect caught only by dynamic validation) |
+| Merchant/admin SPA serving + deep-route fallback | PASS 200/200 |
+| Same-origin `/api` prefix-strip proxying through the shop host | PASS 200 |
+| Port isolation from the host network: 5432/6379/9200 unreachable | PASS |
+| Redis live config `appendonly yes`, `maxmemory 128mb`, `noeviction` | PASS |
+| Postgres live config `shared_buffers=512MB`, `effective_cache_size=3GB`, `random_page_cost=4`, `fsync=on` | PASS |
+| Backup/restore: pg_dump marker-row + 280 policies survive into a fresh database | PASS |
+
+Additional defect found and fixed during validation: prisma could not
+detect OpenSSL in the slim runtime and warned it would fall back to
+openssl-1.1.x engine assumptions — a cross-architecture crash risk on
+amd64. `openssl` + `postgresql-client` now install in the runtime stage
+(psql also gives provisioning a client whose execution reporting is not
+opaque, after `prisma db execute` reported "success" on empty input when a
+file was missing from a stale image — its success message is not evidence
+of effect; the runbook's post-provisioning verification queries are
+therefore mandatory, not optional).
+
 ## 5. Remaining blockers (prioritized)
 
 1. **linux/amd64 images do not exist yet** — the critical path. Options:

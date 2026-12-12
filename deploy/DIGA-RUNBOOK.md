@@ -143,8 +143,11 @@ runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do
   npx prisma db execute --file "$f" || exit 1
 done' && echo RLS-OK
 
-# 3. Role taxonomy (idempotent, required for invitations/access):
-runprov 'cd /app/packages/db && npx prisma db execute --file ops/platform-staff-roles.sql && npx prisma db execute --file ops/tenant-staff-roles.sql' \
+# 3. Role taxonomy + reference data (idempotent, both required):
+#    platform/tenant staff roles gate invitations and access; reference
+#    statuses are foreign-keyed operational vocabulary — catalog, carts and
+#    checkout are non-functional without them. These are NOT seeds.
+runprov 'cd /app/packages/db && npx prisma db execute --file ops/platform-staff-roles.sql && npx prisma db execute --file ops/tenant-staff-roles.sql && npx prisma db execute --file ops/reference-data.sql' \
   && echo ROLES-OK
 
 # 4. Runtime login role — the least-privileged principal the API uses.
@@ -156,14 +159,24 @@ docker run --rm -i --network "$NET" -e DATABASE_URL="$PROV" \
   && echo RUNTIME-ROLE-OK
 ```
 
-Verify isolation before continuing — the single most important check in
-this runbook:
+Verify before continuing — the most important checks in this runbook.
+`prisma db execute` prints "Script executed successfully" even for empty
+input (verified) — its success message is not evidence of effect. These
+queries are the evidence:
 
 ```sh
 docker compose -f docker-compose.deploy.yml --env-file .env exec db \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -c \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -A -c \
   "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='spareparts_app_login'"
-# Must print: f | f   (neither superuser nor RLS bypass)
+# Must print: f|f   (neither superuser nor RLS bypass)
+
+docker compose -f docker-compose.deploy.yml --env-file .env exec db \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -A -c \
+  "SELECT (SELECT count(*) FROM pg_policies) || ' policies, ' ||
+         (SELECT count(*) FROM \"ProductStatus\") || '/' ||
+         (SELECT count(*) FROM \"CartStatus\") || '/' ||
+         (SELECT count(*) FROM \"OrderStatus\") || ' statuses'"
+# Must print: 280 policies, 3/5/6 statuses
 ```
 
 ## Phase 3 — start the stack
