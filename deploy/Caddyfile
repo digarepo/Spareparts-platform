@@ -3,15 +3,25 @@
 # stripped (mirroring the vite dev-proxy rewrite), so browser traffic is
 # same-origin: no CORS preflights, first-party cookies, no build-time API
 # host baking. The dedicated API hostname exists for webhooks, health
-# probes and non-browser clients. Caddy terminates TLS automatically for
-# public DNS names.
+# probes and non-browser clients.
+#
+# TLS MODE — LAN-FIRST DEPLOYMENT: `tls internal` below makes Caddy issue
+# certificates from its own local CA. Verified required: without it Caddy
+# attempts public ACME issuance even for non-public *.lan names and never
+# serves. HTTPS (not plain HTTP) is mandatory because authentication cookies
+# are Secure+__Host- in production. Distribute the Caddy root CA
+# (caddy_data volume: pki/authorities/local/root.crt) to client devices.
+# PUBLIC PHASE: once public DNS and reachability exist, delete each
+# `tls internal` line — Caddy then obtains public ACME certificates.
 
 {$API_HOST} {
+	tls internal
 	reverse_proxy api:3000
 	encode gzip
 }
 
 {$STOREFRONT_HOST} {
+	tls internal
 	handle_path /api/* {
 		reverse_proxy api:3000
 	}
@@ -20,6 +30,7 @@
 }
 
 {$MERCHANT_HOST} {
+	tls internal
 	# Static SPA served by nginx inside the image; SPA fallback is handled
 	# there (try_files index.html).
 	handle_path /api/* {
@@ -30,6 +41,7 @@
 }
 
 {$ADMIN_HOST} {
+	tls internal
 	handle_path /api/* {
 		reverse_proxy api:3000
 	}

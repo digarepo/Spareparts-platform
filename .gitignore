@@ -63,3 +63,4 @@ apps/api/.data/
 test-results/
 playwright-report/
 e2e/.env.local
+bench-results.jsonl

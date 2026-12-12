@@ -46,6 +46,19 @@ if (env) {
   if (env.POSTGRES_PASSWORD && (env.POSTGRES_PASSWORD.length < 24 || env.POSTGRES_PASSWORD.includes('change-me'))) {
     problems.push(`${envPath}: POSTGRES_PASSWORD is placeholder or too short (min 24 chars)`);
   }
+  // Runtime database principal (DEP154 alignment): the API must never use
+  // the provisioning superuser — superusers bypass row level security.
+  if (!env.APP_DB_PASSWORD) {
+    problems.push(`${envPath}: APP_DB_PASSWORD missing — the API runtime role secret is required`);
+  } else if (env.APP_DB_PASSWORD.length < 24 || env.APP_DB_PASSWORD.includes('change-me')) {
+    problems.push(`${envPath}: APP_DB_PASSWORD is placeholder or too short (min 24 chars)`);
+  }
+  if (env.APP_DB_PASSWORD && env.POSTGRES_PASSWORD && env.APP_DB_PASSWORD === env.POSTGRES_PASSWORD) {
+    problems.push(`${envPath}: APP_DB_PASSWORD must differ from POSTGRES_PASSWORD — distinct principals, distinct secrets`);
+  }
+  if (env.APP_DB_USER && env.POSTGRES_USER && env.APP_DB_USER === env.POSTGRES_USER) {
+    problems.push(`${envPath}: APP_DB_USER must differ from POSTGRES_USER — the runtime role must not be the provisioning superuser (it would bypass all RLS tenant isolation)`);
+  }
   if (env.SEARCH_PROVIDER && !['postgres', 'elasticsearch'].includes(env.SEARCH_PROVIDER)) {
     problems.push(`${envPath}: SEARCH_PROVIDER must be postgres or elasticsearch`);
   }
@@ -60,6 +73,26 @@ if (apiEnv) {
   }
   if (apiEnv.NODE_ENV !== 'production') {
     warnings.push(`${apiEnvPath}: NODE_ENV is not production — confirm this is intentional`);
+  }
+  // Payment driver (fail-closed production boot contract, verified): the
+  // sandbox driver is banned in production; staging uses a real driver with
+  // provider-side test credentials.
+  const driver = apiEnv.PAYMENT_PROVIDER_DRIVER;
+  if (!driver) {
+    problems.push(`${apiEnvPath}: PAYMENT_PROVIDER_DRIVER missing — production boot fails closed without it`);
+  } else if (driver === 'sandbox') {
+    problems.push(`${apiEnvPath}: PAYMENT_PROVIDER_DRIVER=sandbox is refused in production — use chapa or telebirr with provider test credentials`);
+  } else if (driver === 'chapa') {
+    if (apiEnv.CHAPA_ENVIRONMENT !== 'test') {
+      problems.push(`${apiEnvPath}: CHAPA_ENVIRONMENT must be test for staging (live requires separate approval)`);
+    }
+    const key = apiEnv.CHAPA_PRIVATE_KEY ?? '';
+    if (!key.startsWith('CHAPA_TEST_') || key.includes('replace-with')) {
+      problems.push(`${apiEnvPath}: CHAPA_PRIVATE_KEY must be a real provider sandbox key with the CHAPA_TEST_ prefix`);
+    }
+    if ((apiEnv.CHAPA_WEBHOOK_SECRET ?? '').length < 24 || (apiEnv.CHAPA_WEBHOOK_SECRET ?? '').includes('change-me')) {
+      problems.push(`${apiEnvPath}: CHAPA_WEBHOOK_SECRET is placeholder or too short (min 24 chars)`);
+    }
   }
 }
 

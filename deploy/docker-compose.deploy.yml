@@ -58,7 +58,11 @@ services:
         required: false
     environment:
       SEARCH_PROVIDER: ${SEARCH_PROVIDER:-postgres}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-spareparts}:${POSTGRES_PASSWORD:?required}@db:5432/${POSTGRES_DB:-spareparts}
+      # Least-privileged runtime role — NOT the provisioning superuser.
+      # Superusers and table owners bypass row level security: wiring the
+      # provisioning principal here would silently defeat tenant isolation.
+      # The role is provisioned by packages/db/ops/runtime-login-role.sql.
+      DATABASE_URL: postgresql://${APP_DB_USER:-spareparts_app_login}:${APP_DB_PASSWORD:?required}@db:5432/${POSTGRES_DB:-spareparts}
       REDIS_URL: redis://redis:6379
       ELASTICSEARCH_URL: http://elastic:9200
       PORT: '3000'
@@ -127,6 +131,19 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-spareparts}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
       POSTGRES_DB: ${POSTGRES_DB:-spareparts}
+    # Justified baseline deviations from stock postgresql.conf (initial
+    # assumptions for DEP155 validation, not measurements):
+    #   shared_buffers 512MB — ~25% of the 2G service limit per mainstream
+    #     PostgreSQL sizing guidance; stock 128MB wastes the allocation.
+    #   effective_cache_size 3GB — planner hint reflecting host page cache.
+    #   random_page_cost deliberately untouched: default 4 is correct for
+    #     the mechanical HDD. Revisit only on the future SSD server.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=3GB
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -139,7 +156,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${DB_MEMORY_LIMIT:-1G}
+          memory: ${DB_MEMORY_LIMIT:-2G}
 
   redis:
     image: redis:7-alpine
