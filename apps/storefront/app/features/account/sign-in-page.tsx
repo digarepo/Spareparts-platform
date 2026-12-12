@@ -89,7 +89,7 @@ export function SignInPage() {
             forgotPasswordTo={ROUTES.forgotPassword}
             footer={
               <p className="text-center text-xs text-muted-foreground">
-                New to Spareparts?{' '}
+                New to LeMekina?{' '}
                 <Link
                   to={signUpPathFor(nextParam ?? undefined)}
                   className="font-medium text-foreground underline underline-offset-4"

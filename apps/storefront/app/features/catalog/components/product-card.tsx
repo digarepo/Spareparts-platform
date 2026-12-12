@@ -56,7 +56,7 @@ export function ProductCard({
       className="group block rounded-xl focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <Card className="h-full overflow-hidden border-border/80 py-0 shadow-none transition-colors group-hover:border-primary/50 group-hover:bg-accent/30">
-        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted text-muted-foreground">
+        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-surface-recessed text-muted-foreground">
           {image?.url ? (
             <img
               src={image.url}

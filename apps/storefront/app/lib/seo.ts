@@ -11,6 +11,7 @@ import type { MetaDescriptor } from 'react-router';
  */
 
 const DEFAULT_ORIGIN = 'http://localhost:3001';
+const STOREFRONT_BRAND_NAME = 'LeMekina';
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
@@ -95,14 +96,25 @@ interface StorefrontMetadataInput {
 export function storefrontMetadata(input: StorefrontMetadataInput): MetaDescriptor[] {
   const description = normalizeSeoDescription(input.description);
   return [
-    { title: `${input.title} | Spareparts` },
+    { title: `${input.title} | ${STOREFRONT_BRAND_NAME}` },
     { name: 'description', content: description },
     { tagName: 'link', rel: 'canonical', href: input.canonicalUrl },
     ...(input.noIndex ? [{ name: 'robots', content: 'noindex,follow' }] : []),
-    { property: 'og:title', content: `${input.title} | Spareparts` },
+    { property: 'og:title', content: `${input.title} | ${STOREFRONT_BRAND_NAME}` },
     { property: 'og:description', content: description },
     { property: 'og:type', content: input.type ?? 'website' },
     { property: 'og:url', content: input.canonicalUrl },
+    { property: 'og:site_name', content: STOREFRONT_BRAND_NAME },
+    {
+      property: 'og:image',
+      content: new URL('/icons/icon-512.png', input.canonicalUrl).toString(),
+    },
+    { property: 'og:image:alt', content: 'LeMekina brand icon' },
+    { name: 'twitter:card', content: 'summary' },
+    {
+      name: 'twitter:image',
+      content: new URL('/icons/icon-512.png', input.canonicalUrl).toString(),
+    },
   ];
 }
 
@@ -115,7 +127,7 @@ export function storefrontMetadata(input: StorefrontMetadataInput): MetaDescript
  */
 export function privateStorefrontMetadata(title: string, description: string): MetaDescriptor[] {
   return [
-    { title: `${title} | Spareparts` },
+    { title: `${title} | ${STOREFRONT_BRAND_NAME}` },
     { name: 'description', content: normalizeSeoDescription(description) },
     { name: 'robots', content: 'noindex,nofollow' },
   ];
