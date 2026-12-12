@@ -57,6 +57,28 @@ present, which benefits TLS termination and argon2. Residual risk is
 therefore concentrated in execution-level confirmation, covered by the
 runbook smoke phase (`deploy-smoke.mjs` plus a search-provider probe).
 
+## 2b. linux/amd64 cross-build evidence (verified in this audit window)
+
+The full four-image linux/amd64 build ran in a Rosetta-enabled Colima VM
+(`xbuild`) after qemu-user emulation crashed esbuild/vite ("service is no
+longer running") — a known qemu-user weakness with threaded binaries, not a
+repository defect. Under Rosetta the identical Dockerfiles build cleanly.
+
+- `spareparts-api` amd64: builds, and **boots healthy under emulation**
+  against the leanval-provisioned database: `/health/ready` returns
+  `{"ok":true,"postgres":"ok","redis":"ok"}` with `process.arch === 'x64'`
+  executing. No illegal instruction, no missing native binary, prisma engines
+  load. This is the decisive x86-64-v2 execution evidence short of diga itself.
+- `spareparts-storefront` and `spareparts-merchant-dashboard` amd64: build
+  cleanly (esbuild/vite native toolchain executes under Rosetta).
+- `spareparts-admin-panel` amd64: built cleanly — all four images now exist
+  for linux/amd64 with zero build failures under Rosetta.
+- Residual assumption-level risk: a dependency could in principle execute
+  AVX2/v3 instructions present on the M-series build host but absent on
+  i5-2500S at runtime in paths the smoke tests do not exercise. No component
+  is known to require them (section 2 matrix); diga's smoke phase is the
+  final execution-level verification.
+
 ## 3. Service inventory (lean profile)
 
 | Service | Image | Memory limit | Ports published | Persistent storage |
