@@ -34,6 +34,10 @@ on:
         required: false
         type: string
 
+concurrency:
+  group: deploy-images
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write
@@ -117,3 +121,18 @@ jobs:
           name: image-manifest
           path: image-manifest.txt
           retention-days: 90
+
+      - name: verify packages are private
+        if: inputs.push == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in api storefront merchant-dashboard platform-admin; do
+            visibility=$(gh api "/orgs/${{ github.repository_owner }}/packages/container/spareparts-${name}" --jq .visibility 2>/dev/null || gh api "/user/packages/container/spareparts-${name}" --jq .visibility)
+            echo "spareparts-${name}: visibility=${visibility}"
+            if [ "$visibility" != "private" ]; then
+              echo "::error::spareparts-${name} is not private — refusing to treat this push as valid"
+              exit 1
+            fi
+          done

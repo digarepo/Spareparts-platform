@@ -13,3 +13,8 @@ docs
 !README.md
 .tmp
 private
+# Deployment secrets must never enter build contexts (they are
+directory-scoped out of every Dockerfile already; this is defense in depth).
+deploy/.env
+deploy/api.env
+deploy/secrets
