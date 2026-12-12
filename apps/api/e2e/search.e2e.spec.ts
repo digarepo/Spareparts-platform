@@ -9,7 +9,7 @@ import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/auth/auth.service';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
-import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
+import { SEARCH_ADAPTER } from '../src/modules/search/search.module';
 
 function resultEnvelope(input: {
   productId: string;
@@ -86,7 +86,7 @@ describe('Search API boundary E2E', () => {
     const originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(ElasticsearchSearchAdapter)
+      .overrideProvider(SEARCH_ADAPTER)
       .useValue(adapter)
       .compile();
     vi.spyOn(moduleFixture.get(AuthService), 'getAuthorizationContext').mockResolvedValue({

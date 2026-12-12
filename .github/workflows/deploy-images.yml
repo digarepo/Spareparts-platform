@@ -67,7 +67,15 @@ jobs:
         run: |
           SHA=$(git rev-parse --short=12 HEAD)
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "extra=${{ inputs.extra_tag }}" >> "$GITHUB_OUTPUT"
+          EXTRA='${{ inputs.extra_tag }}'
+          # Tag input becomes shell-expanded docker arguments below; reject
+          # anything outside the docker tag character set rather than
+          # trusting a free-text input field.
+          if [ -n "$EXTRA" ] && ! printf '%s' "$EXTRA" | grep -qE '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'; then
+            echo "::error::extra_tag contains characters outside the docker tag set"
+            exit 1
+          fi
+          echo "extra=$EXTRA" >> "$GITHUB_OUTPUT"
 
       - name: build each image
         env:
