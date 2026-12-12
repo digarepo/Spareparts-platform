@@ -63,9 +63,11 @@ Use tonal separation before shadows:
 1. `--surface-recessed` for image wells, inactive inset areas and recesses.
 2. `--surface-page` for the application canvas.
 3. `--surface-standard` for ordinary cards and grouped content.
-4. `--surface-elevated` for hero areas, footer and important raised sections.
-5. `--surface-floating` for popovers, dropdowns, sticky header material and
-   other floating UI.
+4. `--surface-elevated` for the sticky header, hero areas, footer and important
+   raised sections. The sticky header uses this level rather than floating
+   material so the approved input border retains at least 3:1 contrast against
+   adjacent header material in both themes.
+5. `--surface-floating` for popovers, dropdowns and other floating UI.
 
 `--elevation-1` is a restrained card/section shadow. `--elevation-2` is for
 elevated panels. `--elevation-3` is reserved for floating surfaces. Shadows use

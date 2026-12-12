@@ -41,7 +41,7 @@ export default function StorefrontShell() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 border-b bg-surface-floating/95 backdrop-blur supports-[backdrop-filter]:bg-surface-floating/85">
+      <header className="sticky top-0 z-40 border-b bg-surface-elevated/95 backdrop-blur supports-[backdrop-filter]:bg-surface-elevated/85">
         <div className="container mx-auto grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
           <Link
             to={ROUTES.home}
