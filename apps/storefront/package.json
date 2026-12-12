@@ -8,7 +8,7 @@
     "serve": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
-    "test": "vitest run",
+    "test": "cross-env NODE_OPTIONS=--no-experimental-webstorage vitest run",
     "check:bundle-size": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
