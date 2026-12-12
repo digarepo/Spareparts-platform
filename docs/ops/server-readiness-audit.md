@@ -241,3 +241,29 @@ resulting password rotation was confirmed by an actual login. One cosmetic
 note: prisma prints an OpenSSL-detection warning in the slim image during
 `db execute` — execution completes correctly regardless (engines are
 bundled); do not treat the warning as a failure.
+
+## 8. Registry distribution evidence (first workflow execution)
+
+Workflow `deploy-images` bootstrapped onto `main` as a single isolated file
+(user-approved bootstrap, no other content merged). Dispatched manually on
+the feature branch with `push=true`:
+
+- Run 48958445693, conclusion success, wall time 5.5 minutes for all four
+  images (native amd64 runners; contrast with hours under local emulation).
+- Images published under immutable commit-SHA tag, all four from the same
+  revision — verified single-checkout single-job construction plus uniform
+  tag in the run log.
+- Package privacy verification step passed for all four packages
+  (`visibility=private` ×4 in the run log) — the workflow fails closed if
+  any package is not private.
+- Negative control from outside: anonymous `docker pull` of the published
+  tag returns `unauthorized` — the packages are genuinely private, not
+  merely unlisted.
+- Billing posture (investigated before use): the repository is public —
+  Actions minutes on public repos are unlimited/free, and the workflow is
+  manual-dispatch only, so no minute consumption risk exists. Private
+  package storage in a free organization is quota-limited (500 MB); each
+  image set carries compressed layers shared across the four images (the
+  node base dominates). Repeated SHA tags accumulate — old deployment tags
+  should be pruned after successful migration; the 500 MB quota is the
+  operative constraint to monitor, documented as a manual action.
