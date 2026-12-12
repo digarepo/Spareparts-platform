@@ -9,7 +9,7 @@
 //
 // Scenarios: search, browse, mixed. Results append to bench-results.jsonl.
 
-import { writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const get = (name, fallback) => {
