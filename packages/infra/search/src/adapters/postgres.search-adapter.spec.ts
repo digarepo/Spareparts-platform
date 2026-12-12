@@ -165,16 +165,19 @@ describe('PostgresSearchAdapter — sorting, pagination, envelope', () => {
     ['name_desc', 'ORDER BY name DESC NULLS LAST, id ASC'],
     ['newest', 'ORDER BY "publishedAt" DESC NULLS LAST'],
     ['relevance', 'ORDER BY score DESC, id ASC'],
-  ] as const)('sort %s produces deterministic ordering with id tiebreak', async (sort, fragment) => {
-    const { executor, calls } = fakeExecutor([sampleRow]);
-    const adapter = new PostgresSearchAdapter(fakeProvider(executor), executor);
-    await adapter.searchProducts({
-      ...baseRequest,
-      query: { ...baseRequest.query, sort },
-    });
-    expect(calls[0]?.sql).toContain(fragment);
-    expect(calls[0]?.sql).toContain('id ASC');
-  });
+  ] as const)(
+    'sort %s produces deterministic ordering with id tiebreak',
+    async (sort, fragment) => {
+      const { executor, calls } = fakeExecutor([sampleRow]);
+      const adapter = new PostgresSearchAdapter(fakeProvider(executor), executor);
+      await adapter.searchProducts({
+        ...baseRequest,
+        query: { ...baseRequest.query, sort },
+      });
+      expect(calls[0]?.sql).toContain(fragment);
+      expect(calls[0]?.sql).toContain('id ASC');
+    },
+  );
 
   it('applies offset pagination and computes totalPages from the windowed count', async () => {
     const row = { ...sampleRow, total_count: 45 };

@@ -16,11 +16,11 @@ The deployment implementation existed in near-complete form before this
 audit (Phase 15.1–15.4 increments). The audit found **three genuine
 deployment-critical defects**, all now corrected and verified:
 
-| # | Defect | Consequence if undeployed-fixed | Status |
-|---|--------|--------------------------------|--------|
-| 1 | Compose wired the API `DATABASE_URL` to the postgres-image superuser | **All 280 RLS tenant-isolation policies silently bypassed** — superusers and table owners are exempt from RLS. The deployment would appear healthy while tenant isolation was inert. Verified mechanism 2026-12-11: superuser context saw cross-tenant rows, `spareparts_app` context did not. | Fixed: `spareparts_app_login` provisioning script + compose rewiring + validator guardrails |
-| 2 | `api.env.example` documented `CHAPA_SECRET_KEY` (nonexistent variable), no `PAYMENT_PROVIDER_DRIVER`/`CHAPA_ENVIRONMENT` | Production boot fails closed (verified chain: sandbox driver banned, live/test key-prefix enforcement). First deployment would not start, with no correct template to follow. | Fixed: template corrected, validator now enforces the payment contract |
-| 3 | Caddy attempts public ACME issuance even for non-public `*.lan` hostnames | On the LAN-only server: endless issuance retry loops, nothing served. **[verified]** in docker: without `tls internal` Caddy contacted acme-v02.api.letsencrypt.org; with it, HTTPS 200 with `Caddy Local Authority` issuer and zero ACME traffic. | Fixed: `tls internal` in Caddyfile + documented public-phase migration |
+| #   | Defect                                                                                                                   | Consequence if undeployed-fixed                                                                                                                                                                                                                                                                | Status                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1   | Compose wired the API `DATABASE_URL` to the postgres-image superuser                                                     | **All 280 RLS tenant-isolation policies silently bypassed** — superusers and table owners are exempt from RLS. The deployment would appear healthy while tenant isolation was inert. Verified mechanism 2026-12-11: superuser context saw cross-tenant rows, `spareparts_app` context did not. | Fixed: `spareparts_app_login` provisioning script + compose rewiring + validator guardrails |
+| 2   | `api.env.example` documented `CHAPA_SECRET_KEY` (nonexistent variable), no `PAYMENT_PROVIDER_DRIVER`/`CHAPA_ENVIRONMENT` | Production boot fails closed (verified chain: sandbox driver banned, live/test key-prefix enforcement). First deployment would not start, with no correct template to follow.                                                                                                                  | Fixed: template corrected, validator now enforces the payment contract                      |
+| 3   | Caddy attempts public ACME issuance even for non-public `*.lan` hostnames                                                | On the LAN-only server: endless issuance retry loops, nothing served. **[verified]** in docker: without `tls internal` Caddy contacted acme-v02.api.letsencrypt.org; with it, HTTPS 200 with `Caddy Local Authority` issuer and zero ACME traffic.                                             | Fixed: `tls internal` in Caddyfile + documented public-phase migration                      |
 
 Verified after fixes: runtime role `spareparts_app_login` connects, tenant A
 context sees its 101 rows, **zero** tenant-B leakage; compose config valid;
@@ -43,14 +43,14 @@ validator passes; Caddyfile validates.
 
 ## 2. Hardware compatibility (i5-2500S, no AVX2, no x86-64-v3)
 
-| Component | Verdict | Evidence |
-|---|---|---|
-| Node 22 (`node:22-slim` official binaries) | Compatible | **[documented]** nodejs BUILDING.md: tier-1 x64 GNU/Linux, baseline microarchitecture; the nodejs/node#52371 SIGILL was Fedora's own v3-compiled build, not official binaries. Ubuntu 24.04 kernel 6.8/glibc 2.39 satisfy kernel ≥4.18/glibc ≥2.28. |
-| argon2 0.44 prebuilds | Compatible | **[documented]** libargon2 uses runtime CPU dispatch for SIMD paths; prebuilds are baseline x64. |
-| Prisma 7.10.1 engines | Compatible | **[assumption]** Rust x86_64 baseline builds; verify on-server in smoke phase. |
-| postgres:16-alpine, redis:7-alpine, nginx, caddy (Go, GOAMD64=v1 baseline) | Compatible | **[documented]** distribution binaries target x86-64 baseline. |
-| Elasticsearch 8.15.0 (optional full profile) | Compatible, low urgency | **[documented]** the x86-64-v3 hard floor arrived in ES **9.4.0** (GraalVM native launcher, elastic/elasticsearch#148326, fixed upstream in #148542). 8.x has no such floor; vector capabilities degrade gracefully without AVX2 (#126911 vec_caps fallback). Not used in lean profile regardless. |
-| sharp | Not applicable | sharp is **not in the dependency tree** (its x86-64-v2 prebuilt floor would have been satisfied anyway — Sandy Bridge is v2). |
+| Component                                                                  | Verdict                 | Evidence                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node 22 (`node:22-slim` official binaries)                                 | Compatible              | **[documented]** nodejs BUILDING.md: tier-1 x64 GNU/Linux, baseline microarchitecture; the nodejs/node#52371 SIGILL was Fedora's own v3-compiled build, not official binaries. Ubuntu 24.04 kernel 6.8/glibc 2.39 satisfy kernel ≥4.18/glibc ≥2.28.                                                |
+| argon2 0.44 prebuilds                                                      | Compatible              | **[documented]** libargon2 uses runtime CPU dispatch for SIMD paths; prebuilds are baseline x64.                                                                                                                                                                                                   |
+| Prisma 7.10.1 engines                                                      | Compatible              | **[assumption]** Rust x86_64 baseline builds; verify on-server in smoke phase.                                                                                                                                                                                                                     |
+| postgres:16-alpine, redis:7-alpine, nginx, caddy (Go, GOAMD64=v1 baseline) | Compatible              | **[documented]** distribution binaries target x86-64 baseline.                                                                                                                                                                                                                                     |
+| Elasticsearch 8.15.0 (optional full profile)                               | Compatible, low urgency | **[documented]** the x86-64-v3 hard floor arrived in ES **9.4.0** (GraalVM native launcher, elastic/elasticsearch#148326, fixed upstream in #148542). 8.x has no such floor; vector capabilities degrade gracefully without AVX2 (#126911 vec_caps fallback). Not used in lean profile regardless. |
+| sharp                                                                      | Not applicable          | sharp is **not in the dependency tree** (its x86-64-v2 prebuilt floor would have been satisfied anyway — Sandy Bridge is v2).                                                                                                                                                                      |
 
 No x86-64-v3-compiled component exists in the deployment closure. AES-NI is
 present, which benefits TLS termination and argon2. Residual risk is
@@ -81,16 +81,16 @@ repository defect. Under Rosetta the identical Dockerfiles build cleanly.
 
 ## 3. Service inventory (lean profile)
 
-| Service | Image | Memory limit | Ports published | Persistent storage |
-|---|---|---|---|---|
-| caddy | caddy:2.8-alpine | 128M | 80, 443 (only published ports) | caddy_data, caddy_config (CA + certs) |
-| api | spareparts-api:\<sha\> | 768M | — | mediadata (filesystem media) |
-| storefront | spareparts-storefront:\<sha\> | 256M | — | — |
-| merchant-dashboard | spareparts-merchant-dashboard:\<sha\> | 64M | — | — |
-| platform-admin | spareparts-platform-admin:\<sha\> | 64M | — | — |
-| db | postgres:16-alpine | 2G | — | pgdata |
-| redis | redis:7-alpine | 192M | — | redisdata (AOF) |
-| elastic (full profile only) | elasticsearch:8.15.0 | 1300M | — | esdata |
+| Service                     | Image                                 | Memory limit | Ports published                | Persistent storage                    |
+| --------------------------- | ------------------------------------- | ------------ | ------------------------------ | ------------------------------------- |
+| caddy                       | caddy:2.8-alpine                      | 128M         | 80, 443 (only published ports) | caddy_data, caddy_config (CA + certs) |
+| api                         | spareparts-api:\<sha\>                | 768M         | —                              | mediadata (filesystem media)          |
+| storefront                  | spareparts-storefront:\<sha\>         | 256M         | —                              | —                                     |
+| merchant-dashboard          | spareparts-merchant-dashboard:\<sha\> | 64M          | —                              | —                                     |
+| platform-admin              | spareparts-platform-admin:\<sha\>     | 64M          | —                              | —                                     |
+| db                          | postgres:16-alpine                    | 2G           | —                              | pgdata                                |
+| redis                       | redis:7-alpine                        | 192M         | —                              | redisdata (AOF)                       |
+| elastic (full profile only) | elasticsearch:8.15.0                  | 1300M        | —                              | esdata                                |
 
 Lean memory-limit total ≈ 3.5 GiB against ~14 GiB idle — comfortable
 headroom on both the current 16 GB host and the future 12 GB host. Limits
@@ -124,18 +124,18 @@ the future SSD server. fsync stays on (durability).
 The complete lean profile was executed against an isolated validation
 project using the exact DIGA-RUNBOOK procedure. Verified live:
 
-| Check | Result |
-|---|---|
-| Runbook provisioning chain verbatim (migrations → 55 RLS files → ops roles → runtime role, all through the API image as runner) | PASS — migrations applied, 280 policies, 63 app functions |
-| Runtime role posture `rolsuper=f, rolbypassrls=f` | PASS |
-| API `/health/ready` through Caddy internal TLS | PASS — `{"ok":true,"dependencies":{"postgres":"ok","redis":"ok"}}` |
-| Storefront SSR through proxy | PASS after fix — initially **502: react-router-serve listened on 3000 while the image contract was 3001** (pinned `PORT=3001` in the image; genuine defect caught only by dynamic validation) |
-| Merchant/admin SPA serving + deep-route fallback | PASS 200/200 |
-| Same-origin `/api` prefix-strip proxying through the shop host | PASS 200 |
-| Port isolation from the host network: 5432/6379/9200 unreachable | PASS |
-| Redis live config `appendonly yes`, `maxmemory 128mb`, `noeviction` | PASS |
-| Postgres live config `shared_buffers=512MB`, `effective_cache_size=3GB`, `random_page_cost=4`, `fsync=on` | PASS |
-| Backup/restore: pg_dump marker-row + 280 policies survive into a fresh database | PASS |
+| Check                                                                                                                           | Result                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runbook provisioning chain verbatim (migrations → 55 RLS files → ops roles → runtime role, all through the API image as runner) | PASS — migrations applied, 280 policies, 63 app functions                                                                                                                                     |
+| Runtime role posture `rolsuper=f, rolbypassrls=f`                                                                               | PASS                                                                                                                                                                                          |
+| API `/health/ready` through Caddy internal TLS                                                                                  | PASS — `{"ok":true,"dependencies":{"postgres":"ok","redis":"ok"}}`                                                                                                                            |
+| Storefront SSR through proxy                                                                                                    | PASS after fix — initially **502: react-router-serve listened on 3000 while the image contract was 3001** (pinned `PORT=3001` in the image; genuine defect caught only by dynamic validation) |
+| Merchant/admin SPA serving + deep-route fallback                                                                                | PASS 200/200                                                                                                                                                                                  |
+| Same-origin `/api` prefix-strip proxying through the shop host                                                                  | PASS 200                                                                                                                                                                                      |
+| Port isolation from the host network: 5432/6379/9200 unreachable                                                                | PASS                                                                                                                                                                                          |
+| Redis live config `appendonly yes`, `maxmemory 128mb`, `noeviction`                                                             | PASS                                                                                                                                                                                          |
+| Postgres live config `shared_buffers=512MB`, `effective_cache_size=3GB`, `random_page_cost=4`, `fsync=on`                       | PASS                                                                                                                                                                                          |
+| Backup/restore: pg_dump marker-row + 280 policies survive into a fresh database                                                 | PASS                                                                                                                                                                                          |
 
 Additional defect found and fixed during validation: prisma could not
 detect OpenSSL in the slim runtime and warned it would fall back to
@@ -190,11 +190,11 @@ interface, verified by `docker compose config` and live port probes.
 
 1. **linux/amd64 images do not exist yet** — the critical path. Options:
    a. GitHub Actions native amd64 build + ghcr.io push (fast, reproducible;
-      requires approving a private-registry publishing workflow).
+   requires approving a private-registry publishing workflow).
    b. Local cross-build on the build Mac under emulation (works, slow —
-      hours for the API image).
+   hours for the API image).
    c. Building on diga itself is rejected: monorepo compile on 4 HDD-bound
-      cores, contradicts the external-build design.
+   cores, contradicts the external-build design.
 2. **Tenant + platform-admin bootstrap** — documented in
    docs/ops/deployment-runbook.md (ops SQL files, invite acceptance); must
    be executed on first deployment, using synthetic data only.

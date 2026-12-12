@@ -21,18 +21,18 @@ misleading health status.
 
 ## Provider comparison
 
-| Property | PostgreSQL (default) | Elasticsearch |
-|---|---|---|
-| Data source | System of record, read live inside the caller's RLS transaction | Denormalized projection index, synced through the projection queue |
-| Freshness | Zero lag; committed writes are immediately searchable | Eventual; bounded by projection sync interval |
-| Relevance scoring | Weighted field-match summation (name 4, sku 3, category 2, description 1, attributes 1) | BM25/tf-idf with analyzer chain, phrase boosting |
-| Text matching | `ILIKE` containment plus exact normalized part-number matching | Tokenized analysis, stemming-like normalization |
-| Fuzziness/typo tolerance | None (documented difference) | Analyzer-dependent |
-| Synonym expansion | Application-side phrase expansion, same input as ES | Same application-side expansion |
-| Fitment filtering | Exact relational semantics of `expandEdgeYearKeys`/`isFullSpanExclusion`, computed at query time | Pre-expanded fit keys materialized at index time |
-| Index lifecycle | Honest no-ops; the database IS the index | Physical index build, alias swap, deletion |
-| Reindex operation | Completes immediately; nothing to rebuild | Full projection rebuild into a new physical index |
-| Operational cost | Zero additional infrastructure | ~1 GB RAM idle, plus index management |
+| Property                 | PostgreSQL (default)                                                                             | Elasticsearch                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Data source              | System of record, read live inside the caller's RLS transaction                                  | Denormalized projection index, synced through the projection queue |
+| Freshness                | Zero lag; committed writes are immediately searchable                                            | Eventual; bounded by projection sync interval                      |
+| Relevance scoring        | Weighted field-match summation (name 4, sku 3, category 2, description 1, attributes 1)          | BM25/tf-idf with analyzer chain, phrase boosting                   |
+| Text matching            | `ILIKE` containment plus exact normalized part-number matching                                   | Tokenized analysis, stemming-like normalization                    |
+| Fuzziness/typo tolerance | None (documented difference)                                                                     | Analyzer-dependent                                                 |
+| Synonym expansion        | Application-side phrase expansion, same input as ES                                              | Same application-side expansion                                    |
+| Fitment filtering        | Exact relational semantics of `expandEdgeYearKeys`/`isFullSpanExclusion`, computed at query time | Pre-expanded fit keys materialized at index time                   |
+| Index lifecycle          | Honest no-ops; the database IS the index                                                         | Physical index build, alias swap, deletion                         |
+| Reindex operation        | Completes immediately; nothing to rebuild                                                        | Full projection rebuild into a new physical index                  |
+| Operational cost         | Zero additional infrastructure                                                                   | ~1 GB RAM idle, plus index management                              |
 
 ### Intentional documented differences
 

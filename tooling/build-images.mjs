@@ -27,14 +27,24 @@ const ONLY = get('only', null)?.split(',') ?? null;
 const sha = execSync('git rev-parse --short=12 HEAD').toString().trim();
 const dirty = execSync('git status --porcelain').toString().trim().length > 0;
 if (dirty) {
-  console.error('WARNING: working tree is dirty — images will carry a commit SHA that does not describe their content');
+  console.error(
+    'WARNING: working tree is dirty — images will carry a commit SHA that does not describe their content',
+  );
 }
 
 const IMAGES = [
   { name: 'api', dockerfile: 'apps/api/Dockerfile', image: 'spareparts-api' },
   { name: 'storefront', dockerfile: 'apps/storefront/Dockerfile', image: 'spareparts-storefront' },
-  { name: 'merchant-dashboard', dockerfile: 'apps/merchant-dashboard/Dockerfile', image: 'spareparts-merchant-dashboard' },
-  { name: 'platform-admin', dockerfile: 'apps/platform-admin/Dockerfile', image: 'spareparts-platform-admin' },
+  {
+    name: 'merchant-dashboard',
+    dockerfile: 'apps/merchant-dashboard/Dockerfile',
+    image: 'spareparts-merchant-dashboard',
+  },
+  {
+    name: 'platform-admin',
+    dockerfile: 'apps/platform-admin/Dockerfile',
+    image: 'spareparts-platform-admin',
+  },
 ];
 
 const manifest = {
@@ -53,9 +63,12 @@ for (const target of targets) {
   if (EXTRA_TAG) tags.push('-t', `${target.image}:${EXTRA_TAG}`);
   console.log(`\n=== building ${shaTag} for ${PLATFORM} ===`);
   const buildArgs = [
-    'buildx', 'build',
-    '--platform', PLATFORM,
-    '-f', target.dockerfile,
+    'buildx',
+    'build',
+    '--platform',
+    PLATFORM,
+    '-f',
+    target.dockerfile,
     ...tags,
     '--load',
     '.',
@@ -68,10 +81,15 @@ for (const target of targets) {
     break;
   }
   // Record the digest of the loaded image.
-  const digest = execSync(`docker inspect --format='{{index .RepoDigests 0}}{{.Id}}' ${shaTag} 2>/dev/null || docker inspect --format='{{.Id}}' ${shaTag}`)
-    .toString().trim();
+  const digest = execSync(
+    `docker inspect --format='{{index .RepoDigests 0}}{{.Id}}' ${shaTag} 2>/dev/null || docker inspect --format='{{.Id}}' ${shaTag}`,
+  )
+    .toString()
+    .trim();
   const sizeMb = Math.round(
-    Number(execSync(`docker inspect --format='{{.Size}}' ${shaTag}`).toString().trim()) / 1024 / 1024,
+    Number(execSync(`docker inspect --format='{{.Size}}' ${shaTag}`).toString().trim()) /
+      1024 /
+      1024,
   );
   manifest.images.push({ name: target.image, shaTag, digest, sizeMb });
   console.log(`OK: ${shaTag} (${sizeMb} MB)`);

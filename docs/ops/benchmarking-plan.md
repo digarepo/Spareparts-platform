@@ -6,12 +6,12 @@ production container builds, never dev servers.
 
 ## Environment classes
 
-| Class | Purpose | Valid evidence |
-|---|---|---|
-| Desktop staging, SSD | Functional + comparative measurement | Latency/throughput trends, provider comparison, memory floors |
-| Desktop staging, HDD | Functional verification only | NOT performance evidence (100x slower random I/O than cloud disks) |
-| Constrained cgroup (simulated 4 GB) | VPS qualification proxy | Memory ceilings, OOM behavior, degradation shape |
-| Cloud VPS (future) | Production qualification | The only authoritative latency/throughput evidence |
+| Class                               | Purpose                              | Valid evidence                                                     |
+| ----------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| Desktop staging, SSD                | Functional + comparative measurement | Latency/throughput trends, provider comparison, memory floors      |
+| Desktop staging, HDD                | Functional verification only         | NOT performance evidence (100x slower random I/O than cloud disks) |
+| Constrained cgroup (simulated 4 GB) | VPS qualification proxy              | Memory ceilings, OOM behavior, degradation shape                   |
+| Cloud VPS (future)                  | Production qualification             | The only authoritative latency/throughput evidence                 |
 
 Load generation MUST run over LAN. The ~1-2 Mbps upload uplink saturates
 long before the application does, so any measurement through the tunnel

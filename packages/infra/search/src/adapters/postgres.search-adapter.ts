@@ -84,26 +84,29 @@ export class PostgresSearchAdapter implements ProductSearchAdapter {
    * the Elasticsearch adapter semantics exactly, and the underlying queries
    * additionally execute inside the caller's RLS transaction context.
    */
-  async searchProducts(request: ProductSearchExecutionRequest): Promise<ProductSearchResultEnvelope> {
+  async searchProducts(
+    request: ProductSearchExecutionRequest,
+  ): Promise<ProductSearchResultEnvelope> {
     const horizon = new Date().getUTCFullYear() + EXPANSION_HORIZON_OFFSET_YEARS;
     const built = this.buildWhereClause(request, horizon);
     const orderBy = this.buildOrderBy(request);
     const offset = (request.query.page - 1) * request.query.limit;
 
-    const { rows, total, categoryRows } = await this.transactions.withTransaction(async (executor) => {
-      const rows = await executor.$queryRawUnsafe<
-        Array<{
-        id: string;
-        tenant_id: string;
-        slug: string;
-        name: string;
-        status: string;
-        score: number;
-        matched_fields: string[] | null;
-        total_count: bigint | number;
-      }>
-    >(
-      `
+    const { rows, total, categoryRows } = await this.transactions.withTransaction(
+      async (executor) => {
+        const rows = await executor.$queryRawUnsafe<
+          Array<{
+            id: string;
+            tenant_id: string;
+            slug: string;
+            name: string;
+            status: string;
+            score: number;
+            matched_fields: string[] | null;
+            total_count: bigint | number;
+          }>
+        >(
+          `
       WITH filtered AS (
         SELECT p.id, p."tenantId" AS tenant_id, p.slug, p.name, p.status,
                p."publishedAt", p."updatedAt",
@@ -120,18 +123,19 @@ export class PostgresSearchAdapter implements ProductSearchAdapter {
       ${orderBy}
       LIMIT ${request.query.limit} OFFSET ${offset}
       `,
-      ...built.params,
-    );
+          ...built.params,
+        );
 
-      const total = rows.length > 0 ? Number(rows[0]?.total_count ?? 0) : 0;
-      const categoryRows = rows.length
-        ? await executor.$queryRawUnsafe<Array<{ productId: string; taxonomyId: string }>>(
-            `SELECT "productId" AS "productId", "taxonomyId" AS "taxonomyId" FROM "ProductTaxonomy" WHERE "productId" = ANY($1)`,
-            rows.map((row) => row.id),
-          )
-        : [];
-      return { rows, total, categoryRows };
-    });
+        const total = rows.length > 0 ? Number(rows[0]?.total_count ?? 0) : 0;
+        const categoryRows = rows.length
+          ? await executor.$queryRawUnsafe<Array<{ productId: string; taxonomyId: string }>>(
+              `SELECT "productId" AS "productId", "taxonomyId" AS "taxonomyId" FROM "ProductTaxonomy" WHERE "productId" = ANY($1)`,
+              rows.map((row) => row.id),
+            )
+          : [];
+        return { rows, total, categoryRows };
+      },
+    );
     const categoriesByProduct = new Map<string, string[]>();
     for (const row of categoryRows) {
       const list = categoriesByProduct.get(row.productId) ?? [];
@@ -154,13 +158,9 @@ export class PostgresSearchAdapter implements ProductSearchAdapter {
         categoryIds: categoriesByProduct.get(row.id) ?? [],
         score: Number(row.score),
         explanation: {
-          matchedFields: (row.matched_fields ?? []).filter((field): field is
-            | 'name'
-            | 'description'
-            | 'sku'
-            | 'category'
-            | 'attributes' =>
-            ['name', 'description', 'sku', 'category', 'attributes'].includes(field),
+          matchedFields: (row.matched_fields ?? []).filter(
+            (field): field is 'name' | 'description' | 'sku' | 'category' | 'attributes' =>
+              ['name', 'description', 'sku', 'category', 'attributes'].includes(field),
           ),
           rankingFactors: ['text_match', 'explicit_filters'],
           deterministicTieBreaker: 'product_id' as const,
@@ -375,10 +375,7 @@ export class PostgresSearchAdapter implements ProductSearchAdapter {
 
       const primaryPattern = push(`%${escapeLikePattern(rawQuery)}%`);
       const primaryNormalized = push(normalizePartNumberForSearch(rawQuery));
-      const scoreField = (
-        field: string,
-        condition: string,
-      ): void => {
+      const scoreField = (field: string, condition: string): void => {
         const weight = weights[field] ?? 0;
         if (weight > 0) {
           scoreParts.push(`(CASE WHEN ${condition} THEN ${weight} ELSE 0 END)`);

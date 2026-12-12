@@ -169,7 +169,16 @@ services:
     logging: *default-logging
     # appendonly yes: payment idempotency and security counters are
     # correctness-critical — durability is intentional, not optional.
-    command: ['redis-server', '--appendonly', 'yes', '--maxmemory', '128mb', '--maxmemory-policy', 'noeviction']
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
     volumes:
       - redisdata:/data
     networks:

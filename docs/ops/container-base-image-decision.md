@@ -4,14 +4,14 @@
 
 ### Evidence
 
-| Factor | node:22-alpine (musl) | node:22-slim (glibc) |
-|---|---|---|
-| argon2 native module | No musl prebuilds — compiles from source, needs python3/make/g++ (276 MB of toolchain in the deps stage) and minutes of compile time per build | Upstream prebuilds for linux-x64/arm64 glibc — zero compile |
-| Build VM stability | The compile plus npm ci OOM-killed a 2 GiB build VM daemon (measured incident, 2026-12-11) | Peak memory is npm-only, far lower |
-| Base image size | ~50 MB smaller runtime base | ~130 MB runtime base — irrelevant next to node_modules (~400+ MB production deps) |
-| glibc/musl behavior | musl DNS and memory-allocation edge cases are a known production risk class for Node | glibc is the platform Node.js itself tests against |
-| Prisma engines | Requires musl-specific engine builds | Standard linux-x64/arm64 engines |
-| Security surface | Fewer packages | More packages, but Debian security-tracked; both need routine rebuilds |
+| Factor               | node:22-alpine (musl)                                                                                                                          | node:22-slim (glibc)                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| argon2 native module | No musl prebuilds — compiles from source, needs python3/make/g++ (276 MB of toolchain in the deps stage) and minutes of compile time per build | Upstream prebuilds for linux-x64/arm64 glibc — zero compile                       |
+| Build VM stability   | The compile plus npm ci OOM-killed a 2 GiB build VM daemon (measured incident, 2026-12-11)                                                     | Peak memory is npm-only, far lower                                                |
+| Base image size      | ~50 MB smaller runtime base                                                                                                                    | ~130 MB runtime base — irrelevant next to node_modules (~400+ MB production deps) |
+| glibc/musl behavior  | musl DNS and memory-allocation edge cases are a known production risk class for Node                                                           | glibc is the platform Node.js itself tests against                                |
+| Prisma engines       | Requires musl-specific engine builds                                                                                                           | Standard linux-x64/arm64 engines                                                  |
+| Security surface     | Fewer packages                                                                                                                                 | More packages, but Debian security-tracked; both need routine rebuilds            |
 
 The deciding factors are build reproducibility and memory footprint of the
 BUILD, not runtime image size: the deployment target transfers images over

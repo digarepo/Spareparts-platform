@@ -46,9 +46,8 @@ export { SEARCH_ADAPTER, SEARCH_INFRASTRUCTURE_CONFIG, SEARCH_PROVIDER };
           // instantiated, so its absence cannot affect startup or health.
           const transactions: PostgresSearchTransactionProvider = {
             withTransaction: (operation) =>
-              AuthContextManager.withRlsTransaction(
-                prisma.db,
-                async (tx) => operation(tx as never),
+              AuthContextManager.withRlsTransaction(prisma.db, async (tx) =>
+                operation(tx as never),
               ),
           };
           return new PostgresSearchAdapter(transactions, prisma.db);
@@ -60,6 +59,11 @@ export { SEARCH_ADAPTER, SEARCH_INFRASTRUCTURE_CONFIG, SEARCH_PROVIDER };
     SearchRelevanceConfigService,
     SearchService,
   ],
-  exports: [SEARCH_ADAPTER, SEARCH_PROVIDER, SearchRelevanceConfigService, SEARCH_INFRASTRUCTURE_CONFIG],
+  exports: [
+    SEARCH_ADAPTER,
+    SEARCH_PROVIDER,
+    SearchRelevanceConfigService,
+    SEARCH_INFRASTRUCTURE_CONFIG,
+  ],
 })
 export class SearchModule {}

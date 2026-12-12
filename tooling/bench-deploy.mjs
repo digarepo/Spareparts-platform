@@ -66,7 +66,9 @@ async function worker() {
   }
 }
 
-console.log(`bench: scenario=${SCENARIO} concurrency=${CONCURRENCY} duration=${DURATION_S}s target=${API}`);
+console.log(
+  `bench: scenario=${SCENARIO} concurrency=${CONCURRENCY} duration=${DURATION_S}s target=${API}`,
+);
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 samples.sort((a, b) => a - b);
 const total = samples.length;

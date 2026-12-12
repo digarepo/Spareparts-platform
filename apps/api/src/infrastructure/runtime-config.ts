@@ -97,7 +97,9 @@ function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[])
       );
     }
     if (!env.API_PUBLIC_URL?.trim()) {
-      issues.push('API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development');
+      issues.push(
+        'API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
+      );
     }
     if (!env.MEDIA_STORAGE_ROOT?.trim()) {
       issues.push(

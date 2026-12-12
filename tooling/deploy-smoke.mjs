@@ -58,7 +58,11 @@ if (targets.api) {
   }
 }
 
-for (const [name, base] of [['storefront', targets.storefront], ['merchant spa', targets.merchant], ['admin spa', targets.admin]]) {
+for (const [name, base] of [
+  ['storefront', targets.storefront],
+  ['merchant spa', targets.merchant],
+  ['admin spa', targets.admin],
+]) {
   if (!base) continue;
   try {
     const root = await fetchWithTimeout(base);
@@ -70,7 +74,10 @@ for (const [name, base] of [['storefront', targets.storefront], ['merchant spa',
 }
 
 // SPA fallback: deep client-side route must return index.html, not 404.
-for (const [name, base] of [['merchant spa fallback', targets.merchant], ['admin spa fallback', targets.admin]]) {
+for (const [name, base] of [
+  ['merchant spa fallback', targets.merchant],
+  ['admin spa fallback', targets.admin],
+]) {
   if (!base) continue;
   try {
     const deep = await fetchWithTimeout(`${base}/some/deep/client-route-${Date.now()}`);
