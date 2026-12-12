@@ -48,6 +48,7 @@ OKLCH custom properties and Tailwind CSS v4 token mappings.
 | `--surface-selected`    | `var(--surface-recessed)`     | `var(--surface-floating)`     | Selected chips, rows and controls     |
 | `--surface-active`      | `oklch(0.8968 0.014 247.98)`  | `oklch(0.4232 0.0451 250.09)` | Pressed neutral surfaces              |
 | `--surface-disabled`    | `var(--surface-page)`         | `var(--surface-page)`         | Disabled backgrounds                  |
+| `--control-surface`     | `var(--surface-standard)`     | `var(--surface-standard)`     | Border-led form control backgrounds   |
 | `--disabled-foreground` | `oklch(0.6041 0.0294 251.81)` | `oklch(0.5688 0.0344 249.93)` | Disabled text and icons               |
 | `--brand-accent-strong` | `oklch(0.4732 0.1247 46.2)`   | `var(--brand-accent)`         | Small brand-emphasis text only        |
 

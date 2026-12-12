@@ -95,7 +95,7 @@ export function CheckoutShippingForm({
           maxLength={500}
           value={values.deliveryNotes}
           onChange={(e) => onChange({ deliveryNotes: e.target.value })}
-          className="min-h-20 bg-transparent text-sm"
+          className="min-h-20 text-sm"
           placeholder="Landmark, gate instructions, or preferred delivery time"
         />
       </Field>
