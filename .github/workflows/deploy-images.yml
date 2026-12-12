@@ -1,0 +1,119 @@
+# Production container image builds (DEP151/DEP154 automation).
+#
+# STATUS: PROPOSED — requires explicit approval before first use.
+#
+# Why this exists: linux/amd64 images must be built natively. Cross-building
+# under qemu emulation on Apple Silicon crashes threaded tooling (verified:
+# esbuild service dies processing vite configs); Rosetta helps but remains
+# slow for the monorepo compile. GitHub-hosted runners are native amd64 —
+# builds are fast, reproducible and cache-friendly.
+#
+# Safety posture:
+#   * workflow_dispatch only — never automatic on push. Image releases are
+#     deliberate acts.
+#   * push input defaults to false. A dry run validates every image build
+#     in CI without publishing anything anywhere.
+#   * push targets ghcr.io under the repository owner using the automatic
+#     GITHUB_TOKEN (packages:write). Images are private by default.
+#   * images are tagged with the commit SHA — the same contract as
+#     tooling/build-images.mjs — plus an optional extra tag.
+
+name: deploy-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: 'Push images to ghcr.io (private registry). false = build validation only'
+        required: true
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+      extra_tag:
+        description: 'Optional additional tag (for example diga-1)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-images:
+    name: build production images (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: set up docker buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: log in to ghcr.io
+        if: inputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: compute tags
+        id: tags
+        run: |
+          SHA=$(git rev-parse --short=12 HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "extra=${{ inputs.extra_tag }}" >> "$GITHUB_OUTPUT"
+
+      - name: build each image
+        env:
+          PUSH_FLAG: ${{ inputs.push }}
+          EXTRA_TAG: ${{ steps.tags.outputs.extra }}
+          SHA: ${{ steps.tags.outputs.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          for pair in \
+            api:apps/api/Dockerfile \
+            storefront:apps/storefront/Dockerfile \
+            merchant-dashboard:apps/merchant-dashboard/Dockerfile \
+            platform-admin:apps/platform-admin/Dockerfile; do
+            name="${pair%%:*}"
+            dockerfile="${pair#*:}"
+            tags="-t ghcr.io/${OWNER}/spareparts-${name}:${SHA}"
+            if [ -n "$EXTRA_TAG" ]; then
+              tags="$tags -t ghcr.io/${OWNER}/spareparts-${name}:${EXTRA_TAG}"
+            fi
+            push_args=""
+            if [ "$PUSH_FLAG" = "true" ]; then
+              push_args="--push"
+            else
+              # Build validation without publishing: export to the local
+              # builder only (no registry write of any kind).
+              push_args="--output type=cacheonly"
+            fi
+            echo "=== $name ==="
+            docker buildx build --platform linux/amd64 \
+              -f "$dockerfile" $tags $push_args \
+              --cache-from "type=gha,scope=${name}" \
+              --cache-to "type=gha,mode=max,scope=${name}" \
+              .
+          done
+
+      - name: record digests
+        if: inputs.push == 'true'
+        run: |
+          SHA="${{ steps.tags.outputs.sha }}"
+          for name in api storefront merchant-dashboard platform-admin; do
+            digest=$(docker buildx imagetools inspect "ghcr.io/${{ github.repository_owner }}/spareparts-${name}:${SHA}" --format '{{.Manifest.Digest}}')
+            echo "spareparts-${name}:${SHA} ${digest}" >> image-manifest.txt
+          done
+          cat image-manifest.txt
+
+      - name: upload manifest
+        if: inputs.push == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-manifest
+          path: image-manifest.txt
+          retention-days: 90

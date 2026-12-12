@@ -49,6 +49,10 @@ COPY --from=build --chown=spareparts:spareparts /app/apps/storefront/build ./app
 COPY --from=build --chown=spareparts:spareparts /app/apps/storefront/package.json ./apps/storefront/package.json
 COPY --chown=spareparts:spareparts package.json ./package.json
 USER spareparts
+# react-router-serve honors PORT and otherwise defaults to 3000. The image
+# contract (EXPOSE, healthcheck, reverse-proxy upstream) is 3001 — pin it
+# here so the image is self-consistent regardless of orchestrator env.
+ENV PORT=3001
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"

@@ -48,6 +48,17 @@ RUN npm prune --omit=dev
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+# openssl: prisma engines link against system OpenSSL and the CLI detects
+# the version at runtime. Without the package, detection fails and prisma
+# falls back to the openssl-1.1.x engine assumption — which happens to run
+# on some architectures and crashes on others. This is a correctness
+# requirement on the slim base, not a convenience (prisma documentation
+# prescribes exactly this for debian-slim images). postgresql-client gives
+# the provisioning runner psql as a verified alternative to prisma's
+# opaque "Script executed successfully" execution reporting.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl postgresql-client \
+  && rm -rf /var/lib/apt/lists/*
 RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 # Runtime tree: production node_modules, workspace package dists, API bundle.
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
