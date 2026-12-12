@@ -3,6 +3,7 @@ import {
   normalizePartNumberForSearch,
   PostgresSearchAdapter,
   type PostgresSearchExecutor,
+  type PostgresSearchTransactionProvider,
 } from './postgres.search-adapter';
 import { resolveSearchProvider } from './product-search-adapter.interface';
 
@@ -30,11 +31,11 @@ function fakeExecutor(rows: unknown[] = [], categoryRows: unknown[] = []) {
   return { executor, calls };
 }
 
-function fakeProvider(executor: PostgresSearchExecutor) {
+function fakeProvider(executor: PostgresSearchExecutor): PostgresSearchTransactionProvider {
   return {
-    withTransaction: vi.fn(async (operation: (e: PostgresSearchExecutor) => Promise<unknown>) =>
+    withTransaction: vi.fn((operation: (e: PostgresSearchExecutor) => Promise<unknown>) =>
       operation(executor),
-    ),
+    ) as PostgresSearchTransactionProvider['withTransaction'],
   };
 }
 
@@ -66,8 +67,8 @@ describe('PostgresSearchAdapter — visibility semantics', () => {
     const { executor, calls } = fakeExecutor([sampleRow]);
     const adapter = new PostgresSearchAdapter(fakeProvider(executor), executor);
     await adapter.searchProducts(baseRequest);
-    expect(calls[0].sql).toContain(`p.status = 'published'`);
-    expect(calls[0].sql).not.toContain('tenantId" = $');
+    expect(calls[0]?.sql).toContain(`p.status = 'published'`);
+    expect(calls[0]?.sql).not.toContain('tenantId" = $');
   });
 
   it('tenant scope pins tenant_id exactly', async () => {
@@ -77,8 +78,8 @@ describe('PostgresSearchAdapter — visibility semantics', () => {
       ...baseRequest,
       context: { scope: 'tenant', actorId: 'a', tenantId: 'tenant-x' },
     });
-    expect(calls[0].sql).toContain('p."tenantId" = $');
-    expect(calls[0].params).toContain('tenant-x');
+    expect(calls[0]?.sql).toContain('p."tenantId" = $');
+    expect(calls[0]?.params).toContain('tenant-x');
   });
 
   it('tenant scope without tenantId fails closed', async () => {
@@ -96,8 +97,8 @@ describe('PostgresSearchAdapter — visibility semantics', () => {
       ...baseRequest,
       context: { scope: 'platform', actorId: 'a' },
     });
-    expect(calls[0].sql).not.toContain(`p.status = 'published'`);
-    expect(calls[0].sql).not.toContain('p."tenantId" = $');
+    expect(calls[0]?.sql).not.toContain(`p.status = 'published'`);
+    expect(calls[0]?.sql).not.toContain('p."tenantId" = $');
   });
 });
 
@@ -109,12 +110,12 @@ describe('PostgresSearchAdapter — fitment semantics', () => {
       ...baseRequest,
       query: { ...baseRequest.query, fitVehicleId: 'veh-1', fitYear: 2015 },
     });
-    const sql = calls[0].sql;
+    const sql = calls[0]?.sql;
     expect(sql).toContain(`fe.kind = 'fit'`);
     expect(sql).toContain(`fe.kind = 'exclusion'`);
     expect(sql).toContain('NOT EXISTS');
-    expect(calls[0].params).toContain('veh-1');
-    expect(calls[0].params).toContain(2015);
+    expect(calls[0]?.params).toContain('veh-1');
+    expect(calls[0]?.params).toContain(2015);
   });
 
   it('yearless fitment uses full-span exclusion logic, not partial exclusion', async () => {
@@ -124,7 +125,7 @@ describe('PostgresSearchAdapter — fitment semantics', () => {
       ...baseRequest,
       query: { ...baseRequest.query, fitVehicleId: 'veh-1' },
     });
-    const sql = calls[0].sql;
+    const sql = calls[0]?.sql;
     // Full-span exclusion requires generate_series over the vehicle span.
     expect(sql).toContain('generate_series');
     expect(sql).toContain(`fe3.kind = 'exclusion'`.replace('fe3.kind', 'fe3.kind') && 'exclusion');
@@ -141,9 +142,9 @@ describe('PostgresSearchAdapter — text and part-number matching', () => {
     const { executor, calls } = fakeExecutor([sampleRow]);
     const adapter = new PostgresSearchAdapter(fakeProvider(executor), executor);
     await adapter.searchProducts(baseRequest);
-    expect(calls[0].sql).toContain('part_numbers');
-    expect(calls[0].sql).toContain('normalized_value');
-    expect(calls[0].params).toContain('BRAKEPAD');
+    expect(calls[0]?.sql).toContain('part_numbers');
+    expect(calls[0]?.sql).toContain('normalized_value');
+    expect(calls[0]?.params).toContain('BRAKEPAD');
   });
 
   it('rejects non-neutral ranking fields', async () => {
@@ -171,8 +172,8 @@ describe('PostgresSearchAdapter — sorting, pagination, envelope', () => {
       ...baseRequest,
       query: { ...baseRequest.query, sort },
     });
-    expect(calls[0].sql).toContain(fragment);
-    expect(calls[0].sql).toContain('id ASC');
+    expect(calls[0]?.sql).toContain(fragment);
+    expect(calls[0]?.sql).toContain('id ASC');
   });
 
   it('applies offset pagination and computes totalPages from the windowed count', async () => {
