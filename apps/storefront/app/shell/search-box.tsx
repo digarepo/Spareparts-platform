@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Form, useNavigate } from 'react-router';
+import { Form, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@spareparts/ui/components/ui/button';
+import { Input } from '@spareparts/ui/components/ui/input';
+import { FieldLabel } from '@spareparts/ui/components/ui/field';
 
 import { api } from '../lib/api';
 import { ProductListViewSchema, type ProductListView } from '../lib/contracts';
@@ -19,6 +22,7 @@ import { ROUTES } from './nav';
  */
 export function SearchBox() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -42,6 +46,15 @@ export function SearchBox() {
 
   const items = useMemo(() => suggestions.data?.products ?? [], [suggestions.data]);
 
+  // Reflect the committed search in the input: deep links, browser
+  // navigation, and submitted searches keep the box coherent with the page
+  // the buyer is actually looking at. Syncing only on URL change never
+  // fights in-progress typing.
+  const urlQuery = searchParams.get('q') ?? '';
+  useEffect(() => {
+    setQuery(urlQuery);
+  }, [urlQuery]);
+
   // Close on outside interaction.
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -62,10 +75,10 @@ export function SearchBox() {
   return (
     <div ref={boxRef} className="relative flex-1">
       <Form action={ROUTES.search} method="get" role="search" onSubmit={() => setOpen(false)}>
-        <label htmlFor="header-search" className="sr-only">
+        <FieldLabel htmlFor="header-search" className="sr-only">
           Search parts
-        </label>
-        <input
+        </FieldLabel>
+        <Input
           id="header-search"
           name="q"
           type="search"
@@ -97,30 +110,42 @@ export function SearchBox() {
               goToProduct(items[activeIndex].id);
             }
           }}
-          className="h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="h-10 w-full bg-transparent px-3 text-sm sm:h-9"
         />
       </Form>
 
+      {open && enabled && suggestions.isError && (
+        <div
+          role="status"
+          className="absolute left-0 top-full z-50 mt-1 w-full rounded-md border border-border bg-popover px-3 py-2 text-xs text-muted-foreground shadow-md"
+        >
+          Suggestions are unavailable. Press Enter to search normally.
+        </div>
+      )}
       {open && enabled && items.length > 0 && (
         <ul
           id={listId}
           role="listbox"
-          aria-label="Search suggestions"
-          className="absolute left-0 top-full z-50 mt-1 w-full max-w-md overflow-hidden rounded-md border border-border bg-popover shadow-md"
+          aria-label="Non-authoritative search suggestions"
+          className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md"
         >
+          <li className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+            Suggestions are discovery hints, not final availability.
+          </li>
           {items.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === activeIndex}>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 id={`${listId}-${i}`}
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => goToProduct(p.id)}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
+                className={`h-auto w-full justify-start rounded-none px-3 py-2 text-left text-sm font-normal ${
                   i === activeIndex ? 'bg-accent text-foreground' : 'text-foreground'
                 }`}
               >
                 <span className="truncate">{p.name}</span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

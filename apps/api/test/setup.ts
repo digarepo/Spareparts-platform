@@ -20,6 +20,16 @@ for (const name of [
   'RATE_LIMIT_CUSTOMER_PER_MINUTE',
   'RATE_LIMIT_TENANT_PER_MINUTE',
   'RATE_LIMIT_PLATFORM_PER_MINUTE',
+  'RATE_LIMIT_SEARCH_READ_PER_MINUTE',
+  'RATE_LIMIT_CART_MUTATION_PER_MINUTE',
+  'RATE_LIMIT_CHECKOUT_ATTEMPT_PER_MINUTE',
+  'RATE_LIMIT_PAYMENT_ATTEMPT_PER_MINUTE',
+  'RATE_LIMIT_AUTH_LOGIN_PER_MINUTE',
+  'RATE_LIMIT_AUTH_MFA_VERIFY_PER_MINUTE',
+  'RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST_PER_MINUTE',
+  'RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE',
+  'RATE_LIMIT_AUTH_EMAIL_VERIFICATION_RESEND_PER_MINUTE',
+  'RATE_LIMIT_AUTH_EMAIL_VERIFICATION_CONFIRM_PER_MINUTE',
 ]) {
   process.env[name] ??= '10000';
 }
@@ -95,10 +105,13 @@ async function cleanupRedis(): Promise<void> {
   if (!redis) return;
 
   try {
-    const keys = await redis.keys(`${REDIS_KEY_PREFIX}*`);
-    if (keys.length > 0) {
-      await redis.del(...keys);
-      console.log(`🧹 Cleaned up ${keys.length} Redis test keys`);
+    const keys = new Set<string>();
+    for (const pattern of [`${REDIS_KEY_PREFIX}*`, 'spareparts:*:ratelimit:*']) {
+      for (const key of await redis.keys(pattern)) keys.add(key);
+    }
+    if (keys.size > 0) {
+      await redis.del(...keys.values());
+      console.log(`🧹 Cleaned up ${keys.size} Redis test keys`);
     }
   } catch (error) {
     console.warn('⚠️ Redis cleanup warning:', error);
@@ -113,6 +126,12 @@ async function cleanupRedis(): Promise<void> {
  * Names must match the actual schema (quoted PascalCase for IAM models).
  */
 const CLEANUP_TABLES = [
+  'customer_vehicles',
+  'fitment_edges',
+  'part_numbers',
+  'vehicles',
+  'guest_conversion_audit',
+  'guest_sessions',
   'search_audit_log',
   'search_relevance_config',
   'search_index_metadata',
@@ -147,12 +166,18 @@ const CLEANUP_TABLES = [
   'inventory_items',
   'AccountRole',
   'Session',
+  'password_reset_tokens',
+  'email_verification_tokens',
   'PasswordCredential',
+  'customer_profiles',
+  'customer_addresses',
   'Account',
   'Identity',
   'RolePermission',
   'Permission',
   'Role',
+  'product_media',
+  'media_assets',
   'ProductStatusHistory',
   'ProductTaxonomyHistory',
   'ProductStatus',

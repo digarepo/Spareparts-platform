@@ -1,0 +1,230 @@
+/** Responsive tenant inventory table presentation. */
+
+import type { PaginationState } from '@tanstack/react-table';
+import { SearchX, ShieldCheck } from 'lucide-react';
+
+import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
+import { Badge } from '@spareparts/ui/components/ui/badge';
+
+import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
+import { describeAdminError } from '../../lib/errors/error-view';
+import type { MerchantInventoryItem, MerchantInventoryListResponse } from '../../lib/inventory';
+import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
+import { MerchantDataTable } from '../data-table/merchant-data-table';
+import { createMerchantDataTableRowActionsColumn } from '../data-table/merchant-data-table-row-actions';
+import { CopyableId } from '../page';
+import { MerchantDataDegradedBanner } from '../states/merchant-data-degraded-banner';
+
+const columnHelper = createMerchantDataTableColumnHelper<MerchantInventoryItem>();
+
+function quantity(value: number) {
+  return <span className="tabular-nums">{value.toLocaleString()}</span>;
+}
+
+function statusLabel(item: MerchantInventoryItem) {
+  if (!item.status.isActive) return 'Inactive';
+  if (!item.status.isSellable) return 'Not sellable';
+  const threshold = item.status.lowStockThreshold;
+  if (threshold !== null && item.quantities.available <= threshold) return 'Low stock';
+  return 'Tracked';
+}
+
+function statusBadgeVariant(label: string) {
+  if (label === 'Low stock') return 'warning' as const;
+  if (label === 'Tracked') return 'success' as const;
+  return 'neutral' as const;
+}
+
+export const merchantInventoryListColumns = columnHelper.columns([
+  columnHelper.accessor('productName', {
+    header: 'Product',
+    cell: ({ getValue, row }) => (
+      <div className="min-w-0">
+        <div className="font-medium">{getValue()}</div>
+        <div className="text-xs text-muted-foreground">{row.original.variantName}</div>
+      </div>
+    ),
+    meta: { label: 'Product', mobilePriority: 'primary', minWidth: '14rem' },
+  }),
+  columnHelper.accessor('sku', {
+    header: 'SKU',
+    cell: ({ getValue }) => (
+      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{getValue()}</code>
+    ),
+    meta: { label: 'SKU', mobilePriority: 'primary', minWidth: '10rem' },
+  }),
+  columnHelper.accessor((row) => row.quantities.onHand, {
+    id: 'onHand',
+    header: 'On hand',
+    cell: ({ getValue }) => quantity(getValue()),
+    meta: { label: 'On hand', mobilePriority: 'secondary', align: 'end', minWidth: '7rem' },
+  }),
+  columnHelper.accessor((row) => row.quantities.reserved, {
+    id: 'reserved',
+    header: 'Reserved',
+    cell: ({ getValue }) => quantity(getValue()),
+    meta: { label: 'Reserved', mobilePriority: 'secondary', align: 'end', minWidth: '7rem' },
+  }),
+  columnHelper.accessor((row) => row.quantities.available, {
+    id: 'available',
+    header: 'Available',
+    cell: ({ getValue }) => (
+      <span className="font-medium tabular-nums">{getValue().toLocaleString()}</span>
+    ),
+    meta: { label: 'Available', mobilePriority: 'primary', align: 'end', minWidth: '7rem' },
+  }),
+  columnHelper.display({
+    id: 'stockStatus',
+    header: 'Status',
+    cell: ({ row }) => {
+      const label = statusLabel(row.original);
+      return <Badge variant={statusBadgeVariant(label)}>{label}</Badge>;
+    },
+    meta: { label: 'Status', mobilePriority: 'secondary', minWidth: '8rem' },
+  }),
+  columnHelper.accessor('updatedAt', {
+    header: 'Updated',
+    cell: ({ getValue }) => <ActivityTimestamp value={getValue()} />,
+    meta: { label: 'Updated', mobilePriority: 'secondary', minWidth: '12rem' },
+  }),
+]);
+
+export interface MerchantInventoryListTableProps {
+  data?: MerchantInventoryListResponse;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  dataUpdatedAt: number;
+  onRetry: () => void;
+  pageIndex: number;
+  pageSize: number;
+  hasActiveFilters: boolean;
+  onPaginationChange: (pagination: PaginationState) => void;
+  onAdjust: (item: MerchantInventoryItem) => void;
+  onSetSellability: (item: MerchantInventoryItem) => void;
+  canAdjust: boolean;
+}
+
+function InventoryTableEmptyState({
+  error,
+  hasActiveFilters,
+}: {
+  error: unknown;
+  hasActiveFilters: boolean;
+}) {
+  if (error) {
+    const view = describeAdminError(error);
+    return (
+      <div className="mx-auto max-w-md space-y-1 px-4" role="status">
+        <ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-4 text-muted-foreground" />
+        <p className="font-medium text-foreground">{view.title}</p>
+        <p>{view.description}</p>
+        {view.correlationId ? (
+          <p className="text-xs">
+            Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-md space-y-1 px-4">
+      <SearchX aria-hidden="true" className="mx-auto mb-2 size-4 text-muted-foreground" />
+      <p className="font-medium text-foreground">No inventory found</p>
+      <p>
+        {hasActiveFilters
+          ? 'No inventory rows match the current search. Adjust or reset the search.'
+          : 'Inventory rows appear here when stock is initialized for a catalog variant.'}
+      </p>
+    </div>
+  );
+}
+
+/** Renders the tenant inventory directory with permission-aware row actions. */
+export function MerchantInventoryListTable({
+  data,
+  isPending,
+  isError,
+  error,
+  dataUpdatedAt,
+  onRetry,
+  pageIndex,
+  pageSize,
+  hasActiveFilters,
+  onPaginationChange,
+  onAdjust,
+  onSetSellability,
+  canAdjust,
+}: MerchantInventoryListTableProps) {
+  const degradation = evaluateAdminDataDegradation(isError ? error : undefined, Boolean(data));
+  const actionColumn = createMerchantDataTableRowActionsColumn<MerchantInventoryItem>({
+    actions: [
+      {
+        id: 'adjust-stock',
+        label: 'Adjust stock',
+        hidden: !canAdjust,
+        onSelect: onAdjust,
+      },
+      {
+        id: 'make-sellable',
+        label: 'Make sellable',
+        hidden: !canAdjust || ((item) => item.status.isSellable),
+        onSelect: onSetSellability,
+      },
+      {
+        id: 'make-not-sellable',
+        label: 'Make not sellable',
+        hidden: !canAdjust || ((item) => !item.status.isSellable),
+        onSelect: onSetSellability,
+      },
+    ],
+    triggerLabel: 'Open inventory actions',
+  });
+  const columns = canAdjust
+    ? [...merchantInventoryListColumns, actionColumn]
+    : merchantInventoryListColumns;
+
+  return (
+    <MerchantDataTable
+      ariaLabel="Store inventory"
+      banner={
+        degradation.mode === 'stale' ? (
+          <MerchantDataDegradedBanner
+            degradation={degradation}
+            dataUpdatedAt={dataUpdatedAt}
+            onRetry={onRetry}
+          />
+        ) : undefined
+      }
+      caption="Store inventory"
+      columnVisibility
+      columns={columns}
+      data={data?.items ?? []}
+      density="comfortable"
+      emptyState={
+        <InventoryTableEmptyState
+          error={isError ? error : undefined}
+          hasActiveFilters={hasActiveFilters}
+        />
+      }
+      isLoading={isPending && !data}
+      loadingRowCount={pageSize}
+      mobileLayout="cards"
+      pagination={
+        isError && !data
+          ? false
+          : {
+              mode: 'server',
+              pageIndex,
+              pageSize,
+              pageCount: data?.pagination.totalPages ?? -1,
+              rowCount: data?.pagination.total ?? -1,
+              onPaginationChange,
+              pageSizeOptions: [10, 20, 50],
+            }
+      }
+      search={false}
+      sorting={false}
+    />
+  );
+}

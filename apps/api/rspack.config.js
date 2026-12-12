@@ -1,7 +1,15 @@
 const path = require('node:path');
 const nodeExternals = require('webpack-node-externals');
 
-module.exports = () => ({
+module.exports = (defaults) => ({
+  entry: {
+    main: defaults.entry,
+    'record-policy-deployment': path.resolve(
+      __dirname,
+      'src/policy/record-policy-deployment.cli.ts',
+    ),
+  },
+  output: { ...defaults.output, filename: '[name].js' },
   resolve: {
     extensions: ['.ts', '.tsx', '.js', '.json'],
     alias: {

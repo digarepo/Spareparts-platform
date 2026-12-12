@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import {
   AppendTrackingEventRequestSchema,
+  TenantFulfillmentListResponseSchema,
+  type TenantFulfillmentListResponse,
   CreateFulfillmentRequestSchema,
   CreateShipmentRequestSchema,
   FulfillmentViewSchema,
@@ -28,6 +30,33 @@ import {
 @Injectable()
 export class FulfillmentService {
   constructor(private readonly repository: FulfillmentRepository) {}
+
+  /** Paginated, privacy-safe tenant fulfillment list. */
+  async listTenantFulfillments(
+    tenantId: string,
+    options: { status?: string; search?: string; page?: number; limit?: number },
+  ): Promise<TenantFulfillmentListResponse> {
+    const page = Math.max(1, options.page ?? 1);
+    const limit = Math.min(100, Math.max(1, options.limit ?? 20));
+    const result = await this.repository.listTenantFulfillmentsPaginated(tenantId, {
+      status: options.status,
+      search: options.search,
+      page,
+      limit,
+    });
+    return TenantFulfillmentListResponseSchema.parse({
+      fulfillments: result.rows.map((row) => ({
+        id: row.id,
+        orderId: row.orderId,
+        method: row.fulfillmentMethod,
+        status: row.status,
+        itemCount: row.itemCount,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      pagination: { page, limit, total: result.total, totalPages: Math.ceil(result.total / limit) },
+    });
+  }
 
   async listFulfillments(): Promise<FulfillmentView[]> {
     return (await this.repository.listFulfillments()).map((row) => this.toFulfillmentView(row));
@@ -77,8 +106,10 @@ export class FulfillmentService {
     }
   }
 
-  async listShipments(): Promise<ShipmentView[]> {
-    return (await this.repository.listShipments()).map((row) => this.toShipmentView(row));
+  async listShipments(fulfillmentId?: string): Promise<ShipmentView[]> {
+    return (await this.repository.listShipments(undefined, fulfillmentId)).map((row) =>
+      this.toShipmentView(row),
+    );
   }
 
   async getShipment(id: string): Promise<ShipmentView> {

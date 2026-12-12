@@ -16,35 +16,14 @@ export type Money = z.infer<typeof MoneySchema>;
 export const ProductStatusViewSchema = z.enum(['draft', 'published', 'archived']);
 export type ProductStatusView = z.infer<typeof ProductStatusViewSchema>;
 
-export const ProductViewSchema = z.object({
-  id: z.string().min(1),
-  /** Seller tenant — cart groups lines by this. */
-  tenantId: z.string().min(1).optional(),
-  /** Seller display name when the API exposes it. */
-  tenantName: z.string().optional(),
-  name: z.string().min(1),
-  slug: z.string().min(1),
-  status: z.string().min(1),
-  description: z.string().nullish(),
-  tags: z.array(z.string()).optional(),
-  taxonomyIds: z.array(z.string()).optional(),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-});
-export type ProductView = z.infer<typeof ProductViewSchema>;
-
-export const ProductListViewSchema = z.object({
-  products: z.array(ProductViewSchema),
-});
-export type ProductListView = z.infer<typeof ProductListViewSchema>;
-
 export const VariantViewSchema = z.object({
   id: z.string().min(1),
   productId: z.string().min(1),
   sku: z.string().min(1),
   name: z.string().min(1),
   description: z.string().nullish(),
-  attributes: z.record(z.string(), z.string()).nullish(),
+  /** Opaque merchant-defined attribute payload; the storefront does not render it, so values are not shape-constrained. */
+  attributes: z.record(z.string(), z.unknown()).nullish(),
   /** Unit price in the tenant's currency; absent when unpublished. */
   price: z.number().optional(),
   /** Available quantity when the API exposes it. */
@@ -60,6 +39,40 @@ export const VariantViewSchema = z.object({
     .optional(),
 });
 export type VariantView = z.infer<typeof VariantViewSchema>;
+
+export const ProductViewSchema = z.object({
+  id: z.string().min(1),
+  /** Seller tenant — cart groups lines by this. */
+  tenantId: z.string().min(1).optional(),
+  /** Seller display name when the API exposes it. */
+  tenantName: z.string().optional(),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  status: z.string().min(1),
+  description: z.string().nullish(),
+  tags: z.array(z.string()).optional(),
+  taxonomyIds: z.array(z.string()).optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+  /** Embedded sellable variants when the list endpoint provides them. */
+  variants: z.array(VariantViewSchema).optional(),
+});
+export type ProductView = z.infer<typeof ProductViewSchema>;
+
+export const CatalogPaginationViewSchema = z.object({
+  /** Zero-based page index used by the public catalog API. */
+  page: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+  totalPages: z.number().int().nonnegative(),
+});
+export type CatalogPaginationView = z.infer<typeof CatalogPaginationViewSchema>;
+
+export const ProductListViewSchema = z.object({
+  products: z.array(ProductViewSchema),
+  pagination: CatalogPaginationViewSchema.optional(),
+});
+export type ProductListView = z.infer<typeof ProductListViewSchema>;
 
 export const VariantListViewSchema = z.object({
   data: z.array(VariantViewSchema),

@@ -1,9 +1,10 @@
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
 import { InventoryRepository } from '../../repositories/inventory.repository';
+import { MetricsHooks, safeObserve } from '../../../../infrastructure/observability';
 import type { CreateReservationDto } from '../../dto/requests/create-reservation.dto';
 import type { RequestContext } from '@spareparts/contracts';
-import type { CreateReservationResponse } from '@spareparts/contracts';
-import { randomUUID } from 'crypto';
+import type { CreateReservationResponse, ReleaseReservationResponse } from '@spareparts/contracts';
+import { DEFAULT_RESERVATION_HOLD_MS } from '../../../../policy/operational-policies';
 
 // Domain imports - using clean path aliases
 import {
@@ -12,7 +13,6 @@ import {
   InventoryAggregateValidator,
   InventoryQuantityCalculator,
 } from '@spareparts/domains/inventory';
-import { InventoryReservationService } from '@spareparts/domains/inventory';
 
 /**
  * Reservation service with pure domain delegation and atomic integrity.
@@ -27,7 +27,10 @@ import { InventoryReservationService } from '@spareparts/domains/inventory';
 export class ReservationService {
   private readonly logger = new Logger(ReservationService.name);
 
-  constructor(private readonly inventoryRepository: InventoryRepository) {}
+  constructor(
+    private readonly inventoryRepository: InventoryRepository,
+    private readonly metrics: MetricsHooks,
+  ) {}
 
   /**
    * Creates a reservation with pure domain delegation and atomic audit trail.
@@ -38,6 +41,39 @@ export class ReservationService {
    * @throws ConflictException - If insufficient stock or business rules violated
    */
   async createReservation(
+    request: CreateReservationDto,
+    context: RequestContext,
+  ): Promise<CreateReservationResponse> {
+    const started = performance.now();
+    try {
+      const result = await this.createReservationCore(request, context);
+      safeObserve('inventory_reservation_metrics', () => {
+        this.metrics.incrementCounter('inventory_reservation_total', {
+          route_class: 'inventory',
+          result: 'success',
+        });
+        this.metrics.observeLatency(
+          'inventory_reservation_duration_ms',
+          performance.now() - started,
+          {
+            route_class: 'inventory',
+            result: 'success',
+          },
+        );
+      });
+      return result;
+    } catch (error) {
+      safeObserve('inventory_reservation_metrics', () => {
+        this.metrics.incrementCounter('inventory_reservation_total', {
+          route_class: 'inventory',
+          result: error instanceof ConflictException ? 'conflict' : 'failure',
+        });
+      });
+      throw error;
+    }
+  }
+
+  private async createReservationCore(
     request: CreateReservationDto,
     context: RequestContext,
   ): Promise<CreateReservationResponse> {
@@ -54,7 +90,7 @@ export class ReservationService {
     );
 
     if (!inventoryEntity) {
-      throw new ConflictException(
+      throw new NotFoundException(
         `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }
@@ -96,8 +132,16 @@ export class ReservationService {
       );
     }
 
-    // Step 6: ATOMIC RESERVATION - Reserve stock with audit trail in single transaction
-    const reservationId = randomUUID(); // CRYPTOGRAPHIC ID
+    const expiresAt = request.expiresAt
+      ? new Date(request.expiresAt)
+      : new Date(Date.now() + DEFAULT_RESERVATION_HOLD_MS);
+    if (expiresAt.getTime() <= Date.now()) {
+      throw new ConflictException('Reservation expiration must be in the future');
+    }
+
+    // Step 6: ATOMIC RESERVATION - Create the durable reservation, quantity update,
+    // and stock movement in one transaction. The returned reservation id is the
+    // same durable row a later release must reference.
     const updatedInventory = await this.inventoryRepository.reserveStock(
       request.tenantId,
       request.catalogVariantId,
@@ -106,6 +150,10 @@ export class ReservationService {
       request.referenceId,
       request.metadata,
       context,
+      {
+        purpose: request.purpose,
+        expiresAt,
+      },
     );
 
     // Step 7: Calculate final quantities for response (using domain-calculated values)
@@ -121,20 +169,19 @@ export class ReservationService {
 
     this.logger.log(
       `Reservation created atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-        `reservationId=${reservationId}, quantity=${request.quantity}`,
+        `reservationId=${updatedInventory.reservation.id}, quantity=${request.quantity}`,
     );
 
-    // Step 8: Map to response contract
     return {
       success: true,
       reservation: {
-        id: reservationId,
+        id: updatedInventory.reservation.id,
         catalogVariantId: request.catalogVariantId,
-        quantity: request.quantity,
-        purpose: request.purpose,
-        expiresAt: request.expiresAt || new Date(Date.now() + 60 * 60 * 1000), // 1 hour default
-        createdAt: new Date(),
-        referenceId: request.referenceId,
+        quantity: updatedInventory.reservation.quantity,
+        purpose: updatedInventory.reservation.purpose,
+        expiresAt: updatedInventory.reservation.expiresAt ?? expiresAt,
+        createdAt: updatedInventory.reservation.createdAt,
+        referenceId: updatedInventory.reservation.referenceId ?? undefined,
       },
       quantities: finalQuantities,
       warnings:
@@ -156,84 +203,30 @@ export class ReservationService {
     request: {
       reservationId: string;
       tenantId: string;
-      catalogVariantId: string;
-      reason: string;
+      metadata: {
+        initiatedBy: string;
+        reason: 'expired' | 'cancelled' | 'converted' | 'manual';
+        notes?: string;
+      };
     },
     context: RequestContext,
-  ): Promise<{ success: boolean; released: boolean; quantities: any }> {
+  ): Promise<ReleaseReservationResponse> {
     this.logger.log(
-      `Releasing reservation: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-        `reservationId=${request.reservationId}`,
+      `Releasing reservation: tenant=${request.tenantId}, reservation=${request.reservationId}`,
     );
 
-    // Step 1: Load current inventory for domain validation
-    const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
-      request.tenantId,
-      request.catalogVariantId,
-      context,
-    );
+    const reason = request.metadata.notes
+      ? `Reservation release (${request.metadata.reason}): ${request.metadata.notes}`
+      : `Reservation release (${request.metadata.reason})`;
 
-    if (!inventoryEntity) {
-      throw new ConflictException(
-        `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
-      );
-    }
-
-    // Step 2: Create domain aggregate for validation
-    const inventoryAggregate = InventoryAggregateFactory.fromPrismaEntity({
-      ...inventoryEntity,
-      unitCost: inventoryEntity.unitCost ? Number(inventoryEntity.unitCost) : undefined,
-    });
-
-    // Step 3: PURE DOMAIN DELEGATION - For demo, release 1 unit (in reality, would come from reservation record)
-    const releaseQuantity = Math.min(1, inventoryAggregate.quantities.reserved);
-
-    if (releaseQuantity <= 0) {
-      return {
-        success: true,
-        released: false,
-        quantities: {
-          onHand: inventoryEntity.onHandQuantity,
-          reserved: inventoryEntity.reservedQuantity,
-          allocated: inventoryEntity.allocatedQuantity,
-          available:
-            inventoryEntity.onHandQuantity -
-            inventoryEntity.reservedQuantity -
-            inventoryEntity.allocatedQuantity,
-        },
-      };
-    }
-
-    // Step 4: PURE DOMAIN DELEGATION - Calculate new quantities using domain calculator
-    const newQuantities = InventoryQuantityCalculator.releaseReservation(
-      inventoryAggregate.quantities,
-      releaseQuantity,
-    );
-
-    // Step 5: Domain invariant validation
-    try {
-      InventoryAggregateValidator.validateInvariants({
-        ...inventoryAggregate,
-        quantities: newQuantities,
-      });
-    } catch (error) {
-      throw new ConflictException(
-        `Invariant violation: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-    }
-
-    // Step 6: ATOMIC RELEASE - Release stock with audit trail in single transaction
     const updatedInventory = await this.inventoryRepository.releaseReservedStock(
       request.tenantId,
-      request.catalogVariantId,
-      releaseQuantity,
-      request.reason,
-      request.reservationId, // Use reservationId as reference
-      undefined, // metadata
+      request.reservationId,
+      reason,
+      request.metadata,
       context,
     );
 
-    // Step 7: Calculate final quantities for response
     const finalQuantities = {
       onHand: updatedInventory.onHandQuantity,
       reserved: updatedInventory.reservedQuantity,
@@ -245,13 +238,18 @@ export class ReservationService {
     };
 
     this.logger.log(
-      `Reservation released atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-        `quantity=${releaseQuantity}, reservationId=${request.reservationId}`,
+      `Reservation released atomically: tenant=${request.tenantId}, reservation=${request.reservationId}, ` +
+        `quantity=${updatedInventory.reservation.quantity}`,
     );
 
     return {
       success: true,
-      released: true,
+      reservation: {
+        id: updatedInventory.reservation.id,
+        catalogVariantId: updatedInventory.catalogVariantId,
+        quantity: updatedInventory.reservation.quantity,
+        releasedAt: updatedInventory.reservation.releasedAt ?? new Date(),
+      },
       quantities: finalQuantities,
     };
   }

@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { normalizeApiError } from '../api';
+import { useCustomer } from '../auth/customer-context';
 import type { CartValidationReport, ServerCartView, SyncLineOutcome } from '../contracts';
 import type { CartLine, StaleLineDiff } from './cart-model';
+import {
+  guestMergeStateVersion,
+  isGuestCartMergeBlocking,
+  subscribeGuestMergeState,
+} from './guest-merge-state';
 import {
   staleDiffsFromServerCart,
   staleDiffsFromValidation,
@@ -23,6 +29,7 @@ import {
  *   without requiring a cart mutation.
  */
 export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey = 0) {
+  const { status: authStatus, session } = useCustomer();
   const [serverCart, setServerCart] = useState<ServerCartView | null>(null);
   const [validation, setValidation] = useState<CartValidationReport | null>(null);
   const [syncOutcomes, setSyncOutcomes] = useState<SyncLineOutcome[]>([]);
@@ -30,9 +37,48 @@ export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey
   const [syncError, setSyncError] = useState<unknown>(null);
   const [checking, setChecking] = useState(false);
   const syncQueue = useRef<Promise<void>>(Promise.resolve());
+  const authOwnerKey =
+    authStatus === 'authenticated' && session
+      ? `customer:${session.accountId}`
+      : authStatus === 'loading'
+        ? 'pending'
+        : 'guest';
+
+  // Guest-to-account conversion gate: `PUT /carts/lines` is a full-replacement
+  // sync, so it must not run while a cart merge for this account is owed or in
+  // flight. Running it early would overwrite the merged server cart with
+  // pre-merge local intent and silently destroy merged content. The gate is
+  // computed synchronously, so it is already closed on the first render of a
+  // sign-in transition before any effect fires.
+  useSyncExternalStore(subscribeGuestMergeState, guestMergeStateVersion, () => 0);
+  const mergeBlocking =
+    authStatus === 'authenticated' && session ? isGuestCartMergeBlocking(session.accountId) : false;
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || authOwnerKey === 'pending') return;
+
+    if (mergeBlocking) {
+      // Server cart ownership is mid-transition; any prior validation was
+      // computed against the pre-merge cart and is not authoritative. Clearing
+      // it keeps checkout honestly blocked until the post-merge sync completes.
+      setServerCart(null);
+      setValidation(null);
+      setSyncOutcomes([]);
+      setStaleDiffs([]);
+      setSyncError(null);
+      setChecking(false);
+      return;
+    }
+
+    if (lines.length === 0) {
+      setServerCart(null);
+      setValidation(null);
+      setSyncOutcomes([]);
+      setStaleDiffs([]);
+      setSyncError(null);
+      setChecking(false);
+      return;
+    }
 
     let cancelled = false;
     const snapshot = lines.map((line) => ({ ...line }));
@@ -70,7 +116,7 @@ export function useServerCartSync(lines: CartLine[], hydrated: boolean, retryKey
     return () => {
       cancelled = true;
     };
-  }, [lines, hydrated, retryKey]);
+  }, [lines, hydrated, retryKey, authOwnerKey, mergeBlocking]);
 
   const unsyncedOutcomes = useMemo(
     () => syncOutcomes.filter((outcome) => outcome.outcome !== 'synced'),

@@ -12,10 +12,10 @@
   ],
   "scripts": {
     "nx": "nx",
-    "dev": "nx run-many -t dev --projects=@spareparts/storefront,@spareparts/admin-panel,@spareparts/tenant-dashboard,@spareparts/api --parallel=4",
+    "dev": "nx run-many -t dev --projects=@spareparts/storefront,@spareparts/admin-panel,@spareparts/merchant-dashboard,@spareparts/api --parallel=4",
     "dev:storefront": "nx dev @spareparts/storefront",
     "dev:admin-panel": "nx dev @spareparts/admin-panel",
-    "dev:tenant-dashboard": "nx dev @spareparts/tenant-dashboard",
+    "dev:tenant-dashboard": "nx dev @spareparts/merchant-dashboard",
     "dev:api": "nx dev @spareparts/api",
     "build": "nx run-many -t build --all",
     "typecheck": "nx run-many -t typecheck --all",
@@ -27,7 +27,10 @@
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
     "prepare": "husky",
-    "check:env-parity": "node tooling/check-environment-parity.mjs"
+    "check:env-parity": "node tooling/check-environment-parity.mjs",
+    "test": "nx run-many -t test --all",
+    "db:provision:test": "node tooling/provision-test-database.mjs",
+    "security:smoke": "node tooling/security-baseline-smoke.mjs"
   },
   "overrides": {
     "nx": {
@@ -36,9 +39,10 @@
       "follow-redirects": "1.16.3",
       "smol-toml": "1.9.1",
       "undici": "7.30.2",
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
     },
     "qs": "6.17.1",
+    "minimatch": "11.0.7",
     "@prisma/config@7.10.1": {
       "effect": "3.22.4"
     },
@@ -57,10 +61,13 @@
     "ajv@^8.0.0": "$ajv",
     "@tootallnate/once": "2.0.0",
     "@nx/devkit": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
     },
     "@nx/react": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.7"
+    },
+    "@nestjs/cli": {
+      "minimatch": "11.0.7"
     }
   },
   "devDependencies": {
@@ -74,6 +81,7 @@
     "@nx/vite": "24.0.6",
     "@nx/vitest": "24.0.6",
     "@nx/web": "24.0.6",
+    "@playwright/test": "1.57.0",
     "@swc-node/register": "~1.11.1",
     "@swc/core": "~1.15.18",
     "@swc/helpers": "~0.5.24",
@@ -90,12 +98,14 @@
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-jsdoc": "65.4.12",
     "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
     "husky": "^9.1.7",
     "jiti": "2.6.1",
     "jsdom": "~29.0.0",
     "lint-staged": "^16.4.0",
-    "minimatch": "11.0.5",
+    "minimatch": "11.0.7",
     "nx": "24.0.6",
+    "pg": "^8.23.1",
     "prettier": "~3.8.1",
     "supertest": "^7.2.2",
     "typescript": "^5.9.3",
@@ -116,6 +126,7 @@
     "@radix-ui/react-select": "^2.2.6",
     "@radix-ui/react-separator": "^1.1.8",
     "@radix-ui/react-slot": "^1.2.4",
+    "@radix-ui/react-tooltip": "^1.4.1",
     "argon2": "^0.44.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

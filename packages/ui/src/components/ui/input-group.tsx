@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@spareparts/ui/lib/utils';
+import { controlTextStyles } from '../../lib/form-styles';
 import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 import { Button } from '@spareparts/ui/components/ui/button';
 import { Input } from '@spareparts/ui/components/ui/input';
@@ -21,7 +22,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<'div'>) {
       className={cn(
         'group/input-group relative flex w-full min-w-0 items-center border border-input transition-all outline-none',
         'in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0',
-        'has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50',
+        'has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-ring',
         'has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive/20',
         'has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col',
         'has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col',
@@ -173,6 +174,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
       className={cn(
         'flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 disabled:bg-transparent',
         dna.base,
+        controlTextStyles,
         className,
       )}
       {...props}
@@ -188,6 +190,7 @@ function InputGroupTextarea({ className, ...props }: React.ComponentProps<'texta
       className={cn(
         'flex-1 resize-none rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 disabled:bg-transparent',
         dna.base,
+        controlTextStyles,
         className,
       )}
       {...props}

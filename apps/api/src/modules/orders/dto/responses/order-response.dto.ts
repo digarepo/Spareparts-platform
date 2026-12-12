@@ -247,6 +247,38 @@ export class OrderResponseDto implements OrderResponseContract {
   timestamps!: {
     createdAt: Date;
     updatedAt: Date;
+    confirmedAt?: Date;
+    shippedAt?: Date;
+    deliveredAt?: Date;
+    completedAt?: Date;
+    cancelledAt?: Date;
+    estimatedShipAt?: Date;
+  };
+
+  @ApiPropertyOptional({
+    description: 'Customer-safe status transition evidence (status and time only, chronological)',
+    type: Array,
+  })
+  @IsOptional()
+  @IsArray({ message: 'Status history must be an array' })
+  statusHistory?: {
+    status: string;
+    changedAt: Date;
+  }[];
+
+  @ApiPropertyOptional({
+    description:
+      'Customer-safe payment coverage projection; answers only whether the financial obligation is covered',
+    type: Object,
+  })
+  @IsOptional()
+  @IsObject({ message: 'Payment coverage must be an object' })
+  paymentCoverage?: {
+    coverageStatus: 'insufficient' | 'partial' | 'complete';
+    amountDueMinor: number;
+    amountCoveredMinor: number;
+    currency: string;
+    evaluatedAt: Date;
   };
 
   @ApiPropertyOptional({

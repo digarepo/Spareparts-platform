@@ -6,21 +6,14 @@ import { resolveTenantId } from '../lib/tenant/tenant-context';
 import { productsQueryOptions, taxonomiesQueryOptions } from '../features/catalog/queries';
 import { HomePage } from '../features/catalog/pages/home-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
+import { canonicalStorefrontUrl, storefrontMetadata } from '../lib/seo';
 
-export function meta(_: Route.MetaArgs) {
-  return [
-    { title: 'Spareparts — Find the right part' },
-    {
-      name: 'description',
-      content: 'Genuine and aftermarket automotive parts from verified sellers.',
-    },
-    { property: 'og:title', content: 'Spareparts' },
-    {
-      property: 'og:description',
-      content: 'Automotive parts marketplace.',
-    },
-    { tagName: 'link', rel: 'canonical', href: '/' },
-  ];
+export function meta({ data }: Route.MetaArgs) {
+  return storefrontMetadata({
+    title: 'Find the right part',
+    description: 'Genuine and aftermarket automotive parts from verified sellers.',
+    canonicalUrl: data?.canonicalUrl ?? canonicalStorefrontUrl('/'),
+  });
 }
 
 /**
@@ -34,7 +27,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     productsQueryOptions(tenantId, { status: 'published', limit: 24 }),
     taxonomiesQueryOptions(tenantId),
   ]);
-  return { dehydratedState };
+  return { dehydratedState, canonicalUrl: canonicalStorefrontUrl('/', request.url) };
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {

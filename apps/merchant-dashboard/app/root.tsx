@@ -1,16 +1,19 @@
-import {
-  isRouteErrorResponse,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
-} from 'react-router';
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
 import type { Route } from './+types/root';
 import './app.css';
-import { ThemeProvider, UIConfigProvider } from '@spareparts/ui';
+import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
+import { Toaster } from '@spareparts/ui/components/ui/sonner';
+import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
+import { MerchantAuthProvider } from './lib/auth';
+import { MerchantQueryProvider } from './lib/query';
+import { MerchantRouteErrorBoundary } from './components/states/merchant-route-error-boundary';
 
+/**
+ * Defines font stylesheet and preconnect links for the admin application document.
+ *
+ * @returns React Router link descriptors for the root document.
+ */
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
   {
@@ -24,18 +27,37 @@ export const links: Route.LinksFunction = () => [
   },
 ];
 
+/**
+ * Provides the HTML document and global client-side providers for the admin SPA.
+ *
+ * @param props - Layout props.
+ * @param props.children - React Router route content rendered inside global providers.
+ * @returns The root HTML document structure.
+ *
+ * @remarks
+ * Stream and theme bootstrap scripts run before hydration so legacy browser support and
+ * color-theme selection do not depend on React first mounting.
+ */
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script src="/web-streams-polyfill.js" />
+        <script src="/streams-activate.js" />
+        <script src="/theme-init.js" />
         <Meta />
         <Links />
       </head>
       <body>
         <UIConfigProvider style="mira">
-          <ThemeProvider defaultTheme="system">{children}</ThemeProvider>
+          <ThemeProvider defaultTheme="system">
+            <MerchantQueryProvider>
+              <MerchantAuthProvider>{children}</MerchantAuthProvider>
+            </MerchantQueryProvider>
+            <Toaster position="bottom-right" />
+          </ThemeProvider>
         </UIConfigProvider>
         <ScrollRestoration />
         <Scripts />
@@ -44,33 +66,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Renders every admin route inside the shared responsive application shell.
+ *
+ * @returns The admin shell containing the current React Router outlet.
+ */
 export default function App() {
   return <Outlet />;
 }
 
+/**
+ * Renders the safe root error state for unhandled admin application failures.
+ *
+ * @param props - React Router error-boundary props.
+ * @param props.error - The unhandled root route or rendering error.
+ * @returns The normalized administrative error state.
+ */
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = 'Oops!';
-  let details = 'An unexpected error occurred.';
-  let stack: string | undefined;
-
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? '404' : 'Error';
-    details =
-      error.status === 404 ? 'The requested page could not be found.' : error.statusText || details;
-  } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
-  }
-
-  return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
-  );
+  return <MerchantRouteErrorBoundary error={error} />;
 }

@@ -51,16 +51,38 @@ describe('Fulfillment and delivery E2E', () => {
   });
 
   async function tenantToken(tenantId: string) {
+    // Permission enforcement requires the token to resolve to a real account
+    // holding the act:fulfillment grant; seed the minimal RBAC chain.
+    const identityId = ulid();
+    const accountId = ulid();
+    await prisma.$executeRaw`INSERT INTO "Identity" (id, email, "createdAt", "updatedAt") VALUES (${identityId}, ${'ff-' + identityId + '@example.com'}, now(), now())`;
+    await prisma.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${accountId}, ${identityId}, 'tenant', ${tenantId}, 'active', now(), now())`;
+    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('tenant_operations', 'tenant', 'Operations Manager', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant') ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${accountId}, 'tenant_operations', ${accountId}, 'fulfillment e2e fixture', now())`;
     return tokens.generateAccessToken({
-      identityId: ulid(),
-      accountId: ulid(),
+      identityId,
+      accountId,
       scope: 'tenant',
       tenantId,
     });
   }
 
   async function platformToken() {
-    return tokens.generateAccessToken({ identityId: ulid(), accountId: ulid(), scope: 'platform' });
+    const platformIdentity = ulid();
+    const platformAccount = ulid();
+    await prisma.$executeRaw`INSERT INTO "Identity" (id, email, "lifecycleStatusCode", "createdAt", "updatedAt") VALUES (${platformIdentity}, ${'platform-observer-' + platformIdentity + '@example.com'}, 'active', now(), now())`;
+    await prisma.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${platformAccount}, ${platformIdentity}, 'platform', null, 'active', now(), now())`;
+    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('view:fulfillment', 'platform', 'view', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('platform_auditor', 'platform', 'Platform Auditor', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'platform_auditor', 'view:fulfillment', 'platform') ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${platformAccount}, 'platform_auditor', ${platformAccount}, 'fulfillment e2e fixture', now())`;
+    return tokens.generateAccessToken({
+      identityId: platformIdentity,
+      accountId: platformAccount,
+      scope: 'platform',
+    });
   }
 
   async function ensureProductStatuses() {

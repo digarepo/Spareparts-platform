@@ -1,9 +1,8 @@
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, NotFoundException } from '@nestjs/common';
 import { InventoryRepository } from '../../repositories/inventory.repository';
 import type { CreateAdjustmentDto } from '../../dto/requests/create-adjustment.dto';
 import type { RequestContext } from '@spareparts/contracts';
 import type { StockAdjustmentResponse } from '@spareparts/contracts';
-import { randomUUID } from 'crypto';
 
 // Domain imports - using clean path aliases
 import {
@@ -39,7 +38,7 @@ export class StockAdjustmentService {
   async adjustStock(
     request: CreateAdjustmentDto,
     context: RequestContext,
-  ): Promise<StockAdjustmentResponse> {
+  ): Promise<StockAdjustmentResponse & { auditEventId: string }> {
     this.logger.log(
       `Processing stock adjustment: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
         `type=${request.adjustment.adjustmentType}, quantity=${request.adjustment.quantity}`,
@@ -47,13 +46,13 @@ export class StockAdjustmentService {
 
     // Step 1: Load current inventory for domain validation
     const inventoryEntity = await this.inventoryRepository.findByTenantAndVariant(
-      request.tenantId,
+      request.tenantId!,
       request.catalogVariantId,
       context,
     );
 
     if (!inventoryEntity) {
-      throw new ConflictException(
+      throw new NotFoundException(
         `Inventory not found for tenant=${request.tenantId}, variant=${request.catalogVariantId}`,
       );
     }
@@ -104,9 +103,8 @@ export class StockAdjustmentService {
     }
 
     // Step 6: ATOMIC DATABASE UPDATE - Update quantities with audit trail in single transaction
-    const movementId = randomUUID(); // CRYPTOGRAPHIC ID
     const updatedInventory = await this.inventoryRepository.updateQuantities(
-      request.tenantId,
+      request.tenantId!,
       request.catalogVariantId,
       {
         onHandQuantity: newQuantities.onHandQuantity,
@@ -121,7 +119,7 @@ export class StockAdjustmentService {
 
     this.logger.log(
       `Stock adjustment completed atomically: tenant=${request.tenantId}, variant=${request.catalogVariantId}, ` +
-        `newOnHand=${updatedInventory.onHandQuantity}, movementId=${movementId}`,
+        `newOnHand=${updatedInventory.onHandQuantity}, movementId=${updatedInventory.stockMovementId}`,
     );
 
     // Step 7: Map to response contract
@@ -136,12 +134,12 @@ export class StockAdjustmentService {
           updatedInventory.reservedQuantity -
           updatedInventory.allocatedQuantity,
       },
-      movementId: movementId,
+      movementId: updatedInventory.stockMovementId!,
       adjustedAt: new Date(),
       warnings: validationResult.warnings,
     };
 
-    return response;
+    return { ...response, auditEventId: updatedInventory.auditEventId };
   }
 
   /**
@@ -158,7 +156,7 @@ export class StockAdjustmentService {
 
     // Load current state
     const currentInventory = await this.inventoryRepository.findByTenantAndVariant(
-      request.tenantId,
+      request.tenantId!,
       request.catalogVariantId,
       context,
     );

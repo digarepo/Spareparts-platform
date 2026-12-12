@@ -23,9 +23,29 @@ import type { ProductSlug, ProductStatus } from './product-state.schema';
  */
 export const ProductCreateRequestSchema = z.object({
   name: z.string().min(1).max(255),
-  slug: ProductSlugSchema,
+  slug: ProductSlugSchema.optional(),
   description: z.string().max(2000).optional(),
   status: ProductStatusSchema.default('draft'),
+  /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
+  reason: z.string().trim().min(10).max(500).optional(),
+  /** Optional initial sellable configuration created atomically with the product. */
+  initialVariant: z
+    .object({
+      sku: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .regex(
+          /^[A-Za-z0-9][A-Za-z0-9._-]*$/,
+          'SKU must be alphanumeric with dashes, dots, or underscores',
+        ),
+      name: z.string().trim().min(1).max(255),
+      description: z.string().max(1000).optional(),
+      price: z.number().nonnegative().nullable().optional(),
+      quantity: z.number().int().nonnegative().nullable().optional(),
+    })
+    .optional(),
 });
 export type ProductCreateRequest = z.infer<typeof ProductCreateRequestSchema>;
 
@@ -47,5 +67,7 @@ export const ProductUpdateRequestSchema = z.object({
   slug: ProductSlugSchema.optional(),
   description: z.string().max(2000).optional(),
   status: ProductStatusSchema.optional(),
+  /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
+  reason: z.string().trim().min(10).max(500).optional(),
 });
 export type ProductUpdateRequest = z.infer<typeof ProductUpdateRequestSchema>;

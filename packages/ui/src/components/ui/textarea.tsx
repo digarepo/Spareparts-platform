@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '@spareparts/ui/lib/utils';
+import { controlTextStyles, placeholderStyles } from '../../lib/form-styles';
 import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<'textarea'>>(
@@ -17,9 +18,11 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<'tex
 
           'field-sizing-content',
 
-          'border border-input placeholder:text-muted-foreground dark:bg-input/30',
+          'border border-input dark:bg-input/30',
+          controlTextStyles,
+          placeholderStyles,
 
-          'focus-visible:border-ring focus-visible:ring-ring/50',
+          'focus-visible:border-ring focus-visible:ring-ring',
           'disabled:cursor-not-allowed disabled:opacity-50',
 
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20',

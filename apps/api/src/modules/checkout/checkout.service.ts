@@ -10,6 +10,8 @@ import { CartRepository } from '../orders/repositories/cart.repository';
 import { CreateOrderCommand } from '../orders/dto/commands/create-order.command';
 import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
+import { MailService } from '../../mail/mail.service';
+import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 /**
  * Checkout service with idempotent cart-to-order conversion.
@@ -35,6 +37,8 @@ export class CheckoutService {
     private readonly orderService: OrderService,
     private readonly cartRepository: CartRepository,
     private readonly idempotencyService: IdempotencyService,
+    private readonly mailService: MailService,
+    private readonly metrics: MetricsHooks,
   ) {}
 
   /**
@@ -168,6 +172,33 @@ export class CheckoutService {
         });
       }
 
+      const contactEmail = checkoutData.metadata?.['contactEmail'];
+      if (typeof contactEmail === 'string' && contactEmail.includes('@')) {
+        await this.mailService.send({
+          template: 'order_confirmation',
+          correlationId: order.id,
+          message: {
+            to: contactEmail,
+            subject: `Order ${order.id} received`,
+            text: [
+              'Your order has been received.',
+              '',
+              `Order reference: ${order.id}`,
+              `Total: ETB ${order.totals.totalAmount}`,
+              '',
+              'The seller will confirm availability and arrange delivery. Payment failure does not cancel this order.',
+            ].join('\n'),
+          },
+        });
+      }
+
+      safeObserve('order_creation_metrics', () => {
+        this.metrics.incrementCounter('order_creation_total', {
+          route_class: 'checkout',
+          result: 'success',
+        });
+      });
+
       this.logger.log(`Successfully processed checkout for cart: ${cartId}`, {
         orderId: order.id,
         customerId,
@@ -178,6 +209,13 @@ export class CheckoutService {
       return order;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+
+      safeObserve('order_creation_metrics', () => {
+        this.metrics.incrementCounter('order_creation_total', {
+          route_class: 'checkout',
+          result: 'failure',
+        });
+      });
 
       // Save failure result for idempotency
       if (operationKey) {

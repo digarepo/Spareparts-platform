@@ -9,6 +9,7 @@ import {
 import type {
   RequestContext,
   ProductResponse,
+  CatalogProductDetail,
   ProductListResponse,
   TaxonomyResponse,
   TaxonomyListResponse,
@@ -60,6 +61,7 @@ interface TaxonomyEntity {
 }
 
 import { CatalogRepository } from './catalog.repository';
+import { TenantMediaService } from '../modules/tenant-catalog/media/tenant-media.service';
 import {
   applyCatalogFilters,
   validateCatalogFilters,
@@ -80,7 +82,10 @@ import { canPublishProduct } from '../../../../domains/catalog/functions/publica
 export class CatalogService {
   private readonly logger = new Logger(CatalogService.name);
 
-  constructor(private readonly catalogRepository: CatalogRepository) {}
+  constructor(
+    private readonly catalogRepository: CatalogRepository,
+    private readonly mediaService?: TenantMediaService,
+  ) {}
 
   /**
    * Validates that tenant context is available and returns the tenant ID.
@@ -117,28 +122,47 @@ export class CatalogService {
   ): Promise<ProductResponse> {
     this.logger.debug(`Creating product: ${request.slug} for tenant: ${ctx.tenantId!}`);
 
-    // Validate slug uniqueness within tenant
     const tenantId = this.requireTenantId(ctx);
-    const existingProduct = await this.catalogRepository.findBySlug(request.slug, tenantId);
-    if (existingProduct) {
-      throw new ConflictException(`Product with slug '${request.slug}' already exists in tenant`);
+
+    // Preserve an explicit merchant slug when supplied; otherwise derive a
+    // stable URL-safe slug server-side. The suffix loop is a precheck only:
+    // database uniqueness remains the final authority under concurrency.
+    const requestedSlug = request.slug?.trim();
+    const baseSlug = requestedSlug || generateProductSlug(request.name);
+    let slug = baseSlug;
+    for (let suffix = 2; await this.catalogRepository.findBySlug(slug, tenantId); suffix += 1) {
+      if (requestedSlug) {
+        throw new ConflictException(
+          `Product with slug '${requestedSlug}' already exists in tenant`,
+        );
+      }
+      slug = `${baseSlug}-${suffix}`.slice(0, 100);
     }
 
-    // Generate and validate slug if not provided
-    const slug = generateProductSlug(request.name);
+    if (request.initialVariant) {
+      const existingSku = await this.catalogRepository.findBySku(
+        request.initialVariant.sku,
+        tenantId,
+      );
+      if (existingSku) {
+        throw new ConflictException(
+          `Variant with SKU '${request.initialVariant.sku}' already exists in tenant`,
+        );
+      }
+    }
 
     const productData = {
       ...request,
-      slug: slug,
+      slug,
       status: request.status || 'draft',
-      tenantId: tenantId,
+      tenantId,
     };
 
     const product = await this.catalogRepository.create(productData, ctx);
 
     this.logger.debug(`Product created: ${product.id} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(product);
+    return this.attachAuditReference(this.mapToProductDetail(product, []), product);
   }
 
   /**
@@ -188,7 +212,13 @@ export class CatalogService {
 
     this.logger.debug(`Product updated: ${productId} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(productId, tenantId)
+      : [];
+    return this.attachAuditReference(
+      this.mapToProductDetail(updatedProduct, media),
+      updatedProduct,
+    );
   }
 
   /**
@@ -218,6 +248,7 @@ export class CatalogService {
       status?: string;
       taxonomyId?: string;
       search?: string;
+      ids?: string | string[];
     };
     const normalized: CatalogListQuery = {
       pagination: {
@@ -225,10 +256,11 @@ export class CatalogService {
         limit: Number(q.pagination?.limit ?? q.limit ?? 20) || 20,
       },
       filter: {
-        status: (q.filter?.status ?? q.status ?? 'published') as CatalogFilterCriteria['status'],
+        status: (q.filter?.status ?? q.status) as CatalogFilterCriteria['status'],
         taxonomyId: (q.filter?.taxonomyId ??
           q.taxonomyId) as CatalogListQuery['filter']['taxonomyId'],
         search: q.filter?.search ?? q.search,
+        ids: normalizeProductIdsFilter(q.filter?.ids ?? q.ids),
       },
     };
 
@@ -243,12 +275,37 @@ export class CatalogService {
       filterCriteria.status = 'published';
     }
 
+    // Keep bounded public reads sequential: each read establishes its own
+    // short-lived ALS context, and concurrent context creation can otherwise
+    // lose the lazy Prisma execution boundary.
     const products = await this.catalogRepository.list(filterCriteria, ctx);
+    const total = await this.catalogRepository.count(filterCriteria, ctx);
 
     this.logger.debug(`Found ${products.length} products for tenant: ${ctx.tenantId!}`);
 
+    const limit = filterCriteria.pagination.limit;
+    const mediaByProduct = await this.loadMediaByProduct(
+      products.map((product: ProductEntity) => product.id),
+    );
     return {
-      products: products.map(this.mapToProductResponse),
+      products: products.map((product: ProductEntity & { variants?: unknown[] }) => ({
+        ...this.mapToProductResponse(product),
+        variants: (product.variants ?? []).map((variant) =>
+          this.mapToVariantResponse(
+            variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+            this.projectVariantImages(
+              mediaByProduct.get(product.id),
+              (variant as { id: string }).id,
+            ),
+          ),
+        ),
+      })),
+      pagination: {
+        page: Math.floor(filterCriteria.pagination.offset / limit),
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
     };
   }
 
@@ -296,7 +353,13 @@ export class CatalogService {
 
     this.logger.debug(`Product published: ${productId} for tenant: ${ctx.tenantId!}`);
 
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(productId, ctx.tenantId!)
+      : [];
+    return this.attachAuditReference(
+      this.mapToProductDetail(updatedProduct, media),
+      updatedProduct,
+    );
   }
 
   /**
@@ -320,7 +383,50 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    return this.mapToProductResponse(product);
+    // Media belongs to the product's own tenant regardless of who reads it;
+    // public serving uses the capability-key posture, so scoping the load by
+    // the product tenant keeps marketplace visitors' reads truthful.
+    const media = this.mediaService
+      ? ctx.tenantId
+        ? await this.mediaService.listForProduct(product.id, product.tenantId)
+        : await this.mediaService.listPublicForProduct(product.id)
+      : [];
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const detail = this.mapToProductDetail(product, media);
+    detail.variants = detail.variants.map((variant) => ({
+      ...variant,
+      ...(this.projectVariantImages(mediaByProduct.get(product.id), variant.id)
+        ? { images: this.projectVariantImages(mediaByProduct.get(product.id), variant.id) }
+        : {}),
+    }));
+    return detail;
+  }
+
+  private attachAuditReference(
+    detail: CatalogProductDetail,
+    entity: { auditReference?: string } | null | undefined,
+  ): CatalogProductDetail {
+    if (!entity?.auditReference) {
+      throw new Error('Catalog mutation completed without an audit reference');
+    }
+    return { ...detail, auditReference: entity.auditReference } as CatalogProductDetail;
+  }
+
+  /**
+   * Maps a product entity with its relations to the canonical detail contract.
+   */
+  private mapToProductDetail(
+    product: ProductEntity & { variants?: unknown[] },
+    media: CatalogProductDetail['media'],
+  ): CatalogProductDetail {
+    return {
+      ...this.mapToProductResponse(product),
+      publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
+      variants: (product.variants ?? []).map((variant) =>
+        this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+      ),
+      media,
+    };
   }
 
   /**
@@ -402,9 +508,10 @@ export class CatalogService {
       name: product.name,
       slug: product.slug,
       status: product.status,
+      publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
       description: product.description,
       tags: product.tags || [],
-      taxonomyIds: product.taxonomyIds || [],
+      taxonomyIds: deriveTaxonomyIds(product),
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };
@@ -417,15 +524,50 @@ export class CatalogService {
    * Demo prices/stock are surfaced from `attributes.price`/`attributes.stock`
    * until the dedicated pricing domain lands.
    */
-  private mapToVariantResponse(variant: {
-    id: string;
-    productId: string;
-    sku: string;
-    name: string;
-    attributes?: Record<string, unknown> | null;
-    price?: unknown;
-    quantity?: unknown;
-  }): VariantListResponse['data'][number] {
+
+  /** Batch-loads active image media for a page of products, grouped by product. */
+  private async loadMediaByProduct(
+    productIds: string[],
+  ): Promise<
+    Map<string, { variantId: string | null; position: number; url: string; alt: string }[]>
+  > {
+    if (!this.mediaService) return new Map();
+    return this.mediaService.listActiveImagesForProducts(productIds);
+  }
+
+  /**
+   * Projects product media onto a variant per the catalog contract: media
+   * rows without a variant apply to every variant of the product, while
+   * variant-specific rows apply only to their variant.
+   */
+  private projectVariantImages(
+    images: { variantId: string | null; position: number; url: string; alt: string }[] | undefined,
+    variantId: string,
+  ) {
+    if (!images || images.length === 0) return undefined;
+    const applicable = images.filter(
+      (entry) => entry.variantId === null || entry.variantId === variantId,
+    );
+    if (applicable.length === 0) return undefined;
+    return applicable.map((entry) => ({
+      url: entry.url,
+      alt: entry.alt,
+      sortOrder: entry.position,
+    }));
+  }
+
+  private mapToVariantResponse(
+    variant: {
+      id: string;
+      productId: string;
+      sku: string;
+      name: string;
+      attributes?: Record<string, unknown> | null;
+      price?: unknown;
+      quantity?: unknown;
+    },
+    images?: { url: string; alt: string; sortOrder: number }[],
+  ): VariantListResponse['data'][number] {
     const attrs = (variant.attributes ?? {}) as Record<string, string>;
     const attrPrice = attrs['price'];
     const attrStock = attrs['stock'];
@@ -439,6 +581,7 @@ export class CatalogService {
       attributes: attrs,
       price: num(variant.price) ?? num(attrPrice),
       quantity: num(variant.quantity) ?? num(attrStock),
+      ...(images ? { images } : {}),
     };
   }
 
@@ -486,7 +629,10 @@ export class CatalogService {
 
     // Return updated product with variants
     const updatedProduct = await this.catalogRepository.findById(request.productId, ctx.tenantId!);
-    return this.mapToProductResponse(updatedProduct);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(request.productId, ctx.tenantId!)
+      : [];
+    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), variant);
   }
 
   /**
@@ -526,13 +672,16 @@ export class CatalogService {
       }
     }
 
-    await this.catalogRepository.updateVariant(variantId, request, ctx);
+    const updatedVariant = await this.catalogRepository.updateVariant(variantId, request, ctx);
 
     this.logger.debug(`Variant updated: ${variantId} in tenant: ${ctx.tenantId!}`);
 
     // Return updated product with variants
     const product = await this.catalogRepository.findById(existingVariant.productId, ctx.tenantId!);
-    return this.mapToProductResponse(product);
+    const media = this.mediaService
+      ? await this.mediaService.listForProduct(existingVariant.productId, ctx.tenantId!)
+      : [];
+    return this.attachAuditReference(this.mapToProductDetail(product, media), updatedVariant);
   }
 
   /**
@@ -584,7 +733,13 @@ export class CatalogService {
       throw new NotFoundException(`Product with ID '${productId}' not found`);
     }
 
-    const variants = (product.variants ?? []).map(this.mapToVariantResponse);
+    const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const variants = (product.variants ?? []).map((variant: unknown) =>
+      this.mapToVariantResponse(
+        variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+        this.projectVariantImages(mediaByProduct.get(product.id), (variant as { id: string }).id),
+      ),
+    );
 
     this.logger.debug(
       `Listed ${variants.length} variants for product: ${productId} in tenant: ${ctx.tenantId ?? 'public'}`,
@@ -809,7 +964,13 @@ export class CatalogService {
     this.logger.debug(`Listed ${taxonomies.length} taxonomies for tenant: ${ctx.tenantId!}`);
 
     return {
-      taxonomies,
+      taxonomies: taxonomies.map((taxonomy: TaxonomyEntity) => ({
+        id: taxonomy.id,
+        parentId: taxonomy.parentId,
+        label: taxonomy.label,
+        metadata: taxonomy.metadata || {},
+        isPlatformOwned: taxonomy.isPlatformOwned === true,
+      })),
       total: taxonomies.length,
     };
   }
@@ -868,12 +1029,13 @@ export class CatalogService {
       {
         productId,
         taxonomyId: request.taxonomyId,
+        reason: request.reason,
       },
       ctx,
     );
 
     this.logger.debug(
-      `Classification assignment created: ${assignment.id} in tenant: ${ctx.tenantId!}`,
+      `Classification assignment created: ${productId}/${request.taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
 
     return assignment;
@@ -897,7 +1059,8 @@ export class CatalogService {
     productId: string,
     taxonomyId: string,
     ctx: RequestContext,
-  ): Promise<void> {
+    reason?: string,
+  ): Promise<string> {
     this.logger.debug(
       `Unassigning product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
@@ -916,11 +1079,17 @@ export class CatalogService {
       );
     }
 
-    await this.catalogRepository.deleteClassificationAssignment(productId, taxonomyId, ctx);
+    const auditReference = await this.catalogRepository.deleteClassificationAssignment(
+      productId,
+      taxonomyId,
+      ctx,
+      reason,
+    );
 
     this.logger.debug(
       `Classification assignment removed: product ${productId} from taxonomy ${taxonomyId} in tenant: ${ctx.tenantId!}`,
     );
+    return auditReference;
   }
 
   /**
@@ -959,7 +1128,13 @@ export class CatalogService {
     );
 
     return {
-      assignments,
+      assignments: assignments.map((assignment: any) => ({
+        productId: assignment.productId,
+        taxonomyId: assignment.taxonomyId,
+        tenantId: assignment.tenantId,
+        assignedAt: assignment.createdAt.toISOString(),
+        assignedBy: null,
+      })),
       total: assignments.length,
     };
   }
@@ -1158,4 +1333,47 @@ export class CatalogService {
 
     this.logger.debug(`Variant hard deleted: ${variantId} in tenant: ${ctx.tenantId!}`);
   }
+}
+
+/**
+ * Normalizes the flat HTTP `ids` batch filter into a bounded deduplicated list.
+ *
+ * @remarks
+ * Accepts comma-separated single params or repeated params, drops empty
+ * segments, and caps the result at 50 entries — over-long identity segments
+ * are rejected by the caller-visible bound rather than silently truncated.
+ */
+function normalizeProductIdsFilter(raw: string | string[] | undefined): string[] | undefined {
+  if (!raw) return undefined;
+  const parts = (Array.isArray(raw) ? raw : [raw])
+    .flatMap((entry) => entry.split(','))
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (parts.length === 0) return undefined;
+  for (const part of parts) {
+    if (part.length > 64) throw new BadRequestException('Product id filter entries are too long');
+  }
+  const deduped = [...new Set(parts)];
+  if (deduped.length > 50) {
+    throw new BadRequestException('At most 50 product ids are allowed per lookup');
+  }
+  return deduped;
+}
+
+/**
+ * Derives taxonomy assignments from the included join relation.
+ *
+ * @remarks The Product model carries no scalar taxonomyIds column; the
+ * assignments live in the ProductTaxonomy join rows included by the read
+ * queries. Falls back to a pre-projected taxonomyIds field when a caller
+ * already shaped one.
+ */
+function deriveTaxonomyIds(product: {
+  taxonomyIds?: string[];
+  taxonomy?: Array<{ taxonomyId: string }>;
+}): string[] {
+  if (Array.isArray(product.taxonomy)) {
+    return product.taxonomy.map((entry) => entry.taxonomyId);
+  }
+  return product.taxonomyIds ?? [];
 }

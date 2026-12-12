@@ -26,12 +26,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<Request>();
 
-    const correlationIdHeader = req.header('x-correlation-id');
-    if (correlationIdHeader) {
-      res.setHeader('x-correlation-id', correlationIdHeader);
+    // The middleware-generated correlation ID lives on the request context;
+    // the header alone misses IDs generated for clients that sent none.
+    const contextCorrelation = (req as Request & { context?: { correlationId?: unknown } }).context
+      ?.correlationId;
+    const correlationId =
+      typeof contextCorrelation === 'string' && contextCorrelation.length > 0
+        ? contextCorrelation
+        : req.header('x-correlation-id');
+    if (correlationId) {
+      res.setHeader('x-correlation-id', correlationId);
     }
 
     const { status, apiError } = this.mapException(exception);
+    if (correlationId) {
+      apiError.correlationId = correlationId;
+    }
 
     res.status(status).json({ ok: false as const, error: apiError });
   }
@@ -66,6 +76,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
         status,
         apiError: {
           code: this.mapStatusToCode(status),
+          // Authored HttpException messages are deliberate client-facing
+          // reasons at every status (e.g. ServiceUnavailableException);
+          // unclassified faults below are masked instead (SEC13-021).
           message: exception.message || 'Request failed',
         },
       };
@@ -100,12 +113,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
 
-    const message = exception instanceof Error ? exception.message : 'Internal error';
+    // Unhandled faults never surface their internal message to clients.
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       apiError: {
         code: 'INTERNAL',
-        message,
+        message: 'Internal server error',
       },
     };
   }

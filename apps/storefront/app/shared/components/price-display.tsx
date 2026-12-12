@@ -1,5 +1,5 @@
 import { formatMoney } from '../../lib/format';
-import { cn } from '@spareparts/ui';
+import { cn } from '@spareparts/ui/lib/utils';
 
 /**
  * Consistent price rendering (Domain J display convention).
@@ -22,7 +22,7 @@ export function PriceDisplay({
   return (
     <span
       className={cn(
-        'font-semibold tabular-nums',
+        'font-semibold whitespace-nowrap tabular-nums',
         muted && 'font-normal text-muted-foreground',
         strikethrough && 'text-muted-foreground line-through',
         className,

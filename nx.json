@@ -27,7 +27,7 @@
       "dependsOn": ["^migrate:deploy"]
     },
     "test": {
-      "dependsOn": ["^test", "generate"]
+      "dependsOn": ["^build", "^test", "generate"]
     }
   },
   "plugins": [

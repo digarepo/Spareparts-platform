@@ -2,6 +2,11 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { generateULID } from '@spareparts/contracts';
 import { Decimal } from 'decimal.js';
+import {
+  CART_LIFETIME_DAYS,
+  CART_MAX_LINE_QUANTITY,
+  CART_MAX_LINES,
+} from '../../policy/operational-policies';
 
 /**
  * Server cart service for the storefront.
@@ -23,8 +28,8 @@ import { Decimal } from 'decimal.js';
 export class CartsService {
   private readonly logger = new Logger(CartsService.name);
 
-  private static readonly CART_TTL_DAYS = 30;
-  private static readonly MAX_QUANTITY = 999;
+  private static readonly CART_TTL_DAYS = CART_LIFETIME_DAYS;
+  private static readonly MAX_QUANTITY = CART_MAX_LINE_QUANTITY;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -67,6 +72,13 @@ export class CartsService {
       throw new BadRequestException('lines must be an array');
     }
 
+    // Resource bound (SEC13-041): the submitted set replaces the whole cart,
+    // so capping the request caps the cart itself. Explicit rejection, no
+    // partial application.
+    if (lines.length > CART_MAX_LINES) {
+      throw new BadRequestException(`cart supports at most ${CART_MAX_LINES} lines`);
+    }
+
     // Normalize: merge duplicate variants, validate quantities.
     const merged = new Map<string, number>();
     const outcomes: SyncLineOutcome[] = [];
@@ -89,7 +101,7 @@ export class CartsService {
     const variantIds = [...merged.keys()];
     const variants = variantIds.length
       ? await this.prisma.db.variant.findMany({
-          where: { id: { in: variantIds } },
+          where: { id: { in: variantIds }, deletedAt: null },
           include: { product: true },
         })
       : [];
@@ -219,7 +231,7 @@ export class CartsService {
     for (const cart of carts) {
       for (const item of cart.items) {
         const variant = await this.prisma.db.variant.findFirst({
-          where: { id: item.catalogVariantId },
+          where: { id: item.catalogVariantId, deletedAt: null },
           include: { product: true },
         });
 

@@ -1,3 +1,4 @@
+import { ObservabilityModule } from '../../infrastructure/observability.module';
 import { Module } from '@nestjs/common';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
@@ -9,6 +10,7 @@ import { OrdersModule } from '../orders/orders.module';
 import { CartsModule } from '../carts/carts.module';
 import { AuthModule } from '../../auth/auth.module';
 import { RedisModule } from '../../redis/redis.module';
+import { MailModule } from '../../mail/mail.module';
 
 /**
  * Checkout module with comprehensive cart-to-order conversion capabilities.
@@ -27,7 +29,15 @@ import { RedisModule } from '../../redis/redis.module';
  * - Production-grade error handling
  */
 @Module({
-  imports: [PrismaModule, OrdersModule, CartsModule, AuthModule, RedisModule],
+  imports: [
+    ObservabilityModule,
+    PrismaModule,
+    OrdersModule,
+    CartsModule,
+    AuthModule,
+    RedisModule,
+    MailModule,
+  ],
   controllers: [CheckoutController],
   providers: [CheckoutService, CheckoutGuard, CartRepository, IdempotencyService],
   exports: [CheckoutService, CheckoutGuard],

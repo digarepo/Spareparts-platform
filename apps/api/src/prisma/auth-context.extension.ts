@@ -114,6 +114,19 @@ const PRE_AUTH_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> =
   // findFirst/findMany would permit arbitrary `where` enumeration.
   Identity: ['findUnique'],
   AuthEvent: ['create'],
+  // MFA challenge completion: the identity comes from a verified signed
+  // ticket, so lookups are keyed by the unique identityId, not arbitrary
+  // caller input. findMany on recovery codes is bounded to that identity.
+  MfaEnrollment: ['findUnique', 'update'],
+  MfaRecoveryCode: ['findMany', 'update'],
+  // Staff invitation acceptance: the token row is resolved by its unique
+  // SHA-256 hash (the bearer secret itself), then consumed via update.
+  // Credential creation is bounded to the verified token's identityId.
+  StaffInvitationToken: ['findUnique', 'update'],
+  PasswordResetToken: ['create', 'findUnique', 'update', 'updateMany'],
+  NotificationEvent: ['create'],
+  PasswordCredential: ['create', 'findUnique', 'update'],
+  PasswordHistory: ['create', 'findMany'],
   // Raw operations are NOT a general escape hatch: they are only permitted
   // when the statement exclusively invokes whitelisted bootstrap functions
   // (see isPreAuthRawAllowed).
@@ -130,9 +143,13 @@ const PRE_AUTH_ALLOWED_FUNCTIONS = new Set([
   'session_matches_account',
   'has_active_successor_session',
   'bootstrap_register_customer',
+  'bootstrap_register_tenant',
   'insert_auth_session',
   'revoke_auth_sessions',
   'revoke_sessions_by_token_family',
+  'revoke_sessions_by_reset_token',
+  'issue_email_verification_token',
+  'consume_email_verification_token',
   'create_guest_session',
   'resolve_guest_session',
 ]);
@@ -218,10 +235,22 @@ function isPreAuthOperationAllowed(
  * Reads only — no writes, no raw SQL, no IAM models.
  */
 const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
-  Product: ['findUnique', 'findFirst', 'findMany'],
+  Product: ['findUnique', 'findFirst', 'findMany', 'count'],
   Variant: ['findUnique', 'findFirst', 'findMany'],
   Taxonomy: ['findUnique', 'findFirst', 'findMany'],
   ProductTaxonomy: ['findUnique', 'findFirst', 'findMany'],
+  // Active media assets are public-read capability objects (Domain G2 §4.4).
+  MediaAsset: ['findUnique', 'findFirst', 'findMany'],
+  ProductMedia: ['findUnique', 'findFirst', 'findMany'],
+  // Storefront merchant profiles project active tenants only; row visibility
+  // is enforced by the tenant_public_read_active RLS policy and column
+  // selection stays bounded at the service layer.
+  Tenant: ['findUnique', 'findFirst'],
+  // Domain AO: shared vehicle reference definitions are readable by every
+  // actor, and fitment edges mirror the catalog visibility posture through
+  // the fitment_edges_published_select RLS policy (published products only).
+  Vehicle: ['findUnique', 'findFirst', 'findMany', 'count'],
+  FitmentEdge: ['findUnique', 'findFirst', 'findMany', 'count'],
 };
 
 function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
@@ -499,7 +528,7 @@ export const withAuthContext = (client: PrismaClient) => {
  * @returns true if model is a system model
  */
 function isSystemModel(model?: string): boolean {
-  const systemModels = ['AuthEvent', 'Tenant', 'Migration', 'authEvent', 'tenant', 'migration'];
+  const systemModels = ['AuthEvent', 'Migration', 'authEvent', 'migration'];
   return systemModels.includes(model || '');
 }
 
@@ -613,8 +642,12 @@ function shouldSetRlsContext(model?: string, operation?: string): boolean {
     return rlsContextCache.get(cacheKey)!;
   }
 
-  // Skip RLS for system-level operations
-  const systemModels = ['AuthEvent', 'Tenant'];
+  // Skip RLS for system-level operations.
+  // AuthEvent stays exempt: it is append-only forensic evidence written
+  // inside flows that predate a resolved identity. Tenant is NOT exempt:
+  // since RLS-84 the table is force-protected and every query must carry
+  // a resolved actor context, failing closed at the database otherwise.
+  const systemModels = ['AuthEvent'];
   const systemOperations = ['count', 'groupBy', 'aggregate', 'raw', 'queryRaw', 'executeRaw'];
 
   let shouldSet = true;
@@ -803,9 +836,11 @@ export class AuthContextManager {
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
             } else {
               const tenantId = context.tenantId ?? '';
+              const customerId = context.scope === 'customer' ? context.accountId : '';
               await txClient.$executeRaw`SELECT set_config('app.actor_kind', ${context.scope}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
               await txClient.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
+              await txClient.$executeRaw`SELECT set_config('app.current_customer_id', ${customerId}, true)`;
             }
           });
           return operation(tx);

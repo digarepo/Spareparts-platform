@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { Button } from '@spareparts/ui';
+import { Button } from '@spareparts/ui/components/ui/button';
 import { formatMoney } from '../../../lib/format';
 import { ROUTES } from '../../../shell/nav';
 
@@ -15,30 +15,50 @@ import { ROUTES } from '../../../shell/nav';
  */
 export function CartSummary({
   subtotal,
+  itemCount,
+  sellerCount,
   checking,
   hasStaleDiffs,
 }: {
   subtotal: number;
+  itemCount?: number;
+  sellerCount?: number;
   checking: boolean;
   hasStaleDiffs: boolean;
 }) {
+  const blocked = hasStaleDiffs || checking;
+
   return (
-    <div className="flex items-center justify-between rounded-lg border border-border bg-card p-4">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
       <div>
-        <p className="text-sm text-muted-foreground">Cart subtotal</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Cart subtotal</p>
+          {itemCount !== undefined && sellerCount !== undefined && (
+            <p className="text-xs text-muted-foreground">
+              {itemCount} {itemCount === 1 ? 'item' : 'items'} · {sellerCount}{' '}
+              {sellerCount === 1 ? 'seller' : 'sellers'}
+            </p>
+          )}
+        </div>
         <p className="text-lg font-semibold tabular-nums text-foreground">
           {formatMoney(subtotal)}
         </p>
         <p className="text-xs text-muted-foreground">
-          Taxes and delivery are confirmed at checkout.
+          Taxes and delivery are calculated before you place the order.
         </p>
       </div>
-      <div className="flex flex-col items-end gap-1">
-        <Button asChild disabled={hasStaleDiffs || checking}>
-          <Link to={ROUTES.checkout}>{checking ? 'Checking prices…' : 'Proceed to checkout'}</Link>
-        </Button>
+      <div className="flex flex-col gap-2">
+        {blocked ? (
+          <Button type="button" disabled className="min-h-11 w-full text-sm sm:min-h-10">
+            {checking ? 'Checking prices...' : 'Proceed to checkout'}
+          </Button>
+        ) : (
+          <Button asChild className="min-h-11 w-full text-sm sm:min-h-10">
+            <Link to={ROUTES.checkout}>Proceed to checkout</Link>
+          </Button>
+        )}
         {hasStaleDiffs && (
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Review the changes above before checking out.
           </p>
         )}

@@ -32,6 +32,16 @@
       "require": "./dist/checkout/index.js",
       "default": "./dist/checkout/index.js"
     },
+    "./customer": {
+      "types": "./dist/customer/index.d.ts",
+      "require": "./dist/customer/index.js",
+      "default": "./dist/customer/index.js"
+    },
+    "./fitment": {
+      "types": "./dist/fitment/index.d.ts",
+      "require": "./dist/fitment/index.js",
+      "default": "./dist/fitment/index.js"
+    },
     "./iam": {
       "types": "./dist/iam/index.d.ts",
       "require": "./dist/iam/index.js",
@@ -57,6 +67,11 @@
       "types": "./dist/search/index.d.ts",
       "require": "./dist/search/index.js",
       "default": "./dist/search/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "require": "./dist/admin/index.js",
+      "default": "./dist/admin/index.js"
     }
   }
 }
