@@ -132,6 +132,13 @@ for img in "$API_IMAGE" "$STOREFRONT_IMAGE" "$MERCHANT_IMAGE" "$ADMIN_IMAGE"; do
 done
 # Every line must print linux/amd64 and the same SHA tag. Anything else is
 # a stop condition — mixed or wrong-architecture images are not deployable.
+
+# Provisioning-artifact proof — the API image is the migration/RLS/seed-role
+# runner; every file the provisioning chain needs must be inside it:
+docker run --rm --entrypoint sh "$API_IMAGE" -c \
+  'ls /app/packages/db/ops/runtime-login-role.sql /app/packages/db/ops/reference-data.sql /app/packages/db/ops/platform-staff-roles.sql /app/packages/db/ops/tenant-staff-roles.sql /app/packages/db/prisma/schema.prisma >/dev/null && echo PROVISIONING-ARTIFACTS-OK && ls /app/packages/db/rls/[0-9]*.sql | wc -l'
+# expect PROVISIONING-ARTIFACTS-OK and 55 — a missing file means the image
+# was built from a stale revision and cannot provision the database.
 ```
 
 ## Phase 2 — database initialization
@@ -237,7 +244,18 @@ curl -fsS https://api.diga.lan/health/ready    # expect {"ok":true,...}
 curl -fsSI https://shop.diga.lan/              # expect 200/304 HTML
 curl -fsSI https://merchant.diga.lan/          # expect 200, index.html (SPA fallback)
 curl -fsSI https://admin.diga.lan/             # expect 200, index.html
-# Or automated once tooling is copied: node deploy-smoke.mjs --api ... (see file)
+# Automated smoke tooling — copy and run. NOTE: Node uses its own bundled
+# CA store, NOT the system trust store — the Caddy internal CA must be
+# passed explicitly even after system-wide trust is configured:
+scp tooling/deploy-smoke.mjs diga:/opt/marketplace/
+# diga itself also needs the hostnames resolved to loopback for this — the
+# Phase 4 /etc/hosts entries are per-client; on diga use:
+#   echo '127.0.0.1 api.diga.lan shop.diga.lan merchant.diga.lan admin.diga.lan' | sudo tee -a /etc/hosts
+# on diga, after copying the root cert out of the caddy volume:
+sudo cat /var/lib/docker/volumes/deploy_caddy_data/_data/pki/authorities/local/root.crt > /opt/marketplace/diga-root.crt
+NODE_EXTRA_CA_CERTS=/opt/marketplace/diga-root.crt node /opt/marketplace/deploy-smoke.mjs \
+  --api https://api.diga.lan --storefront https://shop.diga.lan \
+  --merchant https://merchant.diga.lan --admin https://admin.diga.lan
 
 # Port isolation proof — from a client, these must all FAIL to connect:
 timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/5432' && echo "FAIL: db exposed" || echo "db isolated: OK"
