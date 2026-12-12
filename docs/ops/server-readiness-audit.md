@@ -147,6 +147,45 @@ file was missing from a stale image — its success message is not evidence
 of effect; the runbook's post-provisioning verification queries are
 therefore mandatory, not optional).
 
+## 4c. LAN-only exposure analysis (verified reasoning, diga-side checks queued)
+
+The claim "only 80/443 published, so Docker-bypassing-UFW is irrelevant" was
+too strong. Precise analysis:
+
+**What is true:** Docker programs iptables/nftables directly and published
+ports bypass UFW's INPUT chain — but since the compose file publishes only
+caddy's 80/443, the bypass exposes nothing beyond the intended web surface.
+No other service (postgres, redis, elasticsearch, api) is published on any
+interface, verified by `docker compose config` and live port probes.
+
+**What was incomplete:**
+
+1. Docker publishes on **0.0.0.0 by default — every host interface**, not
+   just the LAN one. If diga ever gains a second interface (USB NIC, dock,
+   future migration misconfiguration), the service is exposed there equally.
+   Mitigation now implemented: `BIND_ADDRESS` parameterizes the published
+   bind address; the runbook sets `BIND_ADDRESS=192.168.1.4`, pinning
+   exposure to the permanent LAN interface. Verified: compose config parses.
+2. **IPv6**: Docker publishes IPv4-only by default (no IPv6 NAT unless
+   explicitly configured with `ip6tables`/dual-stack networking — diga's
+   docker is stock). Therefore the containers are not directly reachable
+   over IPv6. Residual caveat: home routers often treat IPv6 differently
+   (globally routable addresses, weaker filtering) — irrelevant only BECAUSE
+   docker isn't binding IPv6 at all. diga-side verification queued in the
+   runbook smoke phase: `ss -tlnp` must show the published ports bound to
+   192.168.1.4 only, and `ss -tlnp | grep ::` must show no caddy listener.
+3. **Router configuration**: LAN-only posture ultimately depends on the
+   router not forwarding ports. Neither Docker nor Caddy initiates UPnP/
+   NAT-PMP mappings (no such client exists in any image — the dependency
+   closure was audited for native binaries in section 2), so no automatic
+   exposure path exists. Manual checklist item for the operator: confirm
+   UPnP is disabled on the router and no port-forwarding rules exist. This
+   cannot be verified from the server — it is inherently a router-side check.
+4. **Deliberate public exposure later**: the migration path to public
+   exposure (TLS blocks, DNS, forwarding) is documented as a deliberate
+   multi-step act — nothing in the current configuration is one accident
+   away from public exposure beyond the router caveat above.
+
 ## 5. Remaining blockers (prioritized)
 
 1. **linux/amd64 images do not exist yet** — the critical path. Options:

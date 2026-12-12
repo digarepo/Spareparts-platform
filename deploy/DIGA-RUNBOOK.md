@@ -2,59 +2,72 @@
 
 Server: diga, 192.168.1.4, Ubuntu Server 24.04, Docker 29.10.2. LAN-only
 first deployment. Everything runs as the ssh user; `docker` group membership
-is assumed (otherwise prefix docker commands with sudo). No step requires
-public internet reachability of the server except image transfer in and
-Ubuntu/Docker updates.
+is assumed (otherwise prefix docker commands with sudo). diga needs outbound
+internet only for pulling images and system updates — nothing inbound.
 
 Conventions: `«...»` marks values you must replace. Generated secrets use
 `openssl rand -hex 32` (hex avoids every SQL/shell quoting problem by
 construction — this is deliberate, do not weaken it).
 
-## Phase 0 — build and transfer images (on the build machine, not the server)
+## Phase 0 — publish images (build machine / CI, not the server)
+
+Images are built natively for linux/amd64 by the manual GitHub Actions
+workflow `deploy-images` and published to private GHCR packages — one
+workflow run builds all four from the same commit:
+
+1. Actions → deploy-images → Run workflow → select the release branch/ref →
+   `push=true`. The run tags every image with the exact commit SHA of the
+   checked-out ref (immutable) and verifies each package is private.
+2. Record the 12-character SHA from the run summary — it is the deployment
+   tag. All four images share it; mixed tags are never a valid deployment.
+3. Rollback identification: every past run's SHA remains pullable until
+   package cleanup; the run artifact `image-manifest.txt` records digests.
+
+Offline fallback (registry unreachable): `tooling/build-images.mjs
+--platform linux/amd64` then docker save | gzip | scp as documented in
+appendix A of this file. The registry path is the supported default.
+
+## Phase 1 — registry authentication and image pull (on diga)
 
 ```sh
-# On the build machine in the repository checkout:
-node tooling/validate-deploy-env.mjs   # template sanity (optional here)
-node tooling/build-images.mjs --platform linux/amd64 --tag diga-1
-# Produces spareparts-*:<commit-sha> plus image-manifest-<sha>.json.
-# NOTE: cross-building amd64 on Apple Silicon uses emulation and takes
-# hours for the api/storefront images. This is expected, one-time per
-# release, and still preferable to compiling the monorepo on diga.
+# 1. Create the deployment directory layout:
+sudo mkdir -p /opt/marketplace/deploy /opt/marketplace/backups
+sudo chown -R "$USER:$USER" /opt/marketplace
 
-SHA=$(git rev-parse --short=12 HEAD)
-mkdir -p ~/diga-images && cd ~/diga-images
-for img in api storefront merchant-dashboard platform-admin; do
-  docker save "spareparts-${img}:${SHA}" | gzip -1 > "spareparts-${img}-${SHA}.tar.gz"
-done
-scp spareparts-*-${SHA}.tar.gz diga:/opt/marketplace/images/
-# Transfers over LAN. gzip -1 trades ratio for speed; total a few hundred MB.
+# 2. Create a read-only registry token — in GitHub (one time, in browser):
+#    Settings → Developer settings → Personal access tokens (classic):
+#      Name: diga-ghcr-readonly    Expiration: 90 days
+#      Scopes: exactly `read:packages` — nothing else, no repo scope.
+#    Fine-grained PATs do NOT work with the container registry at all
+#    (verified against current GitHub documentation) — classic with the
+#    single read:packages scope is the minimum working privilege. It can
+#    pull images and nothing else. Store it in your password manager.
 
-# Also copy the deployment configuration (no secrets inside):
-ssh diga 'mkdir -p /opt/marketplace/deploy /opt/marketplace/backups'
+# 3. Authenticate docker on diga without persisting the token in shell
+#    history or files beyond docker's own credential store:
+printf '%s' '«paste-token-here»' | docker login ghcr.io -u «github-username» --password-stdin
+# expect: Login Succeeded
+
+# 4. Copy the deployment configuration (no secrets inside):
 scp -r deploy/docker-compose.deploy.yml deploy/Caddyfile diga:/opt/marketplace/deploy/
-```
-
-## Phase 1 — load images and configure environment (on diga)
-
-```sh
-cd /opt/marketplace/images
-for f in *.tar.gz; do gunzip -c "$f" | docker load; done
-docker images | grep spareparts   # expect all four, tagged with the SHA
+scp tooling/validate-deploy-env.mjs diga:/opt/marketplace/
 ```
 
 ```sh
+# 5. Configure .env — copy each line; «sha» is the SHA from Phase 0.
+#    Image references are the full private GHCR coordinates.
 cd /opt/marketplace/deploy
-# Create .env — copy each line, replace «sha» with the image tag:
 cat > .env <<EOF
 API_HOST=api.diga.lan
 STOREFRONT_HOST=shop.diga.lan
 MERCHANT_HOST=merchant.diga.lan
 ADMIN_HOST=admin.diga.lan
 TLS_EMAIL=
-API_IMAGE=spareparts-api:«sha»
-STOREFRONT_IMAGE=spareparts-storefront:«sha»
-MERCHANT_IMAGE=spareparts-merchant-dashboard:«sha»
-ADMIN_IMAGE=spareparts-platform-admin:«sha»
+BIND_ADDRESS=192.168.1.4
+API_IMAGE=ghcr.io/digarepo/spareparts-api:«sha»
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront:«sha»
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard:«sha»
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin:«sha»
 POSTGRES_USER=spareparts
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_DB=spareparts
@@ -67,11 +80,13 @@ EOF
 # IMPORTANT: the heredoc above generates the two database secrets inline.
 # Record them NOW into your password manager — they are not recoverable
 # from this transcript later, though they remain readable in this file.
+# BIND_ADDRESS pins published ports to the LAN interface only — see the
+# exposure analysis in docs/ops/server-readiness-audit.md. Do not delete it.
 chmod 600 .env
 ```
 
 ```sh
-# Create api.env:
+# 6. Create api.env:
 cat > api.env <<EOF
 NODE_ENV=production
 PORT=3000
@@ -102,10 +117,21 @@ chmod 600 api.env
 Validate before touching anything else:
 
 ```sh
-# Copy the validator once from the repo (single file, no dependencies):
-#   scp tooling/validate-deploy-env.mjs diga:/opt/marketplace/
 node /opt/marketplace/validate-deploy-env.mjs --env /opt/marketplace/deploy/.env --api-env /opt/marketplace/deploy/api.env
 # Must print: deployment env valid
+```
+
+```sh
+# 7. Pull the four images and verify what arrived:
+set -a; . ./.env; set +a
+docker pull "$API_IMAGE" && docker pull "$STOREFRONT_IMAGE" && \
+  docker pull "$MERCHANT_IMAGE" && docker pull "$ADMIN_IMAGE"
+
+for img in "$API_IMAGE" "$STOREFRONT_IMAGE" "$MERCHANT_IMAGE" "$ADMIN_IMAGE"; do
+  docker image inspect "$img" --format '{{.RepoTags}} {{.Os}}/{{.Architecture}}'
+done
+# Every line must print linux/amd64 and the same SHA tag. Anything else is
+# a stop condition — mixed or wrong-architecture images are not deployable.
 ```
 
 ## Phase 2 — database initialization
@@ -217,6 +243,18 @@ curl -fsSI https://admin.diga.lan/             # expect 200, index.html
 timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/5432' && echo "FAIL: db exposed" || echo "db isolated: OK"
 timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/6379' && echo "FAIL: redis exposed" || echo "redis isolated: OK"
 
+# Interface binding proof — on diga itself. Published ports must be bound
+# to the LAN interface ONLY, and nothing may listen on IPv6 for caddy:
+ss -tlnp | grep -E ':(80|443)\s'
+# Expect 192.168.1.4:80 / 192.168.1.4:443 — if you see 0.0.0.0, BIND_ADDRESS
+# is missing from .env and exposure extends to every present/future interface.
+ss -tlnp 2>/dev/null | grep -E '\[?::\]?:(80|443)' && echo "FAIL: IPv6 exposure" || echo "no IPv6 listener: OK"
+
+# Router-side manual check (cannot be done from the server): confirm UPnP
+# is disabled on the router and no port-forwarding rules exist for diga.
+# Neither docker nor caddy performs UPnP/NAT-PMP mapping (no such client in
+# any image), so this is a one-time verification, not a recurring risk.
+
 # Boot proof of the postgres search provider (no ES anywhere in lean):
 docker compose -f docker-compose.deploy.yml --env-file .env logs api | grep -i elasticsearch | head -2
 # Expect nothing beyond startup config lines — no retry loops.
@@ -235,7 +273,7 @@ scp tooling/seed-bench-catalog.mjs diga:/opt/marketplace/
 docker run --rm -i --network "$NET" \
   -e DATABASE_URL="$PROV" -e BENCH_TENANT_ID=«tenant-ulid» \
   -v /opt/marketplace/seed-bench-catalog.mjs:/seed.mjs:ro \
-  --entrypoint node spareparts-api:«sha» /seed.mjs --products 10000 --batch 500
+  --entrypoint node "$API_IMAGE" /seed.mjs --products 10000 --batch 500
 ```
 
 ## Phase 7 — backups, restore, rollback, migration
@@ -249,9 +287,13 @@ docker compose -f docker-compose.deploy.yml --env-file .env exec db \
 # This is an accepted temporary-staging risk, not a production posture.
 
 # Restore: docs/ops/restore-drill.md (execute once as deployment evidence).
-# Rollback: redeploy the previous image tags in .env (they remain loaded),
-#   docker compose up -d — migrations are forward-only, so rollback of code
-#   that already migrated is a restore decision, not an image decision.
+# Rollback (image-based): edit the four image tags in .env back to the
+#   previous SHA (it remains pullable in the registry), then:
+#     docker compose -f docker-compose.deploy.yml --env-file .env pull
+#     docker compose -f docker-compose.deploy.yml --env-file .env up -d
+#   Migrations are forward-only — rolling back code that already migrated
+#   is a restore decision (recover the pre-upgrade dump), not an image
+#   decision. Record the running SHA before every upgrade for this reason.
 # Migration to the 3020 server: fresh Ubuntu install, same runbook, restore
 #   the latest dump, switch /etc/hosts entries. Portability is by design.
 ```
@@ -277,3 +319,23 @@ free -g; df -h /var/lib/docker
   (tls internal is active) and that client devices trust the local CA.
 - Blank SPA with 200 responses: normal until a tenant and bootstrap exist.
 - Permission denied reading caddy_data: use sudo on diga for /var/lib/docker.
+
+## Appendix A — offline image transfer fallback (registry unreachable)
+
+Only when ghcr.io cannot be reached at all. On the build machine:
+
+```sh
+node tooling/build-images.mjs --platform linux/amd64
+SHA=$(git rev-parse --short=12 HEAD)
+mkdir -p ~/diga-images && cd ~/diga-images
+for img in api storefront merchant-dashboard platform-admin; do
+  docker save "spareparts-${img}:${SHA}" | gzip -1 > "spareparts-${img}-${SHA}.tar.gz"
+done
+scp spareparts-*-${SHA}.tar.gz diga:/opt/marketplace/images/
+# On diga:
+mkdir -p /opt/marketplace/images && cd /opt/marketplace/images
+for f in *.tar.gz; do gunzip -c "$f" | docker load; done
+# Then set the four image references in deploy/.env WITHOUT the registry
+# prefix: spareparts-api:«sha» etc. Everything else in this runbook is
+# identical — the compose file only cares about the image coordinates.
+```
