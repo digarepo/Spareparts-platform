@@ -39,11 +39,13 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col gap-10">
-      <section className="overflow-hidden rounded-2xl border border-border bg-accent/40">
+      <section className="overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-sm">
         <div className="grid gap-8 px-5 py-6 sm:px-8 sm:py-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:items-center lg:px-10">
           <div className="space-y-5">
             <div className="space-y-3">
-              <p className="text-sm font-medium text-primary">Ethiopian parts marketplace</p>
+              <p className="text-sm font-medium text-brand-accent-strong">
+                Ethiopian parts marketplace
+              </p>
               <h1 className="max-w-xl text-2xl font-semibold tracking-tight text-foreground sm:text-4xl">
                 Find the right part with clear prices and explicit confirmation.
               </h1>
@@ -80,9 +82,9 @@ export function HomePage() {
               return (
                 <div
                   key={point.title}
-                  className="flex items-start gap-3 rounded-xl border border-border/70 bg-card/80 p-3 sm:p-4"
+                  className="flex items-start gap-3 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
                 >
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent-strong">
                     <Icon className="size-4" aria-hidden />
                   </div>
                   <div>

@@ -1,6 +1,7 @@
 import { Link, Outlet } from 'react-router';
 
 import { ROUTES } from './nav';
+import { BrandMark } from './brand-mark';
 
 /**
  * Focused account-access layout (STOREUI12-100).
@@ -26,9 +27,10 @@ export default function AuthShell() {
         <div className="container mx-auto flex items-center px-4 py-3 sm:px-6 lg:px-8">
           <Link
             to={ROUTES.home}
-            className="rounded-sm text-lg font-semibold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label="LeMekina home"
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            Spareparts
+            <BrandMark />
           </Link>
         </div>
       </header>

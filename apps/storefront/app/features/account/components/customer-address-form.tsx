@@ -396,7 +396,7 @@ export function CustomerAddressForm({
               setDeliveryNotes(event.target.value);
               clearFieldError('deliveryNotes');
             }}
-            className="min-h-20 bg-transparent text-sm"
+            className="min-h-20 text-sm"
             placeholder="Landmark, gate instructions, or preferred delivery time"
           />
           {fieldErrors.deliveryNotes ? (

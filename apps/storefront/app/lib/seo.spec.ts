@@ -33,13 +33,18 @@ describe('storefront SEO metadata', () => {
         type: 'product',
       }),
     ).toEqual([
-      { title: 'Brake pads | Spareparts' },
+      { title: 'Brake pads | LeMekina' },
       { name: 'description', content: 'Front brake pads for compact cars.' },
       { tagName: 'link', rel: 'canonical', href: 'https://shop.example.com/products/01ABC' },
-      { property: 'og:title', content: 'Brake pads | Spareparts' },
+      { property: 'og:title', content: 'Brake pads | LeMekina' },
       { property: 'og:description', content: 'Front brake pads for compact cars.' },
       { property: 'og:type', content: 'product' },
       { property: 'og:url', content: 'https://shop.example.com/products/01ABC' },
+      { property: 'og:site_name', content: 'LeMekina' },
+      { property: 'og:image', content: 'https://shop.example.com/icons/icon-512.png' },
+      { property: 'og:image:alt', content: 'LeMekina brand icon' },
+      { name: 'twitter:card', content: 'summary' },
+      { name: 'twitter:image', content: 'https://shop.example.com/icons/icon-512.png' },
     ]);
   });
 

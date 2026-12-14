@@ -110,7 +110,7 @@ export function SearchBox() {
               goToProduct(items[activeIndex].id);
             }
           }}
-          className="h-10 w-full bg-transparent px-3 text-sm sm:h-9"
+          className="h-10 w-full px-3 text-sm sm:h-9"
         />
       </Form>
 

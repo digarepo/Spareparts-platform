@@ -127,7 +127,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:gap-12">
         <div className="space-y-3">
-          <div className="overflow-hidden rounded-xl border border-border bg-muted">
+          <div className="overflow-hidden rounded-xl border border-border bg-surface-recessed">
             {activeImage?.url ? (
               <img
                 src={activeImage.url}
