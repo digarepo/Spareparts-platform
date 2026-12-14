@@ -21,6 +21,14 @@ import { VehicleSelectionProvider } from './features/fitment/vehicle-selection-p
 import { GuestConversionEffects } from './lib/customer/guest-conversion-effects';
 
 export const links: Route.LinksFunction = () => [
+  { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+  { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+  { rel: 'icon', href: '/icons/favicon-16.png', type: 'image/png', sizes: '16x16' },
+  { rel: 'icon', href: '/icons/favicon-32.png', type: 'image/png', sizes: '32x32' },
+  { rel: 'icon', href: '/icons/favicon-48.png', type: 'image/png', sizes: '48x48' },
+  { rel: 'icon', href: '/icons/favicon-64.png', type: 'image/png', sizes: '64x64' },
+  { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
+  { rel: 'manifest', href: '/site.webmanifest' },
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
   {
     rel: 'preconnect',
@@ -54,6 +62,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="application-name" content="LeMekina" />
+        <meta name="apple-mobile-web-app-title" content="LeMekina" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF1F5" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#142131" />
         <script src="/theme-init.js" />
         <Meta />
         <Links />

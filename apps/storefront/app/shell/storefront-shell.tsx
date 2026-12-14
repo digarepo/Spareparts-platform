@@ -13,8 +13,9 @@ import { ROUTES, STOREFRONT_ROUTE_INVENTORY } from './nav';
 import { VehicleSelector } from '../features/fitment/vehicle-selector';
 import { SearchBox } from './search-box';
 import { ThemeToggle } from '@spareparts/ui/components/theme-toggle';
+import { BrandMark } from './brand-mark';
 
-const actionLinkClass = 'min-h-10 px-3 text-sm sm:min-h-9';
+const actionLinkClass = 'min-h-11 px-3 text-sm sm:min-h-10';
 
 /** Customer storefront shell with commerce-first navigation, account access, and support footer. */
 export default function StorefrontShell() {
@@ -40,10 +41,14 @@ export default function StorefrontShell() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+      <header className="sticky top-0 z-40 border-b bg-surface-elevated/95 backdrop-blur supports-[backdrop-filter]:bg-surface-elevated/85">
         <div className="container mx-auto grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-          <Link to={ROUTES.home} className="text-lg font-semibold tracking-tight text-foreground">
-            Spareparts
+          <Link
+            to={ROUTES.home}
+            aria-label="LeMekina home"
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <BrandMark />
           </Link>
 
           <div className="order-3 col-span-3 sm:order-2 sm:col-span-1 sm:px-4 lg:px-8">
@@ -91,10 +96,16 @@ export default function StorefrontShell() {
         <Outlet />
       </main>
 
-      <footer className="border-t bg-muted/30">
+      <footer className="border-t bg-surface-elevated">
         <div className="container mx-auto grid gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
           <div className="space-y-2">
-            <p className="text-sm font-semibold text-foreground">Spareparts</p>
+            <Link
+              to={ROUTES.home}
+              aria-label="LeMekina home"
+              className="inline-flex rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <BrandMark size="sm" />
+            </Link>
             <p className="max-w-xs text-sm text-muted-foreground">
               Automotive parts from verified sellers, with clear prices and explicit order
               confirmation.
@@ -149,7 +160,7 @@ export default function StorefrontShell() {
         </div>
         <div className="border-t">
           <div className="container mx-auto flex flex-col gap-1 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-            <p>Spareparts marketplace</p>
+            <p>LeMekina marketplace</p>
             <p>Prices include VAT where applicable.</p>
           </div>
         </div>

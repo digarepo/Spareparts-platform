@@ -25,7 +25,7 @@ export function CartLineItem({
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex min-w-0 flex-1 items-center gap-4">
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-surface-recessed text-muted-foreground">
           <Package className="size-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">

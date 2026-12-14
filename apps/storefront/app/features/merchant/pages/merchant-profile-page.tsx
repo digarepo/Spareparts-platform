@@ -65,7 +65,7 @@ export function MerchantProfilePage({ tenantId }: { tenantId: string }) {
           <p className="text-sm leading-relaxed text-muted-foreground">{data.description}</p>
         ) : null}
         <p className="text-xs text-muted-foreground">
-          Selling on Spareparts since {formatDate(data.memberSince)}
+          Selling on LeMekina since {formatDate(data.memberSince)}
         </p>
       </header>
 
