@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
 import type {
@@ -32,6 +33,7 @@ import type {
   VariantId,
 } from '@spareparts/contracts';
 import { generateULID } from '@spareparts/contracts';
+import { enqueueSearchProjection } from '../prisma/search-projection-queue';
 
 // Database entity types
 interface ProductEntity {
@@ -44,6 +46,7 @@ interface ProductEntity {
   createdAt: Date;
   updatedAt: Date;
   publishedAt?: Date;
+  auditReference?: string;
   tags?: string[];
   taxonomyIds?: string[];
 }
@@ -60,12 +63,12 @@ interface TaxonomyEntity {
 }
 
 interface ClassificationAssignmentEntity {
-  id: string;
   productId: string;
   taxonomyId: string;
   tenantId: string;
-  assignedAt: Date;
-  assignedBy: string;
+  assignedAt: string;
+  assignedBy: string | null;
+  auditReference: string;
 }
 
 interface VariantEntity {
@@ -79,6 +82,28 @@ interface VariantEntity {
   tenantId: string;
   createdAt: Date;
   updatedAt: Date;
+  auditReference?: string;
+}
+
+function catalogAuditData(
+  action: string,
+  productId: string,
+  variantId: string | null,
+  reason: string | null | undefined,
+  ctx: RequestContext,
+) {
+  return {
+    id: generateULID(),
+    tenantId: ctx.tenantId,
+    productId,
+    variantId,
+    action,
+    actorAccountId:
+      ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform' ? ctx.actor.userId : null,
+    actorType: ctx.actor.kind,
+    reason: reason ?? null,
+    correlationId: ctx.correlationId,
+  };
 }
 
 /**
@@ -107,7 +132,7 @@ export class CatalogRepository {
     if (tenantId) {
       return fn(this.prisma.db);
     }
-    return AuthContextManager.withPublicReadContext(() => fn(this.prisma.db));
+    return AuthContextManager.withPublicReadContext(async () => await fn(this.prisma.db));
   }
 
   /**
@@ -128,16 +153,75 @@ export class CatalogRepository {
     );
 
     const prisma = this.prisma.db;
+    const { initialVariant, reason, ...productFields } = productData as ProductCreateRequest & {
+      tenantId?: string;
+    };
 
-    const product = await (prisma as any).product.create({
-      data: {
-        id: generateULID(),
-        ...productData,
-        publishedAt: productData.status === 'published' ? new Date() : null,
-      },
-      include: {
-        variants: true,
-      },
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.product.create({
+        data: {
+          id: generateULID(),
+          ...productFields,
+          publishedAt: productData.status === 'published' ? new Date() : null,
+        },
+      });
+
+      let initialVariantId: string | null = null;
+      if (initialVariant) {
+        const attributes: Record<string, unknown> = {};
+        if (initialVariant.price !== undefined && initialVariant.price !== null) {
+          attributes['price'] = initialVariant.price;
+        }
+        if (initialVariant.quantity !== undefined && initialVariant.quantity !== null) {
+          attributes['stock'] = initialVariant.quantity;
+        }
+        initialVariantId = generateULID();
+        await tx.variant.create({
+          data: {
+            id: initialVariantId,
+            tenantId: ctx.tenantId,
+            productId: created.id,
+            sku: initialVariant.sku,
+            name: initialVariant.name,
+            description: initialVariant.description ?? null,
+            attributes: attributes as Prisma.InputJsonValue,
+          },
+        });
+      }
+
+      if (reason) {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId: created.id,
+            tenantId: ctx.tenantId,
+            previousStatus: null,
+            newStatus: created.status,
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
+            actorType: 'user',
+            reason,
+          },
+        });
+      }
+
+      const hydrated = await tx.product.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { variants: { where: { deletedAt: null }, orderBy: { sku: 'asc' } } },
+      });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.create', created.id, initialVariantId, reason, ctx),
+      });
+      await enqueueSearchProjection(tx, [
+        {
+          productId: created.id,
+          tenantId: created.tenantId,
+          trigger: created.status === 'published' ? 'product_published' : 'catalog_updated',
+        },
+      ]);
+      return { ...hydrated, auditReference: audit.id };
     });
 
     this.logger.debug(`Product created in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -175,16 +259,56 @@ export class CatalogRepository {
       publishedAtUpdate = { publishedAt: null };
     }
 
-    const product = await (prisma as any).product.update({
-      where: { id: productId },
-      data: {
-        ...updateData,
-        ...publishedAtUpdate,
-        updatedAt: new Date(),
-      },
-      include: {
-        variants: true,
-      },
+    const { reason, ...productFields } = updateData;
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const before = await tx.product.findUnique({
+        where: { id: productId },
+        select: { status: true },
+      });
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: {
+          ...productFields,
+          ...publishedAtUpdate,
+          updatedAt: new Date(),
+        },
+        include: {
+          variants: { where: { deletedAt: null }, orderBy: { sku: 'asc' } },
+        },
+      });
+      if (updateData.status && before && before.status !== updateData.status) {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId,
+            tenantId: ctx.tenantId,
+            previousStatus: before.status,
+            newStatus: updateData.status,
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
+            actorType: 'user',
+            reason: reason ?? null,
+          },
+        });
+      }
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.update', productId, null, reason, ctx),
+      });
+      await enqueueSearchProjection(tx, [
+        {
+          productId,
+          tenantId: updated.tenantId,
+          trigger:
+            before && before.status !== 'published' && updated.status === 'published'
+              ? 'product_published'
+              : before && before.status === 'published' && updated.status !== 'published'
+                ? 'product_unpublished'
+                : 'catalog_updated',
+        },
+      ]);
+      return { ...updated, auditReference: audit.id };
     });
 
     this.logger.debug(`Product updated in database: ${product.id} for tenant: ${ctx.tenantId}`);
@@ -214,7 +338,7 @@ export class CatalogRepository {
         tenantId,
       },
       include: {
-        variants: true,
+        variants: { where: { deletedAt: null } },
       },
     });
 
@@ -242,8 +366,9 @@ export class CatalogRepository {
           tenantId: tenantId ?? undefined,
         },
         include: {
-          variants: true,
+          variants: { where: { deletedAt: null } },
           tenant: { select: { name: true } },
+          taxonomy: { select: { taxonomyId: true } },
         },
       }),
     );
@@ -265,8 +390,8 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.findUnique({
-      where: { sku },
+    const variant = await (prisma as any).variant.findFirst({
+      where: { sku, tenantId },
     });
 
     this.logger.debug(
@@ -296,6 +421,7 @@ export class CatalogRepository {
         where: {
           tenantId: ctx.tenantId ?? undefined,
           status: criteria.status,
+          id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
           taxonomy: criteria.taxonomyIds
             ? {
                 some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } },
@@ -309,8 +435,9 @@ export class CatalogRepository {
             : undefined,
         },
         include: {
-          variants: true,
+          variants: { where: { deletedAt: null } },
           tenant: { select: { name: true } },
+          taxonomy: { select: { taxonomyId: true } },
         },
         orderBy: {
           createdAt: 'desc',
@@ -345,7 +472,7 @@ export class CatalogRepository {
       include: {
         product: {
           include: {
-            variants: true,
+            variants: { where: { deletedAt: null } },
           },
         },
       },
@@ -371,16 +498,46 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const product = await (prisma as any).product.update({
-      where: { id: productId },
-      data: {
-        status: 'published',
-        publishedAt: new Date(),
-        updatedAt: new Date(),
-      },
-      include: {
-        variants: true,
-      },
+    const product = await (prisma as any).$transaction(async (tx: any) => {
+      const before = await tx.product.findUnique({
+        where: { id: productId },
+        select: { status: true },
+      });
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: {
+          status: 'published',
+          publishedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        include: {
+          variants: { where: { deletedAt: null } },
+        },
+      });
+      if (before && before.status !== 'published') {
+        await tx.productStatusHistory.create({
+          data: {
+            id: generateULID(),
+            productId,
+            tenantId: ctx.tenantId,
+            previousStatus: before.status,
+            newStatus: 'published',
+            changedBy:
+              ctx.actor.kind === 'tenant' || ctx.actor.kind === 'platform'
+                ? ctx.actor.userId
+                : 'unknown',
+            actorType: 'user',
+            reason: null,
+          },
+        });
+      }
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('product.publish', productId, null, null, ctx),
+      });
+      await enqueueSearchProjection(tx, [
+        { productId, tenantId: updated.tenantId, trigger: 'product_published' },
+      ]);
+      return { ...updated, auditReference: audit.id };
     });
 
     return product;
@@ -410,7 +567,8 @@ export class CatalogRepository {
       data: {
         id: generateULID(),
         ...taxonomyData,
-        tenantId: taxonomyData.isPlatformOwned ? null : ctx.tenantId,
+        isPlatformOwned: taxonomyData.isPlatformOwned === true,
+        tenantId: taxonomyData.isPlatformOwned === true ? null : ctx.tenantId,
       },
     });
 
@@ -475,15 +633,53 @@ export class CatalogRepository {
     );
 
     const prisma = this.prisma.db;
+    const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const assignment = await (prisma as any).productTaxonomyAssignment.create({
-      data: {
-        ...assignmentData,
-        tenantId: ctx.tenantId,
-      },
-    });
+    const [assignment, history] = await (prisma as any).$transaction([
+      (prisma as any).productTaxonomy.create({
+        data: {
+          productId: assignmentData.productId,
+          taxonomyId: assignmentData.taxonomyId,
+          tenantId: ctx.tenantId,
+        },
+      }),
+      (prisma as any).productTaxonomyHistory.create({
+        data: {
+          id: generateULID(),
+          productId: assignmentData.productId,
+          taxonomyId: assignmentData.taxonomyId,
+          tenantId: ctx.tenantId,
+          action: 'assign',
+          changedBy,
+          actorType: ctx.actor.kind,
+          reason: assignmentData.reason ?? null,
+        },
+      }),
+      (prisma as any).searchProjectionQueue.upsert({
+        where: { productId: assignmentData.productId },
+        create: {
+          id: generateULID(),
+          productId: assignmentData.productId,
+          tenantId: ctx.tenantId,
+          trigger: 'taxonomy_changed',
+        },
+        update: {
+          trigger: 'taxonomy_changed',
+          attempts: 0,
+          lastError: null,
+          enqueuedAt: new Date(),
+        },
+      }),
+    ]);
 
-    return assignment;
+    return {
+      productId: assignment.productId,
+      taxonomyId: assignment.taxonomyId,
+      tenantId: assignment.tenantId,
+      assignedAt: assignment.createdAt.toISOString(),
+      assignedBy: changedBy,
+      auditReference: history.id,
+    };
   }
 
   /**
@@ -509,7 +705,7 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const assignment = await (prisma as any).productTaxonomyAssignment.findFirst({
+    const assignment = await (prisma as any).productTaxonomy.findFirst({
       where: {
         productId,
         taxonomyId,
@@ -536,21 +732,53 @@ export class CatalogRepository {
     productId: string,
     taxonomyId: string,
     ctx: RequestContext,
-  ): Promise<void> {
+    reason?: string,
+  ): Promise<string> {
     this.logger.debug(
       `Deleting classification assignment for product: ${productId} and taxonomy: ${taxonomyId}`,
     );
 
     const prisma = this.prisma.db;
+    const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    await (prisma as any).productTaxonomyAssignment.delete({
-      where: {
-        productId_taxonomyId: {
+    const [, history] = await (prisma as any).$transaction([
+      (prisma as any).productTaxonomy.delete({
+        where: {
+          productId_taxonomyId: {
+            productId,
+            taxonomyId,
+          },
+        },
+      }),
+      (prisma as any).productTaxonomyHistory.create({
+        data: {
+          id: generateULID(),
           productId,
           taxonomyId,
+          tenantId: ctx.tenantId,
+          action: 'unassign',
+          changedBy,
+          actorType: ctx.actor.kind,
+          reason: reason ?? null,
         },
-      },
-    });
+      }),
+      (prisma as any).searchProjectionQueue.upsert({
+        where: { productId },
+        create: {
+          id: generateULID(),
+          productId,
+          tenantId: ctx.tenantId,
+          trigger: 'taxonomy_changed',
+        },
+        update: {
+          trigger: 'taxonomy_changed',
+          attempts: 0,
+          lastError: null,
+          enqueuedAt: new Date(),
+        },
+      }),
+    ]);
+    return history.id;
   }
 
   /**
@@ -569,7 +797,7 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const assignments = await (prisma as any).productTaxonomyAssignment.findMany({
+    const assignments = await (prisma as any).productTaxonomy.findMany({
       where: {
         productId,
         tenantId: ctx.tenantId,
@@ -599,12 +827,16 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomy.update({
-      where: { id: taxonomyId },
-      data: {
-        deletedAt: new Date(),
-        updatedAt: new Date(),
-      },
+    const taxonomy = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.taxonomy.update({
+        where: { id: taxonomyId },
+        data: {
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      return updated;
     });
 
     return taxonomy;
@@ -627,8 +859,11 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomy.delete({
-      where: { id: taxonomyId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      await tx.taxonomy.delete({
+        where: { id: taxonomyId },
+      });
     });
   }
 
@@ -648,12 +883,18 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.update({
-      where: { id: variantId },
-      data: {
-        deletedAt: new Date(),
-        updatedAt: new Date(),
-      },
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.variant.update({
+        where: { id: variantId },
+        data: {
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: updated.productId, tenantId: updated.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return updated;
     });
 
     return variant;
@@ -676,8 +917,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).variant.delete({
-      where: { id: variantId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.variant.delete({
+        where: { id: variantId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: deleted.productId, tenantId: deleted.tenantId, trigger: 'catalog_updated' },
+      ]);
     });
   }
 
@@ -701,19 +947,34 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.create({
-      data: {
-        id: generateULID(),
-        ...variantData,
-        tenantId: ctx.tenantId,
-      },
-      include: {
-        product: {
-          include: {
-            variants: true,
+    const { price, quantity, reason, attributes, ...variantFields } = variantData;
+    const mergedAttributes: Record<string, unknown> = { ...(attributes ?? {}) };
+    if (price !== undefined && price !== null) mergedAttributes['price'] = price;
+    if (quantity !== undefined && quantity !== null) mergedAttributes['stock'] = quantity;
+
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.variant.create({
+        data: {
+          id: generateULID(),
+          ...variantFields,
+          attributes: mergedAttributes as Prisma.InputJsonValue,
+          tenantId: ctx.tenantId,
+        },
+        include: {
+          product: {
+            include: {
+              variants: { where: { deletedAt: null } },
+            },
           },
         },
-      },
+      });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('variant.create', created.productId, created.id, reason, ctx),
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: created.productId, tenantId: created.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return { ...created, auditReference: audit.id };
     });
 
     return variant;
@@ -742,7 +1003,7 @@ export class CatalogRepository {
         include: {
           product: {
             include: {
-              variants: true,
+              variants: { where: { deletedAt: null } },
             },
           },
         },
@@ -772,19 +1033,44 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const variant = await (prisma as any).variant.update({
-      where: { id: variantId },
-      data: {
-        ...updateData,
-        updatedAt: new Date(),
-      },
-      include: {
-        product: {
-          include: {
-            variants: true,
+    const existing = await (prisma as any).variant.findUnique({ where: { id: variantId } });
+    const { price, quantity, reason, attributes, ...variantFields } = updateData;
+    const mergedAttributes: Record<string, unknown> = {
+      ...((existing?.attributes as Record<string, unknown> | null) ?? {}),
+      ...(attributes ?? {}),
+    };
+    if (price !== undefined) {
+      if (price === null) delete mergedAttributes['price'];
+      else mergedAttributes['price'] = price;
+    }
+    if (quantity !== undefined) {
+      if (quantity === null) delete mergedAttributes['stock'];
+      else mergedAttributes['stock'] = quantity;
+    }
+
+    const variant = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.variant.update({
+        where: { id: variantId },
+        data: {
+          ...variantFields,
+          attributes: mergedAttributes as Prisma.InputJsonValue,
+          updatedAt: new Date(),
+        },
+        include: {
+          product: {
+            include: {
+              variants: { where: { deletedAt: null } },
+            },
           },
         },
-      },
+      });
+      const audit = await tx.catalogMutationAudit.create({
+        data: catalogAuditData('variant.update', updated.productId, variantId, reason, ctx),
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: updated.productId, tenantId: updated.tenantId, trigger: 'catalog_updated' },
+      ]);
+      return { ...updated, auditReference: audit.id };
     });
 
     return variant;
@@ -809,6 +1095,7 @@ export class CatalogRepository {
         where: {
           productId,
           tenantId: ctx.tenantId ?? undefined,
+          deletedAt: null,
         },
       }),
     );
@@ -893,16 +1180,20 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const taxonomy = await (prisma as any).taxonomy.update({
-      where: { id: taxonomyId },
-      data: {
-        ...updateData,
-        updatedAt: new Date(),
-      },
-      include: {
-        parent: true,
-        children: true,
-      },
+    const taxonomy = await (prisma as any).$transaction(async (tx: any) => {
+      const updated = await tx.taxonomy.update({
+        where: { id: taxonomyId },
+        data: {
+          ...updateData,
+          updatedAt: new Date(),
+        },
+        include: {
+          parent: true,
+          children: true,
+        },
+      });
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      return updated;
     });
 
     return taxonomy;
@@ -962,8 +1253,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).product.delete({
-      where: { id: productId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.product.delete({
+        where: { id: productId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId, tenantId: deleted.tenantId, trigger: 'product_deleted' },
+      ]);
     });
   }
 
@@ -983,8 +1279,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).variant.delete({
-      where: { id: variantId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      const deleted = await tx.variant.delete({
+        where: { id: variantId },
+      });
+      await enqueueSearchProjection(tx, [
+        { productId: deleted.productId, tenantId: deleted.tenantId, trigger: 'catalog_updated' },
+      ]);
     });
   }
 
@@ -1004,9 +1305,35 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    await (prisma as any).taxonomy.delete({
-      where: { id: taxonomyId },
+    await (prisma as any).$transaction(async (tx: any) => {
+      await this.enqueueTaxonomyProducts(tx, taxonomyId);
+      await tx.taxonomy.delete({
+        where: { id: taxonomyId },
+      });
     });
+  }
+
+  /**
+   * Enqueues every product assigned to a taxonomy node for reprojection.
+   *
+   * @remarks
+   * Taxonomy label, hierarchy, or lifecycle changes alter the projected
+   * document of every assigned product, so the outbox row must be written
+   * inside the same transaction as the taxonomy mutation.
+   */
+  private async enqueueTaxonomyProducts(tx: any, taxonomyId: string): Promise<void> {
+    const assignments = await tx.productTaxonomy.findMany({
+      where: { taxonomyId },
+      select: { productId: true, tenantId: true },
+    });
+    await enqueueSearchProjection(
+      tx,
+      assignments.map((assignment: { productId: string; tenantId: string }) => ({
+        productId: assignment.productId,
+        tenantId: assignment.tenantId,
+        trigger: 'taxonomy_changed' as const,
+      })),
+    );
   }
 
   /**
@@ -1023,29 +1350,30 @@ export class CatalogRepository {
   async count(criteria: CatalogFilterCriteria, ctx: RequestContext): Promise<number> {
     this.logger.debug(`Counting products for tenant: ${ctx.tenantId} with criteria:`, criteria);
 
-    const prisma = this.prisma.db;
+    const where = {
+      tenantId: ctx.tenantId ?? undefined,
+      status: criteria.status,
+      id: criteria.productIds ? { in: Array.from(criteria.productIds) } : undefined,
+      taxonomy: criteria.taxonomyIds
+        ? { some: { taxonomyId: { in: Array.from(criteria.taxonomyIds) } } }
+        : undefined,
+      OR: criteria.searchText
+        ? [
+            { name: { contains: criteria.searchText, mode: 'insensitive' } },
+            { description: { contains: criteria.searchText, mode: 'insensitive' } },
+          ]
+        : undefined,
+    };
 
-    const count = await (prisma as any).product.count({
-      where: {
-        tenantId: ctx.tenantId,
-        status: criteria.status,
-        taxonomyIds: criteria.taxonomyIds
-          ? {
-              hasSome: Array.from(criteria.taxonomyIds),
-            }
-          : undefined,
-        OR: criteria.searchText
-          ? [
-              { name: { contains: criteria.searchText, mode: 'insensitive' } },
-              { description: { contains: criteria.searchText, mode: 'insensitive' } },
-            ]
-          : undefined,
-      },
-    });
-
-    return count;
+    // Use the whitelisted findMany read primitive in both public and tenant
+    // contexts. Prisma aggregate/count operations bypass per-operation RLS
+    // context installation in the current extension, which would fail closed
+    // to zero rows and weaken pagination truthfulness.
+    const rows = await this.readScoped(ctx.tenantId, (db) =>
+      (db as any).product.findMany({ where, select: { id: true } }),
+    );
+    return (rows as unknown[]).length;
   }
-
   /**
    * Maps database entities to product response format.
    *
@@ -1066,7 +1394,7 @@ export class CatalogRepository {
       status: product.status,
       description: product.description,
       tags: product.tags || [],
-      taxonomyIds: product.taxonomyIds || [],
+      taxonomyIds: deriveTaxonomyIds(product),
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };
@@ -1105,14 +1433,7 @@ export class CatalogRepository {
   private mapToClassificationAssignmentResponse(
     assignment: ClassificationAssignmentEntity,
   ): ClassificationAssignmentResponse {
-    return {
-      id: assignment.id,
-      productId: assignment.productId,
-      taxonomyId: assignment.taxonomyId,
-      tenantId: assignment.tenantId,
-      assignedAt: assignment.assignedAt,
-      assignedBy: assignment.assignedBy,
-    };
+    return assignment;
   }
 
   /**
@@ -1167,6 +1488,12 @@ export class CatalogRepository {
   private mapToProductListResponse(products: ProductEntity[]): ProductListResponse {
     return {
       products: products.map((product) => this.mapToProductResponse(product)),
+      pagination: {
+        page: 0,
+        limit: products.length || 20,
+        total: products.length,
+        totalPages: products.length ? 1 : 0,
+      },
     };
   }
 
@@ -1224,4 +1551,22 @@ export class CatalogRepository {
       },
     };
   }
+}
+
+/**
+ * Derives taxonomy assignments from the included join relation.
+ *
+ * @remarks The Product model carries no scalar taxonomyIds column; the
+ * assignments live in the ProductTaxonomy join rows included by the read
+ * queries. Falls back to a pre-projected taxonomyIds field when a caller
+ * already shaped one.
+ */
+function deriveTaxonomyIds(product: {
+  taxonomyIds?: string[];
+  taxonomy?: Array<{ taxonomyId: string }>;
+}): string[] {
+  if (Array.isArray(product.taxonomy)) {
+    return product.taxonomy.map((entry) => entry.taxonomyId);
+  }
+  return product.taxonomyIds ?? [];
 }

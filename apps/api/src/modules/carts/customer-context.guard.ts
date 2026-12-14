@@ -10,6 +10,7 @@ import { TokenService } from '../../infrastructure/token.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContext } from '../../prisma/auth-context.extension';
 import { GuestSessionService } from './guest-session.service';
+import { extractCustomerAccessCookie } from '../../auth/customer-session-cookies';
 
 /**
  * Customer-context guard: establishes a customer request context from
@@ -44,6 +45,15 @@ export class CustomerContextGuard implements CanActivate {
     const bearer = this.extractBearer(request);
     if (bearer) {
       return this.establishFromJwt(request, bearer);
+    }
+
+    // Cookie-held customer credentials are the browser-session transport.
+    // They are only consulted when no bearer header claims the request, and
+    // they outrank guest possession tokens because they are the stronger
+    // identity. establishFromJwt still rejects non-customer scopes.
+    const accessCookie = extractCustomerAccessCookie(request);
+    if (accessCookie) {
+      return this.establishFromJwt(request, accessCookie);
     }
 
     const sessionToken = this.extractSessionToken(request);

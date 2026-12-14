@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { Button } from '@spareparts/ui/components/ui/button';
 
 /**
  * Explicit 404 surface (STOREUI12-009).
@@ -20,12 +21,9 @@ export function NotFoundState({
       <p className="text-4xl font-bold tracking-tight text-muted-foreground">404</p>
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       <p className="text-sm text-muted-foreground">{message}</p>
-      <Link
-        to="/"
-        className="mt-2 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-      >
-        Back to shop
-      </Link>
+      <Button asChild className="mt-2 min-h-10 px-4 text-sm">
+        <Link to="/">Back to shop</Link>
+      </Button>
     </div>
   );
 }

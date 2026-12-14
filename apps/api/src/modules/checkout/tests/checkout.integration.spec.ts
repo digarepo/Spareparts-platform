@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { MetricsHooks } from '../../../infrastructure/observability';
 import { CheckoutService } from '../checkout.service';
 import { OrderService } from '../../orders/services/order.service';
 import { CartRepository } from '../../orders/repositories/cart.repository';
@@ -215,7 +216,15 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
       }),
     } as any;
 
-    checkoutService = new CheckoutService(orderService, cartRepository, idempotencyService);
+    checkoutService = new CheckoutService(
+      orderService,
+      cartRepository,
+      idempotencyService,
+      {
+        send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'mail-event-1' }),
+      } as any,
+      new MetricsHooks(),
+    );
 
     // Create test tenants
     tenant1 = await adminPrisma.tenant.create({

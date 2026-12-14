@@ -8,6 +8,7 @@ export interface ElasticsearchClientLike {
   ping(): Promise<unknown>;
   indices: {
     create(params: Record<string, unknown>): Promise<unknown>;
+    exists(params: Record<string, unknown>): Promise<boolean>;
     existsAlias(params: Record<string, unknown>): Promise<boolean>;
     updateAliases(params: Record<string, unknown>): Promise<unknown>;
     delete(params: Record<string, unknown>): Promise<unknown>;

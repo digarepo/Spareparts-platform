@@ -12,3 +12,4 @@ export * from './value-objects';
 export * from './cart.schema';
 export * from './order.schema';
 export * from './events';
+export * from './tenant-order.schema';

@@ -12,6 +12,7 @@ export interface CatalogFilterCriteria {
   status: ProductStatus;
   taxonomyIds?: Set<TaxonomyId>;
   searchText?: string;
+  productIds?: Set<string>;
   pagination: {
     offset: number;
     limit: number;
@@ -54,6 +55,11 @@ export function applyCatalogFilters(query: CatalogListQuery): CatalogFilterCrite
     criteria.searchText = filter.search.trim();
   }
 
+  // Include bounded batch identity lookup (search-hit hydration)
+  if (filter.ids && filter.ids.length > 0) {
+    criteria.productIds = new Set(filter.ids);
+  }
+
   return criteria;
 }
 
@@ -78,6 +84,11 @@ export function validateCatalogFilters(criteria: CatalogFilterCriteria): boolean
   // Validate search text length
   if (criteria.searchText && criteria.searchText.length > 255) {
     throw new Error('Search text must be 255 characters or less');
+  }
+
+  // Batch identity lookups are bounded to the maximum discovery page size
+  if (criteria.productIds && criteria.productIds.size > 50) {
+    throw new Error('At most 50 product ids are allowed per lookup');
   }
 
   return true;

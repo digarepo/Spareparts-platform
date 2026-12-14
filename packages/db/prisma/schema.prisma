@@ -13,13 +13,277 @@ datasource db {
 ///  * - Most tenant-scoped tables reference `tenantId`.
 ///  * - This model itself is platform-scoped (not filtered by tenant RLS).
 model Tenant {
-  id          String             @id
-  name        String
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  products    Product[]
-  memberships TenantMembership[]
+  id                     String                  @id
+  name                   String
+  /// Tenant-owned storefront description shown in store profile settings.
+  description            String?
+  /// Tenant-owned legal identity fields for Ethiopian merchant compliance.
+  /// Editable by the tenant with audit evidence; verification state is
+  /// platform-governed and resets when compliance fields change.
+  legalName                    String?
+  businessForm                 String?
+  tinNumber                    String?
+  commercialRegistrationNumber String?
+  businessLicenseNumber        String?
+  licenseRenewedUntil          DateTime?
+  contactEmail                 String?
+  contactPhone                 String?
+  addressLine                  String?
+  city                         String?
+  subcity                      String?
+  /// Platform-governed licensing verification state. Tenants never write it.
+  verificationStatus           String   @default("unverified")
+  /// *
+  ///    * Platform-governed tenant lifecycle status.
+  ///    *
+  ///    * Notes:
+  ///    * - String codes remain explicit and additive.
+  ///    * - Existing tenants are active unless platform governance suspends them.
+  status                 String                  @default("active")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  products               Product[]
+  taxonomies             Taxonomy[]
+  memberships            TenantMembership[]
   searchRelevanceConfigs SearchRelevanceConfig[]
+  governanceEvents       TenantGovernanceEvent[]
+  governanceFlags        TenantGovernanceFlag[]
+
+  @@index([status, createdAt])
+}
+
+model PolicyDeploymentSnapshot {
+  id            String   @id
+  policyId      String   @map("policy_id")
+  deploymentRef String   @map("deployment_ref")
+  actor         String
+  reason        String
+  correlationId String   @map("correlation_id")
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+  snapshot      Json
+
+  @@unique([deploymentRef, policyId])
+  @@index([policyId, recordedAt, id])
+  @@map("policy_deployment_snapshots")
+}
+
+/// *
+///  * Append-only platform audit records for governance-adjacent actions that
+///  * do not have a dedicated audit table (for example audit exports).
+///  *
+///  * Notes:
+///  * - Written only by server-side platform-scoped actions.
+///  * - Append-only at the database layer via an immutability trigger.
+///  * - `detail` holds a redacted, bounded JSON summary; never raw payloads
+///    or customer/tenant data.
+model PlatformAuditEvent {
+  id             String   @id
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  outcome        String   @default("succeeded")
+  entityType     String?  @map("entity_type")
+  entityId       String?  @map("entity_id")
+  detail         Json?
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("platform_audit_events")
+}
+
+/// *
+///  * Per-staff saved filter sets for the platform audit explorer.
+///  *
+///  * Notes:
+///  * - Rows are readable and writable only by the owning platform account.
+///  * - `filters` must validate against the bounded audit query contract
+///    before persistence; unsafe queries are rejected at the API boundary.
+model AdminAuditSavedView {
+  id        String   @id
+  accountId String   @map("account_id")
+  name      String
+  filters   Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([accountId, name])
+  @@index([accountId, createdAt])
+  @@map("admin_audit_saved_views")
+}
+
+/// *
+///  * Personal profile details for a platform staff account.
+///  *
+///  * Notes:
+///  * - One row per platform account; created on first profile save.
+///  * - Writable only by the owning account; readable by platform actors so
+///    staff administration can show names for attribution.
+///  * - Phone is stored canonical E.164; normalization happens at the contract
+///    boundary before persistence.
+model MfaEnrollment {
+  id            String   @id @db.VarChar(26)
+  identityId    String   @unique @map("identity_id") @db.VarChar(26)
+  secret        String   @db.VarChar(64)
+  status        String   @db.VarChar(16)
+  enrolledAt    DateTime @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
+  identity      Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_enrollments")
+}
+
+model MfaRecoveryCode {
+  id         String    @id @db.VarChar(26)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  codeHash   String    @map("code_hash") @db.VarChar(255)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+  @@map("mfa_recovery_codes")
+}
+
+model StaffInvitationToken {
+  id                 String    @id @db.VarChar(26)
+  tokenHash          String    @unique @map("token_hash") @db.VarChar(64)
+  identityId         String    @map("identity_id") @db.VarChar(26)
+  accountId          String    @map("account_id") @db.VarChar(26)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt             DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdByAccountId String    @map("created_by_account_id") @db.VarChar(26)
+  identity           Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("staff_invitation_tokens")
+}
+
+
+model PasswordResetToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id         String    @id @db.VarChar(26)
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  identityId String    @map("identity_id") @db.VarChar(26)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("email_verification_tokens")
+}
+
+model NotificationEvent {
+  id                String   @id @db.VarChar(26)
+  channel           String   @db.VarChar(16)
+  template          String   @db.VarChar(64)
+  recipient         String   @db.VarChar(255)
+  status            String   @db.VarChar(16)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(128)
+  failureReason     String?  @map("failure_reason") @db.VarChar(255)
+  correlationId     String?  @map("correlation_id") @db.VarChar(64)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([template, createdAt])
+  @@map("notification_events")
+}
+
+model StaffProfile {
+  accountId  String   @id @map("account_id")
+  firstName  String?  @map("first_name")
+  middleName String?  @map("middle_name")
+  lastName   String?  @map("last_name")
+  phone      String?
+  jobTitle   String?  @map("job_title")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("staff_profiles")
+}
+
+/// *
+///  * Append-only tenant governance transition log.
+///  *
+///  * Notes:
+///  * - Platform-scoped audit record for lifecycle and flag changes.
+///  * - Stores the acting platform account and request correlation reference.
+///  * - Rows must never be updated or deleted.
+model TenantGovernanceEvent {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  flag           String?  @map("flag_code")
+  previousStatus String   @map("previous_status")
+  nextStatus     String   @map("next_status")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("tenant_governance_events")
+}
+
+/// *
+///  * Current platform-owned governance/compliance flags for a tenant.
+///  *
+///  * Notes:
+///  * - One active row per tenant/flag combination.
+///  * - Removal deletes the active flag; history remains in TenantGovernanceEvent.
+///  * - Flags are governance metadata only; they do not modify tenant business data.
+model TenantGovernanceFlag {
+  tenantId           String   @map("tenant_id")
+  flag               String
+  note               String?
+  createdByAccountId String   @map("created_by_account_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, flag])
+  @@index([createdByAccountId, createdAt])
+  @@map("tenant_governance_flags")
+}
+
+/// *
+///  * Append-only governance audit events for platform staff accounts.
+///  *
+///  * Notes:
+///  * - Records platform role assignment and removal actions only.
+///  * - Append-only at the database layer via RLS policies and an immutability trigger.
+///  * - No credentials or session material are stored; correlation IDs link to request traces.
+model StaffGovernanceEvent {
+  id             String   @id
+  accountId      String   @map("account_id")
+  actorAccountId String   @map("actor_account_id")
+  action         String
+  roleCode       String?  @map("role_code")
+  reason         String
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([actorAccountId, createdAt])
+  @@map("staff_governance_events")
 }
 
 /// *
@@ -42,6 +306,24 @@ model User {
 ///  * Notes:
 ///  * - `roleKey` is intentionally a simple string placeholder until Phase 3 IAM.
 ///  * - RLS should enforce that tenant-scoped access is filtered by tenant context.
+model TenantSettingsAudit {
+  id             String   @id
+  tenantId       String
+  intent         String   @default("tenant_settings_update")
+  changedKeys    String[]
+  beforeValues   Json?
+  afterValues    Json?
+  outcome        String
+  actorAccountId String?
+  actorType      String   @default("tenant")
+  reason         String?
+  failureReason  String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
 model TenantMembership {
   tenantId  String
   userId    String
@@ -101,10 +383,14 @@ model Product {
   statusRelation ProductStatus          @relation(fields: [status], references: [code])
   tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   statusHistory  ProductStatusHistory[]
+  media          ProductMedia[]
   taxonomy       ProductTaxonomy[]
   variants       Variant[]
+  partNumbers    PartNumber[]
+  fitmentEdges   FitmentEdge[]
 
   @@index([tenantId, status])
+  @@unique([tenantId, slug])
   @@index([tenantId, slug])
   @@index([tenantId, publishedAt])
 }
@@ -143,8 +429,15 @@ model Variant {
   ///    * Standard audit timestamps.
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// *
+  ///    * Soft-delete marker. Deleted variants keep their SKU reservation
+  ///    * and order history but are excluded from catalog discovery,
+  ///    * storefront pricing, cart validation, and the search projection.
+  deletedAt   DateTime? @map("deleted_at")
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  partNumbers PartNumber[]
 
+  @@unique([tenantId, sku])
   @@index([tenantId, sku])
   @@index([productId])
 }
@@ -175,13 +468,26 @@ model Taxonomy {
   ///    * Metadata for taxonomy node (config, rules, etc.).
   metadata  Json?
   /// *
+  ///    * Owning tenant for tenant-defined internal classifications.
+  ///    * Null means platform-owned shared taxonomy.
+  tenantId  String?
+  /// *
+  ///    * Whether this node is governed as shared platform taxonomy.
+  isPlatformOwned Boolean       @default(true)
+  /// *
+  ///    * Soft deletion preserves historical classification meaning.
+  deletedAt DateTime?
+  /// *
   ///    * Standard audit timestamps.
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
   products  ProductTaxonomy[]
   parent    Taxonomy?         @relation("TaxonomyHierarchy", fields: [parentId], references: [id])
   children  Taxonomy[]        @relation("TaxonomyHierarchy")
+  tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, parentId])
+  @@index([isPlatformOwned])
   @@index([parentId])
   @@index([sortOrder])
 }
@@ -272,6 +578,26 @@ model ProductTaxonomyHistory {
   @@index([tenantId, changedAt])
 }
 
+/// Append-only audit authority for governed catalog product/variant mutations.
+/// Rows are tenant-scoped and immutable; foreign keys are intentionally omitted
+/// so evidence survives future catalog lifecycle operations.
+model CatalogMutationAudit {
+  id             String   @id
+  tenantId       String
+  productId      String
+  variantId      String?
+  action         String
+  actorAccountId String?
+  actorType      String   @default("user")
+  reason         String?
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, productId])
+  @@index([tenantId, variantId])
+  @@index([tenantId, createdAt])
+}
+
 /// *
 ///  * Audit trail for product publication status changes.
 ///  *
@@ -317,10 +643,19 @@ model ProductStatusHistory {
 model Identity {
   id                  String               @id
   email               String               @unique
+  /// Set once the customer proves control of this address through a
+  /// single-use emailed verification token. Null means unverified.
+  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz(6)
   lifecycleStatusCode String               @default("active")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
-  passwordCredentials PasswordCredential[]
+  passwordCredentials    PasswordCredential[]
+  passwordHistories      PasswordHistory[]
+  mfaEnrollments         MfaEnrollment[]
+  mfaRecoveryCodes       MfaRecoveryCode[]
+  staffInvitationTokens  StaffInvitationToken[]
+  passwordResetTokens    PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   accounts            Account[]
   sessions            Session[]
 }
@@ -333,16 +668,83 @@ model Identity {
 ///  * - Tenant-scoped accounts require tenantId
 ///  * - Platform-scoped accounts forbid tenantId
 model Account {
-  id                String        @id
-  identityId        String
-  scopeCode         String
-  tenantId          String?
-  accountStatusCode String        @default("active")
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-  identity          Identity      @relation(fields: [identityId], references: [id])
-  accountRoles      AccountRole[]
-  sessions          Session[]
+  id                    String                 @id
+  identityId            String
+  scopeCode             String
+  tenantId              String?
+  accountStatusCode     String                 @default("active")
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  identity              Identity               @relation(fields: [identityId], references: [id])
+  accountRoles          AccountRole[]
+  sessions              Session[]
+  staffGovernanceEvents StaffGovernanceEvent[]
+  staffProfile          StaffProfile?
+  customerProfile       CustomerProfile?
+  customerAddresses     CustomerAddress[]
+  customerVehicles      CustomerVehicle[]
+}
+
+/// *
+///  * Mutable self-service profile preferences for one customer Account.
+///  *
+///  * Notes:
+///  * - One row per customer Account; accountId is the primary key.
+///  * - Contains only customer-controlled present-day preferences.
+///  * - Never copied back into orders: checkout/order rows keep their own
+///    immutable JSON snapshots.
+///  * - displayName and phone are nullable so the row can also carry only
+///    a default-address preference before contact details are completed.
+model CustomerProfile {
+  accountId         String           @id @map("account_id")
+  displayName       String?          @map("display_name")
+  /// Canonical E.164 Ethiopian mobile number when present.
+  phone             String?
+  defaultAddressId  String?          @map("default_address_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  account           Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultAddress    CustomerAddress? @relation("CustomerDefaultAddress", fields: [defaultAddressId], references: [id], onDelete: SetNull)
+
+  @@index([defaultAddressId])
+  @@map("customer_profiles")
+}
+
+/// *
+///  * Customer-owned reusable delivery address.
+///  *
+///  * Notes:
+///  * - Multiple rows per customer Account.
+///  * - Rows are mutable present-day preferences, not order history.
+///  * - Deletion through the API is archival (`archivedAt`), preserving
+///    lifecycle safety while orders remain snapshot-only and untouched.
+///  * - Ethiopian checkout field names mirror checkout (`subCity`) while
+///    storage remains snake_case.
+model CustomerAddress {
+  id             String    @id
+  accountId      String    @map("account_id")
+  label          String
+  recipientName  String    @map("recipient_name")
+  /// Canonical E.164 Ethiopian mobile number for the delivery recipient.
+  recipientPhone String    @map("recipient_phone")
+  /// ISO 3166-1 alpha-2. Ethiopia-only in this phase; enforced by DB constraint.
+  country        String    @default("ET")
+  city           String
+  /// Ethiopian state/region. The name `state` matches the existing checkout contract.
+  state          String
+  subCity        String?   @map("subcity")
+  woreda         String?
+  /// Street, area, or landmark description used for delivery.
+  street         String
+  deliveryNotes  String?   @map("delivery_notes")
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultFor     CustomerProfile[] @relation("CustomerDefaultAddress")
+
+  @@index([accountId, archivedAt, createdAt])
+  @@map("customer_addresses")
 }
 
 /// *
@@ -357,9 +759,27 @@ model PasswordCredential {
   passwordHash    String
   algorithm       String
   algorithmParams Json?
+  /// True when the credential was issued administratively (invite or reset)
+  /// and must be replaced before normal use.
+  mustChange      Boolean  @default(false) @map("must_change")
+  lastChangedAt   DateTime @default(now()) @map("last_changed_at")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   identity        Identity @relation(fields: [identityId], references: [id])
+}
+
+/// *
+///  * Historical password hashes used to prevent credential reuse.
+///  * Stores hashes only, never plaintext; retained per identity.
+model PasswordHistory {
+  id           String   @id
+  identityId   String   @map("identity_id")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  identity     Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_histories")
 }
 
 /// *
@@ -413,13 +833,15 @@ model Role {
 ///  * - Action:resource format for clarity
 ///  * - Descriptive for audit and management
 model Permission {
-  code            String           @id
+  code            String
   scopeCode       String
   action          String
   description     String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   rolePermissions RolePermission[]
+
+  @@id([code, scopeCode])
 }
 
 /// *
@@ -450,15 +872,16 @@ model AccountRole {
 ///  * - Tracks grant metadata for audit
 ///  * - Supports many-to-many relationships
 model RolePermission {
-  id             String     @id
-  roleCode       String
-  permissionCode String
-  grantedAt      DateTime   @default(now())
-  reason         String?
-  role           Role       @relation(fields: [roleCode], references: [code])
-  permission     Permission @relation(fields: [permissionCode], references: [code])
+  id                  String     @id
+  roleCode            String
+  permissionCode      String
+  permissionScopeCode String
+  grantedAt           DateTime   @default(now())
+  reason              String?
+  role                Role       @relation(fields: [roleCode], references: [code])
+  permission          Permission @relation(fields: [permissionCode, permissionScopeCode], references: [code, scopeCode])
 
-  @@unique([roleCode, permissionCode])
+  @@unique([roleCode, permissionCode, permissionScopeCode])
 }
 
 /// *
@@ -598,6 +1021,7 @@ model StockMovement {
   movementType String   @map("movement_type")
   quantity     Int
   reason       String
+  reasonCode   String?  @map("reason_code")
   referenceId  String?  @map("reference_id")
   initiatedBy  String   @map("initiated_by")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -1416,7 +1840,6 @@ model PaymentEscrowControl {
   @@map("payment_escrow_controls")
 }
 
-
 /// *
 ///  * Authoritative metadata for logical search index versions and rebuild state.
 model SearchIndexMetadata {
@@ -1428,6 +1851,11 @@ model SearchIndexMetadata {
   active        Boolean   @default(false)
   rebuildState  String    @default("building") @map("rebuild_state")
   lastRebuildAt DateTime? @map("last_rebuild_at")
+  /// Set once when the physical index is dropped by governed cleanup; never
+  /// cleared. The registry row is permanent operational history because the
+  /// append-only posture is more truthful than deletion: what remains is
+  /// exactly what happened, including that the projection was dropped.
+  droppedAt     DateTime? @map("dropped_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1463,22 +1891,53 @@ model SearchRelevanceConfig {
 /// *
 ///  * Immutable audit log for search relevance, ranking, and index lifecycle changes.
 model SearchAuditLog {
-  id             String   @id
-  actorId        String   @map("actor_id")
-  actorScope     String   @map("actor_scope")
-  changeType     String   @map("change_type")
-  entityType     String   @map("entity_type")
-  entityId       String?  @map("entity_id")
-  beforeState    Json?    @map("before_state")
-  afterState     Json?    @map("after_state")
-  reason         String
-  correlationId  String?  @map("correlation_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id            String   @id
+  actorId       String   @map("actor_id")
+  actorScope    String   @map("actor_scope")
+  changeType    String   @map("change_type")
+  entityType    String   @map("entity_type")
+  entityId      String?  @map("entity_id")
+  beforeState   Json?    @map("before_state")
+  afterState    Json?    @map("after_state")
+  reason        String
+  correlationId String?  @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([actorScope, createdAt])
   @@index([changeType, createdAt])
   @@index([entityType, entityId])
   @@map("search_audit_log")
+}
+
+/// *
+///  * Transactional outbox for incremental search projection.
+///  *
+///  * Notes:
+///  * - Catalog and fitment mutations upsert one row per affected product
+///    inside the same transaction, so a committed write can never be missed
+///    by the projection sweep.
+///  * - `productId` is unique: repeated changes collapse into a single row.
+///  * - `trigger` carries the projection trigger vocabulary from Domain U
+///    (`catalog_updated`, `taxonomy_changed`, `product_published`,
+///    `product_unpublished`, `product_deleted`) for observability; the sweep
+///    treats `product_deleted` as a document purge and every other trigger
+///    as a reprojection.
+///  * - Rows are claimed, indexed, then deleted by the advisory-locked sync
+///    scheduler; `attempts`/`lastError` bound poison rows before they are
+///    dropped (a governed reindex remains the reconciliation backstop).
+///
+model SearchProjectionQueue {
+  id         String   @id
+  productId  String   @unique @map("product_id")
+  tenantId   String   @map("tenant_id")
+  trigger    String
+  attempts   Int      @default(0)
+  lastError  String?  @map("last_error")
+  enqueuedAt DateTime @default(now()) @map("enqueued_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([enqueuedAt])
+  @@map("search_projection_queue")
 }
 
 /// *
@@ -1505,6 +1964,39 @@ model GuestSession {
 
   @@index([expiresAt])
   @@map("guest_sessions")
+}
+
+/// *
+///  * Append-only internal audit evidence for guest-to-account conversion.
+///  *
+///  * Notes:
+///  * - Written only inside narrow SECURITY DEFINER conversion functions.
+///  * - Records internal references, operation outcome, and structured
+///    conversion results; it does not store plaintext guest tokens,
+///    contact email addresses, IP addresses, user agents, or personal data.
+///  * - Rows are intentionally loose references rather than FK children so
+///    audit evidence survives expiry/removal of ephemeral guest sessions.
+///  * - Customers have no direct table access; platform/internal audit readers
+///    use the RLS boundary in the ordered RLS phase.
+model GuestConversionAudit {
+  id             String   @id
+  operation      String
+  outcome        String   @default("succeeded")
+  accountId      String   @map("account_id")
+  identityId     String   @map("identity_id")
+  guestSessionId String?  @map("guest_session_id")
+  guestCustomerId String? @map("guest_customer_id")
+  cartIds        Json     @default("[]") @map("cart_ids")
+  orderIds       Json     @default("[]") @map("order_ids")
+  detail         Json?
+  failureReason  String?  @map("failure_reason")
+  correlationId  String   @map("correlation_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([accountId, operation, createdAt])
+  @@index([guestSessionId, operation, createdAt])
+  @@index([correlationId])
+  @@map("guest_conversion_audit")
 }
 
 /// *
@@ -1542,6 +2034,37 @@ model CartStatusHistory {
 ///  * - Enables rollback capabilities and analytics
 ///  * - Customer-scoped for isolation and privacy
 ///  * - Critical for dispute resolution and financial compliance
+/// *
+///  * Append-only tenant order transition attempt audit.
+///  *
+///  * Notes:
+///  * - Records explicit intent, actor, scope, outcome, and before/after status evidence.
+///  * - Successful rows are written in the same transaction as the transition.
+///  * - Failed rows are written after rollback so denial and conflict evidence is durable.
+model OrderTransitionAudit {
+  id              String   @id
+  tenantId        String?
+  orderId         String
+  intent          String   @default("order_status_transition")
+  targetStatus    String
+  previousStatus  String?
+  newStatus       String?
+  outcome         String
+  actorAccountId  String?
+  actorScope      String
+  actorType       String   @default("tenant")
+  reason          String?
+  failureReason   String?
+  statusHistoryId String?
+  correlationId   String
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId, orderId])
+  @@index([tenantId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([correlationId])
+}
+
 model OrderStatusHistory {
   id             String   @id
   orderId        String   @map("order_id")
@@ -1559,4 +2082,209 @@ model OrderStatusHistory {
   @@index([tenantId, changedAt]) // For tenant analytics
   @@index([orderId, changedAt]) // For order timeline
   @@map("order_status_history")
+}
+
+/// *
+///  * Tenant-owned binary media artifact (image or video).
+///  *
+///  * Notes:
+///  * - Binary objects live in object storage, never in Postgres
+///  * - Objects are immutable; replacing a visual means a new asset
+///  * - Lifecycle: pending_upload -> active -> deleted (soft)
+model MediaAsset {
+  id          String    @id
+  tenantId    String    @map("tenant_id")
+  kind        String
+  status      String    @default("pending_upload")
+  contentType String    @map("content_type")
+  byteSize    BigInt    @map("byte_size")
+  objectKey   String    @unique @map("object_key")
+  altText     String?   @map("alt_text")
+  widthPx     Int?      @map("width_px")
+  heightPx    Int?      @map("height_px")
+  durationMs  Int?      @map("duration_ms")
+  createdBy   String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  productMedia ProductMedia[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("media_assets")
+}
+
+/// *
+///  * Merchant-uploaded Ethiopian licensing compliance evidence.
+///  *
+///  * Notes:
+///  * - Objects are private compliance evidence and are never served through
+///  *   the public product-media capability posture.
+///  * - Tenant members manage their own documents; platform reviewers read them
+///  *   for licensing verification decisions.
+///  * - document_type is a bounded code: business_license,
+///  *   commercial_registration, or tin_certificate.
+///  * - status follows the upload lifecycle: pending_upload, active, deleted.
+model TenantComplianceDocument {
+  id           String    @id
+  tenantId     String    @map("tenant_id")
+  documentType String    @map("document_type")
+  status       String    @default("pending_upload")
+  fileName     String    @map("file_name")
+  contentType  String    @map("content_type")
+  byteSize     BigInt    @map("byte_size")
+  objectKey    String    @unique @map("object_key")
+  uploadedBy   String    @map("uploaded_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@index([tenantId, createdAt])
+  @@map("tenant_compliance_documents")
+}
+
+/// *
+///  * Association linking one media asset to one product with display ordering.
+///  *
+///  * Notes:
+///  * - position 0 is the primary visual; no separate isPrimary flag
+///  * - variantId is reserved for future variant-level media, unused in v1
+model ProductMedia {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  productId    String   @map("product_id")
+  mediaAssetId String   @map("media_asset_id")
+  variantId    String?  @map("variant_id")
+  position     Int
+  altText      String?  @map("alt_text")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, mediaAssetId])
+  @@unique([productId, position])
+  @@index([tenantId, productId])
+  @@map("product_media")
+}
+
+/// *
+///  * Platform-governed shared vehicle reference data (Domain AO).
+///  *
+///  * Notes:
+///  * - Vehicles are reference definitions, never tenant-owned rows
+///  * - generation/marketVariant use empty-string sentinels so the
+///    uniqueness constraint treats "unspecified" as one value
+///  * - Corrections create refined definitions rather than rewriting
+///    history that fitment edges already reference
+model Vehicle {
+  id               String           @id
+  make             String
+  model            String
+  /// Generation or chassis code (e.g. E120). Empty string means unspecified.
+  generation       String           @default("")
+  yearStart        Int              @map("year_start")
+  yearEnd          Int              @map("year_end")
+  /// Market or regional variant where it changes compatibility. Empty means unspecified.
+  marketVariant    String           @default("") @map("market_variant")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  fitmentEdges     FitmentEdge[]
+  customerVehicles CustomerVehicle[]
+
+  @@unique([make, model, generation, yearStart, yearEnd, marketVariant])
+  @@index([make, model])
+  @@map("vehicles")
+}
+
+/// *
+///  * Merchant-asserted part number attached to a product or variant (Domain AO).
+///  *
+///  * Notes:
+///  * - value is stored exactly as asserted for accountability;
+///    normalizedValue (uppercase, separators stripped) drives comparison
+///  * - kind is one of: oem | aftermarket | interchange
+///  * - uniqueness is enforced by partial indexes in the migration because
+///    variantId is nullable
+model PartNumber {
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  productId       String   @map("product_id")
+  variantId       String?  @map("variant_id")
+  /// One of: oem | aftermarket | interchange.
+  kind            String
+  /// The part number exactly as asserted by the merchant.
+  value           String
+  /// Uppercase with separators stripped; the comparison form.
+  normalizedValue String   @map("normalized_value")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant         Variant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, productId])
+  @@index([normalizedValue])
+  @@map("part_numbers")
+}
+
+/// *
+///  * Declared compatibility assertion between a product and a vehicle (Domain AO).
+///  *
+///  * Notes:
+///  * - Every edge has exactly one accountable asserting actor
+///  * - kind fit declares compatibility; kind exclusion declares an explicit
+///    exception and wins over overlapping positive edges
+///  * - year subranges must never silently broaden beyond the vehicle span
+///  * - Edges are never created by inference, matching, or behavior analysis
+model FitmentEdge {
+  id         String   @id
+  tenantId   String   @map("tenant_id")
+  productId  String   @map("product_id")
+  vehicleId  String   @map("vehicle_id")
+  /// One of: fit | exclusion.
+  kind       String
+  /// Optional year subrange within the vehicle definition span.
+  yearStart  Int?     @map("year_start")
+  yearEnd    Int?     @map("year_end")
+  /// One of: merchant | platform.
+  source     String
+  /// Account id of the asserting identity.
+  assertedBy String   @map("asserted_by")
+  /// Optional bounded evidence note. Free-text marketing is not evidence.
+  note       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, productId])
+  @@index([vehicleId, kind])
+  @@map("fitment_edges")
+}
+
+/// *
+///  * Customer-saved vehicle selection (Domain AO).
+///  *
+///  * Notes:
+///  * - Convenience state referencing shared vehicle definitions, never a
+///    new vehicle type and never compatibility evidence
+///  * - year optionally narrows within the definition range
+///  * - Guest selections are browser-bound client state and are never
+///    persisted server-side
+model CustomerVehicle {
+  id        String   @id
+  accountId String   @map("account_id")
+  vehicleId String   @map("vehicle_id")
+  /// Optional specific year within the vehicle definition range.
+  year      Int?
+  label     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@map("customer_vehicles")
 }

@@ -99,6 +99,30 @@ export const TransitionFulfillmentRequestSchema = z.object({
 });
 export type TransitionFulfillmentRequest = z.infer<typeof TransitionFulfillmentRequestSchema>;
 
+/** Lightweight privacy-safe tenant fulfillment list row. */
+export const TenantFulfillmentListItemSchema = z.object({
+  id: FulfillmentIdSchema,
+  orderId: FulfillmentOrderIdSchema,
+  method: FulfillmentMethodSchema,
+  status: FulfillmentStatusSchema,
+  itemCount: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type TenantFulfillmentListItem = z.infer<typeof TenantFulfillmentListItemSchema>;
+
+/** Paginated tenant fulfillment list envelope. */
+export const TenantFulfillmentListResponseSchema = z.object({
+  fulfillments: z.array(TenantFulfillmentListItemSchema),
+  pagination: z.object({
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+export type TenantFulfillmentListResponse = z.infer<typeof TenantFulfillmentListResponseSchema>;
+
 /** Tenant/platform-safe fulfillment item view. */
 export const FulfillmentItemViewSchema = z.object({
   id: FulfillmentItemIdSchema,

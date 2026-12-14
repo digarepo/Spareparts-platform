@@ -1,5 +1,32 @@
 import { z } from 'zod';
 
+export function normalizeEthiopianPhone(value: string): string | undefined {
+  if (!/^[+\d\s().-]+$/.test(value)) return undefined;
+  const compact = value.replace(/[\s().-]/g, '');
+  const national = compact.startsWith('+251')
+    ? compact.slice(4)
+    : compact.startsWith('0')
+      ? compact.slice(1)
+      : compact;
+  return /^[79]\d{8}$/.test(national) ? `+251${national}` : undefined;
+}
+
+export const EthiopianPhoneSchema = z.string().transform((value, context) => {
+  const normalized = normalizeEthiopianPhone(value);
+  if (normalized) return normalized;
+  context.addIssue({
+    code: 'custom',
+    message: 'Enter a valid Ethiopian mobile number, such as 0911223344.',
+  });
+  return z.NEVER;
+});
+
+export function formatPhone(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  const normalized = normalizeEthiopianPhone(value);
+  return normalized?.replace(/^(\+251)(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3 $4');
+}
+
 /**
  * Currency amount with precision.
  *

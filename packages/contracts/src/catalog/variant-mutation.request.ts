@@ -30,6 +30,12 @@ export const VariantCreateRequestSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(1000).optional(),
   attributes: z.record(z.string(), z.string()).optional(),
+  /** Interim major-unit price projection until the dedicated pricing domain exists. */
+  price: z.number().nonnegative().nullable().optional(),
+  /** Interim quantity projection until inventory/pricing domains expose authoritative values. */
+  quantity: z.number().int().nonnegative().nullable().optional(),
+  /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
+  reason: z.string().trim().min(10).max(500).optional(),
   dimensions: z
     .object({
       weight: QuantitySchema.optional(),
@@ -60,6 +66,12 @@ export const VariantUpdateRequestSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().max(1000).optional(),
   attributes: z.record(z.string(), z.string()).optional(),
+  /** Interim major-unit price projection; null clears the interim value. */
+  price: z.number().nonnegative().nullable().optional(),
+  /** Interim quantity projection; null clears the interim value. */
+  quantity: z.number().int().nonnegative().nullable().optional(),
+  /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
+  reason: z.string().trim().min(10).max(500).optional(),
   dimensions: z
     .object({
       weight: QuantitySchema.optional(),

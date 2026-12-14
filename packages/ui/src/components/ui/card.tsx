@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cn } from '@spareparts/ui';
+import { cn } from '@spareparts/ui/lib/utils';
 import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 
 function Card({

@@ -98,8 +98,9 @@ export class InventoryAdjustmentService {
             catalogVariantId: adjustment.catalogVariantId,
             adjustment: adjustment.adjustment,
             metadata: {
+              ...adjustment.metadata,
               initiatedBy: request.metadata.initiatedBy,
-              notes: request.metadata.reason,
+              notes: adjustment.metadata.notes ?? request.metadata.reason,
             },
           },
           inventory,

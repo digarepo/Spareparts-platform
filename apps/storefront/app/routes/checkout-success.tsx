@@ -1,11 +1,15 @@
 import { useSearchParams } from 'react-router';
+import { privateStorefrontMetadata } from '../lib/seo';
 import type { Route } from './+types/checkout-success';
 
 import { CheckoutSuccessPage } from '../features/checkout/checkout-success-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Order placed — Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return privateStorefrontMetadata(
+    'Order placed',
+    'Review order confirmation details and next steps.',
+  );
 }
 
 export default function CheckoutSuccess() {

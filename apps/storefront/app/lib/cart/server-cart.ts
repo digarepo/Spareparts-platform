@@ -1,4 +1,5 @@
-import { api, getStoredAccessToken } from '../api';
+import { api } from '../api';
+import { hasActiveCustomerSession } from '../auth/session-storage';
 import {
   CartSessionResponseSchema,
   CartValidationReportSchema,
@@ -22,8 +23,9 @@ import type { CartLine, StaleLineDiff } from './cart-model';
  *   cart remains mutable client intent that is explicitly synced.
  * - **Session model:** guests bootstrap a possession token once via
  *   `POST /carts/session` and send it as `x-cart-session` on every
- *   cart/checkout call. Signed-in customers use their JWT instead — the
- *   API ignores the guest token when a Bearer token is present.
+ *   cart/checkout call. Signed-in customers authenticate through HttpOnly
+ *   session cookies instead — the API ignores the guest token when a
+ *   customer credential is present.
  * - **Invariants (Domain N):** validation never mutates; checkout requires
  *   a clean validation pass after the most recent sync.
  */
@@ -53,12 +55,12 @@ function storageSet(key: string, value: string): void {
  * Returns a valid guest session token, minting one when absent or expired.
  *
  * @returns The possession token, or null when the customer is signed in
- *   (JWT auth makes the guest token unnecessary).
+ *   (cookie-session auth makes the guest token unnecessary).
  */
 export async function ensureCartSession(): Promise<string | null> {
-  // Customer JWTs are the stronger identity; minting a guest token in that
-  // context is unnecessary and the API intentionally returns no token.
-  if (getStoredAccessToken()) return null;
+  // Customer sessions are the stronger identity; minting a guest token in
+  // that context is unnecessary and the API intentionally returns no token.
+  if (hasActiveCustomerSession()) return null;
 
   const existing = storageGet(SESSION_TOKEN_KEY);
   const expiry = storageGet(SESSION_EXPIRY_KEY);
@@ -79,6 +81,24 @@ export async function ensureCartSession(): Promise<string | null> {
   storageSet(SESSION_TOKEN_KEY, response.sessionToken);
   storageSet(SESSION_EXPIRY_KEY, response.expiresAt);
   return response.sessionToken;
+}
+
+/**
+ * Returns the stored guest possession token when present and unexpired,
+ * without minting or network activity.
+ *
+ * @remarks Unlike {@link ensureCartSession}, this never returns null just
+ * because a customer is signed in: guest-to-account conversion needs the
+ * token as a second credential alongside the customer cookie. Returns null
+ * when no token exists or the stored expiry has passed (the server would
+ * reject it anyway).
+ */
+export function peekCartSessionToken(): string | null {
+  const token = storageGet(SESSION_TOKEN_KEY);
+  const expiry = storageGet(SESSION_EXPIRY_KEY);
+  if (!token || !expiry) return null;
+  if (new Date(expiry).getTime() <= Date.now()) return null;
+  return token;
 }
 
 /** Removes the guest session token (e.g., on explicit cart abandonment). */

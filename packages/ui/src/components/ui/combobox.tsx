@@ -5,6 +5,7 @@ import { Check, ChevronsUpDown } from 'lucide-react';
 import { Command } from 'cmdk';
 
 import { cn } from '@spareparts/ui/lib/utils';
+import { controlTextStyles, emptyControlStyles, placeholderStyles } from '../../lib/form-styles';
 import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 import { Button } from '@spareparts/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@spareparts/ui/components/ui/popover';
@@ -46,10 +47,11 @@ function Combobox({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            'w-full justify-between bg-input/20 font-normal dark:bg-input/30',
+            'w-full justify-between bg-input/20 dark:bg-input/30',
+            controlTextStyles,
             dna.input, // Handles height/padding/font per style (h-7 for Mira, h-9 for Vega)
             dna.radius,
-            !value && 'text-muted-foreground',
+            !value && emptyControlStyles,
             className,
           )}
         >
@@ -118,8 +120,10 @@ const ComboboxInput = React.forwardRef<
       <Command.Input
         ref={ref}
         className={cn(
-          'flex w-full bg-transparent py-2 outline-none placeholder:text-muted-foreground',
-          style === 'mira' ? 'h-7 text-[10px]' : 'h-8 text-xs',
+          'flex w-full bg-transparent py-2 outline-none',
+          controlTextStyles,
+          placeholderStyles,
+          style === 'mira' ? 'h-7 text-xs' : 'h-8 text-sm',
           className,
         )}
         {...props}

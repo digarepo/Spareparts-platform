@@ -233,4 +233,116 @@ describe('Guest checkout journey E2E', () => {
     });
     expect(cartItem.observedUnitPrice).toBe('250.00');
   });
+
+  it('blocks checkout under drift and commits only after explicit re-confirmation', async () => {
+    const fixture = await seedPurchasableVariant(250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 2 }] })
+      .expect(200);
+
+    // Drift: price moves and stock drops below the requested quantity.
+    await prisma.variant.update({
+      where: { id: fixture.variantId },
+      data: { attributes: { price: 275, stock: 1 } },
+    });
+    await prisma.inventoryItem.update({
+      where: { id: fixture.inventoryId },
+      data: { onHandQuantity: 1 },
+    });
+
+    // Checkout against the drifted cart must not create an order.
+    const rejected = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-drift-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      });
+    expect(rejected.status).not.toBe(201);
+    expect(
+      await prisma.order.count({ where: { tenantId: fixture.tenantId } }),
+      'drifted checkout must not create an order',
+    ).toBe(0);
+
+    // Explicit reconciliation: the customer re-confirms the line at the
+    // reduced availability; only now may checkout commit.
+    const resync = await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
+      .expect(200);
+    expect(resync.body.cart.checkoutReady).not.toBe(false);
+
+    const validation = await request(server)
+      .get('/carts/validate')
+      .set('x-cart-session', token)
+      .expect(200);
+    expect(validation.body.checkoutReady).toBe(true);
+
+    const checkout = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-reconciled-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      })
+      .expect(201);
+    expect(checkout.body.orders).toHaveLength(1);
+    expect(checkout.body.orders[0].items[0].quantity).toBe(1);
+    // The committed price reflects the re-confirmed drifted catalog truth,
+    // not the originally observed price.
+    expect(checkout.body.orders[0].items[0].unitPrice).toBe('275.00');
+  });
+
+  it('replays an identical checkout without duplicating the commitment', async () => {
+    const fixture = await seedPurchasableVariant(250, 5);
+    const token = await createGuestSession();
+    const idempotencyKey = `e2e-replay-${ulid()}`;
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
+      .expect(200);
+
+    const first = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      })
+      .expect(201);
+
+    const replay = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      });
+
+    expect([200, 201]).toContain(replay.status);
+    expect(replay.body.orders).toHaveLength(1);
+    expect(replay.body.orders[0].id).toBe(first.body.orders[0].id);
+    expect(await prisma.order.count({ where: { tenantId: fixture.tenantId } })).toBe(1);
+    expect(await prisma.orderItem.count({ where: { tenantId: fixture.tenantId } })).toBe(1);
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.reservedQuantity).toBe(1);
+  });
 });

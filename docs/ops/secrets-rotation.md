@@ -47,6 +47,23 @@ be auditable through ordinary operational records outside the authoritative busi
   verification can use different key material.
 - After rotation, verify server-side status query capability before attempting customer checkout.
 
+## Outbound mail credentials
+
+- Create the replacement Resend API key in the Resend control plane.
+- Deploy it without changing `MAIL_PROVIDER` or sender identity semantics, then roll API processes.
+- Verify a controlled send records `queued` in `notification_events` before revoking the old key.
+- If delivery fails during rotation, governance mutations must not roll back. Delivery evidence
+  remains in `notification_events` and operations can relay invitation links manually when needed.
+
+## Object-storage credentials
+
+- Create replacement S3-compatible credentials or rotate the instance/task role assignment.
+- Roll API processes and verify a new upload intent plus object-head verification.
+- Expect in-flight presigned upload URLs to expire according to their original TTL. Do not extend
+  trust beyond the signed intent boundary to preserve an upload.
+- Revoke the prior credential only after verification. Object deletion or reaping remains a
+  separately governed maintenance operation.
+
 ## Emergency revocation
 
 If a secret is exposed:

@@ -7,6 +7,7 @@ import { ProductCatalogService } from '../catalog/services/product-catalog.servi
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../../auth/auth.module';
 import { CatalogModule } from '../../catalog/catalog.module';
+import { CartsModule } from '../carts/carts.module';
 
 /**
  * Orders module with comprehensive order management capabilities.
@@ -25,7 +26,7 @@ import { CatalogModule } from '../../catalog/catalog.module';
  * - Production-grade error handling and logging
  */
 @Module({
-  imports: [PrismaModule, AuthModule, CatalogModule],
+  imports: [PrismaModule, AuthModule, CatalogModule, CartsModule],
   controllers: [OrdersController],
   providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService],
   exports: [OrderService, OrderRepository],

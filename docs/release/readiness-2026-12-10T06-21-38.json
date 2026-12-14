@@ -1,0 +1,101 @@
+{
+  "generatedAt": "2026-12-10T06:21:38.429Z",
+  "generator": "tooling/release-readiness.mjs",
+  "governance": "docs/architecture/blueprints/320-domain-af-release-readiness-governance.md",
+  "revision": {
+    "sha": "e000addc5a0e94ba6213297bdfa5018501e1ea1e",
+    "branch": "feat/phase-14-testing-verification",
+    "tree": "dirty"
+  },
+  "suites": [
+    {
+      "id": "api",
+      "tier": "integration",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "679/679 green locally; CI test job provisions scratch postgres+redis and runs the suite as a gate"
+    },
+    {
+      "id": "packages",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "contracts/db/observability/search-infrastructure green"
+    },
+    {
+      "id": "ui-apps",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "storefront/merchant-dashboard/admin-panel green"
+    },
+    {
+      "id": "storefront-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "2/2 playwright — guest checkout full journey + no-client-errors sweep; caught and verified fix for CSP hydration bug"
+    },
+    {
+      "id": "merchant-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "3/3 playwright — real sign-in, dashboard, orders, inventory surfaces"
+    },
+    {
+      "id": "admin-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "3/3 playwright — real mandatory-MFA sign-in via TOTP, audit explorer, policies catalog"
+    },
+    {
+      "id": "perf-smoke",
+      "tier": "perf",
+      "releaseBlocking": false,
+      "outcome": "PASS",
+      "detail": "search p95 95ms, checkout hot path per-leg, ssr ttfb — baselines recorded"
+    }
+  ],
+  "hardBlocks": [
+    {
+      "id": "invariant-violations",
+      "condition": "Known invariant violations",
+      "evaluation": "machine: all release-blocking integration suites pass",
+      "outcome": "clear"
+    },
+    {
+      "id": "cross-tenant-leakage",
+      "condition": "Known cross-tenant leakage risks",
+      "evaluation": "machine: cross-tenant isolation regression suite passes (in api suite)",
+      "outcome": "clear"
+    },
+    {
+      "id": "unaudited-mutations",
+      "condition": "Known unaudited mutation paths",
+      "evaluation": "human: mutation audit coverage reviewed — no known unaudited mutation paths",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    },
+    {
+      "id": "security-exceptions",
+      "condition": "Known security or isolation exceptions",
+      "evaluation": "machine: security smoke and authz boundary suites pass (in api suite)",
+      "outcome": "clear"
+    },
+    {
+      "id": "production-only-logic",
+      "condition": "Production-only logic or shortcuts",
+      "evaluation": "human: no production-only shortcuts or environment-dependent behavior known",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    },
+    {
+      "id": "feature-availability",
+      "condition": "Features exposed without explicit availability decisions",
+      "evaluation": "human: every reachable feature has an explicit availability decision",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    }
+  ],
+  "pendingScopes": [],
+  "verdict": "NO-GO"
+}

@@ -1,3 +1,4 @@
+import { MetricsHooks } from '../../../infrastructure/observability';
 import { describe, expect, it, vi } from 'vitest';
 import { IdempotencyState } from '../../../shared/services/idempotency.service';
 import { PaymentsService } from '../payments.service';
@@ -83,5 +84,6 @@ function serviceWith(repository: unknown, cachedResult: unknown): PaymentsServic
       getResult: async () => cachedResult,
       saveSuccessReference: async () => undefined,
     } as never,
+    new MetricsHooks(),
   );
 }

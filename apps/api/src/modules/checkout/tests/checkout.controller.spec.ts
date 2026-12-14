@@ -34,7 +34,18 @@ describe('CheckoutController bulk checkout', () => {
         ],
       }),
     };
-    const controller = new CheckoutController(checkoutService, cartsService as never);
+    const idempotencyService = {
+      getResult: vi.fn().mockResolvedValue(null),
+      checkAndMarkProcessing: vi.fn().mockResolvedValue({ isNew: true }),
+      saveSuccessResult: vi.fn().mockResolvedValue(undefined),
+      saveFailureResult: vi.fn().mockResolvedValue(undefined),
+      deleteKey: vi.fn().mockResolvedValue(true),
+    };
+    const controller = new CheckoutController(
+      checkoutService,
+      cartsService as never,
+      idempotencyService as never,
+    );
     const request = { user: { sub: 'guest:test-customer' }, headers: {} } as never;
 
     const result = await controller.checkoutAll(
@@ -78,7 +89,18 @@ describe('CheckoutController bulk checkout', () => {
         ],
       }),
     };
-    const controller = new CheckoutController(checkoutService, cartsService as never);
+    const idempotencyService = {
+      getResult: vi.fn().mockResolvedValue(null),
+      checkAndMarkProcessing: vi.fn().mockResolvedValue({ isNew: true }),
+      saveSuccessResult: vi.fn().mockResolvedValue(undefined),
+      saveFailureResult: vi.fn().mockResolvedValue(undefined),
+      deleteKey: vi.fn().mockResolvedValue(true),
+    };
+    const controller = new CheckoutController(
+      checkoutService,
+      cartsService as never,
+      idempotencyService as never,
+    );
     const request = { user: { sub: 'customer-1' }, headers: {} } as never;
 
     await expect(

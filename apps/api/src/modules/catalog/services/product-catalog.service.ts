@@ -37,6 +37,7 @@ export class ProductCatalogService {
     const variant = await this.prisma.db.variant.findFirst({
       where: {
         id: variantId,
+        deletedAt: null,
         product: {
           tenantId,
         },
@@ -93,6 +94,7 @@ export class ProductCatalogService {
     const variants = await this.prisma.db.variant.findMany({
       where: {
         id: { in: variantIds },
+        deletedAt: null,
         product: {
           tenantId,
         },

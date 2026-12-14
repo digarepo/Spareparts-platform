@@ -13,7 +13,9 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../auth/guards/auth.guard';
 import { ScopesGuard } from '../../auth/guards/scopes.guard';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
+import { RequiresPermission } from '../../auth/decorators/requires-permission.decorator';
 import { CustomerContextGuard } from '../carts/customer-context.guard';
 import { PaymentsService } from './payments.service';
 import { PaymentReconciliationScheduler } from './payment-reconciliation.scheduler';
@@ -100,7 +102,8 @@ export class PaymentsController {
 
   /** Evaluates tenant-visible payment coverage for one tenant obligation. */
   @Get('tenant/coverage/order/:orderId')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('view:payments')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   getTenantOrderCoverage(@Param('orderId') orderId: string) {
     return this.payments.getOrderCoverage(orderId);
@@ -172,12 +175,51 @@ export class PaymentsController {
     return result;
   }
 
-  /** Retrieves one tenant-scoped payment for merchant observability. */
+  /** Lists paginated privacy-safe tenant payment outcomes. */
+  @Get('tenant/outcomes/list')
+  @RequiresPermission('view:payments')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @Scopes('tenant')
+  listTenantPaymentOutcomes(
+    @Request() request: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.payments.listTenantPayments(this.tenantId(request), {
+      page: page ? Number.parseInt(page, 10) : undefined,
+      limit: limit ? Number.parseInt(limit, 10) : undefined,
+      status,
+      search,
+    });
+  }
+
+  /** Aggregated tenant payment outcome counts and failure reason codes. */
+  @Get('tenant/outcomes/summary')
+  @RequiresPermission('view:payments')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
+  @Scopes('tenant')
+  summarizeTenantPaymentOutcomes(@Request() request: AuthenticatedRequest) {
+    return this.payments.summarizeTenantPaymentOutcomes(this.tenantId(request));
+  }
+
+  /** Retrieves one privacy-safe tenant payment detail for merchant observability. */
   @Get('tenant/:id')
-  @UseGuards(AuthGuard, ScopesGuard)
+  @RequiresPermission('view:payments')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard)
   @Scopes('tenant')
   getTenantPayment(@Param('id') id: string) {
-    return this.payments.getPayment(id);
+    return this.payments.getTenantPaymentDetail(id);
+  }
+
+  /** Derives the authenticated tenant scope boundary; platform mediations are not tenant reads. */
+  private tenantId(request: AuthenticatedRequest): string {
+    const tenantId = request.user.tenantId;
+    if (!tenantId) {
+      throw new ConflictException('Tenant scope is required for tenant payment outcomes');
+    }
+    return tenantId;
   }
 
   /** Retrieves one customer-visible payment. */

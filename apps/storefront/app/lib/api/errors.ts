@@ -59,6 +59,7 @@ export class ContractValidationError extends Error {
 export function normalizeApiError(
   error: unknown,
   fallbackMessage = 'Something went wrong',
+  correlationId?: string,
 ): ApiError {
   if (error instanceof ApiError) return error;
 
@@ -68,6 +69,7 @@ export function normalizeApiError(
       status: 0,
       code: 'NETWORK_ERROR',
       message: 'Cannot reach the store right now. Check your connection.',
+      correlationId,
     });
   }
 
@@ -75,5 +77,6 @@ export function normalizeApiError(
     status: 500,
     code: 'UNKNOWN_ERROR',
     message: error instanceof Error ? error.message : fallbackMessage,
+    correlationId,
   });
 }

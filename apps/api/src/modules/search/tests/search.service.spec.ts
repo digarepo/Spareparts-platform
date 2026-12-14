@@ -1,3 +1,4 @@
+import { MetricsHooks } from '../../../infrastructure/observability';
 import { describe, expect, it, vi } from 'vitest';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { SearchService } from '../search.service';
@@ -37,7 +38,7 @@ describe('SearchService', () => {
     const relevance = {
       effectiveConfigFor: vi.fn().mockResolvedValue({ synonyms: [], fieldWeights: {} }),
     };
-    const service = new SearchService(adapter as never, relevance as never);
+    const service = new SearchService(adapter as never, relevance as never, new MetricsHooks());
     await expect(
       service.searchProducts({ query: '' }, { scope: 'customer', actorId: 'anonymous' }),
     ).rejects.toThrow();
@@ -53,7 +54,7 @@ describe('SearchService', () => {
         fieldWeights: { name: 4 },
       }),
     };
-    const service = new SearchService(adapter as never, relevance as never);
+    const service = new SearchService(adapter as never, relevance as never, new MetricsHooks());
     const result = await service.searchProducts(
       { query: 'brake', page: 1, limit: 20 },
       { scope: 'tenant', actorId: 'actor-one', tenantId: 'tenant-a' },
@@ -75,7 +76,7 @@ describe('SearchService', () => {
     const relevance = {
       effectiveConfigFor: vi.fn().mockResolvedValue({ synonyms: [], fieldWeights: {} }),
     };
-    const service = new SearchService(adapter as never, relevance as never);
+    const service = new SearchService(adapter as never, relevance as never, new MetricsHooks());
     await expect(
       service.searchProducts({ query: 'brake' }, { scope: 'customer', actorId: 'anonymous' }),
     ).rejects.toThrow(ServiceUnavailableException);
@@ -88,7 +89,7 @@ describe('SearchService', () => {
         .fn()
         .mockResolvedValue({ synonyms: [], fieldWeights: { pricing: 10 } }),
     };
-    const service = new SearchService(adapter as never, relevance as never);
+    const service = new SearchService(adapter as never, relevance as never, new MetricsHooks());
     await expect(
       service.searchProducts({ query: 'brake' }, { scope: 'customer', actorId: 'anonymous' }),
     ).rejects.toThrow('not approved');
@@ -100,7 +101,7 @@ describe('SearchService', () => {
     const relevance = {
       effectiveConfigFor: vi.fn().mockResolvedValue({ synonyms: [], fieldWeights: {} }),
     };
-    const service = new SearchService(adapter as never, relevance as never);
+    const service = new SearchService(adapter as never, relevance as never, new MetricsHooks());
     await expect(
       service.searchProducts({ query: 'brake' }, { scope: 'customer', actorId: 'anonymous' }),
     ).rejects.toThrow(ServiceUnavailableException);

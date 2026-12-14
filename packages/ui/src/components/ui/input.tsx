@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '@spareparts/ui/lib/utils';
+import { controlTextStyles, placeholderStyles } from '../../lib/form-styles';
 import { useUIStyle } from '@spareparts/ui/providers/ui-config-provider';
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
@@ -18,10 +19,12 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
           'flex w-full min-w-0 py-1 transition-[color,box-shadow] outline-none',
 
           // Base Styling
-          'border border-input placeholder:text-muted-foreground',
+          'border border-input',
+          controlTextStyles,
+          placeholderStyles,
 
           // Shared Interactive States
-          'focus-visible:border-ring focus-visible:ring-ring/50',
+          'focus-visible:border-ring focus-visible:ring-ring',
           'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
 
           // Shared Validation States

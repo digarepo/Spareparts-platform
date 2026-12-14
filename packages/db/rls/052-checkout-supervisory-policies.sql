@@ -250,11 +250,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Create trigger for order status changes
-DROP TRIGGER IF EXISTS order_status_history_trigger ON orders;
-CREATE TRIGGER order_status_history_trigger
-AFTER INSERT OR UPDATE ON orders
-FOR EACH ROW EXECUTE FUNCTION create_order_status_history();
+-- Order status history is written explicitly by governed application transitions.
+-- A database trigger cannot reliably distinguish actor authority or write one
+-- authoritative audit row, so no automatic order-status trigger is installed here.
 
 -- =============================================================================
 -- ENHANCED SESSION VARIABLE SETTING FUNCTIONS

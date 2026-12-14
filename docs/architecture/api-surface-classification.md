@@ -37,6 +37,23 @@ Defaults are operational ceilings, not semantic quotas. They can be tuned with
   silently bypass abuse prevention.
 - `health` is the only current exemption so orchestration probes remain available during incidents.
 
+## Authentication recovery lanes
+
+Four recovery/verification routes carry stricter lanes in addition to the broad `authentication`
+ceiling. These lanes never replace the broad ceiling and never change authentication or account
+meaning:
+
+| Route                                   | Actor dimensions                        | Default  | Override                                                |
+| --------------------------------------- | --------------------------------------- | -------- | ------------------------------------------------------- |
+| `POST /auth/password/reset`             | client IP and normalized email          | 3/minute | `RATE_LIMIT_AUTH_PASSWORD_RESET_REQUEST_PER_MINUTE`     |
+| `POST /auth/password/reset/confirm`     | client IP                               | 5/minute | `RATE_LIMIT_AUTH_PASSWORD_RESET_CONFIRM_PER_MINUTE`     |
+| `POST /auth/email/verification/resend`  | verified customer account and client IP | 2/minute | `RATE_LIMIT_AUTH_EMAIL_VERIFICATION_RESEND_PER_MINUTE`  |
+| `POST /auth/email/verification/confirm` | client IP                               | 5/minute | `RATE_LIMIT_AUTH_EMAIL_VERIFICATION_CONFIRM_PER_MINUTE` |
+
+The reset-request email counter is consumed before account lookup, so exhaustion cannot reveal
+whether an account exists. Raw IPs, email addresses, account IDs, and bearer tokens are not used as
+Redis key segments; only bounded actor fingerprints are stored.
+
 ## Non-bypass requirements
 
 A new endpoint is not exempt merely because it uses an alternate spelling, nested router, or alias.

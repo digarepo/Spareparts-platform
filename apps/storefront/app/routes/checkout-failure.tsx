@@ -1,11 +1,15 @@
 import { useSearchParams } from 'react-router';
+import { privateStorefrontMetadata } from '../lib/seo';
 import type { Route } from './+types/checkout-failure';
 
 import { CheckoutFailurePage } from '../features/checkout/checkout-failure-page';
 import { RouteErrorBoundary } from '../shared/components/route-error-boundary';
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Checkout failed — Spareparts' }, { name: 'robots', content: 'noindex' }];
+  return privateStorefrontMetadata(
+    'Checkout payment failed',
+    'Review a failed payment attempt and choose a safe recovery action.',
+  );
 }
 
 export default function CheckoutFailure() {

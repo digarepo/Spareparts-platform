@@ -66,6 +66,35 @@ export const CreateOrderRequestSchema = z.object({
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequestSchema>;
 
 /**
+ * Customer-safe order status history entry.
+ *
+ * @remarks Exposes only the reached status and its time. Actor references
+ * and free-text reasons remain internal operational evidence because tenant
+ * notes are not written for customers and may contain internal detail.
+ */
+export const OrderStatusHistoryEntrySchema = z.object({
+  status: OrderStatusCodeSchema,
+  changedAt: z.date(),
+});
+export type OrderStatusHistoryEntry = z.infer<typeof OrderStatusHistoryEntrySchema>;
+
+/**
+ * Customer-safe payment coverage projection.
+ *
+ * @remarks Answers only whether the financial obligation is covered. It
+ * never implies order completion or fulfillment state (Domain S). Minor
+ * units are safe integers; contributing payment references remain internal.
+ */
+export const OrderPaymentCoverageSchema = z.object({
+  coverageStatus: z.enum(['insufficient', 'partial', 'complete']),
+  amountDueMinor: z.number().int().nonnegative().safe(),
+  amountCoveredMinor: z.number().int().nonnegative().safe(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  evaluatedAt: z.date(),
+});
+export type OrderPaymentCoverage = z.infer<typeof OrderPaymentCoverageSchema>;
+
+/**
  * Order response schema.
  *
  * @remarks
@@ -107,11 +136,16 @@ export const OrderResponseSchema = z.object({
   }),
   timestamps: z.object({
     createdAt: z.date(),
+    updatedAt: z.date().optional(),
     confirmedAt: z.date().optional(),
     shippedAt: z.date().optional(),
+    deliveredAt: z.date().optional(),
     completedAt: z.date().optional(),
     cancelledAt: z.date().optional(),
+    estimatedShipAt: z.date().optional(),
   }),
+  statusHistory: z.array(OrderStatusHistoryEntrySchema).optional(),
+  paymentCoverage: OrderPaymentCoverageSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type OrderResponse = z.infer<typeof OrderResponseSchema>;

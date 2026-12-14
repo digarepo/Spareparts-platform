@@ -1,3 +1,4 @@
+import { ObservabilityModule } from '../../infrastructure/observability.module';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module';
 import { PrismaModule } from '../../prisma/prisma.module';
@@ -22,7 +23,7 @@ import { DurableOrderReconciliationPort } from './reconciliation/durable-order-r
  * and replay-safe provider webhook ingestion.
  */
 @Module({
-  imports: [PrismaModule, AuthModule, CartsModule, RedisModule],
+  imports: [ObservabilityModule, PrismaModule, AuthModule, CartsModule, RedisModule],
   controllers: [PaymentsController, PaymentsWebhookController],
   providers: [
     PaymentsService,

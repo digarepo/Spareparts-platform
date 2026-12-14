@@ -31,6 +31,34 @@ describe('search query contracts', () => {
   });
 });
 
+describe('search fitment query contracts', () => {
+  it('accepts restrictive vehicle narrowing with an optional year', () => {
+    const withYear = SearchQuerySchema.parse({
+      query: 'brake',
+      fitVehicleId: '01J9Z7E3X0V1C2B3N4M5A6S7D8',
+      fitYear: 2010,
+    });
+    expect(withYear.fitVehicleId).toBe('01J9Z7E3X0V1C2B3N4M5A6S7D8');
+    expect(withYear.fitYear).toBe(2010);
+    const withoutYear = SearchQuerySchema.parse({
+      query: 'brake',
+      fitVehicleId: '01J9Z7E3X0V1C2B3N4M5A6S7D8',
+    });
+    expect(withoutYear.fitYear).toBeUndefined();
+  });
+
+  it('rejects a model year without a vehicle and years outside bounds', () => {
+    expect(() => SearchQuerySchema.parse({ query: 'brake', fitYear: 2010 })).toThrow();
+    expect(() =>
+      SearchQuerySchema.parse({
+        query: 'brake',
+        fitVehicleId: '01J9Z7E3X0V1C2B3N4M5A6S7D8',
+        fitYear: 1850,
+      }),
+    ).toThrow();
+  });
+});
+
 describe('search result contracts', () => {
   it('requires explicit non-authoritative eventual consistency semantics', () => {
     const result = SearchResultEnvelopeSchema.safeParse({

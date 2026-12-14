@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { CatalogController } from '../http/controllers/catalog.controller';
 import { CatalogService } from './catalog.service';
 import { CatalogRepository } from './catalog.repository';
+import { CatalogReadGuard } from './catalog-read.guard';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
+import { TenantCatalogModule } from '../modules/tenant-catalog/tenant-catalog.module';
 
 /**
  * Module for catalog-related controllers and services.
@@ -14,9 +16,9 @@ import { AuthModule } from '../auth/auth.module';
  * - **Threading/Async:** no async behavior at module level
  */
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, TenantCatalogModule],
   controllers: [CatalogController],
-  providers: [CatalogService, CatalogRepository],
+  providers: [CatalogService, CatalogRepository, CatalogReadGuard],
   exports: [CatalogService],
 })
 export class CatalogModule {}

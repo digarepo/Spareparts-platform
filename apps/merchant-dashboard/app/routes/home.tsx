@@ -1,20 +1,14 @@
-import type { Route } from './+types/home';
-import { Welcome } from '../welcome/welcome';
-import { Button, Card, CardContent, CardHeader, CardTitle, ComponentExample } from '@spareparts/ui';
+/**
+ * Redirects the admin index path to the inventory-backed dashboard route.
+ */
 
-export function meta(_: Route.MetaArgs) {
-  return [
-    { title: 'New React Router App' },
-    { name: 'description', content: 'Welcome to React Router!' },
-  ];
-}
+import { Navigate } from 'react-router';
 
-export default function Home() {
-  return (
-    <div className="flex h-screen">
-      <ComponentExample />
-
-      {/* <Welcome /> */}
-    </div>
-  );
+/**
+ * Redirects `/` to `/dashboard` so the dashboard guard evaluates the canonical deep-link path.
+ *
+ * @returns A client-side replacement navigation to the dashboard route.
+ */
+export default function HomeRedirectRoute() {
+  return <Navigate to="/dashboard" replace />;
 }

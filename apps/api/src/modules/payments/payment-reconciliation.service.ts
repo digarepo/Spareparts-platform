@@ -1,4 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  getReconciliationDefaults,
+  RECONCILIATION_MAX_BATCH_SIZE,
+} from '../../policy/operational-policies';
 import { createHash } from 'node:crypto';
 import {
   PaymentProviderWebhookSchema,
@@ -74,11 +78,10 @@ export class PaymentReconciliationService {
   async run(body: unknown): Promise<PaymentReconciliationRunResponse> {
     const startedAt = new Date();
     const request = PaymentReconciliationRunRequestSchema.parse(body ?? {});
-    const olderThanMinutes =
-      request.olderThanMinutes ??
-      this.configuredNumber('PAYMENT_RECONCILIATION_MIN_AGE_MINUTES', 5);
-    const limit = request.limit ?? this.configuredNumber('PAYMENT_RECONCILIATION_BATCH_LIMIT', 25);
-    const boundedLimit = Math.max(1, Math.min(100, limit));
+    const defaults = getReconciliationDefaults();
+    const olderThanMinutes = request.olderThanMinutes ?? defaults.olderThanMinutes;
+    const limit = request.limit ?? defaults.limit;
+    const boundedLimit = Math.max(1, Math.min(RECONCILIATION_MAX_BATCH_SIZE, limit));
     if (request.provider) this.providers.get(request.provider);
     const cutoff = new Date(startedAt.getTime() - Math.max(0, olderThanMinutes) * 60_000);
 
@@ -579,10 +582,5 @@ export class PaymentReconciliationService {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
     const value = (payload as Record<string, unknown>)[key];
     return typeof value === 'string' && value.length > 0 ? value : undefined;
-  }
-
-  private configuredNumber(name: string, fallback: number): number {
-    const value = Number(process.env[name]);
-    return Number.isFinite(value) && value >= 0 ? Math.min(24 * 60, value) : fallback;
   }
 }

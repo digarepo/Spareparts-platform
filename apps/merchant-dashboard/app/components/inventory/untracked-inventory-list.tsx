@@ -1,0 +1,103 @@
+/** Bounded list of catalog variants awaiting explicit inventory initialization. */
+
+import { PackagePlus, SearchX, ShieldCheck } from 'lucide-react';
+
+import { MerchantButton, CopyableId } from '../page';
+import type { InventoryUntrackedVariantsResponse } from '@spareparts/contracts/inventory';
+
+import { describeAdminError } from '../../lib/errors/error-view';
+
+export interface UntrackedInventoryListProps {
+  data?: InventoryUntrackedVariantsResponse;
+  isPending: boolean;
+  error: unknown;
+  canInitialize: boolean;
+  onInitialize: (item: InventoryUntrackedVariantsResponse['items'][number]) => void;
+}
+
+/** Shows untracked variants without fabricating inventory quantities or status. */
+export function UntrackedInventoryList({
+  data,
+  isPending,
+  error,
+  canInitialize,
+  onInitialize,
+}: UntrackedInventoryListProps) {
+  if (isPending && !data) {
+    return (
+      <p className="rounded-lg border px-3 py-4 text-xs text-muted-foreground">
+        Loading untracked variants…
+      </p>
+    );
+  }
+
+  if (error) {
+    const view = describeAdminError(error);
+    return (
+      <div className="rounded-lg border px-3 py-4 text-xs" role="status">
+        <div className="flex items-start gap-2">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 text-muted-foreground" />
+          <div className="space-y-1">
+            <p className="font-medium text-foreground">{view.title}</p>
+            <p className="text-muted-foreground">{view.description}</p>
+            {view.correlationId ? (
+              <p className="text-xs">
+                Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const items = data?.items ?? [];
+  if (items.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+        <div className="flex items-start gap-2">
+          <SearchX aria-hidden="true" className="mt-0.5 size-4" />
+          <p>All catalog variants currently have inventory records.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <ul className="divide-y rounded-lg border" aria-label="Variants not tracked in inventory">
+        {items.map((item) => (
+          <li
+            className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+            key={item.catalogVariantId}
+          >
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-foreground">{item.productName}</p>
+              <p className="truncate text-xs text-muted-foreground">{item.variantName}</p>
+              <code className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                {item.sku}
+              </code>
+            </div>
+            {canInitialize ? (
+              <MerchantButton
+                className="shrink-0"
+                onClick={() => onInitialize(item)}
+                type="button"
+                variant="outline"
+              >
+                <PackagePlus aria-hidden="true" />
+                Start tracking
+              </MerchantButton>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {data?.truncated ? (
+        <p className="text-xs text-muted-foreground">
+          Showing the first bounded set of untracked variants. Narrow the search to find a specific
+          variant.
+        </p>
+      ) : null}
+    </div>
+  );
+}

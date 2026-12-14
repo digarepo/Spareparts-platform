@@ -14,12 +14,14 @@ import {
 } from '@spareparts/domains/search';
 import { ElasticsearchSearchAdapter } from '@spareparts/search-infrastructure';
 import { SearchRelevanceConfigService } from './search-relevance-config.service';
+import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 @Injectable()
 export class SearchService {
   constructor(
     private readonly adapter: ElasticsearchSearchAdapter,
     private readonly relevanceConfig: SearchRelevanceConfigService,
+    private readonly metrics: MetricsHooks,
   ) {}
 
   async searchProducts(
@@ -33,6 +35,7 @@ export class SearchService {
     assertNeutralFieldWeights(relevance.fieldWeights);
 
     let envelope: unknown;
+    const started = performance.now();
     try {
       envelope = await executeWithSearchAvailability(async () => {
         return await this.adapter.searchProducts({
@@ -41,7 +44,23 @@ export class SearchService {
           relevance,
         });
       });
+      safeObserve('search_query_metrics', () => {
+        this.metrics.incrementCounter('search_queries_total', {
+          route_class: 'search',
+          result: 'success',
+        });
+        this.metrics.observeLatency('search_query_duration_ms', performance.now() - started, {
+          route_class: 'search',
+          result: 'success',
+        });
+      });
     } catch (error) {
+      safeObserve('search_query_metrics', () => {
+        this.metrics.incrementCounter('search_queries_total', {
+          route_class: 'search',
+          result: error instanceof SearchUnavailableError ? 'unavailable' : 'error',
+        });
+      });
       if (error instanceof SearchUnavailableError) {
         throw new ServiceUnavailableException('Search is temporarily unavailable');
       }

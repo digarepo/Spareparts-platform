@@ -17,7 +17,10 @@ import { generateULID } from '@spareparts/contracts';
 const ADMIN_DATABASE_URL =
   process.env.SEED_DATABASE_URL ||
   (process.env.DATABASE_URL
-    ? process.env.DATABASE_URL.replace(/\/[^/?]+(\?.*)?$/, '/test_spareparts')
+    ? process.env.DATABASE_URL.replace(
+        /\/[^/?]+(\?.*)?$/,
+        `/${new URL(process.env.TEST_DATABASE_URL ?? 'postgresql://x:x@localhost/test_spareparts').pathname.slice(1)}`,
+      )
     : 'postgresql://spareparts:spareparts@localhost:5433/test_spareparts');
 
 const RESTRICTED_DATABASE_URL =

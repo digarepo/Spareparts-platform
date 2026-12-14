@@ -1,3 +1,34 @@
-import { type RouteConfig, index } from '@react-router/dev/routes';
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 
-export default [index('routes/home.tsx')] satisfies RouteConfig;
+/**
+ * Merchant-dashboard route configuration.
+ *
+ * @remarks
+ * Public auth routes stay outside the guarded layout. Leaf feature routes are
+ * added step by step as each surface is implemented.
+ */
+export default [
+  route('sign-in', 'routes/sign-in.tsx'),
+  route('register', 'routes/register.tsx'),
+  route('invite/accept', 'routes/invite-accept.tsx'),
+  layout('routes/merchant-guarded-layout.tsx', [
+    index('routes/home.tsx'),
+    route('dashboard', 'routes/dashboard.tsx'),
+    route('products', 'routes/products.tsx'),
+    route('products/:productId', 'routes/product-detail.tsx'),
+    route('inventory', 'routes/inventory.tsx'),
+    route('orders', 'routes/orders.tsx'),
+    route('orders/:orderId', 'routes/order-detail.tsx'),
+    route('fulfillment', 'routes/fulfillment.tsx'),
+    route('fulfillment/:fulfillmentId', 'routes/fulfillment-detail.tsx'),
+    route('payments', 'routes/payments.tsx'),
+    route('payments/:paymentId', 'routes/payment-detail.tsx'),
+    route('settings', 'routes/settings.tsx'),
+    route('profile', 'routes/profile.tsx'),
+    route('audit', 'routes/audit.tsx'),
+    route('audit/:eventRef', 'routes/audit-detail.tsx'),
+    route('staff', 'routes/staff.tsx'),
+    route('staff/:staffId', 'routes/staff-detail.tsx'),
+    route('*', 'routes/not-found.tsx'),
+  ]),
+] satisfies RouteConfig;

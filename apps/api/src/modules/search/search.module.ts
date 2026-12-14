@@ -1,3 +1,4 @@
+import { ObservabilityModule } from '../../infrastructure/observability.module';
 import { Module } from '@nestjs/common';
 import {
   createElasticsearchClient,
@@ -13,7 +14,7 @@ import { SearchRelevanceConfigService } from './search-relevance-config.service'
 export const SEARCH_INFRASTRUCTURE_CONFIG = Symbol('search-infrastructure-config');
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [ObservabilityModule, PrismaModule, AuthModule],
   controllers: [SearchController],
   providers: [
     {

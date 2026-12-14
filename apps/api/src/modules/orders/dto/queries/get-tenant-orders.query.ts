@@ -28,6 +28,10 @@ export class GetTenantOrdersQuery {
   @IsString({ message: 'Customer ID must be a string' })
   customerId?: string;
 
+  @IsOptional()
+  @IsString({ message: 'Search must be a string' })
+  search?: string;
+
   @ApiPropertyOptional({
     description: 'Filter by order status (multiple values supported)',
     example: ['pending', 'confirmed'],

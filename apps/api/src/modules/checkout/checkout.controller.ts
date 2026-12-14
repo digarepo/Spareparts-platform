@@ -18,6 +18,8 @@ import { ScopesGuard } from '../../auth/guards/scopes.guard';
 import { Scopes } from '../../auth/decorators/scopes.decorator';
 import { CheckoutService } from './checkout.service';
 import { CartsService } from '../carts/carts.service';
+import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
+import { buildRedisKey } from '../../redis/redis-keys';
 import { CreateOrderCommand } from '../orders/dto/commands/create-order.command';
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { AddressValidationPipe } from '../../shared/pipes/address-validation.pipe';
@@ -46,6 +48,7 @@ export class CheckoutController {
   constructor(
     private readonly checkoutService: CheckoutService,
     private readonly cartsService: CartsService,
+    private readonly idempotencyService: IdempotencyService,
   ) {}
 
   /**
@@ -69,6 +72,48 @@ export class CheckoutController {
     @Request() request: AuthenticatedRequest,
   ): Promise<{ orders: OrderResponseDto[] }> {
     const customerId = request.user.sub;
+    const clientKey = request.headers['idempotency-key'] as string | undefined;
+
+    // Bulk-level idempotency is consulted before any cart-state reads:
+    // after a successful first conversion the carts are no longer active,
+    // so a replay would otherwise die as "Cart is empty" instead of
+    // returning the original commitment (Domain AD).
+    const bulkKey = clientKey
+      ? buildRedisKey({
+          feature: 'idempotency',
+          scope: 'platform',
+          parts: ['order_create_bulk', customerId, clientKey],
+        })
+      : undefined;
+
+    if (bulkKey) {
+      const existing = await this.idempotencyService.getResult(bulkKey);
+      if (existing?.state === IdempotencyState.SUCCESS && existing.data) {
+        this.logger.log('Returning cached bulk checkout success', { customerId });
+        return existing.data as { orders: OrderResponseDto[] };
+      }
+      if (existing?.state === IdempotencyState.PROCESSING) {
+        throw new BadRequestException(
+          'Checkout is currently being processed. Please wait a moment and try again.',
+        );
+      }
+      if (existing?.state === IdempotencyState.FAILED) {
+        // A failed conversion did not produce a complete commitment, so
+        // the same key may be retried; per-cart keys replay any carts that
+        // did convert, converging instead of duplicating.
+        await this.idempotencyService.deleteKey(bulkKey);
+      }
+      const marked = await this.idempotencyService.checkAndMarkProcessing(bulkKey);
+      if (!marked.isNew) {
+        if (marked.result?.state === IdempotencyState.SUCCESS && marked.result.data) {
+          return marked.result.data as { orders: OrderResponseDto[] };
+        }
+        throw new BadRequestException(
+          'Checkout is currently being processed. Please wait a moment and try again.',
+        );
+      }
+    }
+
     const view = await this.cartsService.getCarts(customerId);
     const cartsWithItems = view.carts.filter((c) => c.items.length > 0);
 
@@ -76,33 +121,44 @@ export class CheckoutController {
       throw new BadRequestException('Cart is empty');
     }
 
-    const clientKey = request.headers['idempotency-key'] as string | undefined;
-
     this.logger.log(`Processing multi-cart checkout for customer: ${customerId}`, {
       cartCount: cartsWithItems.length,
       idempotencyKey: clientKey ? 'present' : 'absent',
     });
 
-    const orders: OrderResponseDto[] = [];
-    for (const cart of cartsWithItems) {
-      const command = {
-        ...checkoutData,
-        cartId: cart.id,
-        customerId,
-        tenantId: cart.tenantId,
-      } as CreateOrderCommand;
+    try {
+      const orders: OrderResponseDto[] = [];
+      for (const cart of cartsWithItems) {
+        const command = {
+          ...checkoutData,
+          cartId: cart.id,
+          customerId,
+          tenantId: cart.tenantId,
+        } as CreateOrderCommand;
 
-      orders.push(
-        await this.checkoutService.processCheckout(cart.id, customerId, command, clientKey),
-      );
+        orders.push(
+          await this.checkoutService.processCheckout(cart.id, customerId, command, clientKey),
+        );
+      }
+
+      this.logger.log(`Multi-cart checkout complete for customer: ${customerId}`, {
+        orderCount: orders.length,
+        orderIds: orders.map((o) => o.id),
+      });
+
+      if (bulkKey) {
+        await this.idempotencyService.saveSuccessResult(bulkKey, { orders });
+      }
+      return { orders };
+    } catch (error) {
+      if (bulkKey) {
+        await this.idempotencyService.saveFailureResult(
+          bulkKey,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      throw error;
     }
-
-    this.logger.log(`Multi-cart checkout complete for customer: ${customerId}`, {
-      orderCount: orders.length,
-      orderIds: orders.map((o) => o.id),
-    });
-
-    return { orders };
   }
 
   /**

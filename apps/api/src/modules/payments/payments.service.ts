@@ -34,6 +34,12 @@ import {
   type PaymentMethod,
   type PaymentProviderWebhook,
   type PaymentSessionView,
+  TenantPaymentDetailSchema,
+  TenantPaymentListResponseSchema,
+  TenantPaymentOutcomesSummarySchema,
+  type TenantPaymentDetail,
+  type TenantPaymentListResponse,
+  type TenantPaymentOutcomesSummary,
   type PaymentView,
 } from '@spareparts/contracts/payments';
 import {
@@ -56,6 +62,7 @@ import {
 } from '../../redis/distributed-lock.service';
 import { paymentWebhookIdempotencyKey, providerEventLockKey } from '../../redis/redis-keys';
 import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
+import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 /**
  * Payment application service.
@@ -80,10 +87,41 @@ export class PaymentsService {
     private readonly reconciliation: OrderReconciliationPort,
     private readonly locks: DistributedLockService,
     private readonly idempotency: IdempotencyService,
+    private readonly metrics: MetricsHooks,
   ) {}
 
   /** Initiates or replays a payment attempt for exactly one tenant obligation. */
   async initiatePayment(input: {
+    customerId: string;
+    body: unknown;
+    idempotencyKeyHeader?: string;
+  }): Promise<CreatePaymentIntentResponse> {
+    const started = performance.now();
+    try {
+      const result = await this.initiatePaymentCore(input);
+      safeObserve('payment_initiation_metrics', () => {
+        this.metrics.incrementCounter('payment_initiation_total', {
+          route_class: 'payments',
+          result: 'success',
+        });
+        this.metrics.observeLatency('payment_initiation_duration_ms', performance.now() - started, {
+          route_class: 'payments',
+          result: 'success',
+        });
+      });
+      return result;
+    } catch (error) {
+      safeObserve('payment_initiation_metrics', () => {
+        this.metrics.incrementCounter('payment_initiation_total', {
+          route_class: 'payments',
+          result: 'failure',
+        });
+      });
+      throw error;
+    }
+  }
+
+  private async initiatePaymentCore(input: {
     customerId: string;
     body: unknown;
     idempotencyKeyHeader?: string;
@@ -249,6 +287,85 @@ export class PaymentsService {
   }
 
   /** Returns one customer/tenant-visible payment under the active RLS context. */
+  /** Paginated, privacy-safe tenant payment outcomes list. */
+  async listTenantPayments(
+    tenantId: string,
+    options: { status?: string; search?: string; page?: number; limit?: number },
+  ): Promise<TenantPaymentListResponse> {
+    const page = Math.max(1, options.page ?? 1);
+    const limit = Math.min(100, Math.max(1, options.limit ?? 20));
+    const result = await this.repository.listTenantPaymentsPaginated(tenantId, {
+      status: options.status,
+      search: options.search,
+      page,
+      limit,
+    });
+    return TenantPaymentListResponseSchema.parse({
+      payments: result.rows.map((payment) => {
+        const view = this.toPaymentView(payment);
+        const latestFailure = view.attempts.find(
+          (attempt) => attempt.status === 'failed' && attempt.failureReason,
+        );
+        return {
+          id: view.id,
+          orderId: view.orderId,
+          status: view.status,
+          provider: view.provider,
+          method: view.method,
+          amount: view.amount,
+          latestFailureReason: latestFailure?.failureReason,
+          createdAt: view.createdAt,
+          updatedAt: view.updatedAt,
+        };
+      }),
+      pagination: { page, limit, total: result.total, totalPages: Math.ceil(result.total / limit) },
+    });
+  }
+
+  /** Aggregated tenant payment outcome counts and failure reason codes. */
+  async summarizeTenantPaymentOutcomes(tenantId: string): Promise<TenantPaymentOutcomesSummary> {
+    const summary = await this.repository.summarizeTenantPaymentOutcomes(tenantId);
+    const countFor = (...statuses: string[]) =>
+      summary.statusCounts
+        .filter((row) => statuses.includes(row.status))
+        .reduce((total, row) => total + row.count, 0);
+    return TenantPaymentOutcomesSummarySchema.parse({
+      counts: {
+        paid: countFor('succeeded', 'held', 'authorized'),
+        unpaid: countFor('pending', 'processing'),
+        failed: countFor('failed', 'expired', 'cancelled'),
+        refunded: countFor('refunded'),
+      },
+      failureReasons: summary.failureReasons,
+    });
+  }
+
+  /** Privacy-safe tenant payment detail without customer identity or provider artifacts. */
+  async getTenantPaymentDetail(id: string): Promise<TenantPaymentDetail> {
+    const payment = await this.repository.findById(id);
+    if (!payment) throw new NotFoundException('Payment not found or access denied');
+    const view = this.toPaymentView(payment);
+    return TenantPaymentDetailSchema.parse({
+      id: view.id,
+      orderId: view.orderId,
+      tenantId: view.tenantId,
+      status: view.status,
+      provider: view.provider,
+      method: view.method,
+      amount: view.amount,
+      attempts: view.attempts.map((attempt) => ({
+        id: attempt.id,
+        paymentId: attempt.paymentId,
+        status: attempt.status,
+        failureReason: attempt.failureReason,
+        createdAt: attempt.createdAt,
+        completedAt: attempt.completedAt,
+      })),
+      createdAt: view.createdAt,
+      updatedAt: view.updatedAt,
+    });
+  }
+
   async getPayment(id: string): Promise<PaymentView> {
     const payment = await this.repository.findById(id);
     if (!payment) throw new NotFoundException('Payment not found or access denied');

@@ -112,6 +112,56 @@ export class PaymentRepository {
     });
   }
 
+  /** Paginated tenant payment outcomes list under the current tenant RLS context. */
+  async listTenantPaymentsPaginated(
+    tenantId: string,
+    options: { status?: string; search?: string; page: number; limit: number },
+  ): Promise<{ rows: PaymentWithAttempts[]; total: number }> {
+    const where: Record<string, unknown> = { tenantId };
+    if (options.status) where.status = options.status;
+    if (options.search) {
+      where.OR = [
+        { id: { contains: options.search, mode: 'insensitive' } },
+        { orderId: { contains: options.search, mode: 'insensitive' } },
+      ];
+    }
+    const [rows, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        include: { attempts: { orderBy: { createdAt: 'desc' } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (options.page - 1) * options.limit,
+        take: options.limit,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+    return { rows: rows as PaymentWithAttempts[], total };
+  }
+
+  /** Aggregated tenant payment outcome counts under the current tenant RLS context. */
+  async summarizeTenantPaymentOutcomes(tenantId: string): Promise<{
+    statusCounts: Array<{ status: string; count: number }>;
+    failureReasons: Array<{ reason: string; count: number }>;
+  }> {
+    const statusCounts = await this.prisma.payment.groupBy({
+      by: ['status'],
+      where: { tenantId },
+      _count: { _all: true },
+    });
+    const failures = await this.prisma.paymentAttempt.groupBy({
+      by: ['failureReason'],
+      where: { status: 'failed', failureReason: { not: null }, payment: { tenantId } },
+      _count: { _all: true },
+    });
+    return {
+      statusCounts: statusCounts.map((row) => ({ status: row.status, count: row._count._all })),
+      failureReasons: failures
+        .map((row) => ({ reason: row.failureReason as string, count: row._count._all }))
+        .sort((left, right) => right.count - left.count)
+        .slice(0, 20),
+    };
+  }
+
   /** Creates a payment and first attempt atomically as system-mediated truth. */
   async createInitiatedPayment(data: CreatePaymentAttemptRecord): Promise<PaymentWithAttempts> {
     return this.withSystemTransaction(async (tx) => {

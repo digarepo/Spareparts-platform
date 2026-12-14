@@ -1,0 +1,89 @@
+/**
+ * Defines the dedicated `sign-in` route for platform staff authentication.
+ *
+ * @remarks
+ * - **Scope:** platform-admin authentication entry point.
+ * - **Authority:** backend-resolved platform auth state and the IAM login boundary.
+ * - **Invariants:** the route renders outside the administrative shell — no sidebar, header, or footer chrome — and authenticated identities are redirected away immediately.
+ */
+
+import { LockKeyhole } from 'lucide-react';
+import { Navigate, useSearchParams } from 'react-router';
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@spareparts/ui/components/ui/card';
+
+import type { Route } from './+types/sign-in';
+
+import { PlatformSignInForm } from '../components/states/platform-sign-in-form';
+import { usePlatformAuth } from '../lib/auth';
+
+/**
+ * Provides conservative document metadata for the `sign-in` route.
+ *
+ * @param _ - React Router metadata arguments, currently unused by this static metadata.
+ * @returns Static sign-in title and description metadata.
+ */
+export function meta(_: Route.MetaArgs) {
+  return [
+    { title: 'Sign in · Spareparts platform admin' },
+    { name: 'description', content: 'Platform staff sign-in for Spareparts administration.' },
+  ];
+}
+
+/**
+ * Normalizes the `returnTo` search parameter into a safe in-app path.
+ *
+ * @param value - Raw `returnTo` search parameter.
+ * @returns A bounded same-origin path, defaulting to the admin index.
+ */
+function safeReturnTo(value: string | null): string {
+  const cleaned = value?.trim().slice(0, 500) ?? '';
+  return cleaned.startsWith('/') && !cleaned.startsWith('//') ? cleaned : '/';
+}
+
+/**
+ * Renders the centered, chrome-free platform staff sign-in card.
+ *
+ * @returns The sign-in surface, or a redirect once platform authentication resolves.
+ */
+export default function SignInRoute() {
+  const { state } = usePlatformAuth();
+  const [searchParams] = useSearchParams();
+  const returnTo = safeReturnTo(searchParams.get('returnTo'));
+
+  if (state.status === 'authenticated') {
+    return <Navigate to={returnTo} replace />;
+  }
+
+  return (
+    <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
+      <div className="flex w-full max-w-md flex-col gap-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
+            <LockKeyhole aria-hidden="true" className="size-5" />
+          </div>
+          <h1 className="text-lg font-semibold tracking-tight">Platform administration</h1>
+          <p className="text-xs text-muted-foreground">Spareparts</p>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign in</CardTitle>
+            <CardDescription>Use your staff account to continue.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PlatformSignInForm />
+          </CardContent>
+        </Card>
+        <p className="text-center text-xs leading-5 text-muted-foreground">
+          Authorized staff only. Administrative activity is recorded for security.
+        </p>
+      </div>
+    </main>
+  );
+}

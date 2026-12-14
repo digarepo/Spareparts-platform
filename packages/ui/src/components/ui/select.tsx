@@ -26,7 +26,7 @@ const SelectTrigger = React.forwardRef<
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        'flex w-fit items-center justify-between gap-1.5 border border-input px-2 py-1.5 whitespace-nowrap transition-colors outline-none focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground',
+        'flex w-fit items-center justify-between gap-1.5 border border-input px-2 py-1.5 whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-destructive/20 font-medium data-placeholder:font-normal data-placeholder:text-muted-foreground',
         '*:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5',
         'dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
         '[&_svg]:pointer-events-none [&_svg]:shrink-0',

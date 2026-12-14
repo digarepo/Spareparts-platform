@@ -149,7 +149,7 @@ describe('Order inventory integration', () => {
     expect(reservation.referenceId).toBe(item?.id);
 
     const movement = await prisma.stockMovement.findFirstOrThrow({
-      where: { referenceId: item?.id, movementType: 'RESERVATION' },
+      where: { referenceId: item?.id, movementType: 'reservation' },
     });
     expect(movement.quantity).toBe(2);
   });
@@ -253,7 +253,7 @@ describe('Order inventory integration', () => {
     expect(reservation.releasedAt).not.toBeNull();
 
     const movement = await prisma.stockMovement.findFirstOrThrow({
-      where: { referenceId: order.items[0]?.id, movementType: 'RELEASE' },
+      where: { referenceId: order.items[0]?.id, movementType: 'release' },
     });
     expect(movement.quantity).toBe(2);
   });

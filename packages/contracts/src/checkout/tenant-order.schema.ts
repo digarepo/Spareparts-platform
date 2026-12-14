@@ -1,0 +1,73 @@
+import { z } from 'zod';
+
+const decimalAmount = z.string().regex(/^\d+(\.\d{1,2})?$/);
+const isoDateTime = z.string().datetime();
+const ulidLike = z.string().min(1);
+
+/** Privacy-safe tenant order list row. Customer identity and addresses are intentionally absent. */
+export const TenantOrderSummarySchema = z.object({
+  id: ulidLike,
+  status: z.string().min(1),
+  createdAt: isoDateTime,
+  totalAmount: decimalAmount,
+  totalItems: z.number().int().nonnegative(),
+  paymentStatus: z.string().min(1),
+  fulfillmentStatus: z.string().min(1),
+});
+export type TenantOrderSummary = z.infer<typeof TenantOrderSummarySchema>;
+
+export const TenantOrderListResponseSchema = z.object({
+  orders: z.array(TenantOrderSummarySchema),
+  pagination: z.object({
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(100),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
+});
+export type TenantOrderListResponse = z.infer<typeof TenantOrderListResponseSchema>;
+
+export const TenantOrderItemSchema = z.object({
+  id: ulidLike,
+  catalogVariantId: ulidLike,
+  productName: z.string().min(1),
+  variantName: z.string().min(1),
+  quantity: z.number().int().positive(),
+  unitPrice: decimalAmount,
+  totalPrice: decimalAmount,
+});
+export type TenantOrderItem = z.infer<typeof TenantOrderItemSchema>;
+
+export const TenantOrderTimelineEntrySchema = z.object({
+  id: ulidLike,
+  previousStatus: z.string().nullable(),
+  newStatus: z.string().min(1),
+  actorType: z.string().min(1),
+  reason: z.string().nullable(),
+  changedAt: isoDateTime,
+});
+export type TenantOrderTimelineEntry = z.infer<typeof TenantOrderTimelineEntrySchema>;
+
+/** Tenant order detail restricted to tenant-operational facts. */
+export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
+  items: z.array(TenantOrderItemSchema),
+  timeline: z.array(TenantOrderTimelineEntrySchema),
+});
+export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
+
+/** Bounded tenant order action. Broader lifecycle writes remain outside this surface. */
+export const TenantOrderTransitionRequestSchema = z.object({
+  targetStatus: z.enum(['confirmed', 'cancelled']),
+  reason: z.string().min(10).max(500),
+});
+export type TenantOrderTransitionRequest = z.infer<typeof TenantOrderTransitionRequestSchema>;
+
+export const TenantOrderTransitionResponseSchema = z.object({
+  success: z.boolean(),
+  orderId: ulidLike,
+  previousStatus: z.string().min(1),
+  newStatus: z.string().min(1),
+  auditReference: ulidLike,
+  correlationReference: z.string().min(1),
+});
+export type TenantOrderTransitionResponse = z.infer<typeof TenantOrderTransitionResponseSchema>;

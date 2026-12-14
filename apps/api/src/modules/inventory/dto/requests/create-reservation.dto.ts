@@ -1,14 +1,13 @@
 import {
   IsString,
   IsEnum,
-  IsNumber,
+  IsInt,
   IsOptional,
   IsNotEmpty,
   Min,
   Max,
   IsDateString,
   IsObject,
-  IsUUID,
   Length,
   Matches,
   ValidateNested,
@@ -79,7 +78,7 @@ export class CreateReservationDto implements CreateReservationRequest {
     minimum: 1,
     maximum: 1000,
   })
-  @IsNumber({}, { message: 'Quantity must be a number' })
+  @IsInt({ message: 'Quantity must be a whole number' })
   @Min(1, { message: 'Quantity must be at least 1' })
   @Max(1000, { message: 'Quantity cannot exceed 1000' })
   quantity!: number;
@@ -106,7 +105,7 @@ export class CreateReservationDto implements CreateReservationRequest {
   })
   @IsOptional()
   @IsString({ message: 'Reference ID must be a string' })
-  @IsUUID('4', { message: 'Reference ID must be a valid UUID v4' })
+  @Matches(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i, { message: 'Reference ID must be a valid ULID' })
   referenceId?: string;
 
   @ApiProperty({
