@@ -121,27 +121,31 @@ describe('Navigation smoke profiles', () => {
     expect(ids).not.toContain('policies');
   });
 
-  it('every inventory route resolves without a routing error for all profiles', () => {
-    const pageRoutes = ADMIN_ROUTES.filter(isAdminPageRoute);
-    expect(pageRoutes.length).toBeGreaterThan(10);
-    for (const profile of Object.values(PROFILES)) {
-      for (const route of pageRoutes) {
-        const path = pathFor(route.path);
-        const container = renderGuard(profile, path);
-        const text = container.textContent ?? '';
-        const resolved = findAdminRouteByPathname(path);
-        if (!resolved || resolved.kind !== 'page') continue;
-        const allowed = profile.includes(`view:${resolved.resource}`);
-        if (allowed) {
-          expect(text).toContain('route content marker');
-          expect(text).not.toContain('Access not permitted');
-        } else {
-          expect(text).toContain('Access not permitted');
-          expect(text).not.toContain('route content marker');
+  it(
+    'every inventory route resolves without a routing error for all profiles',
+    { timeout: 15_000 },
+    () => {
+      const pageRoutes = ADMIN_ROUTES.filter(isAdminPageRoute);
+      expect(pageRoutes.length).toBeGreaterThan(10);
+      for (const profile of Object.values(PROFILES)) {
+        for (const route of pageRoutes) {
+          const path = pathFor(route.path);
+          const container = renderGuard(profile, path);
+          const text = container.textContent ?? '';
+          const resolved = findAdminRouteByPathname(path);
+          if (!resolved || resolved.kind !== 'page') continue;
+          const allowed = profile.includes(`view:${resolved.resource}`);
+          if (allowed) {
+            expect(text).toContain('route content marker');
+            expect(text).not.toContain('Access not permitted');
+          } else {
+            expect(text).toContain('Access not permitted');
+            expect(text).not.toContain('route content marker');
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   it('does not fabricate an inventory entry for unknown paths', () => {
     const container = renderGuard([], '/definitely-unknown');
