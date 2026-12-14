@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import type { INestApplication } from '@nestjs/common';
+import { Logger, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
@@ -49,6 +49,7 @@ describe('Search API boundary E2E', () => {
   let tenantToken: string;
   let platformToken: string;
   let tenantId: string;
+  let originalSearchProvider: string | undefined;
   const searchProducts = vi.fn();
   const adapter = {
     searchProducts,
@@ -84,7 +85,9 @@ describe('Search API boundary E2E', () => {
     });
 
     const originalDatabaseUrl = process.env.DATABASE_URL;
+    originalSearchProvider = process.env.SEARCH_PROVIDER;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
+    process.env.SEARCH_PROVIDER = 'postgres';
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(SEARCH_ADAPTER)
       .useValue(adapter)
@@ -103,6 +106,8 @@ describe('Search API boundary E2E', () => {
   afterAll(async () => {
     await app.close();
     await prisma.$disconnect();
+    if (originalSearchProvider === undefined) delete process.env.SEARCH_PROVIDER;
+    else process.env.SEARCH_PROVIDER = originalSearchProvider;
   });
 
   it('executes anonymous customer discovery without inferring context from query input', async () => {
@@ -150,11 +155,33 @@ describe('Search API boundary E2E', () => {
       .expect(401);
   });
 
-  it('degrades only search when the search provider fails', async () => {
+  it('degrades only search when the search provider fails and logs safe diagnostics', async () => {
     searchProducts.mockReset();
-    searchProducts.mockRejectedValueOnce(new Error('elasticsearch unavailable'));
-    const response = await request(server).get('/search?query=brake').expect(503);
-    expect(response.body.error.message).toBe('Search is temporarily unavailable');
+    searchProducts.mockRejectedValueOnce(
+      new Error('elasticsearch unavailable while executing brake'),
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const response = await request(server)
+        .get('/search?query=brake')
+        .set('x-correlation-id', 'corr-search-http-test')
+        .expect(503);
+      expect(response.body.error.message).toBe('Search is temporarily unavailable');
+      expect(response.body.error.message).not.toContain('brake');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        'Search provider execution failed',
+        expect.objectContaining({
+          provider: 'postgres',
+          correlationId: 'corr-search-http-test',
+          errorName: 'Error',
+          errorMessage: expect.not.stringContaining('brake'),
+        }),
+      );
+      expect(response.headers['x-correlation-id']).toBe('corr-search-http-test');
+    } finally {
+      warn.mockRestore();
+    }
     await request(server).get('/health').expect(200);
   });
 
