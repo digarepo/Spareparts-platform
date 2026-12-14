@@ -167,11 +167,11 @@ runprov() {
     --entrypoint sh spareparts-api:${API_IMAGE##*:} -c "$1"
 }
 
-# 1. Prisma migrations (57 at the time of writing):
+# 1. Prisma migrations (56 at the time of writing):
 runprov 'cd /app/packages/db && npx prisma migrate deploy' \
   && echo MIGRATIONS-OK
 
-# 2. Ordered RLS application (55 files, order is significant):
+# 2. Ordered RLS application (53 files, order is significant):
 runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do
   npx prisma db execute --file "$f" || exit 1
 done' && echo RLS-OK
