@@ -258,35 +258,37 @@ describe('PostgreSQL search provider HTTP boundary', () => {
   });
 
   it('does not leak or overwrite authorization context across concurrent requests', async () => {
-    const [anonymous, tenant, customer, platform] = await Promise.all([
-      request(server).get('/search/products?query=zxsearch'),
-      request(server)
-        .get('/search/products?query=zxsearch')
-        .set('authorization', `Bearer ${tenantAToken}`),
-      request(server)
-        .get('/search/products?query=zxsearch')
-        .set('authorization', `Bearer ${customerToken}`),
-      request(server)
-        .get('/search/products?query=zxsearch')
-        .set('authorization', `Bearer ${platformToken}`),
-    ]);
+    for (let round = 0; round < 10; round += 1) {
+      const [anonymous, tenant, customer, platform] = await Promise.all([
+        request(server).get('/search/products?query=zxsearch'),
+        request(server)
+          .get('/search/products?query=zxsearch')
+          .set('authorization', `Bearer ${tenantAToken}`),
+        request(server)
+          .get('/search/products?query=zxsearch')
+          .set('authorization', `Bearer ${customerToken}`),
+        request(server)
+          .get('/search/products?query=zxsearch')
+          .set('authorization', `Bearer ${platformToken}`),
+      ]);
 
-    for (const [label, response] of Object.entries({ anonymous, tenant, customer, platform })) {
-      if (response.status !== 200) {
-        throw new Error(
-          `${label} concurrent search returned ${response.status}: ${JSON.stringify(response.body)}`,
-        );
+      for (const [label, response] of Object.entries({ anonymous, tenant, customer, platform })) {
+        if (response.status !== 200) {
+          throw new Error(
+            `${label} concurrent search round ${round} returned ${response.status}: ${JSON.stringify(response.body)}`,
+          );
+        }
       }
+      expect(new Set(resultIds(anonymous.body))).toEqual(
+        new Set([tenantAPublished, tenantBPublished]),
+      );
+      expect(new Set(resultIds(tenant.body))).toEqual(new Set([tenantAPublished, tenantADraft]));
+      expect(new Set(resultIds(customer.body))).toEqual(
+        new Set([tenantAPublished, tenantBPublished]),
+      );
+      expect(new Set(resultIds(platform.body))).toEqual(
+        new Set([tenantAPublished, tenantADraft, tenantBPublished, tenantBDraft]),
+      );
     }
-    expect(new Set(resultIds(anonymous.body))).toEqual(
-      new Set([tenantAPublished, tenantBPublished]),
-    );
-    expect(new Set(resultIds(tenant.body))).toEqual(new Set([tenantAPublished, tenantADraft]));
-    expect(new Set(resultIds(customer.body))).toEqual(
-      new Set([tenantAPublished, tenantBPublished]),
-    );
-    expect(new Set(resultIds(platform.body))).toEqual(
-      new Set([tenantAPublished, tenantADraft, tenantBPublished, tenantBDraft]),
-    );
   });
 });

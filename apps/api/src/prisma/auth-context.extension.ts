@@ -329,7 +329,7 @@ interface PrismaTransactionContext {
  * - Automatically cleaned up when request completes
  * - Works across async/await boundaries
  */
-const authContextStorage = new AsyncLocalStorage<PrismaAuthContext>();
+const authContextStorage = new AsyncLocalStorage<PrismaAuthContext | undefined>();
 
 /**
  * AsyncLocalStorage instance for tracking RLS recursion depth.
@@ -720,10 +720,16 @@ export class AuthContextManager {
   }
 
   /**
-   * Clears current auth context.
+   * Clears auth context for the current asynchronous execution branch.
+   *
+   * `AsyncLocalStorage.disable()` is process-wide until the storage is
+   * re-enabled, so using it at request completion can unlawfully erase the
+   * context of unrelated concurrent requests. Entering an undefined store
+   * affects only this execution branch; scoped `run` boundaries remain the
+   * authoritative lifecycle mechanism.
    */
   static clearContext(): void {
-    authContextStorage.disable();
+    authContextStorage.enterWith(undefined);
   }
 
   /**
