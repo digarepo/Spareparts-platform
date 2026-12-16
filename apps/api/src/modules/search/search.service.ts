@@ -127,12 +127,23 @@ export class SearchService {
       original && typeof original === 'object' && 'code' in original
         ? (original as { code?: unknown }).code
         : undefined;
+    const errorStatus =
+      original && typeof original === 'object' && 'statusCode' in original
+        ? (original as { statusCode?: unknown }).statusCode
+        : undefined;
+    const structuredCode =
+      typeof errorCode === 'string' || typeof errorCode === 'number' ? errorCode : undefined;
+    const structuredStatus = typeof errorStatus === 'number' ? errorStatus : undefined;
     this.logger.warn('Search provider execution failed', {
       provider: this.searchProvider,
       correlationId: currentCorrelationId(),
       errorName: original instanceof Error ? original.name : typeof original,
-      errorCode: typeof errorCode === 'string' ? errorCode : undefined,
-      errorMessage: diagnosticErrorMessage(original, query),
+      errorCode: structuredCode,
+      errorStatus: structuredStatus,
+      errorMessage:
+        structuredCode !== undefined || structuredStatus !== undefined
+          ? undefined
+          : diagnosticErrorMessage(original, query),
     });
   }
 }
@@ -166,6 +177,8 @@ function redactSearchInput(message: string, query: SearchQuery): string {
   }
   return output
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/(postgres(?:ql)?|redis|https?):\/\/[^\s/@]+:[^\s/@]+@/gi, '$1://[redacted]@')
+    .replace(/\b(password|passwd|pwd|secret|token)=([^\s]+)/gi, '$1=[redacted]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]')
     .replace(/\b[0-9A-HJKMNP-TV-Z]{26}\b/g, '[redacted-id]');
 }

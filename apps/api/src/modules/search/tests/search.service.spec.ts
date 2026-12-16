@@ -240,4 +240,72 @@ describe('SearchService', () => {
     );
     warn.mockRestore();
   });
+
+  it('prefers structured provider error codes over arbitrary provider message text', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const failure = Object.assign(new Error('password=secret brake query failed'), {
+      code: '28P01',
+    });
+    const adapter = { searchProducts: vi.fn().mockRejectedValue(failure) };
+    const relevance = {
+      effectiveConfigFor: vi.fn().mockResolvedValue({ synonyms: [], fieldWeights: {} }),
+    };
+    const service = new SearchService(
+      adapter as never,
+      relevance as never,
+      new MetricsHooks(),
+      'postgres',
+    );
+
+    await expect(
+      service.searchProducts({ query: 'brake' }, { scope: 'customer', actorId: 'anonymous' }),
+    ).rejects.toThrow(ServiceUnavailableException);
+
+    expect(warn).toHaveBeenCalledWith(
+      'Search provider execution failed',
+      expect.objectContaining({
+        provider: 'postgres',
+        errorCode: '28P01',
+        errorMessage: undefined,
+      }),
+    );
+    warn.mockRestore();
+  });
+
+  it('redacts credentials, tokens, emails, identifiers, and search input in unstructured diagnostics', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const identifier = '01J9Z7E3X0V1C2B3N4M5A6S7D8';
+    const failure = new Error(
+      `brake postgres://user:secret@db.internal:5432/x password=secret Bearer abc123 customer@example.com ${identifier}`,
+    );
+    const adapter = { searchProducts: vi.fn().mockRejectedValue(failure) };
+    const relevance = {
+      effectiveConfigFor: vi.fn().mockResolvedValue({ synonyms: [], fieldWeights: {} }),
+    };
+    const service = new SearchService(
+      adapter as never,
+      relevance as never,
+      new MetricsHooks(),
+      'postgres',
+    );
+
+    await expect(
+      service.searchProducts({ query: 'brake' }, { scope: 'customer', actorId: 'anonymous' }),
+    ).rejects.toThrow(ServiceUnavailableException);
+
+    const payload = warn.mock.calls[0]?.[1] as Record<string, unknown>;
+    const message = String(payload.errorMessage);
+    expect(message).not.toContain('brake');
+    expect(message).not.toContain('secret');
+    expect(message).not.toContain('abc123');
+    expect(message).not.toContain('customer@example.com');
+    expect(message).not.toContain(identifier);
+    expect(message).toContain('[redacted-search-input]');
+    expect(message).toContain('postgres://[redacted]@');
+    expect(message).toContain('password=[redacted]');
+    expect(message).toContain('Bearer [redacted]');
+    expect(message).toContain('[redacted-email]');
+    expect(message).toContain('[redacted-id]');
+    warn.mockRestore();
+  });
 });

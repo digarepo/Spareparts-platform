@@ -8,6 +8,8 @@ import { ulid } from 'ulid';
 import { AppModule } from '../src/app.module';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
+import { AuthContextManager } from '../src/prisma/auth-context.extension';
+import { PrismaService } from '../src/prisma/prisma.service';
 
 /**
  * PostgreSQL search provider HTTP boundary coverage.
@@ -198,6 +200,63 @@ describe('PostgreSQL search provider HTTP boundary', () => {
     );
   });
 
+  it('confines public raw-read admission to the explicit server-side transaction scope', async () => {
+    const db = app.get(PrismaService).db as unknown as PrismaClient;
+
+    const visibility = await AuthContextManager.withPublicReadContext(
+      async () =>
+        await AuthContextManager.withRlsTransaction(db, async (tx) => {
+          const raw = tx as Pick<PrismaClient, '$queryRawUnsafe'>;
+          const publishedRows = await raw.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT id FROM "Product" WHERE id = $1',
+            tenantAPublished,
+          );
+          const draftRows = await raw.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT id FROM "Product" WHERE id = $1',
+            tenantADraft,
+          );
+          return { publishedRows, draftRows };
+        }),
+      { allowTransactionalRawReads: true },
+    );
+
+    expect(visibility.publishedRows).toEqual([{ id: tenantAPublished }]);
+    expect(visibility.draftRows).toEqual([]);
+
+    await expect(
+      AuthContextManager.withPublicReadContext(async () => {
+        await AuthContextManager.withRlsTransaction(db, async (tx) => {
+          await (tx as Pick<PrismaClient, '$queryRawUnsafe'>).$queryRawUnsafe(
+            'SELECT id FROM "Product" LIMIT 1',
+          );
+        });
+      }),
+    ).rejects.toThrow('not permitted in public read context');
+  });
+
+  it('does not admit writes through the public raw-read transaction capability', async () => {
+    const db = app.get(PrismaService).db as unknown as PrismaClient;
+
+    await expect(
+      AuthContextManager.withPublicReadContext(
+        async () => {
+          await AuthContextManager.withRlsTransaction(db, async (tx) => {
+            await (tx as Pick<PrismaClient, '$executeRawUnsafe'>).$executeRawUnsafe(
+              'UPDATE "Product" SET name = $1 WHERE id = $2',
+              'unauthorized raw write',
+              tenantAPublished,
+            );
+          });
+        },
+        { allowTransactionalRawReads: true },
+      ),
+    ).rejects.toThrow('not permitted in public read context');
+
+    const rows = await privileged.$queryRaw<Array<{ name: string }>>`
+      SELECT name FROM "Product" WHERE id = ${tenantAPublished}`;
+    expect(rows[0]?.name).toBe('ZxSearch Alpha Public');
+  });
+
   it('does not leak or overwrite authorization context across concurrent requests', async () => {
     const [anonymous, tenant, customer, platform] = await Promise.all([
       request(server).get('/search/products?query=zxsearch'),
@@ -212,10 +271,13 @@ describe('PostgreSQL search provider HTTP boundary', () => {
         .set('authorization', `Bearer ${platformToken}`),
     ]);
 
-    expect(anonymous.status).toBe(200);
-    expect(tenant.status).toBe(200);
-    expect(customer.status).toBe(200);
-    expect(platform.status).toBe(200);
+    for (const [label, response] of Object.entries({ anonymous, tenant, customer, platform })) {
+      if (response.status !== 200) {
+        throw new Error(
+          `${label} concurrent search returned ${response.status}: ${JSON.stringify(response.body)}`,
+        );
+      }
+    }
     expect(new Set(resultIds(anonymous.body))).toEqual(
       new Set([tenantAPublished, tenantBPublished]),
     );
