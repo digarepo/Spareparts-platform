@@ -2,3 +2,4 @@
 # Example templates (*.example) remain tracked.
 .env
 api.env
+.env.deploy

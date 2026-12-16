@@ -55,7 +55,9 @@ services:
           memory: 128M
 
   api:
-    image: ${API_IMAGE:-spareparts-api:latest}
+    # Explicit approved release reference required. Prefer the immutable
+    # ghcr.io/...@sha256:... digest recorded by the release workflow.
+    image: ${API_IMAGE:?required}
     restart: unless-stopped
     logging: *default-logging
     env_file:
@@ -91,7 +93,7 @@ services:
           memory: ${API_MEMORY_LIMIT:-768M}
 
   storefront:
-    image: ${STOREFRONT_IMAGE:-spareparts-storefront:latest}
+    image: ${STOREFRONT_IMAGE:?required}
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -107,7 +109,7 @@ services:
           memory: 256M
 
   merchant-dashboard:
-    image: ${MERCHANT_IMAGE:-spareparts-merchant-dashboard:latest}
+    image: ${MERCHANT_IMAGE:?required}
     restart: unless-stopped
     logging: *default-logging
     networks:
@@ -118,7 +120,7 @@ services:
           memory: 64M
 
   platform-admin:
-    image: ${ADMIN_IMAGE:-spareparts-platform-admin:latest}
+    image: ${ADMIN_IMAGE:?required}
     restart: unless-stopped
     logging: *default-logging
     networks:
