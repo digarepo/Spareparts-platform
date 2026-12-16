@@ -17,4 +17,5 @@ private
 directory-scoped out of every Dockerfile already; this is defense in depth).
 deploy/.env
 deploy/api.env
+deploy/.env.deploy
 deploy/secrets

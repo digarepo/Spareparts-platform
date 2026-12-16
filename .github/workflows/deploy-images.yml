@@ -14,9 +14,12 @@
 #   * push input defaults to false. A dry run validates every image build
 #     in CI without publishing anything anywhere.
 #   * push targets ghcr.io under the repository owner using the automatic
-#     GITHUB_TOKEN (packages:write). Images are private by default.
-#   * images are tagged with the commit SHA — the same contract as
-#     tooling/build-images.mjs — plus an optional extra tag.
+#     GITHUB_TOKEN (packages:write). Packages must remain private; the
+#     workflow verifies visibility after publication and fails if a package
+#     is not private.
+#   * the canonical tag is the full source commit SHA. Optional extra tags are
+#     operator conveniences only and are never deployment authority. The
+#     recorded immutable digest is the deployment authority.
 
 name: deploy-images
 
@@ -30,7 +33,7 @@ on:
         type: choice
         options: ['false', 'true']
       extra_tag:
-        description: 'Optional additional tag (for example diga-1)'
+        description: 'Optional additional non-authoritative tag (for example diga-1)'
         required: false
         type: string
 
@@ -43,13 +46,27 @@ permissions:
   packages: write
 
 jobs:
-  build-images:
-    name: build production images (linux/amd64)
-    runs-on: ubuntu-latest
+  build-image:
+    name: build ${{ matrix.name }} (linux/amd64)
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            dockerfile: apps/api/Dockerfile
+          - name: storefront
+            dockerfile: apps/storefront/Dockerfile
+          - name: merchant-dashboard
+            dockerfile: apps/merchant-dashboard/Dockerfile
+          - name: platform-admin
+            dockerfile: apps/platform-admin/Dockerfile
     steps:
       - name: checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: set up docker buildx
         uses: docker/setup-buildx-action@v3
@@ -62,11 +79,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: compute tags
-        id: tags
+      - name: compute release identifiers
+        id: release
         run: |
-          SHA=$(git rev-parse --short=12 HEAD)
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          OWNER=$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
           EXTRA='${{ inputs.extra_tag }}'
           # Tag input becomes shell-expanded docker arguments below; reject
           # anything outside the docker tag character set rather than
@@ -75,72 +93,239 @@ jobs:
             echo "::error::extra_tag contains characters outside the docker tag set"
             exit 1
           fi
-          echo "extra=$EXTRA" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$SHA"
+            echo "extra=$EXTRA"
+            echo "owner=$OWNER"
+            echo "image=ghcr.io/$OWNER/spareparts-${{ matrix.name }}"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: build each image
-        env:
-          PUSH_FLAG: ${{ inputs.push }}
-          EXTRA_TAG: ${{ steps.tags.outputs.extra }}
-          SHA: ${{ steps.tags.outputs.sha }}
-          OWNER: ${{ github.repository_owner }}
+      - name: verify secret-bearing deployment files are outside the build context
         run: |
           set -euo pipefail
-          for pair in \
-            api:apps/api/Dockerfile \
-            storefront:apps/storefront/Dockerfile \
-            merchant-dashboard:apps/merchant-dashboard/Dockerfile \
-            platform-admin:apps/platform-admin/Dockerfile; do
-            name="${pair%%:*}"
-            dockerfile="${pair#*:}"
-            tags="-t ghcr.io/${OWNER}/spareparts-${name}:${SHA}"
-            if [ -n "$EXTRA_TAG" ]; then
-              tags="$tags -t ghcr.io/${OWNER}/spareparts-${name}:${EXTRA_TAG}"
+          # GitHub checkouts do not carry operator-local untracked env files.
+          # This still verifies the repository-side invariant every release.
+          for file in .env .env.local .env.deploy api.env; do
+            if [ -e "deploy/$file" ]; then
+              echo "::error::deploy/$file must not exist in the release build context"
+              exit 1
             fi
-            push_args=""
-            if [ "$PUSH_FLAG" = "true" ]; then
-              push_args="--push"
-            else
-              # Build validation without publishing: export to the local
-              # builder only (no registry write of any kind).
-              push_args="--output type=cacheonly"
-            fi
-            echo "=== $name ==="
-            docker buildx build --platform linux/amd64 \
-              -f "$dockerfile" $tags $push_args \
-              --cache-from "type=gha,scope=${name}" \
-              --cache-to "type=gha,mode=max,scope=${name}" \
-              .
-          done
-
-      - name: record digests
-        if: inputs.push == 'true'
-        run: |
-          SHA="${{ steps.tags.outputs.sha }}"
-          for name in api storefront merchant-dashboard platform-admin; do
-            digest=$(docker buildx imagetools inspect "ghcr.io/${{ github.repository_owner }}/spareparts-${name}:${SHA}" --format '{{.Manifest.Digest}}')
-            echo "spareparts-${name}:${SHA} ${digest}" >> image-manifest.txt
-          done
-          cat image-manifest.txt
-
-      - name: upload manifest
-        if: inputs.push == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: image-manifest
-          path: image-manifest.txt
-          retention-days: 90
-
-      - name: verify packages are private
-        if: inputs.push == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          for name in api storefront merchant-dashboard platform-admin; do
-            visibility=$(gh api "/orgs/${{ github.repository_owner }}/packages/container/spareparts-${name}" --jq .visibility 2>/dev/null || gh api "/user/packages/container/spareparts-${name}" --jq .visibility)
-            echo "spareparts-${name}: visibility=${visibility}"
-            if [ "$visibility" != "private" ]; then
-              echo "::error::spareparts-${name} is not private — refusing to treat this push as valid"
+            if git ls-files --error-unmatch "deploy/$file" >/dev/null 2>&1; then
+              echo "::error::deploy/$file is tracked and must be removed before release"
               exit 1
             fi
           done
+          for required in deploy/.env deploy/api.env deploy/.env.deploy deploy/secrets; do
+            if ! grep -qxF "$required" .dockerignore; then
+              echo "::error::.dockerignore is missing exact build-context exclusion: $required"
+              exit 1
+            fi
+          done
+          echo "deployment secret build-context exclusions verified"
+
+      - name: build image
+        env:
+          PUSH_FLAG: ${{ inputs.push }}
+          EXTRA_TAG: ${{ steps.release.outputs.extra }}
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CACHE_SCOPE: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          tags=(-t "$IMAGE:$SHA")
+          if [ -n "$EXTRA_TAG" ]; then
+            tags+=(-t "$IMAGE:$EXTRA_TAG")
+          fi
+          output_args=()
+          if [ "$PUSH_FLAG" = "true" ]; then
+            # Registry export carries max-mode SLSA provenance and an SPDX SBOM
+            # as OCI attestations. No secret values are supplied as build args.
+            output_args+=(--push --provenance=mode=max --sbom=true --metadata-file build-metadata.json)
+          else
+            # Dry runs load the single-platform image into the runner daemon so
+            # its architecture and entrypoint contract can be inspected, but
+            # nothing is written to any registry.
+            output_args+=(--output type=docker)
+          fi
+          docker buildx build --platform linux/amd64 \
+            -f "$DOCKERFILE" "${tags[@]}" "${output_args[@]}" \
+            --cache-from "type=gha,scope=$CACHE_SCOPE" \
+            --cache-to "type=gha,mode=max,scope=$CACHE_SCOPE" \
+            .
+
+      - name: verify amd64 image contract
+        if: inputs.push == 'false'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          arch=$(docker image inspect "$IMAGE:$SHA" --format '{{.Os}}/{{.Architecture}}')
+          echo "$NAME architecture: $arch"
+          if [ "$arch" != "linux/amd64" ]; then
+            echo "::error::unexpected image architecture $arch"
+            exit 1
+          fi
+          case "$NAME" in
+            api)
+              docker run --rm --entrypoint node "$IMAGE:$SHA" -e \
+                "require('argon2'); console.log('api native module load: ok')"
+              ;;
+            storefront)
+              docker run --rm --entrypoint node "$IMAGE:$SHA" -e \
+                "console.log('storefront node runtime: ' + process.arch)"
+              ;;
+            merchant-dashboard|platform-admin)
+              docker run --rm --entrypoint nginx "$IMAGE:$SHA" -t
+              ;;
+          esac
+
+      - name: verify api native modules under Sandy Bridge CPU emulation
+        if: matrix.name == 'api'
+        env:
+          PUSH_FLAG: ${{ inputs.push }}
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -euo pipefail
+          # The DIGA CPU is Sandy Bridge: x86-64 with SSE4.2/AVX but no AVX2.
+          # User-mode qemu translates rather than passes through host CPU
+          # features, so this smoke catches unconditional AVX2/BMI2/AVX512
+          # execution in Node and the production argon2 prebuild. Runtime
+          # validation on physical DIGA hardware remains a separate final gate.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          if [ "$PUSH_FLAG" = "true" ]; then
+            docker pull "$IMAGE:$SHA"
+          fi
+
+          rootfs=$(mktemp -d)
+          container=""
+          cleanup() {
+            sudo umount "$rootfs/dev" >/dev/null 2>&1 || true
+            if [ -n "$container" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+            sudo rm -rf "$rootfs"
+          }
+          trap cleanup EXIT
+
+          container=$(docker create "$IMAGE:$SHA")
+          docker export "$container" | sudo tar -x -C "$rootfs"
+          sudo cp /usr/bin/qemu-x86_64-static "$rootfs/usr/bin/qemu-x86_64-static"
+          sudo mkdir -p "$rootfs/app"
+          echo 'KGFzeW5jICgpID0+IHsKICBjb25zdCBhcmdvbjIgPSByZXF1aXJlKCdhcmdvbjInKTsKICBjb25zdCBoYXNoID0gYXdhaXQgYXJnb24yLmhhc2goJ3NhbmR5YnJpZGdlLXNtb2tlJywgewogICAgdGltZUNvc3Q6IDEsCiAgICBtZW1vcnlDb3N0OiAxMDI0LAogICAgcGFyYWxsZWxpc206IDEsCiAgfSk7CiAgaWYgKCEoYXdhaXQgYXJnb24yLnZlcmlmeShoYXNoLCAnc2FuZHlicmlkZ2Utc21va2UnKSkpIHsKICAgIHRocm93IG5ldyBFcnJvcignYXJnb24yIHZlcmlmaWNhdGlvbiBmYWlsZWQnKTsKICB9CiAgY29uc29sZS5sb2coYHNhbmR5YnJpZGdlIG5hdGl2ZSBzbW9rZSBvayBvbiAke3Byb2Nlc3MuYXJjaH1gKTsKfSkoKS5jYXRjaCgoZXJyb3IpID0+IHsKICBjb25zb2xlLmVycm9yKGVycm9yKTsKICBwcm9jZXNzLmV4aXQoMSk7Cn0pOwo=' \
+            | base64 -d | sudo tee "$rootfs/app/sandybridge-native-smoke.js" >/dev/null
+          sudo mount --bind /dev "$rootfs/dev"
+          sudo chroot "$rootfs" /usr/bin/qemu-x86_64-static -cpu SandyBridge \
+            /usr/local/bin/node /app/sandybridge-native-smoke.js
+
+      - name: record pushed digest and provenance evidence
+        if: inputs.push == 'true'
+        id: evidence
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-evidence
+          REF="$IMAGE:$SHA"
+          digest=$(jq -r '."containerimage.digest" // empty' build-metadata.json)
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$REF" --format '{{.Manifest.Digest}}')
+          fi
+          if [ -z "$digest" ]; then
+            echo "::error::unable to resolve pushed image digest for $REF"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$REF" --format '{{json .}}' > "release-evidence/${NAME}-index.json"
+          platform_digest=$(jq -r '[.manifest.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64" and (.annotations["vnd.docker.reference.type"] // "") != "attestation-manifest")][0].digest // empty' "release-evidence/${NAME}-index.json")
+          if [ -z "$platform_digest" ]; then
+            echo "::error::no linux/amd64 application manifest found in $REF"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$IMAGE@$platform_digest" --raw > "release-evidence/${NAME}-amd64-manifest.json"
+          compressed_size=$(jq '[.layers[].size] | add' "release-evidence/${NAME}-amd64-manifest.json")
+
+          attestation_digests=$(jq -r '.manifest.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest") | .digest' "release-evidence/${NAME}-index.json")
+          if [ -z "$attestation_digests" ]; then
+            echo "::error::no OCI attestation manifest found for $REF"
+            exit 1
+          fi
+          : > "release-evidence/${NAME}-attestation-predicates.txt"
+          while IFS= read -r attestation_digest; do
+            [ -n "$attestation_digest" ] || continue
+            docker buildx imagetools inspect "$IMAGE@$attestation_digest" --raw \
+              | jq -r '.layers[]?.annotations["in-toto.io/predicate-type"] // empty' \
+              >> "release-evidence/${NAME}-attestation-predicates.txt"
+          done <<< "$attestation_digests"
+          cat "release-evidence/${NAME}-attestation-predicates.txt"
+          grep -q 'spdx.dev/Document' "release-evidence/${NAME}-attestation-predicates.txt" || {
+            echo "::error::SPDX SBOM attestation missing for $REF"
+            exit 1
+          }
+          grep -q 'slsa.dev/provenance' "release-evidence/${NAME}-attestation-predicates.txt" || {
+            echo "::error::SLSA provenance attestation missing for $REF"
+            exit 1
+          }
+
+          {
+            echo "image=$IMAGE"
+            echo "tag=$SHA"
+            echo "digest=$digest"
+            echo "platform=linux/amd64"
+            echo "compressed_size_bytes=$compressed_size"
+            echo "compressed_size_mib=$((compressed_size / 1024 / 1024))"
+            echo "source_commit=$SHA"
+            echo "sbom=spdx-attestation-present"
+            echo "provenance=slsa-attestation-present"
+          } | tee "release-evidence/${NAME}-release.txt"
+          {
+            echo "digest=$digest"
+            echo "compressed_size=$compressed_size"
+            echo "reference=$IMAGE@$digest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: verify package remains private
+        if: inputs.push == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ steps.release.outputs.owner }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          visibility=$(gh api "/orgs/$OWNER/packages/container/spareparts-$NAME" --jq .visibility 2>/dev/null || gh api "/user/packages/container/spareparts-$NAME" --jq .visibility)
+          echo "spareparts-$NAME: visibility=$visibility"
+          if [ "$visibility" != "private" ]; then
+            echo "::error::spareparts-$NAME is not private — refusing to treat this push as valid"
+            exit 1
+          fi
+
+      - name: upload release evidence
+        if: inputs.push == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence-${{ matrix.name }}
+          path: release-evidence/
+          retention-days: 90
+
+      - name: scan pushed image for high and critical vulnerabilities
+        if: inputs.push == 'true'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.evidence.outputs.reference }}
+          format: json
+          output: trivy-${{ matrix.name }}.json
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: upload vulnerability scan
+        if: inputs.push == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-scan-${{ matrix.name }}
+          path: trivy-${{ matrix.name }}.json
+          retention-days: 90
