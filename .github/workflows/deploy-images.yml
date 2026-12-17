@@ -514,11 +514,14 @@ jobs:
           check_http merchant_dashboard http://127.0.0.1:3102/
           check_http platform_admin http://127.0.0.1:3103/
 
-      - name: inspect api logs for authorization and search failures
+      - name: inspect runtime logs for authorization and search failures
         if: always()
         run: |
           set -euo pipefail
           docker logs release-verify-api > release-runtime-evidence/api.log 2>&1 || true
+          docker logs release-verify-storefront > release-runtime-evidence/storefront.log 2>&1 || true
+          docker logs release-verify-merchant > release-runtime-evidence/merchant-dashboard.log 2>&1 || true
+          docker logs release-verify-admin > release-runtime-evidence/platform-admin.log 2>&1 || true
           if grep -E 'permission denied for table|withRlsTransaction requires|Search provider execution failed' \
             release-runtime-evidence/api.log; then
             echo "::error::unexpected authorization, privilege or search-provider failure in api log"
