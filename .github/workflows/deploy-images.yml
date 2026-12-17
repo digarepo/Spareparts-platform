@@ -329,3 +329,175 @@ jobs:
           name: vulnerability-scan-${{ matrix.name }}
           path: trivy-${{ matrix.name }}.json
           retention-days: 90
+
+  verify-api-runtime:
+    name: verify api runtime (linux/amd64)
+    needs: build-image
+    if: inputs.push == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: start ephemeral postgres and redis
+        env:
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-runtime-evidence
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          RUNTIME_PASSWORD=$(openssl rand -hex 24)
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          echo "RUNTIME_PASSWORD=$RUNTIME_PASSWORD" >> "$GITHUB_ENV"
+          OWNER_LOWER=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/$OWNER_LOWER/spareparts-api"
+          echo "API_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "API_REF=$IMAGE:$SHA" >> "$GITHUB_ENV"
+          docker network create release-verify
+          docker run -d --name release-verify-db --network release-verify --network-alias db \
+            -e POSTGRES_USER=spareparts \
+            -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            -e POSTGRES_DB=spareparts \
+            postgres:16-alpine
+          docker run -d --name release-verify-redis --network release-verify --network-alias redis \
+            redis:7-alpine
+          for attempt in $(seq 1 30); do
+            if docker exec release-verify-db pg_isready -U spareparts -d spareparts >/dev/null 2>&1; then
+              echo 'ephemeral postgres ready'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::ephemeral postgres did not become ready"
+          exit 1
+
+      - name: pull api release image and record digest
+        run: |
+          set -euo pipefail
+          docker pull "$API_REF"
+          digest=$(docker buildx imagetools inspect "$API_REF" --format '{{.Manifest.Digest}}')
+          echo "API_DIGEST=$digest" >> "$GITHUB_ENV"
+          {
+            echo "image_reference=$API_REF"
+            echo "image_digest=$digest"
+            echo "runner_architecture=$(uname -m)"
+          } | tee release-runtime-evidence/image.txt
+
+      - name: provision database with canonical migrations and rls
+        run: |
+          set -euo pipefail
+          PROV="postgresql://spareparts:${POSTGRES_PASSWORD}@db:5432/spareparts"
+          docker run --rm -i --network release-verify \
+            -e DATABASE_URL="$PROV" \
+            --entrypoint sh "$API_REF" -c \
+            'cd /app/packages/db && npx prisma migrate deploy && for f in rls/[0-9]*.sql; do npx prisma db execute --config prisma.config.ts --file "$f" || exit 1; done && npx prisma db execute --config prisma.config.ts --file ops/reference-data.sql && npx prisma db execute --config prisma.config.ts --file ops/platform-staff-roles.sql && npx prisma db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql'
+          docker run --rm -i --network release-verify \
+            -e DATABASE_URL="$PROV" \
+            --entrypoint sh "$API_REF" -c \
+            "cd /app/packages/db && sed \"s|:'app_db_password'|'${RUNTIME_PASSWORD}'|g\" ops/runtime-login-role.sql | npx prisma db execute --config prisma.config.ts --stdin"
+
+      - name: verify database provisioning and runtime role
+        run: |
+          set -euo pipefail
+          migrations=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            'select count(*) from _prisma_migrations where finished_at is not null')
+          policies=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            'select count(*) from pg_policies')
+          role_flags=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            "select rolsuper || '|' || rolbypassrls from pg_roles where rolname='spareparts_app_login'")
+          {
+            echo "migrations=$migrations"
+            echo "policies=$policies"
+            echo "runtime_role_superuser_bypassrls=$role_flags"
+          } | tee release-runtime-evidence/database.txt
+          test "$migrations" -gt 0
+          test "$policies" -gt 0
+          test "$role_flags" = 'f|f'
+
+      - name: start api release image
+        run: |
+          set -euo pipefail
+          JWT_ACCESS_SECRET=$(openssl rand -hex 32)
+          JWT_REFRESH_SECRET=$(openssl rand -hex 32)
+          MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
+          CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)
+          docker run -d --name release-verify-api --network release-verify \
+            -p 127.0.0.1:3000:3000 \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            -e DATABASE_URL="postgresql://spareparts_app_login:${RUNTIME_PASSWORD}@db:5432/spareparts" \
+            -e REDIS_URL='redis://redis:6379' \
+            -e SEARCH_PROVIDER=postgres \
+            -e JWT_ACCESS_SECRET="$JWT_ACCESS_SECRET" \
+            -e JWT_REFRESH_SECRET="$JWT_REFRESH_SECRET" \
+            -e CORS_ORIGINS='http://localhost:3001' \
+            -e MERCHANT_DASHBOARD_URL='http://localhost:3002' \
+            -e PLATFORM_ADMIN_URL='http://localhost:3003' \
+            -e STOREFRONT_URL='http://localhost:3001' \
+            -e MAIL_PROVIDER=log \
+            -e MAIL_FROM='ci@example.invalid' \
+            -e MEDIA_STORAGE_PROVIDER=filesystem \
+            -e MEDIA_UPLOAD_SECRET="$MEDIA_UPLOAD_SECRET" \
+            -e MEDIA_STORAGE_ROOT=/tmp/spareparts-media \
+            -e API_PUBLIC_URL='http://127.0.0.1:3000' \
+            -e PAYMENT_PROVIDER_DRIVER=chapa \
+            -e CHAPA_ENVIRONMENT=test \
+            -e CHAPA_PRIVATE_KEY='CHAPA_TEST_runtime_verification_only' \
+            -e CHAPA_WEBHOOK_SECRET="$CHAPA_WEBHOOK_SECRET" \
+            "$API_REF"
+
+      - name: verify api readiness and anonymous postgres search
+        run: |
+          set -euo pipefail
+          readiness_status=000
+          for attempt in $(seq 1 45); do
+            readiness_status=$(curl -sS -o release-runtime-evidence/readiness.json -w '%{http_code}' \
+              http://127.0.0.1:3000/health/ready || true)
+            if [ "$readiness_status" = '200' ]; then break; fi
+            sleep 2
+          done
+          search_status=$(curl -sS -o release-runtime-evidence/anonymous-search.json -w '%{http_code}' \
+            'http://127.0.0.1:3000/search?query=brake&limit=5' || true)
+          {
+            echo "readiness_status=$readiness_status"
+            echo "anonymous_search_status=$search_status"
+          } | tee release-runtime-evidence/http.txt
+          cat release-runtime-evidence/readiness.json || true
+          cat release-runtime-evidence/anonymous-search.json || true
+          test "$readiness_status" = '200'
+          test "$search_status" = '200'
+
+      - name: inspect api logs for authorization and search failures
+        if: always()
+        run: |
+          set -euo pipefail
+          docker logs release-verify-api > release-runtime-evidence/api.log 2>&1 || true
+          if grep -E 'permission denied for table|withRlsTransaction requires|Search provider execution failed' \
+            release-runtime-evidence/api.log; then
+            echo "::error::unexpected authorization, privilege or search-provider failure in api log"
+            exit 1
+          fi
+          echo 'api log contains no corrected authorization/search failure signatures'
+
+      - name: upload runtime verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-runtime-verification
+          path: release-runtime-evidence/
+          retention-days: 90
+
+      - name: clean up ephemeral runtime resources
+        if: always()
+        run: |
+          docker rm -f release-verify-api release-verify-db release-verify-redis >/dev/null 2>&1 || true
+          docker network rm release-verify >/dev/null 2>&1 || true
