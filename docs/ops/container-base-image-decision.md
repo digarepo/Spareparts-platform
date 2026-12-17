@@ -1,6 +1,6 @@
 # Container base image decision (DEP151)
 
-## Decision: node:22-slim (Debian glibc) for Node runtimes; nginx:1.28-alpine for static SPAs
+## Decision: node:22-slim (Debian glibc) for Node runtimes; nginx:1.28-alpine-slim for static SPAs
 
 ### Evidence
 
@@ -19,7 +19,8 @@ a ~10 Mbps link either way, and the compiled-in toolchain never reaches the
 runtime stage in both cases. slim eliminates an entire failure class
 (source compilation) while adding ~80 MB to a multi-hundred-MB image.
 
-nginx stays on alpine: it serves static files only, compiles nothing, and
-the musl edge cases do not apply to its workload. Runtime stages apply available
-OS security updates during the image build, and the release workflow fails when
-Trivy still reports a fixed high or critical finding.
+nginx stays on the slim alpine variant: it serves static files only, compiles
+nothing, does not need optional dynamic modules, and the musl edge cases do not
+apply to its workload. Runtime stages apply available OS security updates
+during the image build, and the release workflow fails when Trivy still reports
+a fixed high or critical finding.
