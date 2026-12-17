@@ -71,7 +71,7 @@ not by the DIGA operator.
 1. Open the repository **Actions** page.
 2. Select **deploy-images**.
 3. Run the workflow manually for the release-candidate ref with
-   `push_images=true`.
+   `push=true`.
 4. Leave `extra_tag` empty unless a human-readable release alias was approved.
 5. Wait for all four matrix jobs to pass.
 6. Inspect or download the `release-evidence` artifact and record the four
