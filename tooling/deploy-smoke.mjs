@@ -51,7 +51,7 @@ if (targets.api) {
     check('api readiness', false, String(error));
   }
   try {
-    const search = await fetchWithTimeout(`${targets.api}/api/search?query=brake&limit=5`);
+    const search = await fetchWithTimeout(`${targets.api}/search?query=brake&limit=5`);
     check('search endpoint responds', search.status < 500, `HTTP ${search.status}`);
   } catch (error) {
     check('search endpoint responds', false, String(error));

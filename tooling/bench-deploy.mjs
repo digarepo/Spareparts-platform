@@ -43,12 +43,12 @@ async function one(url) {
 
 function urlFor(kind, iteration) {
   const q = encodeURIComponent(QUERIES[iteration % QUERIES.length]);
-  if (kind === 'search') return `${API}/api/search?query=${q}&page=1&limit=20`;
-  if (kind === 'browse') return `${API}/api/catalog/products?page=${(iteration % 5) + 1}&limit=20`;
+  if (kind === 'search') return `${API}/search?query=${q}&page=1&limit=20`;
+  if (kind === 'browse') return `${API}/catalog/products?page=${(iteration % 5) + 1}&limit=20`;
   // mixed: 70% search, 30% browse — representative of marketplace traffic shape
   return iteration % 10 < 7
-    ? `${API}/api/search?query=${q}&page=1&limit=20`
-    : `${API}/api/catalog/products?page=${(iteration % 5) + 1}&limit=20`;
+    ? `${API}/search?query=${q}&page=1&limit=20`
+    : `${API}/catalog/products?page=${(iteration % 5) + 1}&limit=20`;
 }
 
 const samples = [];
