@@ -33,9 +33,12 @@ RUN npx nx run @spareparts/admin-panel:build --skip-nx-cache
 # Static-only runtime: nginx serves the built SPA. No application server.
 FROM nginx:1.28-alpine-slim AS runtime
 RUN apk upgrade --no-cache \
-  && apk add --no-cache --upgrade nginx busybox
+  && apk add --no-cache --upgrade nginx busybox \
+  && rm -f /etc/nginx/conf.d/default.conf \
+  && mkdir -p /run/nginx
 COPY --from=build /app/apps/platform-admin/build/client /usr/share/nginx/html
-COPY apps/platform-admin/nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/platform-admin/nginx.conf /etc/nginx/http.d/default.conf
+RUN nginx -t
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
