@@ -79,6 +79,35 @@ if (env) {
   if (env.SEARCH_PROVIDER && !['postgres', 'elasticsearch'].includes(env.SEARCH_PROVIDER)) {
     problems.push(`${envPath}: SEARCH_PROVIDER must be postgres or elasticsearch`);
   }
+
+  // Release image references must be explicit and immutable enough for
+  // rollback evidence. Digest references are preferred; commit-SHA tags are
+  // accepted for reviewed release candidates and the documented offline
+  // fallback. Mutable tags, implicit latest tags and unfilled placeholders
+  // are never valid deployment inputs.
+  const imagePackages = {
+    API_IMAGE: 'spareparts-api',
+    STOREFRONT_IMAGE: 'spareparts-storefront',
+    MERCHANT_IMAGE: 'spareparts-merchant-dashboard',
+    ADMIN_IMAGE: 'spareparts-platform-admin',
+  };
+  for (const [variable, packageName] of Object.entries(imagePackages)) {
+    const value = env[variable];
+    if (!value) {
+      problems.push(
+        `${envPath}: ${variable} missing — an explicit approved image reference is required`,
+      );
+      continue;
+    }
+    const accepted = new RegExp(
+      `^(?:ghcr\\.io/digarepo/)?${packageName}(?::(?:[a-f0-9]{12}|[a-f0-9]{40})|@sha256:[a-f0-9]{64})$`,
+    );
+    if (!accepted.test(value)) {
+      problems.push(
+        `${envPath}: ${variable} must use an immutable digest or commit-SHA tag for ${packageName}; mutable tags and placeholders are invalid`,
+      );
+    }
+  }
 }
 
 if (apiEnv) {
