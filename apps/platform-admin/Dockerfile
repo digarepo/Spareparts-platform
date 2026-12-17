@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Static asset build for the merchant dashboard SPA (ssr:false — no Node server).
+# Static asset build for the platform admin SPA (ssr:false — no Node server).
 # Produces static files consumed by the reverse proxy / static file server.
 # Build from the REPOSITORY ROOT:
 #   docker build -f apps/platform-admin/Dockerfile -t spareparts-platform-admin .
@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/storefront/package.json apps/storefront/package.json
-COPY apps/platform-admin/package.json apps/platform-admin/package.json
+COPY apps/merchant-dashboard/package.json apps/merchant-dashboard/package.json
 COPY apps/platform-admin/package.json apps/platform-admin/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
