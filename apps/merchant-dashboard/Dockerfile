@@ -32,7 +32,8 @@ RUN npx nx run @spareparts/merchant-dashboard:build --skip-nx-cache
 
 # Static-only runtime: nginx serves the built SPA. No application server.
 FROM nginx:1.28-alpine-slim AS runtime
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+  && apk add --no-cache --upgrade nginx busybox
 COPY --from=build /app/apps/merchant-dashboard/build/client /usr/share/nginx/html
 COPY apps/merchant-dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
