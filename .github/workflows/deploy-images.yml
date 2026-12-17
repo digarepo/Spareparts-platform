@@ -430,7 +430,7 @@ jobs:
           } | tee release-runtime-evidence/database.txt
           test "$migrations" -gt 0
           test "$policies" -gt 0
-          test "$role_flags" = 'f|f'
+          test "$role_flags" = 'false|false'
 
       - name: start api release image
         run: |
