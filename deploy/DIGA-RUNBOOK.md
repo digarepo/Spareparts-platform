@@ -395,14 +395,14 @@ Apply migrations:
 
 ```bash
 # Run on DIGA. Applies all unapplied Prisma migrations.
-runprov "cd /app/packages/db && npx prisma migrate deploy"
+runprov "cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy"
 ```
 
 Apply the ordered RLS files:
 
 ```bash
 # Run on DIGA. Applies files 001 through the final ordered RLS file in order.
-runprov "cd /app/packages/db && for f in rls/[0-9]*.sql; do echo \"RLS \$f\"; DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file \"\$f\" || exit 1; done; echo RLS-OK"
+runprov "cd /app/packages/db && for f in rls/[0-9]*.sql; do echo \"RLS \$f\"; DATABASE_URL=\"\$DATABASE_URL\" node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file \"\$f\" || exit 1; done; echo RLS-OK"
 ```
 
 Verify provisioning counts with `psql`, not merely CLI success messages:
@@ -445,7 +445,7 @@ PROV="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
 docker run --rm -i --network "$NET" \
   -e DATABASE_URL="$PROV" \
   --entrypoint sh "$API_IMAGE" -c \
-  "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | npx prisma db execute --config prisma.config.ts --stdin"
+  "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin"
 ```
 
 Verify role posture and critical grants:
@@ -483,9 +483,9 @@ $COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
 ```bash
 # Run on DIGA. Applies canonical operational reference SQL.
 cd /opt/marketplace/deploy
-runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/reference-data.sql"
-runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/platform-staff-roles.sql"
-runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql"
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/reference-data.sql"
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/platform-staff-roles.sql"
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql"
 
 # Run on DIGA. Verifies reference status rows.
 COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"

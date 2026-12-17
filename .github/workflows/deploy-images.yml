@@ -396,11 +396,11 @@ jobs:
           docker run --rm -i --network release-verify \
             -e DATABASE_URL="$PROV" \
             --entrypoint sh "$API_REF" -c \
-            'cd /app/packages/db && npx prisma migrate deploy && for f in rls/[0-9]*.sql; do npx prisma db execute --config prisma.config.ts --file "$f" || exit 1; done && npx prisma db execute --config prisma.config.ts --file ops/reference-data.sql && npx prisma db execute --config prisma.config.ts --file ops/platform-staff-roles.sql && npx prisma db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql'
+            'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/reference-data.sql && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/platform-staff-roles.sql && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql'
           docker run --rm -i --network release-verify \
             -e DATABASE_URL="$PROV" \
             --entrypoint sh "$API_REF" -c \
-            "cd /app/packages/db && sed \"s|:'app_db_password'|'${RUNTIME_PASSWORD}'|g\" ops/runtime-login-role.sql | npx prisma db execute --config prisma.config.ts --stdin"
+            "cd /app/packages/db && sed \"s|:'app_db_password'|'${RUNTIME_PASSWORD}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin"
 
       - name: verify database provisioning and runtime role
         run: |
