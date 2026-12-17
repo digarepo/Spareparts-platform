@@ -59,6 +59,8 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl postgresql-client \
   && rm -rf /var/lib/apt/lists/*
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 # Runtime tree: production node_modules, workspace package dists, API bundle.
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules

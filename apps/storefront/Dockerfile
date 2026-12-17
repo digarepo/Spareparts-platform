@@ -42,6 +42,8 @@ RUN npm prune --omit=dev
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 COPY --from=build --chown=spareparts:spareparts /app/packages ./packages
@@ -56,4 +58,4 @@ ENV PORT=3001
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
-CMD ["npx", "react-router-serve", "apps/storefront/build/server/index.js"]
+CMD ["node", "node_modules/@react-router/serve/bin.js", "apps/storefront/build/server/index.js"]
