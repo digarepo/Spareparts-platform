@@ -1,61 +1,210 @@
-# diga deployment runbook — copy-paste ordered procedure
+# DIGA deployment runbook
 
-Server: diga, 192.168.1.4, Ubuntu Server 24.04, Docker 29.10.2. LAN-only
-first deployment. Everything runs as the ssh user; `docker` group membership
-is assumed (otherwise prefix docker commands with sudo). diga needs outbound
-internet only for pulling images and system updates — nothing inbound.
+Canonical operator runbook for the DIGA staging server. DIGA is a LAN-first
+Ubuntu Server host at `192.168.1.4`. Do not assume a public domain, router
+port forwarding, public TLS, or live payment credentials.
 
-Conventions: `«...»` marks values you must replace. Generated secrets use
-`openssl rand -hex 32` (hex avoids every SQL/shell quoting problem by
-construction — this is deliberate, do not weaken it).
+Read the whole runbook once before typing commands. Work through the phases in
+order. Do not skip verification output, and do not improvise manual database
+privilege changes.
 
-## Phase 0 — publish images (build machine / CI, not the server)
+## Conventions and safety rules
 
-Images are built natively for linux/amd64 by the manual GitHub Actions
-workflow `deploy-images` and published to private GHCR packages — one
-workflow run builds all four from the same commit:
+- `«...»` marks a value the operator must replace.
+- Configuration lives in `/opt/marketplace/deploy`. Operator tools and backups
+  live in `/opt/marketplace`.
+- Generated secrets use `openssl rand -hex 32` or stronger. Hex avoids URL,
+  SQL, and shell quoting problems by construction. Do not weaken this.
+- Actual `.env` and `api.env` files are secret-bearing local files. Never
+  commit them, paste them into chat, or copy them into public storage.
+- Application images are built externally by the GitHub release workflow.
+  Never compile application images on DIGA.
+- Prefer immutable GHCR digest references. Commit-SHA tags are acceptable for
+  review, but mutable tags such as `latest` are not a deployment input.
+- PostgreSQL search is the default lean provider. Elasticsearch stays off
+  unless the optional `full` profile is deliberately enabled and separately
+  indexed.
+- The API runtime database user is `spareparts_app_login`. It must not be a
+  superuser, table owner, or `BYPASSRLS` role.
+- The migration/provisioning database user is powerful and is used only in
+  short-lived provisioning containers. It is never the API runtime user.
+- Migrations are forward-only. Application rollback and database recovery are
+  different procedures.
+- Manual `GRANT` statements are not a solution. Privileges come from canonical
+  migrations, ordered RLS files, and `packages/db/ops/` provisioning files.
 
-1. Actions → deploy-images → Run workflow → select the release branch/ref →
-   `push=true`. The run tags every image with the exact commit SHA of the
-   checked-out ref (immutable) and verifies each package is private.
-2. Record the 12-character SHA from the run summary — it is the deployment
-   tag. All four images share it; mixed tags are never a valid deployment.
-3. Rollback identification: every past run's SHA remains pullable until
-   package cleanup; the run artifact `image-manifest.txt` records digests.
+## How to read command blocks
 
-Offline fallback (registry unreachable): `tooling/build-images.mjs
---platform linux/amd64` then docker save | gzip | scp as documented in
-appendix A of this file. The registry path is the supported default.
+Each phase states:
 
-## Phase 1 — registry authentication and image pull (on diga)
+- **Where:** the machine and directory where commands run.
+- **What:** what the command changes or verifies.
+- **Expected:** output that indicates success.
+- **Failure:** output that means stop and diagnose.
+- **Repeat:** whether the command is safe to repeat.
 
-```sh
-# 1. Create the deployment directory layout:
-sudo mkdir -p /opt/marketplace/deploy /opt/marketplace/backups
-sudo chown -R "$USER:$USER" /opt/marketplace
+Copy one block at a time. Values printed by commands are evidence; record them
+in the deployment log. For this release candidate the provisioning evidence is
+**56 Prisma migrations** and **53 ordered RLS files**. If a future release
+changes those numbers, use the evidence from that release workflow instead.
 
-# 2. Create a read-only registry token — in GitHub (one time, in browser):
-#    Settings → Developer settings → Personal access tokens (classic):
-#      Name: diga-ghcr-readonly    Expiration: 90 days
-#      Scopes: exactly `read:packages` — nothing else, no repo scope.
-#    Fine-grained PATs do NOT work with the container registry at all
-#    (verified against current GitHub documentation) — classic with the
-#    single read:packages scope is the minimum working privilege. It can
-#    pull images and nothing else. Store it in your password manager.
+## Release inputs
 
-# 3. Authenticate docker on diga without persisting the token in shell
-#    history or files beyond docker's own credential store:
-printf '%s' '«paste-token-here»' | docker login ghcr.io -u «github-username» --password-stdin
-# expect: Login Succeeded
+Obtain these values from the approved release evidence before touching DIGA:
 
-# 4. Copy the deployment configuration (no secrets inside):
-scp -r deploy/docker-compose.deploy.yml deploy/Caddyfile diga:/opt/marketplace/deploy/
-scp tooling/validate-deploy-env.mjs diga:/opt/marketplace/
+```text
+RELEASE_SHA=«full-release-commit-sha»
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:«approved-api-digest»
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:«approved-storefront-digest»
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:«approved-merchant-digest»
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:«approved-admin-digest»
 ```
 
-```sh
-# 5. Configure .env — copy each line; «sha» is the SHA from Phase 0.
-#    Image references are the full private GHCR coordinates.
+All four images must come from the same source commit. Missing digests,
+mismatched commits, or mutable tags are stop conditions.
+
+## 0. Publish release candidate images
+
+This phase is normally performed by a maintainer with GitHub repository access,
+not by the DIGA operator.
+
+1. Open the repository **Actions** page.
+2. Select **deploy-images**.
+3. Run the workflow manually for the release-candidate ref with
+   `push_images=true`.
+4. Leave `extra_tag` empty unless a human-readable release alias was approved.
+5. Wait for all four matrix jobs to pass.
+6. Inspect or download the `release-evidence` artifact and record the four
+   image digests.
+
+- **Where:** GitHub web interface on a maintainer workstation.
+- **What:** builds API, storefront, merchant dashboard, and platform admin for
+  `linux/amd64` from one source commit. It verifies image architecture,
+  verifies the API native module under Sandy Bridge CPU emulation, records
+  digest/provenance/SBOM evidence, scans pushed images, and verifies package
+  privacy.
+- **Expected:** all jobs green; evidence contains four digests for the same
+  source SHA.
+- **Failure:** red workflow, missing digest, public package visibility, or a
+  vulnerability-scan stop. Do not deploy.
+- **Repeat:** safe to repeat. Immutable digests are content-addressed.
+
+The workflow uses the repository `GITHUB_TOKEN` with only `contents:read` and
+`packages:write`. No operator secret is embedded in CI.
+
+## 1. Server prerequisites and preflight checks
+
+```bash
+# Run on DIGA. Prints Docker client/server versions.
+docker version
+
+# Run on DIGA. Prints machine architecture.
+uname -m
+
+# Run on DIGA. Shows CPU model, architecture, and flags.
+lscpu | grep -E 'Model name|Architecture|Flags' | head -5
+
+# Run on DIGA. Shows free disk and memory.
+df -h /
+free -h
+
+# Run on DIGA. Shows clock synchronization.
+timedatectl 2>/dev/null || date -u
+```
+
+- **Where:** SSH session on DIGA.
+- **What:** confirms Docker, CPU architecture, memory, disk, and clock.
+- **Expected:** Docker works, architecture is `x86_64`, at least 10 GB free
+  disk for initial staging, and the clock is correct.
+- **Failure:** missing Docker, non-`x86_64` architecture, low disk, or wrong
+  clock. Stop and fix the host first.
+- **Repeat:** safe to repeat.
+
+Create the directory layout:
+
+```bash
+# Run on DIGA as the deployment user. Creates config, tool, image and backup locations.
+sudo mkdir -p /opt/marketplace/deploy /opt/marketplace/backups /opt/marketplace/images
+sudo chown -R "$USER:$USER" /opt/marketplace
+chmod 755 /opt/marketplace /opt/marketplace/deploy
+```
+
+- **Expected:** no error; directories exist.
+- **Failure:** permission denied. Use the correct deployment user or sudo.
+- **Repeat:** safe to repeat.
+
+## 2. Authenticate to private GHCR
+
+GitHub Packages currently supports authentication to the container registry
+with a personal access token (classic). A fine-grained PAT is not the working
+mechanism for GHCR pulls. Create a classic PAT in GitHub with exactly the
+`read:packages` scope, a short expiration, and no `repo`, write, delete, or
+admin scope. Store it in a password manager. Do not paste it into chat or this
+file.
+
+```bash
+# Run on DIGA. Paste the token at the hidden prompt, then press Enter.
+read -s -r GHCR_TOKEN
+
+# Run on DIGA. Authenticates Docker without putting the token in shell history.
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u «github-username» --password-stdin
+
+# Run on DIGA. Removes the shell variable after login.
+unset GHCR_TOKEN
+```
+
+- **Where:** DIGA.
+- **What:** authorizes Docker to pull private GHCR packages.
+- **Expected:** `Login Succeeded`.
+- **Failure:** `unauthorized`, wrong username, expired token, or missing
+  package permission. Stop. Do not make packages public as a workaround.
+- **Repeat:** safe to repeat when rotating or replacing the token.
+
+## 3. Transfer required deployment files
+
+```bash
+# Run on the maintainer workstation from the repository root.
+scp deploy/docker-compose.deploy.yml deploy/Caddyfile \
+  «diga-user»@«diga-host»:/opt/marketplace/deploy/
+
+scp tooling/validate-deploy-env.mjs tooling/deploy-smoke.mjs \
+  tooling/bootstrap-platform-admin.mjs tooling/seed-bench-catalog.mjs \
+  tooling/bench-deploy.mjs \
+  «diga-user»@«diga-host»:/opt/marketplace/
+```
+
+Verify placement on DIGA:
+
+```bash
+# Run on DIGA. Lists transferred files.
+ls -l /opt/marketplace/deploy/docker-compose.deploy.yml \
+  /opt/marketplace/deploy/Caddyfile \
+  /opt/marketplace/validate-deploy-env.mjs \
+  /opt/marketplace/deploy-smoke.mjs \
+  /opt/marketplace/bootstrap-platform-admin.mjs \
+  /opt/marketplace/seed-bench-catalog.mjs \
+  /opt/marketplace/bench-deploy.mjs
+```
+
+- **Where:** copy from the maintainer workstation; verify on DIGA.
+- **What:** transfers only operationally required files.
+- **Expected:** all seven files exist and are nonzero.
+- **Failure:** host unreachable, permission denied, missing file, or zero-byte
+  file. Recopy before continuing.
+- **Repeat:** safe to repeat; files are overwritten with the same source.
+
+Do not copy a local `.env`, `api.env`, backup, media archive, `node_modules`,
+or Docker build context to DIGA.
+
+## 4. Generate secure environment files on DIGA
+
+### 4.1 Create `deploy/.env`
+
+Replace digest placeholders with the approved release evidence. `BIND_ADDRESS`
+pins published ports to the permanent LAN interface. Do not delete it.
+
+```bash
+# Run on DIGA. Creates the Compose environment file with fresh hex secrets.
 cd /opt/marketplace/deploy
 cat > .env <<EOF
 API_HOST=api.diga.lan
@@ -64,29 +213,33 @@ MERCHANT_HOST=merchant.diga.lan
 ADMIN_HOST=admin.diga.lan
 TLS_EMAIL=
 BIND_ADDRESS=192.168.1.4
-API_IMAGE=ghcr.io/digarepo/spareparts-api:«sha»
-STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront:«sha»
-MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard:«sha»
-ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin:«sha»
+HTTP_PORT=80
+HTTPS_PORT=443
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:«approved-api-digest»
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:«approved-storefront-digest»
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:«approved-merchant-digest»
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:«approved-admin-digest»
 POSTGRES_USER=spareparts
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
-POSTGRES_DB=spareparts
+POSTGRES_DB=spareparts_staging
 APP_DB_USER=spareparts_app_login
 APP_DB_PASSWORD=$(openssl rand -hex 32)
 SEARCH_PROVIDER=postgres
 API_MEMORY_LIMIT=768M
 DB_MEMORY_LIMIT=2G
+ELASTIC_HEAP=768m
 EOF
-# IMPORTANT: the heredoc above generates the two database secrets inline.
-# Record them NOW into your password manager — they are not recoverable
-# from this transcript later, though they remain readable in this file.
-# BIND_ADDRESS pins published ports to the LAN interface only — see the
-# exposure analysis in docs/ops/server-readiness-audit.md. Do not delete it.
 chmod 600 .env
 ```
 
-```sh
-# 6. Create api.env:
+Record the generated database secrets in a password manager now. They remain
+readable in `.env`, but the shell transcript is not a secret store.
+
+### 4.2 Create `deploy/api.env`
+
+```bash
+# Run on DIGA. Creates API runtime configuration and secrets.
+cd /opt/marketplace/deploy
 cat > api.env <<EOF
 NODE_ENV=production
 PORT=3000
@@ -103,257 +256,782 @@ MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
 API_PUBLIC_URL=https://api.diga.lan
 PAYMENT_PROVIDER_DRIVER=chapa
 CHAPA_ENVIRONMENT=test
-CHAPA_PRIVATE_KEY=«CHAPA_TEST_key-from-chapa-dashboard»
+CHAPA_PRIVATE_KEY=«CHAPA_TEST_private_key_from_controlled_secret_store»
 CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)
 EOF
 chmod 600 api.env
-# NOTE: MAIL_PROVIDER=log records mail without delivery. Staff invitations
-# therefore cannot arrive by email in this phase — accept invitation links
-# by reading them from the API log or the notification_events table, or
-# configure MAIL_PROVIDER=resend with a verified sender (documented in
-# docs/ops/deployment-runbook.md).
 ```
 
-Validate before touching anything else:
+Important payment note: the production-shaped API intentionally fails closed
+without an explicit non-sandbox payment driver. `CHAPA_ENVIRONMENT=test` is
+therefore required even though DEP156 public payment validation is a later
+controlled step. Use a real provider test key from the approved secret store.
+If that key is not available, stop before application startup and record the
+deployment as blocked. Do not invent a key and do not use live credentials.
 
-```sh
-node /opt/marketplace/validate-deploy-env.mjs --env /opt/marketplace/deploy/.env --api-env /opt/marketplace/deploy/api.env
-# Must print: deployment env valid
+`MAIL_PROVIDER=log` records mail without delivery. That is acceptable for the
+first LAN deployment because the first platform invitation link is printed
+directly by the bootstrap tool. Later staff invitation delivery either needs a
+controlled mail provider or an operator procedure for reading notification
+records.
+
+### 4.3 Validate the files
+
+```bash
+# Run on DIGA. Validates the pair of environment files.
+cd /opt/marketplace
+node validate-deploy-env.mjs \
+  --env /opt/marketplace/deploy/.env \
+  --api-env /opt/marketplace/deploy/api.env
 ```
 
-```sh
-# 7. Pull the four images and verify what arrived:
-set -a; . ./.env; set +a
-docker pull "$API_IMAGE" && docker pull "$STOREFRONT_IMAGE" && \
-  docker pull "$MERCHANT_IMAGE" && docker pull "$ADMIN_IMAGE"
+- **Where:** DIGA.
+- **What:** creates and validates local secret-bearing configuration.
+- **Expected:** `deployment env valid`; both files have mode `600`.
+- **Failure:** missing key, short secret, same database secret for both
+  principals, unresolved digest placeholder, invalid payment configuration, or
+  CORS hostname mismatch. Stop and correct the files.
+- **Repeat:** generation is safe only before first startup. After database
+  initialization, do not casually regenerate database passwords because the
+  database role passwords would no longer match. Validation itself is always
+  safe to repeat.
 
-for img in "$API_IMAGE" "$STOREFRONT_IMAGE" "$MERCHANT_IMAGE" "$ADMIN_IMAGE"; do
-  docker image inspect "$img" --format '{{.RepoTags}} {{.Os}}/{{.Architecture}}'
-done
-# Every line must print linux/amd64 and the same SHA tag. Anything else is
-# a stop condition — mixed or wrong-architecture images are not deployable.
+## 5. Storage and disk-space checks
 
-# Provisioning-artifact proof — the API image is the migration/RLS/seed-role
-# runner; every file the provisioning chain needs must be inside it:
-docker run --rm --entrypoint sh "$API_IMAGE" -c \
-  'ls /app/packages/db/ops/runtime-login-role.sql /app/packages/db/ops/reference-data.sql /app/packages/db/ops/platform-staff-roles.sql /app/packages/db/ops/tenant-staff-roles.sql /app/packages/db/prisma/schema.prisma >/dev/null && echo PROVISIONING-ARTIFACTS-OK && ls /app/packages/db/rls/[0-9]*.sql | wc -l'
-# expect PROVISIONING-ARTIFACTS-OK and 55 — a missing file means the image
-# was built from a stale revision and cannot provision the database.
+```bash
+# Run on DIGA. Confirms space for images, volumes and backups.
+df -h / /var/lib/docker
+
+# Run on DIGA. Shows current Docker disk use.
+docker system df
 ```
 
-## Phase 2 — database initialization
+- **Where:** DIGA.
+- **What:** verifies free disk before pulling.
+- **Expected:** at least 10 GB free for initial staging; more for backups and
+  benchmark catalogs.
+- **Failure:** insufficient space. Stop. Do not delete database volumes or the
+  only backup to make room.
+- **Repeat:** safe to repeat.
 
-Start only the database:
+## 6. Pull approved images
 
-```sh
+```bash
+# Run on DIGA. Pulls immutable application images and infrastructure images.
 cd /opt/marketplace/deploy
-docker compose -f docker-compose.deploy.yml --env-file .env up -d db
-docker compose -f docker-compose.deploy.yml --env-file .env ps   # db healthy within ~30s
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE pull api storefront merchant-dashboard platform-admin caddy db redis
 ```
 
-Apply migrations and policies using the API image itself as the provisioning
-runner — it carries the prisma CLI, schema, all migrations, all RLS and ops
-files **[verified contents]**. Nothing is installed on the host.
+Verify architecture and provisioning artifacts:
 
-```sh
-# Load the secrets into the shell for provisioning commands:
+```bash
+# Run on DIGA. Prints image architectures.
+cd /opt/marketplace/deploy
 set -a; . ./.env; set +a
+for image in "$API_IMAGE" "$STOREFRONT_IMAGE" "$MERCHANT_IMAGE" "$ADMIN_IMAGE"; do
+  printf '%s ' "$image"
+  docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}'
+done
+
+# Run on DIGA. Verifies migration, RLS and ops artifacts inside the API image.
+docker run --rm --entrypoint sh "$API_IMAGE" -c \
+  'ls /app/packages/db/prisma.config.ts /app/packages/db/ops/runtime-login-role.sql /app/packages/db/ops/reference-data.sql /app/packages/db/ops/platform-staff-roles.sql /app/packages/db/ops/tenant-staff-roles.sql >/dev/null && echo PROVISIONING-ARTIFACTS-OK; echo migrations=$(ls -d /app/packages/db/prisma/migrations/2* 2>/dev/null | wc -l) rls=$(ls /app/packages/db/rls/[0-9]*.sql 2>/dev/null | wc -l)'
+```
+
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** downloads release images and verifies architecture/artifacts.
+- **Expected:** all four application images are `linux/amd64`;
+  `PROVISIONING-ARTIFACTS-OK`; this candidate reports `migrations=56 rls=53`.
+- **Failure:** pull denied, wrong architecture, missing artifact, or mismatch
+  with release evidence. Stop.
+- **Repeat:** safe to repeat.
+
+## 7. Start database infrastructure
+
+```bash
+# Run on DIGA. Starts PostgreSQL only.
+cd /opt/marketplace/deploy
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE up -d db
+
+# Run on DIGA. Shows database health.
+$COMPOSE ps db
+```
+
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** initializes the PostgreSQL data volume on first run.
+- **Expected:** db is running and healthy within about 30 seconds.
+- **Failure:** unhealthy container or initialization/authentication errors in
+  `$COMPOSE logs db`. Stop.
+- **Repeat:** safe to repeat. PostgreSQL does not overwrite an existing
+  populated volume.
+
+PostgreSQL and Redis intentionally have no host-published ports. Redis starts
+with the application stack later.
+
+## 8. Apply migrations and ordered RLS provisioning
+
+Set shell variables and a helper for this SSH session. Do not print or save
+`PROV` outside the session.
+
+```bash
+# Run on DIGA. Loads environment values and defines the provisioning helper.
+cd /opt/marketplace/deploy
+set -a; . ./.env; set +a
+NET=deploy_internal
 PROV="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
-NET=$(docker network ls --format '{{.Name}}' | grep internal | head -1)
-echo "internal network: $NET"   # expect deploy_internal or similar
+
+docker network inspect "$NET" >/dev/null && echo "network $NET present"
 
 runprov() {
-  docker run --rm -i --network "$NET" -e DATABASE_URL="$PROV" \
-    --entrypoint sh spareparts-api:${API_IMAGE##*:} -c "$1"
+  docker run --rm -i --network "$NET" \
+    -e DATABASE_URL="$PROV" \
+    --entrypoint sh "$API_IMAGE" -c "$1"
 }
-
-# 1. Prisma migrations (56 at the time of writing):
-runprov 'cd /app/packages/db && npx prisma migrate deploy' \
-  && echo MIGRATIONS-OK
-
-# 2. Ordered RLS application (53 files, order is significant):
-runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do
-  npx prisma db execute --file "$f" || exit 1
-done' && echo RLS-OK
-
-# 3. Role taxonomy + reference data (idempotent, both required):
-#    platform/tenant staff roles gate invitations and access; reference
-#    statuses are foreign-keyed operational vocabulary — catalog, carts and
-#    checkout are non-functional without them. These are NOT seeds.
-runprov 'cd /app/packages/db && npx prisma db execute --file ops/platform-staff-roles.sql && npx prisma db execute --file ops/tenant-staff-roles.sql && npx prisma db execute --file ops/reference-data.sql' \
-  && echo ROLES-OK
-
-# 4. Runtime login role — the least-privileged principal the API uses.
-#    sed substitutes the hex password before the SQL leaves the host;
-#    the file inside the image is never modified.
-docker run --rm -i --network "$NET" -e DATABASE_URL="$PROV" \
-  --entrypoint sh spareparts-api:${API_IMAGE##*:} -c \
-  "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | npx prisma db execute --stdin" \
-  && echo RUNTIME-ROLE-OK
 ```
 
-Verify before continuing — the most important checks in this runbook.
-`prisma db execute` prints "Script executed successfully" even for empty
-input (verified) — its success message is not evidence of effect. These
-queries are the evidence:
+Apply migrations:
 
-```sh
-docker compose -f docker-compose.deploy.yml --env-file .env exec db \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -A -c \
-  "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='spareparts_app_login'"
-# Must print: f|f   (neither superuser nor RLS bypass)
-
-docker compose -f docker-compose.deploy.yml --env-file .env exec db \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -A -c \
-  "SELECT (SELECT count(*) FROM pg_policies) || ' policies, ' ||
-         (SELECT count(*) FROM \"ProductStatus\") || '/' ||
-         (SELECT count(*) FROM \"CartStatus\") || '/' ||
-         (SELECT count(*) FROM \"OrderStatus\") || ' statuses'"
-# Must print: 280 policies, 3/5/6 statuses
+```bash
+# Run on DIGA. Applies all unapplied Prisma migrations.
+runprov "cd /app/packages/db && npx prisma migrate deploy"
 ```
 
-## Phase 3 — start the stack
+Apply the ordered RLS files:
 
-```sh
-docker compose -f docker-compose.deploy.yml --env-file .env up -d
-docker compose -f docker-compose.deploy.yml --env-file .env ps
-# api must become healthy (healthcheck hits /health/ready); caddy/storefront/
-# dashboards running. Watch api logs for a clean Nest boot:
-docker compose -f docker-compose.deploy.yml --env-file .env logs api | tail -5
+```bash
+# Run on DIGA. Applies files 001 through the final ordered RLS file in order.
+runprov "cd /app/packages/db && for f in rls/[0-9]*.sql; do echo \"RLS \$f\"; DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file \"\$f\" || exit 1; done; echo RLS-OK"
 ```
 
-## Phase 4 — client access setup (each client device)
+Verify provisioning counts with `psql`, not merely CLI success messages:
 
-```sh
-# /etc/hosts on each client (Linux/macOS):
-192.168.1.4 api.diga.lan shop.diga.lan merchant.diga.lan admin.diga.lan
+```bash
+# Run on DIGA. Counts applied migrations.
+cd /opt/marketplace/deploy
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  'select count(*) as migrations from _prisma_migrations where finished_at is not null;'
 
-# Trust the Caddy local CA once per client — copy it off the server:
-scp diga:/var/lib/docker/volumes/deploy_caddy_data/_data/pki/authorities/local/root.crt ~/diga-root.crt
-# macOS:   open ~/diga-root.crt and mark trusted in Keychain Access, or:
-#   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/diga-root.crt
-# Linux:   sudo cp ~/diga-root.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates
-# (Reading /var/lib/docker directly needs sudo on diga: use sudo cat ... | ssh.)
+# Run on DIGA. Counts active RLS policies.
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  'select count(*) as policies from pg_policies;'
 ```
 
-## Phase 5 — smoke verification
+- **Where:** DIGA, `/opt/marketplace/deploy`; provisioning executes in a
+  short-lived API-image container on the internal network.
+- **What:** creates schema, enables/forces RLS, adds policies, and installs
+  pre-auth bootstrap functions in canonical order.
+- **Expected:** migrations complete; RLS phase ends with `RLS-OK`; this
+  candidate has 56 applied migrations and approximately 280 active policies.
+- **Failure:** SQL error, missing file, wrong count, or connection failure.
+  Preserve the exact error and stop. Do not manually patch tables.
+- **Repeat:** migration deploy is safe to repeat. The ordered RLS files are
+  designed to be re-appliable, but repeat the complete ordered phase rather
+  than skipping ahead after a failure.
 
-```sh
-# From any client after Phase 4:
-curl -fsS https://api.diga.lan/health/ready    # expect {"ok":true,...}
-curl -fsSI https://shop.diga.lan/              # expect 200/304 HTML
-curl -fsSI https://merchant.diga.lan/          # expect 200, index.html (SPA fallback)
-curl -fsSI https://admin.diga.lan/             # expect 200, index.html
-# Automated smoke tooling — copy and run. NOTE: Node uses its own bundled
-# CA store, NOT the system trust store — the Caddy internal CA must be
-# passed explicitly even after system-wide trust is configured:
-scp tooling/deploy-smoke.mjs diga:/opt/marketplace/
-# diga itself also needs the hostnames resolved to loopback for this — the
-# Phase 4 /etc/hosts entries are per-client; on diga use:
-#   echo '127.0.0.1 api.diga.lan shop.diga.lan merchant.diga.lan admin.diga.lan' | sudo tee -a /etc/hosts
-# on diga, after copying the root cert out of the caddy volume:
-sudo cat /var/lib/docker/volumes/deploy_caddy_data/_data/pki/authorities/local/root.crt > /opt/marketplace/diga-root.crt
-NODE_EXTRA_CA_CERTS=/opt/marketplace/diga-root.crt node /opt/marketplace/deploy-smoke.mjs \
-  --api https://api.diga.lan --storefront https://shop.diga.lan \
-  --merchant https://merchant.diga.lan --admin https://admin.diga.lan
+## 9. Create and verify the restricted runtime role
 
-# Port isolation proof — from a client, these must all FAIL to connect:
-timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/5432' && echo "FAIL: db exposed" || echo "db isolated: OK"
-timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/6379' && echo "FAIL: redis exposed" || echo "redis isolated: OK"
+Create or update the runtime login role using the current hex password from
+`.env`:
 
-# Interface binding proof — on diga itself. Published ports must be bound
-# to the LAN interface ONLY, and nothing may listen on IPv6 for caddy:
-ss -tlnp | grep -E ':(80|443)\s'
-# Expect 192.168.1.4:80 / 192.168.1.4:443 — if you see 0.0.0.0, BIND_ADDRESS
-# is missing from .env and exposure extends to every present/future interface.
-ss -tlnp 2>/dev/null | grep -E '\[?::\]?:(80|443)' && echo "FAIL: IPv6 exposure" || echo "no IPv6 listener: OK"
-
-# Router-side manual check (cannot be done from the server): confirm UPnP
-# is disabled on the router and no port-forwarding rules exist for diga.
-# Neither docker nor caddy performs UPnP/NAT-PMP mapping (no such client in
-# any image), so this is a one-time verification, not a recurring risk.
-
-# Boot proof of the postgres search provider (no ES anywhere in lean):
-docker compose -f docker-compose.deploy.yml --env-file .env logs api | grep -i elasticsearch | head -2
-# Expect nothing beyond startup config lines — no retry loops.
-```
-
-## Phase 6 — tenant bootstrap and synthetic data
-
-Follow docs/ops/deployment-runbook.md sections for tenant and platform-admin
-bootstrap (invite acceptance flow). Then optionally seed the benchmark
-catalog for DEP155 measurements:
-
-```sh
-scp tooling/seed-bench-catalog.mjs diga:/opt/marketplace/
-# After copying, run inside a one-off container against the internal network
-# (TENANT is the bootstrapped tenant ULID):
+```bash
+# Run on DIGA. Applies the canonical runtime-role SQL.
+cd /opt/marketplace/deploy
+set -a; . ./.env; set +a
+NET=deploy_internal
+PROV="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
 docker run --rm -i --network "$NET" \
-  -e DATABASE_URL="$PROV" -e BENCH_TENANT_ID=«tenant-ulid» \
-  -v /opt/marketplace/seed-bench-catalog.mjs:/seed.mjs:ro \
-  --entrypoint node "$API_IMAGE" /seed.mjs --products 10000 --batch 500
+  -e DATABASE_URL="$PROV" \
+  --entrypoint sh "$API_IMAGE" -c \
+  "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | npx prisma db execute --config prisma.config.ts --stdin"
 ```
 
-## Phase 7 — backups, restore, rollback, migration
+Verify role posture and critical grants:
 
-```sh
-# Nightly logical backup (cron or manual). Keep dumps off-box over ssh:
-docker compose -f docker-compose.deploy.yml --env-file .env exec db \
-  pg_dump -U spareparts -Fc spareparts > /opt/marketplace/backups/spareparts-$(date +%F).dump
-# Copy off-box: scp diga:/opt/marketplace/backups/*.dump <safe-host>:
-# NOTE: single-disk server — same-disk copies are not disaster recovery.
-# This is an accepted temporary-staging risk, not a production posture.
+```bash
+# Run on DIGA. Verifies the login role is neither superuser nor RLS-bypassing.
+cd /opt/marketplace/deploy
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select rolsuper, rolbypassrls from pg_roles where rolname = 'spareparts_app_login';"
 
-# Restore: docs/ops/restore-drill.md (execute once as deployment evidence).
-# Rollback (image-based): edit the four image tags in .env back to the
-#   previous SHA (it remains pullable in the registry), then:
-#     docker compose -f docker-compose.deploy.yml --env-file .env pull
-#     docker compose -f docker-compose.deploy.yml --env-file .env up -d
-#   Migrations are forward-only — rolling back code that already migrated
-#   is a restore decision (recover the pre-upgrade dump), not an image
-#   decision. Record the running SHA before every upgrade for this reason.
-# Migration to the 3020 server: fresh Ubuntu install, same runbook, restore
-#   the latest dump, switch /etc/hosts entries. Portability is by design.
+# Run on DIGA. Verifies application group membership.
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select pg_has_role('spareparts_app_login','spareparts_app','member') as member_of_app_group;"
+
+# Run on DIGA. Verifies product-media least-privilege grants.
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges from information_schema.role_table_grants where grantee='spareparts_app' and table_name in ('media_assets','product_media') group by table_name order by table_name;"
 ```
 
-## Phase 8 — monitoring and first performance evidence
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** creates the least-privileged login role and grants membership in
+  the application group role.
+- **Expected:** `rolsuper=f`, `rolbypassrls=f`, `member_of_app_group=t`;
+  `media_assets` has `INSERT,SELECT,UPDATE`; `product_media` has
+  `DELETE,INSERT,SELECT,UPDATE`.
+- **Failure:** missing role, true superuser/BYPASSRLS flags, missing group
+  membership, or absent media grants. Stop and investigate canonical
+  provisioning order.
+- **Repeat:** safe to repeat. The SQL is re-appliable and updates the role
+  password to the current `.env` value.
 
-```sh
-docker stats --no-stream   # container memory vs limits
-docker compose -f docker-compose.deploy.yml --env-file .env exec db \
-  psql -U spareparts -d spareparts -c \
-  "SELECT count(*) FROM pg_stat_activity"    # connection census
-free -g; df -h /var/lib/docker
-# Benchmark harness: docs/ops/benchmarking-plan.md, tooling/bench-deploy.mjs
-# Record results as diga evidence — they are HDD-constrained numbers, not
-# SSD VPS qualification. That labeling is deliberate.
+## 10. Provision reference data and role taxonomies
+
+```bash
+# Run on DIGA. Applies canonical operational reference SQL.
+cd /opt/marketplace/deploy
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/reference-data.sql"
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/platform-staff-roles.sql"
+runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" npx prisma db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql"
+
+# Run on DIGA. Verifies reference status rows.
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select 'product' as kind, count(*) from \"ProductStatus\" union all select 'cart', count(*) from \"CartStatus\" union all select 'order', count(*) from \"OrderStatus\" order by kind;"
 ```
 
-## Troubleshooting
+If a new SSH session was opened, rerun the variable and `runprov` definition
+block from phase 8 before these commands.
 
-- API restart-looping: `logs api` — production config validation fails
-  closed with explicit messages (payment driver, secrets, media config).
-- Caddy not serving: `logs caddy` — confirm no ACME outbound attempts
-  (tls internal is active) and that client devices trust the local CA.
-- Blank SPA with 200 responses: normal until a tenant and bootstrap exist.
-- Permission denied reading caddy_data: use sudo on diga for /var/lib/docker.
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** provisions product/cart/order statuses plus platform and tenant
+  role taxonomies. These are operational reference rows, not development seed
+  data.
+- **Expected:** SQL scripts complete; status counts are product `3`, cart `5`,
+  and order `6` (ordering in the output may be alphabetical).
+- **Failure:** missing statuses or roles. Stop before bootstrap.
+- **Repeat:** safe to repeat; the files are idempotent/re-appliable.
 
-## Appendix A — offline image transfer fallback (registry unreachable)
+## 11. Bootstrap platform and tenant access
 
-Only when ghcr.io cannot be reached at all. On the build machine:
+### 11.1 First platform administrator
 
-```sh
+The first platform administrator cannot be created through the admin UI because
+no administrator exists yet. Use the canonical exceptional bootstrap tool. It
+creates no password. It creates the platform account, assigns `platform_admin`,
+records a governance event, and prints a normal single-use staff invitation
+link.
+
+```bash
+# Run on DIGA. Replace the email before running.
+cd /opt/marketplace/deploy
+set -a; . ./.env; set +a
+NET=deploy_internal
+PROV="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
+docker run --rm -i --network "$NET" \
+  -e BOOTSTRAP_DATABASE_URL="$PROV" \
+  -e BOOTSTRAP_PLATFORM_EMAIL='«platform-admin-email»' \
+  -e PLATFORM_ADMIN_URL='https://admin.diga.lan' \
+  -e BOOTSTRAP_CONFIRM='BOOTSTRAP_PLATFORM_ADMIN' \
+  -v /opt/marketplace/bootstrap-platform-admin.mjs:/app/bootstrap-platform-admin.mjs:ro \
+  --entrypoint node "$API_IMAGE" /app/bootstrap-platform-admin.mjs
+```
+
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** performs one exceptional access-governance bootstrap through the
+  privileged provisioning connection.
+- **Expected:** `platform administrator bootstrap created`, an account id, a
+  correlation id, and one invitation URL.
+- **Failure:** missing `platform_admin` role means phase 10 was incomplete.
+  `platform accounts already exist` means the tool correctly refused a second
+  bootstrap. Stop; do not bypass it.
+- **Repeat:** deliberately not repeatable after a platform account exists. If
+  it fails before printing the invitation, correct the cause and run it again.
+  If the printed token expires or is lost, use the governed staff invitation
+  flow after signing in, or a separately approved break-glass procedure.
+
+Copy the invitation URL once into a password manager or private operator note.
+Do not store it in a shared transcript. Open it from a LAN client, set the
+administrator password, complete the forced staff profile, and complete the
+mandatory TOTP MFA enrollment.
+
+### 11.2 First tenant and owner
+
+Use normal product flows rather than SQL:
+
+1. On a LAN client, open `https://merchant.diga.lan/register`.
+2. Register the first merchant tenant and owner. The owner chooses their own
+   password.
+3. Sign in to `https://admin.diga.lan` as the platform administrator.
+4. Open the tenant registry, review the pending tenant, and approve/activate
+   it through the governed admin action.
+5. Sign in to `https://merchant.diga.lan` as the tenant owner and complete any
+   required profile/compliance data.
+
+- **Where:** LAN client browser.
+- **What:** exercises the real pre-auth tenant bootstrap function and governed
+  platform approval boundary.
+- **Expected:** registration succeeds, the tenant starts pending, platform
+  approval succeeds, and the tenant owner can use the merchant dashboard.
+- **Failure:** duplicate email conflict, missing tenant, or inability to
+  approve. Inspect API logs. Do not mutate tenant lifecycle rows with SQL.
+- **Repeat:** registration can be repeated with a different email. Additional
+  tenant staff must be invited through the merchant dashboard staff surface.
+
+## 12. Start the application stack
+
+```bash
+# Run on DIGA. Starts api, redis, web apps and Caddy.
+cd /opt/marketplace/deploy
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE up -d
+
+# Run on DIGA. Shows service state and health.
+$COMPOSE ps
+
+# Run on DIGA. Checks API readiness through the internal container network.
+set -a; . ./.env; set +a
+docker run --rm --network deploy_edge \
+  --entrypoint node "$API_IMAGE" -e \
+  "fetch('http://api:3000/health/ready').then(async r=>{console.log('status',r.status); console.log(await r.text()); process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"
+```
+
+Useful targeted logs:
+
+```bash
+# Run on DIGA. Prints recent API, Caddy or database logs.
+$COMPOSE logs --tail=200 api
+$COMPOSE logs --tail=100 caddy
+$COMPOSE logs --tail=100 db
+```
+
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** starts the lean-profile application stack. Elasticsearch does not
+  start because the `full` profile is not enabled.
+- **Expected:** services running; db healthy; readiness returns HTTP 200 JSON
+  with PostgreSQL and Redis checks OK; logs contain no credential material,
+  `permission denied`, missing RLS-context error, or recurring search provider
+  execution failure.
+- **Failure:** container exits, readiness non-200, or repeated restart. Inspect
+  service-specific logs before changing configuration.
+- **Repeat:** safe to repeat after configuration corrections.
+
+## 13. Install the Caddy internal root CA on clients
+
+Caddy uses `tls internal` for the LAN-first deployment. Each client device that
+needs warning-free HTTPS must trust the local root certificate. This does not
+require public DNS or router port forwarding.
+
+Export the public root certificate on DIGA:
+
+```bash
+# Run on DIGA. Exports the public root certificate.
+cd /opt/marketplace/deploy
+docker compose --env-file .env -f docker-compose.deploy.yml exec -T caddy \
+  cat /data/caddy/pki/authorities/local/root.crt > /opt/marketplace/caddy-root.crt
+chmod 644 /opt/marketplace/caddy-root.crt
+ls -l /opt/marketplace/caddy-root.crt
+```
+
+Copy it to a trusted client:
+
+```bash
+# Run on a trusted client device. Copies only the public root certificate.
+scp «diga-user»@«diga-host»:/opt/marketplace/caddy-root.crt ./caddy-root.crt
+```
+
+Install it into the client trust store:
+
+```bash
+# macOS client example. Requires the user's local admin password.
+sudo security add-trusted-cert -d -r trustRoot \
+  -k /Library/Keychains/System.keychain ./caddy-root.crt
+
+# Ubuntu/Debian client example.
+sudo cp ./caddy-root.crt /usr/local/share/ca-certificates/diga-local.crt
+sudo update-ca-certificates
+```
+
+- **Where:** export on DIGA; installation on each client device.
+- **What:** makes LAN HTTPS names trusted by client devices.
+- **Expected:** no browser certificate warning after installation and any
+  required browser restart.
+- **Failure:** warning remains, wrong certificate, or missing root file. Do not
+  bypass warnings permanently; fix trust distribution.
+- **Repeat:** safe to repeat. Reinstall only when the CA rotates.
+
+Windows and mobile devices require their own trust-store procedures. Record
+which devices were trusted.
+
+## 14. Verify LAN access and port isolation
+
+Configure LAN DNS or client hosts-file entries using the server's permanent LAN
+address:
+
+```text
+192.168.1.4 shop.diga.lan merchant.diga.lan admin.diga.lan api.diga.lan
+```
+
+On DIGA itself, use the same LAN address if local smoke tests need name
+resolution. Do not use `127.0.0.1` when `BIND_ADDRESS=192.168.1.4`, because
+Caddy is not bound to loopback.
+
+```bash
+# Run on a LAN client. Verifies HTTPS surfaces through Caddy.
+curl -fsS -o /dev/null -w 'storefront %{http_code}\n' https://shop.diga.lan/
+curl -fsS -o /dev/null -w 'merchant %{http_code}\n' https://merchant.diga.lan/
+curl -fsS -o /dev/null -w 'admin %{http_code}\n' https://admin.diga.lan/
+curl -fsS https://api.diga.lan/health/ready
+```
+
+Verify port isolation:
+
+```bash
+# Run on a LAN client. These infrastructure connections must fail.
+timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/5432' && echo 'FAIL: db exposed' || echo 'db isolated: OK'
+timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/6379' && echo 'FAIL: redis exposed' || echo 'redis isolated: OK'
+timeout 3 bash -c 'cat < /dev/null > /dev/tcp/192.168.1.4/9200' && echo 'FAIL: elastic exposed' || echo 'elastic isolated/absent: OK'
+```
+
+Check interface binding on DIGA:
+
+```bash
+# Run on DIGA. Published ports must be bound to the LAN interface only.
+sudo ss -tlnp | grep -E ':(80|443)\s'
+
+# Run on DIGA. There must be no IPv6 Caddy listener.
+sudo ss -tlnp 2>/dev/null | grep -E '\[?::\]?:(80|443)' && echo 'FAIL: IPv6 exposure' || echo 'no IPv6 listener: OK'
+```
+
+- **Where:** surface checks on a LAN client; binding checks on DIGA.
+- **What:** verifies reverse-proxy access and confirms PostgreSQL, Redis,
+  Elasticsearch, and the API container are not directly host-published.
+- **Expected:** web surfaces and readiness return 200; infrastructure port
+  probes fail; only `192.168.1.4:80` and `192.168.1.4:443` are listening.
+- **Failure:** connection refused on application surfaces, certificate error
+  after CA installation, direct infrastructure binding, `0.0.0.0` binding, or
+  IPv6 exposure. Stop and correct network configuration.
+- **Repeat:** safe to repeat.
+
+Router-side manual check: confirm UPnP is disabled and no router port
+forwarding exists for DIGA. Neither Docker nor Caddy performs UPnP/NAT-PMP
+mapping in these images, so this is a one-time network evidence check.
+
+## 15. Application smoke tests
+
+Copy the root certificate for Node's separate CA store:
+
+```bash
+# Run on DIGA. Copies the public CA for Node smoke tests.
+cp /opt/marketplace/caddy-root.crt /opt/marketplace/diga-ca.pem
+chmod 644 /opt/marketplace/diga-ca.pem
+```
+
+Run automated smoke checks:
+
+```bash
+# Run on DIGA. Verifies web surfaces, SPA fallback, readiness and direct API search path.
+NODE_EXTRA_CA_CERTS=/opt/marketplace/diga-ca.pem node /opt/marketplace/deploy-smoke.mjs \
+  --api https://api.diga.lan \
+  --storefront https://shop.diga.lan \
+  --merchant https://merchant.diga.lan \
+  --admin https://admin.diga.lan
+```
+
+Inspect recent API logs for the corrected failure classes:
+
+```bash
+# Run on DIGA. Checks recent API logs for security/provisioning failures.
+cd /opt/marketplace/deploy
+if docker compose --env-file .env -f docker-compose.deploy.yml logs --since=15m api 2>&1 \
+  | grep -E 'permission denied for table|withRlsTransaction requires|Search provider execution failed'; then
+  echo 'unexpected API errors found; stop and investigate'
+else
+  echo 'no unexpected permission, RLS context, or search-provider errors in recent API logs'
+fi
+```
+
+Perform browser smoke tests with the accounts created in phase 11:
+
+1. Storefront anonymous home, catalog, product detail, fitment, cart, and
+   checkout using a non-production fixture product.
+2. Customer registration/sign-in and account/cart behavior.
+3. Merchant owner sign-in, catalog/product/media management, and staff surface.
+4. Platform administrator sign-in, tenant registry, staff governance, search
+   governance read surface, and audit explorer.
+5. Confirm draft/pending products are absent from anonymous search and catalog
+   but visible only to authorized merchant/platform contexts.
+
+- **Where:** automated smoke on DIGA; browser smoke on a LAN client.
+- **What:** validates real HTTP paths through Caddy and the direct API
+  hostname. Direct API paths are `/search` and `/catalog/products`, not
+  `/api/search` or `/api/catalog/products`.
+- **Expected:** `all smoke checks passed`; no permission, missing-context, or
+  provider-execution log failures; tenant isolation is preserved.
+- **Failure:** any smoke failure, cross-tenant data, draft data in anonymous
+  results, or media permission error. Stop and preserve logs.
+- **Repeat:** safe to repeat. Checkout smoke creates non-production orders; use
+  clearly marked fixture data and do not test live payment credentials.
+
+At initial bootstrap there may be no products. Create one small non-production
+catalog item and media asset as the merchant owner before expecting non-empty
+search/media results. Empty results are not by themselves a failure if no
+approved inventory exists.
+
+## 16. Resource measurements and DEP155 benchmarks
+
+DEP155 requires measurements on actual DIGA hardware. CI and laptop results are
+not substitutes.
+
+### 16.1 Optional synthetic catalog generation
+
+Synthetic catalog generation writes large test data into staging. Use it only
+when DEP155 measurement is explicitly being performed. It is not part of a
+minimal smoke deployment.
+
+```bash
+# Run on DIGA. Seeds 10k synthetic products for an existing tenant.
+cd /opt/marketplace/deploy
+set -a; . ./.env; set +a
+NET=deploy_internal
+PROV="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
+docker run --rm -i --network "$NET" \
+  -e DATABASE_URL="$PROV" \
+  -e BENCH_TENANT_ID='«tenant-ulid»' \
+  -v /opt/marketplace/seed-bench-catalog.mjs:/app/seed-bench-catalog.mjs:ro \
+  --entrypoint node "$API_IMAGE" /app/seed-bench-catalog.mjs --products 10000 --batch 500
+```
+
+- **Expected:** progress output ending with the inserted product count.
+- **Failure:** no tenant exists, missing taxonomy/vehicle reference data, or a
+  SQL error. Stop; do not benchmark against production-shaped real data.
+- **Repeat:** not casually repeatable. Rerunning adds another synthetic batch
+  and consumes significant disk. Use the 50k variant only when explicitly
+  required and disk headroom is verified.
+
+### 16.2 Latency and resource capture
+
+```bash
+# Run on DIGA. Measures direct API search latency and throughput over the LAN.
+cd /opt/marketplace
+BENCH_API_URL=https://api.diga.lan NODE_EXTRA_CA_CERTS=./diga-ca.pem \
+  node bench-deploy.mjs --scenario search --concurrency 10 --duration 30 --tag diga-10k-search
+
+# Run on DIGA. Captures container CPU/memory after the benchmark.
+docker stats --no-stream --format json >> bench-resources.jsonl
+```
+
+- **Where:** DIGA, `/opt/marketplace`.
+- **What:** records request latency, throughput, error rate, and container
+  resources.
+- **Expected:** low error rate, stable latency, evidence appended to
+  `bench-results.jsonl` and `bench-resources.jsonl`.
+- **Failure:** systematic nonzero errors, container restarts, memory pressure,
+  or inability to reach the API. Record failure evidence rather than hiding it.
+- **Repeat:** safe to repeat for measurement, but allow the system to return to
+  idle between runs and use a distinct `--tag` each time.
+
+## 17. Backup creation and off-box transfer
+
+Create timestamped backup artifacts:
+
+```bash
+# Run on DIGA. Backs up PostgreSQL, media and Redis data files.
+cd /opt/marketplace/deploy
+set -a; . ./.env; set +a
+mkdir -p /opt/marketplace/backups
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+
+$COMPOSE exec -T db pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" \
+  > "/opt/marketplace/backups/pg-${stamp}.dump"
+
+docker run --rm -v deploy_mediadata:/media:ro \
+  -v /opt/marketplace/backups:/backup alpine:3.21 \
+  tar -C /media -czf "/backup/media-${stamp}.tar.gz" .
+
+$COMPOSE exec -T redis redis-cli SAVE
+docker run --rm -v deploy_redisdata:/redis:ro \
+  -v /opt/marketplace/backups:/backup alpine:3.21 \
+  tar -C /redis -czf "/backup/redis-${stamp}.tar.gz" .
+
+ls -lh "/opt/marketplace/backups/pg-${stamp}.dump" \
+  "/opt/marketplace/backups/media-${stamp}.tar.gz" \
+  "/opt/marketplace/backups/redis-${stamp}.tar.gz"
+printf '%s\n' "$stamp" > /opt/marketplace/backups/latest-stamp.txt
+```
+
+Copy the backup off the server:
+
+```bash
+# Run on the maintainer workstation. Copies the backup set off DIGA.
+stamp=$(ssh «diga-user»@«diga-host» 'cat /opt/marketplace/backups/latest-stamp.txt')
+mkdir -p ./diga-backups
+scp "«diga-user»@«diga-host»:/opt/marketplace/backups/pg-${stamp}.dump" ./diga-backups/
+scp "«diga-user»@«diga-host»:/opt/marketplace/backups/media-${stamp}.tar.gz" ./diga-backups/
+scp "«diga-user»@«diga-host»:/opt/marketplace/backups/redis-${stamp}.tar.gz" ./diga-backups/
+ls -lh "./diga-backups/pg-${stamp}.dump" \
+  "./diga-backups/media-${stamp}.tar.gz" \
+  "./diga-backups/redis-${stamp}.tar.gz"
+```
+
+- **Where:** backup creation on DIGA; off-box copy on the maintainer
+  workstation.
+- **What:** captures PostgreSQL in custom format, the persistent media volume,
+  and Redis data after a synchronous `SAVE`.
+- **Expected:** three nonzero files exist on DIGA and on a different machine.
+  Record the stamp in the deployment log.
+- **Failure:** zero-byte file, command error, missing archive, or only a
+  same-disk copy. A same-disk copy is not disaster recovery.
+- **Repeat:** safe to repeat with a new timestamp. Do not overwrite the only
+  known-good backup.
+
+Redis backup restoration needs a controlled procedure because idempotency and
+security counters are correctness-sensitive. Do not restore Redis casually while
+traffic is active.
+
+## 18. Rollback and recovery procedures
+
+### 18.1 Application-image rollback
+
+Use this when a new application image is defective but the database schema is
+still compatible with the previous release.
+
+```bash
+# Run on DIGA. Preserve the current env copy before editing image references.
+cd /opt/marketplace/deploy
+cp .env ".env.before-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
+chmod 600 .env.before-rollback-*
+${EDITOR:-vi} .env
+
+# Run on DIGA. Validate, pull previous images and recreate application services.
+node /opt/marketplace/validate-deploy-env.mjs --env .env --api-env api.env
+COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+$COMPOSE pull api storefront merchant-dashboard platform-admin
+$COMPOSE up -d api storefront merchant-dashboard platform-admin caddy
+$COMPOSE ps
+```
+
+- **Where:** DIGA, `/opt/marketplace/deploy`.
+- **What:** changes only immutable image references and recreates application
+  containers.
+- **Expected:** validation passes, previous digests pull, services become
+  healthy, and phase 15 smoke passes.
+- **Failure:** previous image unavailable, schema incompatibility, or smoke
+  failure. Stop; do not improvise schema edits.
+- **Repeat:** safe to repeat between known-compatible approved digests.
+
+Keep at least the current and previous approved images locally until rollback
+confidence is established. Record the running SHA and digests before every
+upgrade.
+
+### 18.2 Database migration recovery
+
+There is no automatic `prisma migrate down`. Do not use `prisma migrate reset`
+on DIGA. Database recovery means restoring a known-good backup, normally after
+stopping application writes.
+
+Controlled sequence:
+
+1. Record the maintenance window and stop application containers.
+2. Preserve the broken state for diagnosis when disk allows.
+3. Identify the last verified backup before the defective migration.
+4. Restore into a clean validation database first when possible.
+5. Only after validation, perform the staging restore using the documented
+   PostgreSQL custom-format restore procedure.
+6. Reapply only the canonical migration/RLS state belonging to the selected
+   application release.
+7. Restart applications and run phase 15 smoke tests.
+
+This is deliberately not a copy-paste command block because restoring over a
+live database is destructive. Require explicit operator approval and a verified
+off-box backup before any restore.
+
+### 18.3 Provisioning failure recovery
+
+If a migration or ordered RLS file fails:
+
+- Capture the exact file name and SQL error.
+- Do not skip ahead to later RLS files.
+- Do not manually grant broad table privileges.
+- Fix the canonical migration/provisioning source or select the previous
+  compatible release.
+- Rerun the complete ordered RLS phase after correction.
+
+### 18.4 Rollback decision table
+
+| Symptom                            | Correct first response                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| One web container fails to start   | Inspect that container log; correct image/config; rollback only if image defective    |
+| API readiness fails                | Inspect API/db/redis logs and runtime role; do not restore database automatically     |
+| Search returns generic 503         | Read structured API warning; confirm provider/config; do not switch providers blindly |
+| Migration fails before app startup | Stop before app startup; preserve error; use previous or corrected release            |
+| Data corruption confirmed          | Stop writes and use controlled database recovery                                      |
+| Redis/container restart only       | Inspect Redis logs/resources; database restore is unrelated                           |
+
+## 19. Controlled DEP156 public payment validation
+
+DEP156 is not part of initial LAN deployment. Do not add live credentials during
+initial bootstrap.
+
+Before payment validation:
+
+1. Confirm the controlled public endpoint/tunnel plan and exactly which
+   hostname is exposed.
+2. Create or rotate sandbox credentials outside chat.
+3. Update `CHAPA_PRIVATE_KEY` and `CHAPA_WEBHOOK_SECRET` in `api.env` locally
+   on DIGA using a secure editor.
+4. Confirm webhook signature verification and failure paths.
+5. Run only the approved non-production payment scenario.
+6. Remove or rotate temporary credentials and close the tunnel afterward as
+   required by the approval.
+
+Never expose PostgreSQL, Redis, Elasticsearch, or the API container port to the
+public internet. Payment exposure, when approved, is through Caddy only.
+
+## Appendix A. Offline/emergency image transfer fallback
+
+Normal deployment uses GHCR. If the registry is unreachable during an approved
+emergency and a maintainer has an `x86_64` build host, images may be built
+externally, exported, copied, and loaded. This fallback is not compiled on DIGA,
+but it does not produce registry digest evidence and must be recorded as a
+deviation.
+
+On the build machine:
+
+```bash
+# Run on an external x86_64 build machine at the approved clean commit.
 node tooling/build-images.mjs --platform linux/amd64
 SHA=$(git rev-parse --short=12 HEAD)
 mkdir -p ~/diga-images && cd ~/diga-images
 for img in api storefront merchant-dashboard platform-admin; do
   docker save "spareparts-${img}:${SHA}" | gzip -1 > "spareparts-${img}-${SHA}.tar.gz"
 done
-scp spareparts-*-${SHA}.tar.gz diga:/opt/marketplace/images/
-# On diga:
-mkdir -p /opt/marketplace/images && cd /opt/marketplace/images
-for f in *.tar.gz; do gunzip -c "$f" | docker load; done
-# Then set the four image references in deploy/.env WITHOUT the registry
-# prefix: spareparts-api:«sha» etc. Everything else in this runbook is
-# identical — the compose file only cares about the image coordinates.
+scp spareparts-*-"${SHA}".tar.gz «diga-user»@«diga-host»:/opt/marketplace/images/
 ```
+
+On DIGA:
+
+```bash
+# Run on DIGA. Loads externally built images.
+mkdir -p /opt/marketplace/images
+cd /opt/marketplace/images
+for f in *.tar.gz; do gunzip -c "$f" | docker load; done
+```
+
+Then set the four image references in `deploy/.env` to the explicit local tags
+(`spareparts-api:«sha»` and so on), validate, and continue. Return to immutable
+GHCR digest references afterward.
+
+## Final deployment evidence checklist
+
+Record these items in the deployment log:
+
+- release commit SHA and four image digests;
+- GitHub Actions run URL and vulnerability-scan result;
+- image architecture output (`linux/amd64` for all four);
+- migration count and RLS/policy verification output;
+- runtime role verification output;
+- bootstrap account/correlation reference, but not the invitation token;
+- readiness and smoke-test output;
+- LAN hostname and port-isolation verification output;
+- resource/benchmark files and conclusions;
+- backup timestamp and off-box location;
+- any deviations, failed attempts, or deferred items.
+
+Containers running is not completion evidence. Completion requires smoke,
+security, backup, and evidence checklist satisfaction or explicit approved
+exceptions.
