@@ -42,8 +42,11 @@ RUN npm prune --omit=dev
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/*
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 COPY --from=build --chown=spareparts:spareparts /app/packages ./packages
