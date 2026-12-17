@@ -359,6 +359,9 @@ jobs:
           IMAGE="ghcr.io/$OWNER_LOWER/spareparts-api"
           echo "API_IMAGE=$IMAGE" >> "$GITHUB_ENV"
           echo "API_REF=$IMAGE:$SHA" >> "$GITHUB_ENV"
+          echo "STOREFRONT_REF=ghcr.io/$OWNER_LOWER/spareparts-storefront:$SHA" >> "$GITHUB_ENV"
+          echo "MERCHANT_REF=ghcr.io/$OWNER_LOWER/spareparts-merchant-dashboard:$SHA" >> "$GITHUB_ENV"
+          echo "ADMIN_REF=ghcr.io/$OWNER_LOWER/spareparts-platform-admin:$SHA" >> "$GITHUB_ENV"
           docker network create release-verify
           docker run -d --name release-verify-db --network release-verify --network-alias db \
             -e POSTGRES_USER=spareparts \
@@ -377,17 +380,23 @@ jobs:
           echo "::error::ephemeral postgres did not become ready"
           exit 1
 
-      - name: pull api release image and record digest
+      - name: pull release images and record digests
         run: |
           set -euo pipefail
-          docker pull "$API_REF"
-          digest=$(docker buildx imagetools inspect "$API_REF" --format '{{.Manifest.Digest}}')
-          echo "API_DIGEST=$digest" >> "$GITHUB_ENV"
-          {
-            echo "image_reference=$API_REF"
-            echo "image_digest=$digest"
-            echo "runner_architecture=$(uname -m)"
-          } | tee release-runtime-evidence/image.txt
+          : > release-runtime-evidence/image.txt
+          echo "runner_architecture=$(uname -m)" | tee -a release-runtime-evidence/image.txt
+          for pair in \
+            "api $API_REF" \
+            "storefront $STOREFRONT_REF" \
+            "merchant_dashboard $MERCHANT_REF" \
+            "platform_admin $ADMIN_REF"; do
+            name=${pair%% *}
+            ref=${pair#* }
+            docker pull "$ref"
+            digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+            printf '%s_image_reference=%s\n%s_image_digest=%s\n' "$name" "$ref" "$name" "$digest" \
+              | tee -a release-runtime-evidence/image.txt
+          done
 
       - name: provision database with canonical migrations and rls
         run: |
@@ -430,7 +439,7 @@ jobs:
           JWT_REFRESH_SECRET=$(openssl rand -hex 32)
           MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
           CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)
-          docker run -d --name release-verify-api --network release-verify \
+          docker run -d --name release-verify-api --network release-verify --network-alias api \
             -p 127.0.0.1:3000:3000 \
             -e NODE_ENV=production \
             -e PORT=3000 \
@@ -476,6 +485,35 @@ jobs:
           test "$readiness_status" = '200'
           test "$search_status" = '200'
 
+      - name: verify storefront and static image startup
+        run: |
+          set -euo pipefail
+          docker run -d --name release-verify-storefront --network release-verify \
+            -p 127.0.0.1:3101:3001 \
+            -e API_INTERNAL_URL=http://api:3000 \
+            "$STOREFRONT_REF"
+          docker run -d --name release-verify-merchant --network release-verify \
+            -p 127.0.0.1:3102:80 \
+            "$MERCHANT_REF"
+          docker run -d --name release-verify-admin --network release-verify \
+            -p 127.0.0.1:3103:80 \
+            "$ADMIN_REF"
+          check_http() {
+            name=$1
+            url=$2
+            status=000
+            for attempt in $(seq 1 30); do
+              status=$(curl --max-time 5 -sS -o "release-runtime-evidence/$name.html" -w '%{http_code}' "$url" || true)
+              if [ "$status" = '200' ]; then break; fi
+              sleep 2
+            done
+            echo "${name}_status=$status" | tee -a release-runtime-evidence/http.txt
+            test "$status" = '200'
+          }
+          check_http storefront http://127.0.0.1:3101/
+          check_http merchant_dashboard http://127.0.0.1:3102/
+          check_http platform_admin http://127.0.0.1:3103/
+
       - name: inspect api logs for authorization and search failures
         if: always()
         run: |
@@ -499,5 +537,5 @@ jobs:
       - name: clean up ephemeral runtime resources
         if: always()
         run: |
-          docker rm -f release-verify-api release-verify-db release-verify-redis >/dev/null 2>&1 || true
+          docker rm -f release-verify-api release-verify-storefront release-verify-merchant release-verify-admin release-verify-db release-verify-redis >/dev/null 2>&1 || true
           docker network rm release-verify >/dev/null 2>&1 || true
