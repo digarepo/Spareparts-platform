@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChapaPaymentProvider } from '../providers/chapa-payment.provider';
+import { DisabledPaymentProvider } from '../providers/disabled-payment.provider';
 import { PaymentProviderRegistry } from '../providers/payment-provider.registry';
 import { SandboxPaymentProvider } from '../providers/sandbox-payment.provider';
 import { TelebirrPaymentProvider } from '../providers/telebirr.provider';
@@ -16,6 +17,7 @@ describe('PaymentProviderRegistry', () => {
       new SandboxPaymentProvider(),
       new ChapaPaymentProvider(),
       new TelebirrPaymentProvider(),
+      new DisabledPaymentProvider(),
     );
   }
 

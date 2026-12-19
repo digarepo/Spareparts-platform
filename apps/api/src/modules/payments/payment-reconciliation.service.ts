@@ -78,6 +78,24 @@ export class PaymentReconciliationService {
   async run(body: unknown): Promise<PaymentReconciliationRunResponse> {
     const startedAt = new Date();
     const request = PaymentReconciliationRunRequestSchema.parse(body ?? {});
+    if (this.providers.paymentsDisabled()) {
+      // Disabled mode performs no provider verification calls and no payment
+      // state mutation. Pending records are preserved untouched for a later
+      // pass once a real provider is configured.
+      this.logger.log('Skipping provider reconciliation because payments are disabled');
+      return PaymentReconciliationRunResponseSchema.parse({
+        scanned: 0,
+        reconciled: 0,
+        pending: 0,
+        mismatched: 0,
+        skipped: 0,
+        duplicates: 0,
+        errors: 0,
+        items: [],
+        startedAt: startedAt.toISOString(),
+        completedAt: new Date().toISOString(),
+      });
+    }
     const defaults = getReconciliationDefaults();
     const olderThanMinutes = request.olderThanMinutes ?? defaults.olderThanMinutes;
     const limit = request.limit ?? defaults.limit;

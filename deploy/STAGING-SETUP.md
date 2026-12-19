@@ -51,8 +51,11 @@ cp env.deploy.example .env        # compose variable substitution
 cp api.env.example api.env        # API runtime environment
 ```
 
-Fill both. Generate secrets with `openssl rand -base64 48`. Use sandbox
-payment credentials only. Set the image tags to the transferred commit SHA.
+Fill both. Generate secrets with `openssl rand -base64 48`. For
+payment-independent staging set `PAYMENT_PROVIDER_DRIVER=disabled` in
+`api.env` (no provider credentials needed); for payment validation use a
+real provider driver with provider-side test credentials only. Set the
+image tags to the transferred commit SHA.
 
 Validate before deploying — fails loudly on missing/placeholder secrets and
 CORS/hostname mismatches:

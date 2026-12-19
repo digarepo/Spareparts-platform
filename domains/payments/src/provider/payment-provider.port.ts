@@ -58,7 +58,7 @@ export interface PaymentProviderCapabilities {
   paymentSessions: boolean;
   directPaymentIntents: boolean;
   serverSideVerification: boolean;
-  webhookSignatureScheme: 'canonical-json-hmac' | 'raw-body-hmac' | 'payload-rsa-pss';
+  webhookSignatureScheme: 'canonical-json-hmac' | 'raw-body-hmac' | 'payload-rsa-pss' | 'none';
   methods: PaymentMethod[];
   currencies: string[];
 }

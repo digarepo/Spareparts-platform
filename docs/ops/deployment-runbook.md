@@ -117,8 +117,11 @@ configuration is now a startup error rather than a per-send degradation.
 ### Payment provider configuration
 
 `PAYMENT_PROVIDER_DRIVER` must name a real provider in production. The sandbox driver is rejected in
-production. Configure exactly one live provider posture and its secrets:
+production. Configure exactly one provider posture and its secrets:
 
+- Disabled: `PAYMENT_PROVIDER_DRIVER=disabled` explicitly turns online payments off. No provider
+  credentials are required; initiation, sessions, webhooks, verification, and reconciliation all
+  fail closed while cash on delivery remains available. Use for staging before provider integration.
 - Chapa: `CHAPA_PRIVATE_KEY`, `CHAPA_WEBHOOK_SECRET`, `CHAPA_CALLBACK_URL`, and the correct
   `CHAPA_ENVIRONMENT`.
 - Telebirr: `TELEBIRR_FABRIC_APP_ID`, `TELEBIRR_APP_SECRET`, `TELEBIRR_MERCHANT_APP_ID`,

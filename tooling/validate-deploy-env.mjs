@@ -121,8 +121,9 @@ if (apiEnv) {
     warnings.push(`${apiEnvPath}: NODE_ENV is not production — confirm this is intentional`);
   }
   // Payment driver (fail-closed production boot contract, verified): the
-  // sandbox driver is banned in production; staging uses a real driver with
-  // provider-side test credentials.
+  // sandbox driver is banned in production. 'disabled' is the explicit
+  // no-online-payment staging mode and needs no provider credentials;
+  // 'chapa'/'telebirr' require complete provider configuration.
   const driver = apiEnv.PAYMENT_PROVIDER_DRIVER;
   if (!driver) {
     problems.push(
@@ -130,8 +131,34 @@ if (apiEnv) {
     );
   } else if (driver === 'sandbox') {
     problems.push(
-      `${apiEnvPath}: PAYMENT_PROVIDER_DRIVER=sandbox is refused in production — use chapa or telebirr with provider test credentials`,
+      `${apiEnvPath}: PAYMENT_PROVIDER_DRIVER=sandbox is refused in production — use disabled, chapa or telebirr`,
     );
+  } else if (driver === 'disabled') {
+    warnings.push(
+      `${apiEnvPath}: PAYMENT_PROVIDER_DRIVER=disabled — online payments intentionally off; switch to chapa or telebirr for DEP156 payment validation`,
+    );
+  } else if (driver === 'telebirr') {
+    for (const required of [
+      'TELEBIRR_FABRIC_APP_ID',
+      'TELEBIRR_APP_SECRET',
+      'TELEBIRR_MERCHANT_APP_ID',
+      'TELEBIRR_MERCHANT_CODE',
+      'TELEBIRR_NOTIFY_URL',
+    ]) {
+      if (!apiEnv[required]) {
+        problems.push(`${apiEnvPath}: ${required} missing for PAYMENT_PROVIDER_DRIVER=telebirr`);
+      }
+    }
+    for (const keyPair of [
+      ['TELEBIRR_PRIVATE_KEY', 'TELEBIRR_PRIVATE_KEY_PATH'],
+      ['TELEBIRR_PUBLIC_KEY', 'TELEBIRR_PUBLIC_KEY_PATH'],
+    ]) {
+      if (!apiEnv[keyPair[0]] && !apiEnv[keyPair[1]]) {
+        problems.push(
+          `${apiEnvPath}: ${keyPair[0]} or ${keyPair[1]} required for PAYMENT_PROVIDER_DRIVER=telebirr`,
+        );
+      }
+    }
   } else if (driver === 'chapa') {
     if (apiEnv.CHAPA_ENVIRONMENT !== 'test') {
       problems.push(
@@ -152,6 +179,10 @@ if (apiEnv) {
         `${apiEnvPath}: CHAPA_WEBHOOK_SECRET is placeholder or too short (min 24 chars)`,
       );
     }
+  } else {
+    problems.push(
+      `${apiEnvPath}: PAYMENT_PROVIDER_DRIVER=${driver} is not a registered provider — the API refuses to start`,
+    );
   }
 }
 

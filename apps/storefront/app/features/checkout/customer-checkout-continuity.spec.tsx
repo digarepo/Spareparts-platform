@@ -85,6 +85,7 @@ vi.mock('../../lib/cart', () => ({
 }));
 
 vi.mock('../../lib/payment/payment-client', () => ({
+  fetchPaymentMethods: vi.fn().mockResolvedValue({ methods: ['mobile_money', 'bank_transfer'] }),
   initiatePaymentSession: mocks.initiatePaymentSession,
   paymentSessionKey: () => 'payment-session-key',
 }));

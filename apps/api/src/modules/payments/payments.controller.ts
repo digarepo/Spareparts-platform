@@ -92,6 +92,14 @@ export class PaymentsController {
     return this.payments.getPaymentSession(id);
   }
 
+  /** Lists online payment methods enabled by the configured provider. */
+  @Get('methods')
+  @UseGuards(CustomerContextGuard, ScopesGuard)
+  @Scopes('customer')
+  listPaymentMethods() {
+    return this.payments.listPaymentMethods();
+  }
+
   /** Evaluates customer-visible payment coverage for one order obligation. */
   @Get('coverage/order/:orderId')
   @UseGuards(CustomerContextGuard, ScopesGuard)

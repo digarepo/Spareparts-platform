@@ -254,20 +254,29 @@ MAIL_FROM=no-reply@diga.lan
 MEDIA_STORAGE_PROVIDER=filesystem
 MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
 API_PUBLIC_URL=https://api.diga.lan
-PAYMENT_PROVIDER_DRIVER=chapa
-CHAPA_ENVIRONMENT=test
-CHAPA_PRIVATE_KEY=«CHAPA_TEST_private_key_from_controlled_secret_store»
-CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)
+PAYMENT_PROVIDER_DRIVER=disabled
 EOF
 chmod 600 api.env
 ```
 
-Important payment note: the production-shaped API intentionally fails closed
-without an explicit non-sandbox payment driver. `CHAPA_ENVIRONMENT=test` is
-therefore required even though DEP156 public payment validation is a later
-controlled step. Use a real provider test key from the approved secret store.
-If that key is not available, stop before application startup and record the
-deployment as blocked. Do not invent a key and do not use live credentials.
+Payment modes: `PAYMENT_PROVIDER_DRIVER` accepts three explicit values.
+
+- `disabled` — recommended for initial LAN staging before Chapa/Telebirr
+  integration. No provider credentials are required. Every online payment
+  operation (initiation, sessions, webhooks, verification, reconciliation)
+  fails closed with a service-unavailable response; retained provider
+  credentials cannot enable processing. Cash on delivery checkout remains
+  fully functional and storefront online payment options are not selectable.
+- `chapa` — required for DEP156 payment validation. Add
+  `CHAPA_ENVIRONMENT=test`, `CHAPA_PRIVATE_KEY=«CHAPA_TEST_key_from_controlled_secret_store»`,
+  and `CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)`.
+- `telebirr` — real Telebirr provider; requires the full `TELEBIRR_*`
+  credential set documented in `api.env.example` and a publicly reachable
+  notify URL (not usable on LAN-only staging).
+
+The production-shaped API intentionally fails closed without an explicit
+registered driver, and the fake `sandbox` driver is refused in production.
+Do not invent credentials and do not use live credentials.
 
 `MAIL_PROVIDER=log` records mail without delivery. That is acceptable for the
 first LAN deployment because the first platform invitation link is printed
@@ -972,8 +981,13 @@ Before payment validation:
 1. Confirm the controlled public endpoint/tunnel plan and exactly which
    hostname is exposed.
 2. Create or rotate sandbox credentials outside chat.
-3. Update `CHAPA_PRIVATE_KEY` and `CHAPA_WEBHOOK_SECRET` in `api.env` locally
-   on DIGA using a secure editor.
+3. Update `api.env` locally on DIGA using a secure editor: change
+   `PAYMENT_PROVIDER_DRIVER=disabled` to `PAYMENT_PROVIDER_DRIVER=chapa`, add
+   `CHAPA_ENVIRONMENT=test`, set `CHAPA_PRIVATE_KEY` to the controlled test
+   key and `CHAPA_WEBHOOK_SECRET` to a fresh `openssl rand -hex 32` value. No
+   other secrets need regeneration. Restart only the API container afterward
+   (`docker compose --env-file .env -f docker-compose.deploy.yml up -d api`)
+   and re-run `validate-deploy-env.mjs`.
 4. Confirm webhook signature verification and failure paths.
 5. Run only the approved non-production payment scenario.
 6. Remove or rotate temporary credentials and close the tunnel afterward as
