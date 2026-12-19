@@ -39,6 +39,11 @@ import { DurableOrderReconciliationPort } from './reconciliation/durable-order-r
     PaymentProviderRegistry,
     { provide: OrderReconciliationPort, useClass: DurableOrderReconciliationPort },
   ],
-  exports: [PaymentsService, PaymentReconciliationService, PaymentRepository],
+  exports: [
+    PaymentsService,
+    PaymentReconciliationService,
+    PaymentRepository,
+    PaymentProviderRegistry,
+  ],
 })
 export class PaymentsModule {}

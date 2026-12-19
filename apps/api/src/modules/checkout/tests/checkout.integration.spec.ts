@@ -224,6 +224,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'mail-event-1' }),
       } as any,
       new MetricsHooks(),
+      { paymentsDisabled: () => false } as any,
     );
 
     // Create test tenants

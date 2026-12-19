@@ -11,6 +11,7 @@ import { CartsModule } from '../carts/carts.module';
 import { AuthModule } from '../../auth/auth.module';
 import { RedisModule } from '../../redis/redis.module';
 import { MailModule } from '../../mail/mail.module';
+import { PaymentsModule } from '../payments/payments.module';
 
 /**
  * Checkout module with comprehensive cart-to-order conversion capabilities.
@@ -37,6 +38,7 @@ import { MailModule } from '../../mail/mail.module';
     AuthModule,
     RedisModule,
     MailModule,
+    PaymentsModule,
   ],
   controllers: [CheckoutController],
   providers: [CheckoutService, CheckoutGuard, CartRepository, IdempotencyService],
