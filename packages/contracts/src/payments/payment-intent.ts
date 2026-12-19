@@ -54,6 +54,18 @@ export const PaymentProviderSchema = z.string().min(1).max(64);
 export type PaymentProvider = z.infer<typeof PaymentProviderSchema>;
 
 /**
+ * Online payment methods enabled by the configured provider.
+ *
+ * @remarks Derived from server-side provider capabilities, never from client
+ * input. An empty list means online payments are unavailable; cash on
+ * delivery is an order-level method and is never reported here.
+ */
+export const PaymentMethodsResponseSchema = z.object({
+  methods: z.array(PaymentMethodSchema),
+});
+export type PaymentMethodsResponse = z.infer<typeof PaymentMethodsResponseSchema>;
+
+/**
  * Customer request to initiate payment for an existing order obligation.
  *
  * @remarks `amount` is intentionally absent: the server derives financial

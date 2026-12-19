@@ -1,8 +1,10 @@
 import { api } from '../api';
 import {
   CreatePaymentSessionResponseViewSchema,
+  PaymentMethodsViewSchema,
   PaymentSessionListViewSchema,
   type CreatePaymentSessionResponseView,
+  type PaymentMethodsView,
   type PaymentMethodView,
   type PaymentSessionListView,
 } from '../contracts/payment.views';
@@ -69,6 +71,15 @@ export async function fetchOrderPaymentSessions(orderId: string): Promise<Paymen
     `/payments/sessions/order/${encodeURIComponent(orderId)}`,
     { headers: await paymentHeaders() },
     PaymentSessionListViewSchema,
+  );
+}
+
+/** Reads the online payment methods enabled by the configured provider. */
+export async function fetchPaymentMethods(signal?: AbortSignal): Promise<PaymentMethodsView> {
+  return api.get(
+    '/payments/methods',
+    { headers: await paymentHeaders(), signal },
+    PaymentMethodsViewSchema,
   );
 }
 

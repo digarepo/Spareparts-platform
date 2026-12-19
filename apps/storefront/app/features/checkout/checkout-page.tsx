@@ -17,7 +17,11 @@ import {
 import { fetchCustomerAddresses, fetchCustomerProfile } from '../../lib/customer/customer-client';
 import { storeGuestCheckoutContinuity } from '../../lib/customer/guest-order-continuity';
 import { queryKeys } from '../../lib/query';
-import { initiatePaymentSession, paymentSessionKey } from '../../lib/payment/payment-client';
+import {
+  fetchPaymentMethods,
+  initiatePaymentSession,
+  paymentSessionKey,
+} from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
   groupLinesByTenant,
@@ -89,6 +93,10 @@ export function CheckoutPage() {
     enabled: isAuthenticated,
     queryFn: ({ signal }) => fetchCustomerAddresses(signal),
   });
+  const paymentMethodsQuery = useQuery({
+    queryKey: queryKeys.paymentMethods(),
+    queryFn: ({ signal }) => fetchPaymentMethods(signal),
+  });
 
   const [step, setStep] = useState<CheckoutStep>('contact');
   const [contact, setContact] = useState<ContactFields>({ fullName: '', email: '', phone: '' });
@@ -102,6 +110,17 @@ export function CheckoutPage() {
     deliveryNotes: '',
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash_on_delivery');
+  // A selected online method can become unavailable if provider capabilities
+  // change while checkout is open; fall back to cash on delivery.
+  useEffect(() => {
+    if (
+      paymentMethod !== 'cash_on_delivery' &&
+      paymentMethodsQuery.data &&
+      !paymentMethodsQuery.data.methods.includes(paymentMethod)
+    ) {
+      setPaymentMethod('cash_on_delivery');
+    }
+  }, [paymentMethod, paymentMethodsQuery.data]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [saveForNext, setSaveForNext] = useState(false);
   const [contactPersistenceChoice, setContactPersistenceChoice] =
@@ -511,7 +530,11 @@ export function CheckoutPage() {
 
           {step === 'review' && (
             <>
-              <CheckoutPaymentSection value={paymentMethod} onChange={setPaymentMethod} />
+              <CheckoutPaymentSection
+                value={paymentMethod}
+                onChange={setPaymentMethod}
+                availableMethods={paymentMethodsQuery.data?.methods ?? []}
+              />
               {isAuthenticated ? (
                 <CheckoutSaveDetailsPanel
                   profile={savedProfile}

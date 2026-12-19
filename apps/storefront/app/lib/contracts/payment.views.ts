@@ -11,6 +11,12 @@ import { z } from 'zod';
 export const PaymentMethodViewSchema = z.enum(['mobile_money', 'card', 'bank_transfer']);
 export type PaymentMethodView = z.infer<typeof PaymentMethodViewSchema>;
 
+/** Online payment methods enabled by the configured provider; empty when disabled. */
+export const PaymentMethodsViewSchema = z.object({
+  methods: z.array(PaymentMethodViewSchema),
+});
+export type PaymentMethodsView = z.infer<typeof PaymentMethodsViewSchema>;
+
 export const PaymentStatusViewSchema = z.enum([
   'pending',
   'processing',

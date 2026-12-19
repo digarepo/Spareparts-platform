@@ -32,6 +32,7 @@ import {
   type PaymentCoverageEvaluation,
   type PaymentListView,
   type PaymentMethod,
+  type PaymentMethodsResponse,
   type PaymentProviderWebhook,
   type PaymentSessionView,
   TenantPaymentDetailSchema,
@@ -140,6 +141,7 @@ export class PaymentsService {
       throw new BadRequestException('Payment idempotency keys in header and body differ');
     }
 
+    this.assertPaymentsEnabled();
     const provider = this.providers.get(request.provider);
 
     const order = await this.prismaService.db.order.findFirst({
@@ -397,6 +399,7 @@ export class PaymentsService {
       throw new BadRequestException('Payment session idempotency keys in header and body differ');
     }
 
+    this.assertPaymentsEnabled();
     const provider = this.providers.get(request.provider);
 
     const orders = await this.prismaService.db.order.findMany({
@@ -707,6 +710,19 @@ export class PaymentsService {
     });
   }
 
+  /** Lists the online payment methods enabled by the configured provider. */
+  listPaymentMethods(): PaymentMethodsResponse {
+    const { methods } = this.providers.defaultProvider().capabilities;
+    return { methods: [...methods] };
+  }
+
+  /** Fails closed for every online payment operation when payments are disabled. */
+  private assertPaymentsEnabled(): void {
+    if (this.providers.paymentsDisabled()) {
+      throw new ServiceUnavailableException('Payments are disabled on this deployment');
+    }
+  }
+
   /** Verifies, deduplicates, and processes a provider webhook. */
   async processWebhook(
     payload: unknown,
@@ -714,6 +730,7 @@ export class PaymentsService {
     providerName = 'sandbox',
     rawBody?: Uint8Array,
   ) {
+    this.assertPaymentsEnabled();
     const provider = this.providers.get(providerName);
     if (!provider.verifyWebhookSignature(payload, signature, rawBody)) {
       throw new BadRequestException('Invalid payment webhook signature');

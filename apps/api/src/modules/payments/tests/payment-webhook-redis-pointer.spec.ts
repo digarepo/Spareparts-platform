@@ -74,7 +74,7 @@ function serviceWith(repository: unknown, cachedResult: unknown): PaymentsServic
   return new PaymentsService(
     {} as never,
     repository as never,
-    { get: () => provider } as never,
+    { get: () => provider, paymentsDisabled: () => false } as never,
     {} as never,
     {
       withLock: async (_key: string, _ttl: number, operation: () => Promise<unknown>) =>

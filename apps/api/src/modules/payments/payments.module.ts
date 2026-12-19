@@ -11,6 +11,7 @@ import { PaymentsWebhookController } from './payments-webhook.controller';
 import { PaymentsService } from './payments.service';
 import { PaymentReconciliationService } from './payment-reconciliation.service';
 import { PaymentReconciliationScheduler } from './payment-reconciliation.scheduler';
+import { DisabledPaymentProvider } from './providers/disabled-payment.provider';
 import { SandboxPaymentProvider } from './providers/sandbox-payment.provider';
 import { ChapaPaymentProvider } from './providers/chapa-payment.provider';
 import { TelebirrPaymentProvider } from './providers/telebirr.provider';
@@ -31,12 +32,18 @@ import { DurableOrderReconciliationPort } from './reconciliation/durable-order-r
     PaymentReconciliationScheduler,
     PaymentRepository,
     IdempotencyService,
+    DisabledPaymentProvider,
     SandboxPaymentProvider,
     ChapaPaymentProvider,
     TelebirrPaymentProvider,
     PaymentProviderRegistry,
     { provide: OrderReconciliationPort, useClass: DurableOrderReconciliationPort },
   ],
-  exports: [PaymentsService, PaymentReconciliationService, PaymentRepository],
+  exports: [
+    PaymentsService,
+    PaymentReconciliationService,
+    PaymentRepository,
+    PaymentProviderRegistry,
+  ],
 })
 export class PaymentsModule {}

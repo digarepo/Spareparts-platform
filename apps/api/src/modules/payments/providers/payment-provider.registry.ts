@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { PaymentProviderPort } from '@spareparts/domains/payments';
 import { ChapaPaymentProvider } from './chapa-payment.provider';
+import { DisabledPaymentProvider } from './disabled-payment.provider';
 import { SandboxPaymentProvider } from './sandbox-payment.provider';
 import { TelebirrPaymentProvider } from './telebirr.provider';
 
@@ -24,18 +25,32 @@ export class PaymentProviderRegistry implements OnModuleInit {
     sandbox: SandboxPaymentProvider,
     chapa: ChapaPaymentProvider,
     telebirr: TelebirrPaymentProvider,
+    disabled: DisabledPaymentProvider,
   ) {
     const entries: Array<[string, PaymentProviderPort]> = [
       [sandbox.name, sandbox],
       [chapa.name, chapa],
       [telebirr.name, telebirr],
+      [disabled.name, disabled],
     ];
     this.providers = new Map(entries);
   }
 
+  /**
+   * Whether the operator explicitly disabled online payments for this
+   * deployment (`PAYMENT_PROVIDER_DRIVER=disabled`). Never inferred.
+   */
+  paymentsDisabled(): boolean {
+    return this.driver() === 'disabled';
+  }
+
+  private driver(): string {
+    return process.env.PAYMENT_PROVIDER_DRIVER ?? 'sandbox';
+  }
+
   /** Fails fast when the explicitly selected production-shaped driver is misconfigured. */
   onModuleInit(): void {
-    const driver = process.env.PAYMENT_PROVIDER_DRIVER ?? 'sandbox';
+    const driver = this.driver();
     if (!this.providers.has(driver)) {
       throw new ServiceUnavailableException(
         `Configured payment provider driver is not registered: ${driver}`,
@@ -58,7 +73,7 @@ export class PaymentProviderRegistry implements OnModuleInit {
 
   /** Returns the default provider selected by server configuration. */
   defaultProvider(): PaymentProviderPort {
-    const driver = process.env.PAYMENT_PROVIDER_DRIVER ?? 'sandbox';
+    const driver = this.driver();
     const provider = this.providers.get(driver);
     if (!provider) {
       throw new ServiceUnavailableException(
@@ -76,6 +91,11 @@ export class PaymentProviderRegistry implements OnModuleInit {
   /** Returns a registered provider by name, or the configured default. */
   get(name?: string): PaymentProviderPort {
     if (!name) return this.defaultProvider();
+    // Disabled mode is an explicit deployment boundary: no real provider may
+    // be resolved by name, even when valid credentials remain configured.
+    if (this.paymentsDisabled() && name !== 'disabled') {
+      throw new ServiceUnavailableException('Payments are disabled on this deployment');
+    }
     const provider = this.providers.get(name);
     if (!provider) {
       throw new BadRequestException(`Unsupported payment provider: ${name}`);

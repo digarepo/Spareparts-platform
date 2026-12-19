@@ -11,6 +11,7 @@ import { CreateOrderCommand } from '../orders/dto/commands/create-order.command'
 import { IdempotencyService, IdempotencyState } from '../../shared/services/idempotency.service';
 import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { MailService } from '../../mail/mail.service';
+import { PaymentProviderRegistry } from '../payments/providers/payment-provider.registry';
 import { MetricsHooks, safeObserve } from '../../infrastructure/observability';
 
 /**
@@ -39,6 +40,7 @@ export class CheckoutService {
     private readonly idempotencyService: IdempotencyService,
     private readonly mailService: MailService,
     private readonly metrics: MetricsHooks,
+    private readonly paymentProviders: PaymentProviderRegistry,
   ) {}
 
   /**
@@ -60,6 +62,7 @@ export class CheckoutService {
     checkoutData: CreateOrderCommand,
     clientIdempotencyKey?: string,
   ): Promise<OrderResponseDto> {
+    this.assertPaymentMethodAvailable(checkoutData);
     // Tenant attribution is read from the cart row — never from the
     // client. Customer JWTs carry no tenant context.
     const cart = await this.cartRepository.findByIdForCustomer(cartId, customerId);
@@ -247,6 +250,23 @@ export class CheckoutService {
    * @param tenantId - Tenant identifier
    * @returns Promise<boolean> Whether cart is eligible for checkout
    */
+  /**
+   * Fails closed on explicit online payment method selections while payments
+   * are disabled. Cash on delivery and an absent selection stay allowed;
+   * the check runs before any order state is created.
+   */
+  private assertPaymentMethodAvailable(command: CreateOrderCommand): void {
+    if (!this.paymentProviders.paymentsDisabled()) return;
+    const requested = [command.paymentMethodId, command.metadata?.['paymentMethod']].filter(
+      (value): value is string => typeof value === 'string' && value.length > 0,
+    );
+    if (requested.some((value) => value !== 'cash_on_delivery')) {
+      throw new BadRequestException(
+        'The selected payment method is unavailable on this deployment',
+      );
+    }
+  }
+
   async validateCheckoutEligibility(cartId: string, customerId: string): Promise<boolean> {
     this.logger.debug(`Validating checkout eligibility for cart: ${cartId}`);
 

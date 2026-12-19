@@ -36,28 +36,35 @@ const OPTIONS: { value: PaymentMethod; label: string; hint: string; icon: typeof
 export function CheckoutPaymentSection({
   value,
   onChange,
+  availableMethods,
 }: {
   value: PaymentMethod;
   onChange: (value: PaymentMethod) => void;
+  /** Online methods enabled by the configured provider; cash on delivery is always available. */
+  availableMethods: readonly string[];
 }) {
+  const isAvailable = (method: PaymentMethod) =>
+    method === 'cash_on_delivery' || availableMethods.includes(method);
   return (
     <FieldSet className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <FieldLegend className="text-sm font-semibold text-foreground">Payment</FieldLegend>
       <div className="flex flex-col gap-2">
         {OPTIONS.map((opt) => {
           const Icon = opt.icon;
+          const available = isAvailable(opt.value);
           return (
             <FieldLabel
               key={opt.value}
-              className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm ${
+              className={`flex items-start gap-3 rounded-md border p-3 text-sm ${
                 value === opt.value ? 'border-primary bg-accent/50' : 'border-border bg-card'
-              }`}
+              } ${available ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
             >
               <input
                 type="radio"
                 name="paymentMethod"
                 value={opt.value}
                 checked={value === opt.value}
+                disabled={!available}
                 onChange={() => onChange(opt.value)}
                 className="peer sr-only"
               />
@@ -73,7 +80,9 @@ export function CheckoutPaymentSection({
                 </span>
                 <span>
                   <span className="block font-medium text-foreground">{opt.label}</span>
-                  <span className="block text-xs leading-5 text-muted-foreground">{opt.hint}</span>
+                  <span className="block text-xs leading-5 text-muted-foreground">
+                    {available ? opt.hint : 'Not available on this shop right now.'}
+                  </span>
                 </span>
               </span>
             </FieldLabel>
