@@ -7,7 +7,7 @@
     "build": "react-router build",
     "serve": "react-router dev",
     "start": "vite preview --outDir build/client",
-    "test": "vitest run",
+    "test": "cross-env NODE_OPTIONS=--no-experimental-webstorage vitest run",
     "typecheck": "react-router typegen && tsc",
     "predev": "node scripts/copy-web-streams-polyfill.mjs",
     "prebuild": "node scripts/copy-web-streams-polyfill.mjs"

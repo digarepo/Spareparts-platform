@@ -205,6 +205,39 @@ describe('PreAuthContext capability boundary', () => {
       ).rejects.toSatisfy((e) => isDenied(e, 'PUBLIC_READ_OPERATION_DENIED'));
     });
 
+    it('keeps raw SQL denied in the default public-read boundary even inside a transaction', async () => {
+      await expect(
+        AuthContextManager.withPublicReadContext(() =>
+          AuthContextManager.withRlsTransaction(prisma.db, async (tx) => {
+            const t = tx as { $queryRawUnsafe: PrismaService['db']['$queryRawUnsafe'] };
+            return t.$queryRawUnsafe('SELECT 1');
+          }),
+        ),
+      ).rejects.toSatisfy((e) => isDenied(e, 'PUBLIC_READ_OPERATION_DENIED'));
+    });
+
+    it('keeps explicitly bounded public raw reads transaction-dependent', async () => {
+      await expect(
+        AuthContextManager.withPublicReadContext(() => prisma.db.$queryRawUnsafe('SELECT 1'), {
+          allowTransactionalRawReads: true,
+        }),
+      ).rejects.toSatisfy((e) => isDenied(e, 'PUBLIC_READ_OPERATION_DENIED'));
+    });
+
+    it('binds explicitly bounded public raw reads to the public transaction actor', async () => {
+      const rows = await AuthContextManager.withPublicReadContext(
+        () =>
+          AuthContextManager.withRlsTransaction(prisma.db, async (tx) => {
+            const t = tx as { $queryRawUnsafe: PrismaService['db']['$queryRawUnsafe'] };
+            return t.$queryRawUnsafe<Array<{ actor: string; tenant: string }>>(
+              `SELECT current_setting('app.actor_kind', true) AS actor, current_setting('app.tenant_id', true) AS tenant`,
+            );
+          }),
+        { allowTransactionalRawReads: true },
+      );
+      expect(rows[0]).toEqual({ actor: 'public', tenant: '' });
+    });
+
     it('bootstrap functions refuse non-anonymous actors at the DB layer', async () => {
       // Internal-system context is not subject to the pre-auth whitelist, so
       // this raw call reaches the DB with actor_kind='platform' — proving

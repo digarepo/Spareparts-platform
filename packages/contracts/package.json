@@ -52,7 +52,6 @@
       "require": "./dist/inventory/index.js",
       "default": "./dist/inventory/index.js"
     },
-    "./package.json": "./package.json",
     "./payments": {
       "types": "./dist/payments/index.d.ts",
       "require": "./dist/payments/index.js",
@@ -72,6 +71,12 @@
       "types": "./dist/admin/index.d.ts",
       "require": "./dist/admin/index.js",
       "default": "./dist/admin/index.js"
-    }
+    },
+    "./tenant": {
+      "types": "./dist/tenant/index.d.ts",
+      "require": "./dist/tenant/index.js",
+      "default": "./dist/tenant/index.js"
+    },
+    "./package.json": "./package.json"
   }
 }

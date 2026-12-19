@@ -5,3 +5,5 @@ export * from './indexing/products/products.analyzers';
 export * from './indexing/products/products.mappings';
 export * from './tenancy/search-tenancy.strategy';
 export * from './adapters/elasticsearch.search-adapter';
+export * from './adapters/postgres.search-adapter';
+export * from './adapters/product-search-adapter.interface';

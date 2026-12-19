@@ -232,7 +232,11 @@ function isPreAuthOperationAllowed(
  * @remarks
  * Mirrors the `public_read_*` RLS policies: published products, their
  * variants, taxonomy navigation, and product-taxonomy associations.
- * Reads only — no writes, no raw SQL, no IAM models.
+ * Reads only — no writes, no general raw SQL, no IAM models. Raw unsafe
+ * queries are admitted only for explicitly bounded server-controlled read
+ * operations inside withRlsTransaction, where the same connection has
+ * already been bound to actor_kind='public' and database RLS is the
+ * enforcing boundary.
  */
 const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   Product: ['findUnique', 'findFirst', 'findMany', 'count'],
@@ -253,7 +257,19 @@ const PUBLIC_READ_ALLOWED_OPERATIONS: Readonly<Record<string, readonly string[]>
   FitmentEdge: ['findUnique', 'findFirst', 'findMany', 'count'],
 };
 
-function isPublicReadOperationAllowed(model: string | undefined, operation: string): boolean {
+function isPublicReadOperationAllowed(
+  model: string | undefined,
+  operation: string,
+  transactionState?: { hasRlsContext: boolean },
+): boolean {
+  if (
+    !model &&
+    operation === '$queryRawUnsafe' &&
+    transactionState?.hasRlsContext &&
+    publicReadRawTransactionTracker.getStore()
+  ) {
+    return true;
+  }
   const allowed = model ? PUBLIC_READ_ALLOWED_OPERATIONS[model] : undefined;
   return !!allowed && allowed.includes(operation);
 }
@@ -313,7 +329,7 @@ interface PrismaTransactionContext {
  * - Automatically cleaned up when request completes
  * - Works across async/await boundaries
  */
-const authContextStorage = new AsyncLocalStorage<PrismaAuthContext>();
+const authContextStorage = new AsyncLocalStorage<PrismaAuthContext | undefined>();
 
 /**
  * AsyncLocalStorage instance for tracking RLS recursion depth.
@@ -331,6 +347,13 @@ const rlsRecursionTracker = new AsyncLocalStorage<number>();
  * service-level raw queries subject to the pre-auth whitelist.
  */
 const internalRlsOpTracker = new AsyncLocalStorage<boolean>();
+
+/**
+ * Explicit opt-in boundary for server-controlled raw read statements under
+ * public-read. The marker is never derived from request input and is used
+ * only together with an active transaction-local RLS binding.
+ */
+const publicReadRawTransactionTracker = new AsyncLocalStorage<boolean>();
 
 /**
  * Prisma extension that automatically sets RLS context.
@@ -454,7 +477,7 @@ export const withAuthContext = (client: PrismaClient) => {
         // identity; only the whitelisted catalog read models may execute,
         // mapped to actor_kind='public' at the DB layer.
         if (isPublicReadContext(authContext)) {
-          if (!isPublicReadOperationAllowed(model, operation)) {
+          if (!isPublicReadOperationAllowed(model, operation, transactionState)) {
             const error = new Error(
               `Access denied: Operation '${model ?? 'raw'}.${operation}' is not permitted in public read context`,
             );
@@ -697,10 +720,16 @@ export class AuthContextManager {
   }
 
   /**
-   * Clears current auth context.
+   * Clears auth context for the current asynchronous execution branch.
+   *
+   * `AsyncLocalStorage.disable()` is process-wide until the storage is
+   * re-enabled, so using it at request completion can unlawfully erase the
+   * context of unrelated concurrent requests. Entering an undefined store
+   * affects only this execution branch; scoped `run` boundaries remain the
+   * authoritative lifecycle mechanism.
    */
   static clearContext(): void {
-    authContextStorage.disable();
+    authContextStorage.enterWith(undefined);
   }
 
   /**
@@ -785,11 +814,19 @@ export class AuthContextManager {
    * - Server-side code establishes this for unauthenticated catalog reads;
    *   it must never be installed from request data.
    */
-  static async withPublicReadContext<T>(operation: () => Promise<T>): Promise<T> {
+  static async withPublicReadContext<T>(
+    operation: () => Promise<T>,
+    options?: { allowTransactionalRawReads?: boolean },
+  ): Promise<T> {
     const context: PublicReadContext = { isPublicRead: true };
+    const execute = async () =>
+      await authContextStorage.run(context, async () => await operation());
+    if (options?.allowTransactionalRawReads) {
+      return await publicReadRawTransactionTracker.run(true, execute);
+    }
     // Await inside `run` — see withContext for why the lazy PrismaPromise
     // must resolve within the AsyncLocalStorage scope.
-    return await authContextStorage.run(context, async () => await operation());
+    return await execute();
   }
 
   /**

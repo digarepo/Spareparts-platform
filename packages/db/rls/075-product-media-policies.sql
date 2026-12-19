@@ -7,6 +7,12 @@ ALTER TABLE "product_media" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "media_assets" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "product_media" FORCE ROW LEVEL SECURITY;
 
+-- Assets are never physically deleted by the application; deletion is the
+-- status/deleted_at lifecycle. Associations are detachable and therefore
+-- require DELETE. All row access remains constrained by the policies below.
+GRANT SELECT, INSERT, UPDATE ON "media_assets" TO spareparts_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "product_media" TO spareparts_app;
+
 DROP POLICY IF EXISTS "tenant_isolation_media_asset_select" ON "media_assets";
 CREATE POLICY "tenant_isolation_media_asset_select" ON "media_assets"
   FOR SELECT

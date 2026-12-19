@@ -6,7 +6,7 @@ import Redis from 'ioredis';
 // Test infrastructure configuration
 const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ||
-  'postgresql://test_spareparts:test_spareparts@localhost:5433/test_spareparts';
+  'postgresql://test_spareparts:test_spareparts@localhost:5434/test_spareparts';
 const REDIS_TEST_DB = parseInt(process.env.REDIS_TEST_DB || '15', 10);
 const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 

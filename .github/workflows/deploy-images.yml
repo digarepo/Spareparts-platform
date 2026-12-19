@@ -1,0 +1,544 @@
+# Production container image builds (DEP151/DEP154 automation).
+#
+# STATUS: PROPOSED — requires explicit approval before first use.
+#
+# Why this exists: linux/amd64 images must be built natively. Cross-building
+# under qemu emulation on Apple Silicon crashes threaded tooling (verified:
+# esbuild service dies processing vite configs); Rosetta helps but remains
+# slow for the monorepo compile. GitHub-hosted runners are native amd64 —
+# builds are fast, reproducible and cache-friendly.
+#
+# Safety posture:
+#   * workflow_dispatch only — never automatic on push. Image releases are
+#     deliberate acts.
+#   * push input defaults to false. A dry run validates every image build
+#     in CI without publishing anything anywhere.
+#   * push targets ghcr.io under the repository owner using the automatic
+#     GITHUB_TOKEN (packages:write). Packages must remain private; the
+#     workflow verifies visibility after publication and fails if a package
+#     is not private.
+#   * the canonical tag is the full source commit SHA. Optional extra tags are
+#     operator conveniences only and are never deployment authority. The
+#     recorded immutable digest is the deployment authority.
+
+name: deploy-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: 'Push images to ghcr.io (private registry). false = build validation only'
+        required: true
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+      extra_tag:
+        description: 'Optional additional non-authoritative tag (for example diga-1)'
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-images
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-image:
+    name: build ${{ matrix.name }} (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            dockerfile: apps/api/Dockerfile
+          - name: storefront
+            dockerfile: apps/storefront/Dockerfile
+          - name: merchant-dashboard
+            dockerfile: apps/merchant-dashboard/Dockerfile
+          - name: platform-admin
+            dockerfile: apps/platform-admin/Dockerfile
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: set up docker buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+
+      - name: log in to ghcr.io
+        if: inputs.push == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: compute release identifiers
+        id: release
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          OWNER=$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
+          EXTRA='${{ inputs.extra_tag }}'
+          # Tag input becomes shell-expanded docker arguments below; reject
+          # anything outside the docker tag character set rather than
+          # trusting a free-text input field.
+          if [ -n "$EXTRA" ] && ! printf '%s' "$EXTRA" | grep -qE '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'; then
+            echo "::error::extra_tag contains characters outside the docker tag set"
+            exit 1
+          fi
+          {
+            echo "sha=$SHA"
+            echo "extra=$EXTRA"
+            echo "owner=$OWNER"
+            echo "image=ghcr.io/$OWNER/spareparts-${{ matrix.name }}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: verify secret-bearing deployment files are outside the build context
+        run: |
+          set -euo pipefail
+          # GitHub checkouts do not carry operator-local untracked env files.
+          # This still verifies the repository-side invariant every release.
+          for file in .env .env.local .env.deploy api.env; do
+            if [ -e "deploy/$file" ]; then
+              echo "::error::deploy/$file must not exist in the release build context"
+              exit 1
+            fi
+            if git ls-files --error-unmatch "deploy/$file" >/dev/null 2>&1; then
+              echo "::error::deploy/$file is tracked and must be removed before release"
+              exit 1
+            fi
+          done
+          for required in deploy/.env deploy/api.env deploy/.env.deploy deploy/secrets; do
+            if ! grep -qxF "$required" .dockerignore; then
+              echo "::error::.dockerignore is missing exact build-context exclusion: $required"
+              exit 1
+            fi
+          done
+          echo "deployment secret build-context exclusions verified"
+
+      - name: build image
+        env:
+          PUSH_FLAG: ${{ inputs.push }}
+          EXTRA_TAG: ${{ steps.release.outputs.extra }}
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CACHE_SCOPE: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          tags=(-t "$IMAGE:$SHA")
+          if [ -n "$EXTRA_TAG" ]; then
+            tags+=(-t "$IMAGE:$EXTRA_TAG")
+          fi
+          output_args=()
+          if [ "$PUSH_FLAG" = "true" ]; then
+            # Registry export carries max-mode SLSA provenance and an SPDX SBOM
+            # as OCI attestations. No secret values are supplied as build args.
+            output_args+=(--push --provenance=mode=max --sbom=true --metadata-file build-metadata.json)
+          else
+            # Dry runs load the single-platform image into the runner daemon so
+            # its architecture and entrypoint contract can be inspected, but
+            # nothing is written to any registry.
+            output_args+=(--output type=docker)
+          fi
+          docker buildx build --platform linux/amd64 \
+            -f "$DOCKERFILE" "${tags[@]}" "${output_args[@]}" \
+            --cache-from "type=gha,scope=$CACHE_SCOPE" \
+            --cache-to "type=gha,mode=max,scope=$CACHE_SCOPE" \
+            .
+
+      - name: verify amd64 image contract
+        if: inputs.push == 'false'
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          arch=$(docker image inspect "$IMAGE:$SHA" --format '{{.Os}}/{{.Architecture}}')
+          echo "$NAME architecture: $arch"
+          if [ "$arch" != "linux/amd64" ]; then
+            echo "::error::unexpected image architecture $arch"
+            exit 1
+          fi
+          case "$NAME" in
+            api)
+              docker run --rm --entrypoint node "$IMAGE:$SHA" -e \
+                "require('argon2'); console.log('api native module load: ok')"
+              ;;
+            storefront)
+              docker run --rm --entrypoint node "$IMAGE:$SHA" -e \
+                "console.log('storefront node runtime: ' + process.arch)"
+              ;;
+            merchant-dashboard|platform-admin)
+              docker run --rm --entrypoint nginx "$IMAGE:$SHA" -t
+              ;;
+          esac
+
+      - name: verify api native modules under Sandy Bridge CPU emulation
+        if: matrix.name == 'api'
+        env:
+          PUSH_FLAG: ${{ inputs.push }}
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -euo pipefail
+          # The DIGA CPU is Sandy Bridge: x86-64 with SSE4.2/AVX but no AVX2.
+          # User-mode qemu translates rather than passes through host CPU
+          # features, so this smoke catches unconditional AVX2/BMI2/AVX512
+          # execution in Node and the production argon2 prebuild. Runtime
+          # validation on physical DIGA hardware remains a separate final gate.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          if [ "$PUSH_FLAG" = "true" ]; then
+            docker pull "$IMAGE:$SHA"
+          fi
+
+          rootfs=$(mktemp -d)
+          container=""
+          cleanup() {
+            sudo umount "$rootfs/dev" >/dev/null 2>&1 || true
+            if [ -n "$container" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+            sudo rm -rf "$rootfs"
+          }
+          trap cleanup EXIT
+
+          container=$(docker create "$IMAGE:$SHA")
+          docker export "$container" | sudo tar -x -C "$rootfs"
+          sudo cp /usr/bin/qemu-x86_64-static "$rootfs/usr/bin/qemu-x86_64-static"
+          sudo mkdir -p "$rootfs/app"
+          echo 'KGFzeW5jICgpID0+IHsKICBjb25zdCBhcmdvbjIgPSByZXF1aXJlKCdhcmdvbjInKTsKICBjb25zdCBoYXNoID0gYXdhaXQgYXJnb24yLmhhc2goJ3NhbmR5YnJpZGdlLXNtb2tlJywgewogICAgdGltZUNvc3Q6IDEsCiAgICBtZW1vcnlDb3N0OiAxMDI0LAogICAgcGFyYWxsZWxpc206IDEsCiAgfSk7CiAgaWYgKCEoYXdhaXQgYXJnb24yLnZlcmlmeShoYXNoLCAnc2FuZHlicmlkZ2Utc21va2UnKSkpIHsKICAgIHRocm93IG5ldyBFcnJvcignYXJnb24yIHZlcmlmaWNhdGlvbiBmYWlsZWQnKTsKICB9CiAgY29uc29sZS5sb2coYHNhbmR5YnJpZGdlIG5hdGl2ZSBzbW9rZSBvayBvbiAke3Byb2Nlc3MuYXJjaH1gKTsKfSkoKS5jYXRjaCgoZXJyb3IpID0+IHsKICBjb25zb2xlLmVycm9yKGVycm9yKTsKICBwcm9jZXNzLmV4aXQoMSk7Cn0pOwo=' \
+            | base64 -d | sudo tee "$rootfs/app/sandybridge-native-smoke.js" >/dev/null
+          sudo mount --bind /dev "$rootfs/dev"
+          sudo chroot "$rootfs" /usr/bin/qemu-x86_64-static -cpu SandyBridge \
+            /usr/local/bin/node /app/sandybridge-native-smoke.js
+
+      - name: record pushed digest and provenance evidence
+        if: inputs.push == 'true'
+        id: evidence
+        env:
+          SHA: ${{ steps.release.outputs.sha }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-evidence
+          REF="$IMAGE:$SHA"
+          digest=$(jq -r '."containerimage.digest" // empty' build-metadata.json)
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect "$REF" --format '{{.Manifest.Digest}}')
+          fi
+          if [ -z "$digest" ]; then
+            echo "::error::unable to resolve pushed image digest for $REF"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$REF" --format '{{json .}}' > "release-evidence/${NAME}-index.json"
+          platform_digest=$(jq -r '[.manifest.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64" and (.annotations["vnd.docker.reference.type"] // "") != "attestation-manifest")][0].digest // empty' "release-evidence/${NAME}-index.json")
+          if [ -z "$platform_digest" ]; then
+            echo "::error::no linux/amd64 application manifest found in $REF"
+            exit 1
+          fi
+          docker buildx imagetools inspect "$IMAGE@$platform_digest" --raw > "release-evidence/${NAME}-amd64-manifest.json"
+          compressed_size=$(jq '[.layers[].size] | add' "release-evidence/${NAME}-amd64-manifest.json")
+
+          attestation_digests=$(jq -r '.manifest.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest") | .digest' "release-evidence/${NAME}-index.json")
+          if [ -z "$attestation_digests" ]; then
+            echo "::error::no OCI attestation manifest found for $REF"
+            exit 1
+          fi
+          : > "release-evidence/${NAME}-attestation-predicates.txt"
+          while IFS= read -r attestation_digest; do
+            [ -n "$attestation_digest" ] || continue
+            docker buildx imagetools inspect "$IMAGE@$attestation_digest" --raw \
+              | jq -r '.layers[]?.annotations["in-toto.io/predicate-type"] // empty' \
+              >> "release-evidence/${NAME}-attestation-predicates.txt"
+          done <<< "$attestation_digests"
+          cat "release-evidence/${NAME}-attestation-predicates.txt"
+          grep -q 'spdx.dev/Document' "release-evidence/${NAME}-attestation-predicates.txt" || {
+            echo "::error::SPDX SBOM attestation missing for $REF"
+            exit 1
+          }
+          grep -q 'slsa.dev/provenance' "release-evidence/${NAME}-attestation-predicates.txt" || {
+            echo "::error::SLSA provenance attestation missing for $REF"
+            exit 1
+          }
+
+          {
+            echo "image=$IMAGE"
+            echo "tag=$SHA"
+            echo "digest=$digest"
+            echo "platform=linux/amd64"
+            echo "compressed_size_bytes=$compressed_size"
+            echo "compressed_size_mib=$((compressed_size / 1024 / 1024))"
+            echo "source_commit=$SHA"
+            echo "sbom=spdx-attestation-present"
+            echo "provenance=slsa-attestation-present"
+          } | tee "release-evidence/${NAME}-release.txt"
+          {
+            echo "digest=$digest"
+            echo "compressed_size=$compressed_size"
+            echo "reference=$IMAGE@$digest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: verify package remains private
+        if: inputs.push == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ steps.release.outputs.owner }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          visibility=$(gh api "/orgs/$OWNER/packages/container/spareparts-$NAME" --jq .visibility 2>/dev/null || gh api "/user/packages/container/spareparts-$NAME" --jq .visibility)
+          echo "spareparts-$NAME: visibility=$visibility"
+          if [ "$visibility" != "private" ]; then
+            echo "::error::spareparts-$NAME is not private — refusing to treat this push as valid"
+            exit 1
+          fi
+
+      - name: upload release evidence
+        if: inputs.push == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-evidence-${{ matrix.name }}
+          path: release-evidence/
+          retention-days: 90
+
+      - name: scan pushed image for high and critical vulnerabilities
+        if: inputs.push == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: ${{ steps.evidence.outputs.reference }}
+          format: json
+          output: trivy-${{ matrix.name }}.json
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: upload vulnerability scan
+        if: inputs.push == 'true' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vulnerability-scan-${{ matrix.name }}
+          path: trivy-${{ matrix.name }}.json
+          retention-days: 90
+
+  verify-api-runtime:
+    name: verify api runtime (linux/amd64)
+    needs: build-image
+    if: inputs.push == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: log in to ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: start ephemeral postgres and redis
+        env:
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-runtime-evidence
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          RUNTIME_PASSWORD=$(openssl rand -hex 24)
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          echo "RUNTIME_PASSWORD=$RUNTIME_PASSWORD" >> "$GITHUB_ENV"
+          OWNER_LOWER=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/$OWNER_LOWER/spareparts-api"
+          echo "API_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "API_REF=$IMAGE:$SHA" >> "$GITHUB_ENV"
+          echo "STOREFRONT_REF=ghcr.io/$OWNER_LOWER/spareparts-storefront:$SHA" >> "$GITHUB_ENV"
+          echo "MERCHANT_REF=ghcr.io/$OWNER_LOWER/spareparts-merchant-dashboard:$SHA" >> "$GITHUB_ENV"
+          echo "ADMIN_REF=ghcr.io/$OWNER_LOWER/spareparts-platform-admin:$SHA" >> "$GITHUB_ENV"
+          docker network create release-verify
+          docker run -d --name release-verify-db --network release-verify --network-alias db \
+            -e POSTGRES_USER=spareparts \
+            -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            -e POSTGRES_DB=spareparts \
+            postgres:16-alpine
+          docker run -d --name release-verify-redis --network release-verify --network-alias redis \
+            redis:7-alpine
+          for attempt in $(seq 1 30); do
+            if docker exec release-verify-db pg_isready -U spareparts -d spareparts >/dev/null 2>&1; then
+              echo 'ephemeral postgres ready'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::ephemeral postgres did not become ready"
+          exit 1
+
+      - name: pull release images and record digests
+        run: |
+          set -euo pipefail
+          : > release-runtime-evidence/image.txt
+          echo "runner_architecture=$(uname -m)" | tee -a release-runtime-evidence/image.txt
+          for pair in \
+            "api $API_REF" \
+            "storefront $STOREFRONT_REF" \
+            "merchant_dashboard $MERCHANT_REF" \
+            "platform_admin $ADMIN_REF"; do
+            name=${pair%% *}
+            ref=${pair#* }
+            docker pull "$ref"
+            digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+            printf '%s_image_reference=%s\n%s_image_digest=%s\n' "$name" "$ref" "$name" "$digest" \
+              | tee -a release-runtime-evidence/image.txt
+          done
+
+      - name: provision database with canonical migrations and rls
+        run: |
+          set -euo pipefail
+          PROV="postgresql://spareparts:${POSTGRES_PASSWORD}@db:5432/spareparts"
+          docker run --rm -i --network release-verify \
+            -e DATABASE_URL="$PROV" \
+            --entrypoint sh "$API_REF" -c \
+            'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/reference-data.sql && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/platform-staff-roles.sql && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ops/tenant-staff-roles.sql'
+          docker run --rm -i --network release-verify \
+            -e DATABASE_URL="$PROV" \
+            --entrypoint sh "$API_REF" -c \
+            "cd /app/packages/db && sed \"s|:'app_db_password'|'${RUNTIME_PASSWORD}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin"
+
+      - name: verify database provisioning and runtime role
+        run: |
+          set -euo pipefail
+          migrations=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            'select count(*) from _prisma_migrations where finished_at is not null')
+          policies=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            'select count(*) from pg_policies')
+          role_flags=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" release-verify-db \
+            psql -h 127.0.0.1 -U spareparts -d spareparts -tAc \
+            "select rolsuper || '|' || rolbypassrls from pg_roles where rolname='spareparts_app_login'")
+          {
+            echo "migrations=$migrations"
+            echo "policies=$policies"
+            echo "runtime_role_superuser_bypassrls=$role_flags"
+          } | tee release-runtime-evidence/database.txt
+          test "$migrations" -gt 0
+          test "$policies" -gt 0
+          test "$role_flags" = 'false|false'
+
+      - name: start api release image
+        run: |
+          set -euo pipefail
+          JWT_ACCESS_SECRET=$(openssl rand -hex 32)
+          JWT_REFRESH_SECRET=$(openssl rand -hex 32)
+          MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
+          CHAPA_WEBHOOK_SECRET=$(openssl rand -hex 32)
+          docker run -d --name release-verify-api --network release-verify --network-alias api \
+            -p 127.0.0.1:3000:3000 \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            -e DATABASE_URL="postgresql://spareparts_app_login:${RUNTIME_PASSWORD}@db:5432/spareparts" \
+            -e REDIS_URL='redis://redis:6379' \
+            -e SEARCH_PROVIDER=postgres \
+            -e JWT_ACCESS_SECRET="$JWT_ACCESS_SECRET" \
+            -e JWT_REFRESH_SECRET="$JWT_REFRESH_SECRET" \
+            -e CORS_ORIGINS='http://localhost:3001' \
+            -e MERCHANT_DASHBOARD_URL='http://localhost:3002' \
+            -e PLATFORM_ADMIN_URL='http://localhost:3003' \
+            -e STOREFRONT_URL='http://localhost:3001' \
+            -e MAIL_PROVIDER=log \
+            -e MAIL_FROM='ci@example.invalid' \
+            -e MEDIA_STORAGE_PROVIDER=filesystem \
+            -e MEDIA_UPLOAD_SECRET="$MEDIA_UPLOAD_SECRET" \
+            -e MEDIA_STORAGE_ROOT=/tmp/spareparts-media \
+            -e API_PUBLIC_URL='http://127.0.0.1:3000' \
+            -e PAYMENT_PROVIDER_DRIVER=chapa \
+            -e CHAPA_ENVIRONMENT=test \
+            -e CHAPA_PRIVATE_KEY='CHAPA_TEST_runtime_verification_only' \
+            -e CHAPA_WEBHOOK_SECRET="$CHAPA_WEBHOOK_SECRET" \
+            "$API_REF"
+
+      - name: verify api readiness and anonymous postgres search
+        run: |
+          set -euo pipefail
+          readiness_status=000
+          for attempt in $(seq 1 45); do
+            readiness_status=$(curl -sS -o release-runtime-evidence/readiness.json -w '%{http_code}' \
+              http://127.0.0.1:3000/health/ready || true)
+            if [ "$readiness_status" = '200' ]; then break; fi
+            sleep 2
+          done
+          search_status=$(curl -sS -o release-runtime-evidence/anonymous-search.json -w '%{http_code}' \
+            'http://127.0.0.1:3000/search?query=brake&limit=5' || true)
+          {
+            echo "readiness_status=$readiness_status"
+            echo "anonymous_search_status=$search_status"
+          } | tee release-runtime-evidence/http.txt
+          cat release-runtime-evidence/readiness.json || true
+          cat release-runtime-evidence/anonymous-search.json || true
+          test "$readiness_status" = '200'
+          test "$search_status" = '200'
+
+      - name: verify storefront and static image startup
+        run: |
+          set -euo pipefail
+          docker run -d --name release-verify-storefront --network release-verify \
+            -p 127.0.0.1:3101:3001 \
+            -e API_INTERNAL_URL=http://api:3000 \
+            "$STOREFRONT_REF"
+          docker run -d --name release-verify-merchant --network release-verify \
+            -p 127.0.0.1:3102:80 \
+            "$MERCHANT_REF"
+          docker run -d --name release-verify-admin --network release-verify \
+            -p 127.0.0.1:3103:80 \
+            "$ADMIN_REF"
+          check_http() {
+            name=$1
+            url=$2
+            status=000
+            for attempt in $(seq 1 30); do
+              status=$(curl --max-time 5 -sS -o "release-runtime-evidence/$name.html" -w '%{http_code}' "$url" || true)
+              if [ "$status" = '200' ]; then break; fi
+              sleep 2
+            done
+            echo "${name}_status=$status" | tee -a release-runtime-evidence/http.txt
+            test "$status" = '200'
+          }
+          check_http storefront http://127.0.0.1:3101/
+          check_http merchant_dashboard http://127.0.0.1:3102/
+          check_http platform_admin http://127.0.0.1:3103/
+
+      - name: inspect runtime logs for authorization and search failures
+        if: always()
+        run: |
+          set -euo pipefail
+          docker logs release-verify-api > release-runtime-evidence/api.log 2>&1 || true
+          docker logs release-verify-storefront > release-runtime-evidence/storefront.log 2>&1 || true
+          docker logs release-verify-merchant > release-runtime-evidence/merchant-dashboard.log 2>&1 || true
+          docker logs release-verify-admin > release-runtime-evidence/platform-admin.log 2>&1 || true
+          if grep -E 'permission denied for table|withRlsTransaction requires|Search provider execution failed' \
+            release-runtime-evidence/api.log; then
+            echo "::error::unexpected authorization, privilege or search-provider failure in api log"
+            exit 1
+          fi
+          echo 'api log contains no corrected authorization/search failure signatures'
+
+      - name: upload runtime verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-runtime-verification
+          path: release-runtime-evidence/
+          retention-days: 90
+
+      - name: clean up ephemeral runtime resources
+        if: always()
+        run: |
+          docker rm -f release-verify-api release-verify-storefront release-verify-merchant release-verify-admin release-verify-db release-verify-redis >/dev/null 2>&1 || true
+          docker network rm release-verify >/dev/null 2>&1 || true
