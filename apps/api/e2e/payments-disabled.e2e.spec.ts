@@ -97,7 +97,9 @@ describe('Payments disabled mode E2E', () => {
     const tenantId = ulid();
     const productId = ulid();
     const variantId = ulid();
-    await prisma.tenant.create({ data: { id: tenantId, name: `Disabled Pay ${tenantId.slice(-6)}` } });
+    await prisma.tenant.create({
+      data: { id: tenantId, name: `Disabled Pay ${tenantId.slice(-6)}` },
+    });
     await prisma.product.create({
       data: {
         id: productId,
@@ -144,9 +146,7 @@ describe('Payments disabled mode E2E', () => {
   it('reports provider methods to guest and authenticated customers', async () => {
     for (const token of [guestToken, customerToken]) {
       const headers =
-        token === guestToken
-          ? { 'x-cart-session': token }
-          : { authorization: `Bearer ${token}` };
+        token === guestToken ? { 'x-cart-session': token } : { authorization: `Bearer ${token}` };
       const response = await request(server).get('/payments/methods').set(headers).expect(200);
       expect(response.body.methods).toEqual(['mobile_money', 'card', 'bank_transfer']);
     }
@@ -160,9 +160,7 @@ describe('Payments disabled mode E2E', () => {
     disablePayments();
     for (const token of [guestToken, customerToken]) {
       const headers =
-        token === guestToken
-          ? { 'x-cart-session': token }
-          : { authorization: `Bearer ${token}` };
+        token === guestToken ? { 'x-cart-session': token } : { authorization: `Bearer ${token}` };
       const response = await request(server).get('/payments/methods').set(headers).expect(200);
       expect(response.body).toEqual({ methods: [] });
     }
@@ -195,11 +193,20 @@ describe('Payments disabled mode E2E', () => {
         idempotencyKey: sessionKey,
       })
       .expect(503);
-    for (const path of ['/payments/webhook', '/payments/webhook/chapa', '/payments/webhook/disabled']) {
+    for (const path of [
+      '/payments/webhook',
+      '/payments/webhook/chapa',
+      '/payments/webhook/disabled',
+    ]) {
       await request(server)
         .post(path)
         .set('x-payment-signature', 'deadbeef')
-        .send({ providerEventId: 'evt', eventType: 'provider.unsupported', occurredAt: new Date().toISOString(), payload: {} })
+        .send({
+          providerEventId: 'evt',
+          eventType: 'provider.unsupported',
+          occurredAt: new Date().toISOString(),
+          payload: {},
+        })
         .expect(503);
     }
   });
