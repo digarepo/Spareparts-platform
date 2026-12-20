@@ -184,6 +184,76 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
   observability findings referenced during acceptance planning; entries must
   be backed by reproduction evidence before promotion to confirmed defects.
 
+## SAD-009 — Stock hint diverges from operational inventory truth
+
+- **Severity:** high (marketplace correctness: misleading availability, blocked purchases)
+- **Status:** permanent correction in progress on `fix/inventory-availability-consistency`
+- **Reproduction evidence:** product creation accepted stock hint 20; product
+  detail displayed "20 in stock"; the same variant showed untracked in merchant
+  inventory until explicit initialization; cart validation computed zero
+  sellable inventory and blocked checkout for the same item.
+- **Root cause (confirmed):** the interim creation experience wrote a stock
+  hint into `Variant.attributes` that was never connected to operational
+  inventory. Storefront and merchant surfaces presented the hint as
+  availability while cart and checkout enforced operational InventoryItem
+  state, producing contradictory truths in both directions (hint without
+  tracking advertised unsellable stock; tracked inventory without a hint was
+  invisible to product pages).
+- **Temporary remediation:** merchants explicitly initialize inventory per
+  variant through the inventory management surface; no data migration.
+- **Permanent correction:** operational InventoryItem is the single
+  authoritative source of sellable availability across merchant catalog,
+  storefront listings, product pages, cart and checkout. Opening stock at
+  creation initializes inventory exactly once through the inventory domain
+  (requires act:inventory); legacy hints become inert without silent
+  migration; untracked variants are never purchasable; zero stock is
+  represented consistently.
+- **Regression coverage:** `e2e/inventory-availability.e2e.spec.ts` (13 tests:
+  conflicting legacy hints, tracked/untracked projection, public read parity,
+  opening-stock initialization exactly once, explicit zero, permission gating,
+  legacy payload inertness, concurrent reservation race, release restoration,
+  adjustment projection) plus updated catalog boundary and contract
+  conformance suites.
+- **Deployment impact:** api, merchant-dashboard, storefront images; one Prisma
+  migration (`inventory_opening_reason_code`); one RLS file
+  (`096-variant-availability-projection.sql`).
+
+## SAD-010 — Platform reference data management absent (vehicles and categories)
+
+- **Severity:** high (staging acceptance blocked for fitment and classification)
+- **Status:** confirmed defect; remediation planned under the platform
+  reference management workstream
+- **Reproduction evidence:** merchant vehicle fitment declaration returned
+  "No shared vehicle definition matches"; product classification showed
+  "This product is not classified" with no assignable categories; the platform
+  administrator holds view/act fitment-reference permissions but no management
+  surface exists in the admin navigation.
+- **Root cause (confirmed):** vehicle and taxonomy backend APIs exist but
+  (1) no platform-admin UI consumes them, (2) fresh production databases
+  provision zero reference data, (3) the platform-owned taxonomy creation path
+  is unreachable because tenant-context resolution throws before the platform
+  ownership branch executes (dead code), and (4) no merchant request channel
+  or bulk import exists.
+- **Temporary remediation:** none on staging; reference values must not be
+  invented or seed-copied. A curated minimal provisioning artifact requires
+  separate approval.
+- **Permanent correction:** planned in the platform reference management
+  workstream (admin UI, governance path repair, honest merchant empty states,
+  provisioning strategy).
+
+## SAD-011 — Merchant classification empty state misrepresents system state
+
+- **Severity:** low (honesty/UX correctness)
+- **Status:** confirmed defect; remediation planned with SAD-010
+- **Reproduction evidence:** with zero categories existing in the system, the
+  merchant classification surface renders "Every visible category is already
+  assigned", implying completed work rather than absent reference data.
+- **Root cause (confirmed):** the empty-state copy keys on the assignable
+  subset being empty without distinguishing "no categories exist", "no
+  matching category", "all assigned", and request failure.
+- **Permanent correction:** honest empty states distinguishing all four
+  conditions, planned in the platform reference management workstream.
+
 ---
 
 ### Notes and decisions
