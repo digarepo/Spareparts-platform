@@ -26,8 +26,17 @@ export const VariantViewSchema = z.object({
   attributes: z.record(z.string(), z.unknown()).nullish(),
   /** Unit price in the tenant's currency; absent when unpublished. */
   price: z.number().optional(),
-  /** Available quantity when the API exposes it. */
-  quantity: z.number().optional(),
+  /**
+   * Inventory-authoritative availability. Untracked variants expose a null
+   * quantity and are never purchasable; zero means genuinely out of stock.
+   */
+  availability: z
+    .object({
+      tracked: z.boolean(),
+      sellable: z.boolean(),
+      quantity: z.number().int().nonnegative().nullable(),
+    })
+    .optional(),
   images: z
     .array(
       z.object({
