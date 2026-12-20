@@ -99,9 +99,16 @@ USING (
 )
 WITH CHECK (
   -- CRITICAL: Prevent scope or tenant changes that would violate isolation
-  -- This ensures accounts cannot be "stolen" by moving them to another tenant
-  "scopeCode" = (SELECT "scopeCode" FROM "Account" WHERE id = "id")
-  AND "tenantId" = (SELECT "tenantId" FROM "Account" WHERE id = "id")
+  -- This ensures accounts cannot be "stolen" by moving them to another tenant.
+  -- The subqueries must correlate against the policy row through the outer
+  -- table name: an unqualified id = "id" comparison binds inside the
+  -- subquery itself, is always true, and makes every update fail with
+  -- cardinality violations as soon as multiple accounts exist. The
+  -- comparisons must also be null-safe: tenantId is null for platform
+  -- accounts and NULL = NULL is not true in SQL, so plain equality would
+  -- reject every platform account update.
+  "scopeCode" IS NOT DISTINCT FROM (SELECT existing."scopeCode" FROM "Account" existing WHERE existing.id = "Account".id)
+  AND "tenantId" IS NOT DISTINCT FROM (SELECT existing."tenantId" FROM "Account" existing WHERE existing.id = "Account".id)
   AND (
     -- Platform actors can only update platform accounts
     (app.current_actor_kind() = 'platform' AND "scopeCode" = 'platform' AND "tenantId" IS NULL)

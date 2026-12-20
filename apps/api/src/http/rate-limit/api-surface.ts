@@ -170,13 +170,22 @@ export type OperationalAbuseRoute =
   | 'search_read'
   | 'cart_mutation'
   | 'checkout_attempt'
-  | 'payment_attempt';
+  | 'payment_attempt'
+  | 'staff_password_reset'
+  | 'staff_mfa_reset'
+  | 'staff_session_revoke';
 
 const DEFAULT_OPERATIONAL_ABUSE_POLICIES: Record<OperationalAbuseRoute, RateLimitPolicyConfig> = {
   search_read: { limit: 60, windowSeconds: 60 },
   cart_mutation: { limit: 60, windowSeconds: 60 },
   checkout_attempt: { limit: 10, windowSeconds: 60 },
   payment_attempt: { limit: 10, windowSeconds: 60 },
+  // Administrative credential recovery verifies the actor's own password or
+  // MFA code on every call. Argon2 cost alone is not a bound: strict lanes
+  // per actor and per client address cap verification attempts outright.
+  staff_password_reset: { limit: 5, windowSeconds: 60 },
+  staff_mfa_reset: { limit: 5, windowSeconds: 60 },
+  staff_session_revoke: { limit: 10, windowSeconds: 60 },
 };
 
 const OPERATIONAL_ABUSE_RATE_LIMIT_ENV: Record<OperationalAbuseRoute, string> = {
@@ -184,6 +193,9 @@ const OPERATIONAL_ABUSE_RATE_LIMIT_ENV: Record<OperationalAbuseRoute, string> = 
   cart_mutation: 'RATE_LIMIT_CART_MUTATION_PER_MINUTE',
   checkout_attempt: 'RATE_LIMIT_CHECKOUT_ATTEMPT_PER_MINUTE',
   payment_attempt: 'RATE_LIMIT_PAYMENT_ATTEMPT_PER_MINUTE',
+  staff_password_reset: 'RATE_LIMIT_STAFF_PASSWORD_RESET_PER_MINUTE',
+  staff_mfa_reset: 'RATE_LIMIT_STAFF_MFA_RESET_PER_MINUTE',
+  staff_session_revoke: 'RATE_LIMIT_STAFF_SESSION_REVOKE_PER_MINUTE',
 };
 
 /**
@@ -219,6 +231,15 @@ export function operationalAbuseRateLimitRouteForPath(
     (normalized === '/payments/intents' || normalized === '/payments/sessions')
   ) {
     return 'payment_attempt';
+  }
+  if (upper === 'POST' && /^\/admin\/staff\/[^/]+\/password\/reset$/.test(normalized)) {
+    return 'staff_password_reset';
+  }
+  if (upper === 'POST' && /^\/admin\/staff\/[^/]+\/mfa\/reset$/.test(normalized)) {
+    return 'staff_mfa_reset';
+  }
+  if (upper === 'POST' && /^\/admin\/staff\/[^/]+\/sessions\/revoke$/.test(normalized)) {
+    return 'staff_session_revoke';
   }
   return undefined;
 }

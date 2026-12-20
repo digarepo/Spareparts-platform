@@ -246,7 +246,15 @@ function detailService() {
     createdAt: new Date('2026-11-30T10:20:31.000Z'),
   });
   const modelDelegates = {
-    account: { findFirst: findFirstAccount, update: updateAccount, create: createAccount },
+    account: {
+      findFirst: findFirstAccount,
+      update: updateAccount,
+      create: createAccount,
+      // More than one active administrator: the lockout protection never
+      // engages in these governance-path unit tests.
+      count: vi.fn().mockResolvedValue(2),
+      findMany: vi.fn().mockResolvedValue([{ id: 'admin-one' }, { id: 'admin-two' }]),
+    },
     session: { updateMany: updateManySessions },
     identity: { findUnique: findUniqueIdentity, create: createIdentity },
     passwordCredential: { create: createPasswordCredential },
@@ -260,6 +268,12 @@ function detailService() {
       delete: deleteAccountRole,
     },
     role: { findFirst: findFirstRole, findMany: findManyRoles },
+    // Role assignments in these tests exercise assignment mechanics, not
+    // privilege-escalation rules: the granted permissions stay within the
+    // mocked actor envelope and carry no governance capability.
+    rolePermission: {
+      findMany: vi.fn().mockResolvedValue([{ permission: { code: 'view:staff' } }]),
+    },
     staffGovernanceEvent: { create: createGovernanceEvent },
     authEvent: {
       groupBy: groupByAuthEvents,

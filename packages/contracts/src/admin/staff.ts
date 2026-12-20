@@ -243,9 +243,19 @@ export const AdminStaffAccessEventsResponseSchema = z.object({
 });
 export type AdminStaffAccessEventsResponse = z.infer<typeof AdminStaffAccessEventsResponseSchema>;
 
-/** Platform governance request for resetting one staff account password. */
+/**
+ * Platform governance request for resetting one staff account password.
+ *
+ * @remarks
+ * Credential-affecting recovery operation: requires step-up authentication
+ * with the operator's own current password, verified server-side against the
+ * acting account at request time. The step-up secret is never persisted,
+ * logged, or included in any audit record.
+ */
 export const AdminStaffPasswordResetRequestSchema = z.object({
   reason: z.string().trim().min(8).max(500),
+  stepUpPassword: z.string().min(1).max(128),
+  stepUpMfaCode: z.string().trim().regex(/^\d{6}$/),
 });
 export type AdminStaffPasswordResetRequest = z.infer<typeof AdminStaffPasswordResetRequestSchema>;
 
@@ -274,11 +284,15 @@ export type AdminStaffPasswordResetResponse = z.infer<typeof AdminStaffPasswordR
  * @remarks
  * Used when a member loses their authenticator. The member's MFA is
  * disabled and every session is revoked; they re-enroll after signing in.
- * The action requires typed email confirmation plus an explicit reason.
+ * The action requires typed email confirmation, step-up authentication with
+ * the operator's own current password, plus an explicit reason. The step-up
+ * secret is never persisted, logged, or included in any audit record.
  */
 export const AdminStaffMfaResetRequestSchema = z.object({
   confirmEmail: z.email(),
   reason: z.string().trim().min(8).max(500),
+  stepUpPassword: z.string().min(1).max(128),
+  stepUpMfaCode: z.string().trim().regex(/^\d{6}$/),
 });
 export type AdminStaffMfaResetRequest = z.infer<typeof AdminStaffMfaResetRequestSchema>;
 

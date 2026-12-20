@@ -108,6 +108,42 @@ describe('operational abuse lanes (SEC13-040/041/042)', () => {
     expect(operationalAbuseRateLimitRouteForPath('/payments/intents', 'GET')).toBeUndefined();
   });
 
+  it('classifies staff credential recovery lanes only for their POST routes', () => {
+    expect(
+      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset', 'POST'),
+    ).toBe('staff_password_reset');
+    expect(
+      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/mfa/reset', 'POST'),
+    ).toBe('staff_mfa_reset');
+    expect(
+      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/sessions/revoke', 'POST'),
+    ).toBe('staff_session_revoke');
+    expect(
+      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset', 'GET'),
+    ).toBeUndefined();
+    expect(operationalAbuseRateLimitRouteForPath('/admin/staff', 'POST')).toBeUndefined();
+    expect(
+      operationalAbuseRateLimitRouteForPath('/admin/staff/password/reset', 'POST'),
+    ).toBeUndefined();
+  });
+
+  it('bounds staff recovery lanes strictly and validates operational overrides', () => {
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('staff_password_reset', {} as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 5, windowSeconds: 60 });
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('staff_mfa_reset', {} as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 5, windowSeconds: 60 });
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('staff_session_revoke', {} as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 10, windowSeconds: 60 });
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('staff_password_reset', {
+        RATE_LIMIT_STAFF_PASSWORD_RESET_PER_MINUTE: '3',
+      } as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 3, windowSeconds: 60 });
+  });
+
   it('uses strict defaults and operational env overrides', () => {
     expect(operationalAbuseRateLimitPolicyForRoute('search_read', {} as NodeJS.ProcessEnv)).toEqual(
       {
