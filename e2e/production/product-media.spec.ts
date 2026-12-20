@@ -124,14 +124,27 @@ test.describe('production product media acceptance', () => {
 
     // Compliance objects intentionally share object storage but live in a
     // separate private table. Even with the exact object key, the public
-    // product-media capability route must not expose them.
-    const publicComplianceResponse = await page.request.get(fixture.compliancePath);
-    expect(publicComplianceResponse.status()).toBe(404);
-
-    const privateContentResponse = await page.request.get(
-      `/api/tenant/settings/documents/${fixture.complianceDocumentId}/content`,
+    // product-media capability route must not expose them. These probes run
+    // inside Chromium because page.request uses Node DNS and therefore cannot
+    // use Chromium's host-resolver-rules test mapping.
+    const complianceAccess = await page.evaluate(
+      async ({ publicPath, privatePath }) => {
+        const [publicResponse, privateResponse] = await Promise.all([
+          fetch(publicPath, { credentials: 'omit' }),
+          fetch(privatePath, { credentials: 'omit' }),
+        ]);
+        return {
+          publicStatus: publicResponse.status,
+          privateStatus: privateResponse.status,
+        };
+      },
+      {
+        publicPath: fixture.compliancePath,
+        privatePath: `/api/tenant/settings/documents/${fixture.complianceDocumentId}/content`,
+      },
     );
-    expect([401, 403]).toContain(privateContentResponse.status());
+    expect(complianceAccess.publicStatus).toBe(404);
+    expect([401, 403]).toContain(complianceAccess.privateStatus);
 
     expect(cspViolations, 'browser reported CSP violations').toEqual([]);
   });
