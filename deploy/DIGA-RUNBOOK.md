@@ -169,7 +169,7 @@ scp deploy/docker-compose.deploy.yml deploy/Caddyfile \
 
 scp tooling/validate-deploy-env.mjs tooling/deploy-smoke.mjs \
   tooling/bootstrap-platform-admin.mjs tooling/seed-bench-catalog.mjs \
-  tooling/bench-deploy.mjs \
+  tooling/bench-deploy.mjs tooling/verify-media-storage.mjs \
   «diga-user»@«diga-host»:/opt/marketplace/
 ```
 
@@ -183,12 +183,13 @@ ls -l /opt/marketplace/deploy/docker-compose.deploy.yml \
   /opt/marketplace/deploy-smoke.mjs \
   /opt/marketplace/bootstrap-platform-admin.mjs \
   /opt/marketplace/seed-bench-catalog.mjs \
-  /opt/marketplace/bench-deploy.mjs
+  /opt/marketplace/bench-deploy.mjs \
+  /opt/marketplace/verify-media-storage.mjs
 ```
 
 - **Where:** copy from the maintainer workstation; verify on DIGA.
 - **What:** transfers only operationally required files.
-- **Expected:** all seven files exist and are nonzero.
+- **Expected:** all eight files exist and are nonzero.
 - **Failure:** host unreachable, permission denied, missing file, or zero-byte
   file. Recopy before continuing.
 - **Repeat:** safe to repeat; files are overwritten with the same source.
@@ -617,6 +618,57 @@ $COMPOSE logs --tail=100 db
 - **Failure:** container exits, readiness non-200, or repeated restart. Inspect
   service-specific logs before changing configuration.
 - **Repeat:** safe to repeat after configuration corrections.
+
+### 12.1 Verify media storage as the runtime user
+
+The filesystem media adapter backs both merchant product media and private
+tenant compliance documents. A root-owned or missing volume mountpoint makes
+every binary upload fail while metadata rows still record, leaving permanent
+`pending_upload` rows. Verify real write capability before merchants onboard.
+
+```bash
+# Run on DIGA. Deployment preflight: real create/read/delete as uid 999,
+# ownership conformance, free space, optional recreation persistence proof.
+cd /opt/marketplace
+node tooling/verify-media-storage.mjs --compose-dir /opt/marketplace/deploy
+
+# Optional one-time proof that objects survive api container recreation.
+node tooling/verify-media-storage.mjs --compose-dir /opt/marketplace/deploy --recreate-test
+```
+
+- **Where:** DIGA, `/opt/marketplace`.
+- **What:** runs CRUD probes inside the running api container with the exact
+  production runtime identity, checks mountpoint ownership against the stable
+  uid/gid 999 contract, and reports free space.
+- **Expected:** every check passes with a `✓`; readiness JSON also reports
+  `storage` `ok` (a write-free continuous signal).
+- **Failure:** ownership mismatch or CRUD failure. Volumes created by current
+  images never require repair; only volumes initialized by pre-fix images
+  need the one-time legacy repair below. Stop before merchant onboarding.
+- **Repeat:** safe to repeat; probes are bounded and self-cleaning.
+
+#### Legacy volume repair (one-time, pre-fix volumes only)
+
+Volumes first initialized by images without the ownership fix are root-owned.
+Repair exactly once — never as a recurring deployment step, never with
+world-writable permissions:
+
+```bash
+# Run on DIGA. One-time ownership repair for pre-fix mediadata volumes.
+cd /opt/marketplace/deploy
+docker run --rm --user root \
+  -v deploy_mediadata:/var/lib/spareparts/media \
+  --entrypoint sh "$API_IMAGE" -c \
+  'chown 999:999 /var/lib/spareparts/media && chmod 755 /var/lib/spareparts/media'
+
+# Re-run the preflight; it must pass before proceeding.
+node /opt/marketplace/tooling/verify-media-storage.mjs --compose-dir /opt/marketplace/deploy
+```
+
+`set -a; . ./.env; set +a` must run first so `$API_IMAGE` resolves. The repair
+uses the already-pulled release image as root once, changes only the
+mountpoint directory ownership/mode, and exits — no recursive chown of
+existing object trees, no persistent privilege, no broad permissions.
 
 ## 13. Install the Caddy internal root CA on clients
 
