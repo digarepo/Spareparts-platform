@@ -173,3 +173,46 @@ The DIGA database clearly carries such rows from historical ad hoc insertion,
 which is why staging never surfaced this. Fix on
 `fix/staging-acceptance-order-lifecycle`: the ops file now provisions the
 complete documented taxonomy. The tenant-scoped file was verified complete.
+
+### ACC-009 — Concurrent cart synchronization fails with unhandled unique violations — IN REVIEW
+
+Reproduced deterministically on the production-shaped harness and the dev
+environment: firing concurrent `PUT /carts/lines` requests (normal browser
+behavior — rapid add-to-cart interactions, multi-tab sync, SSR rehydration
+double-fires) made exactly half fail with 500. Root cause: `syncLines` did
+find-then-create against the `(customer_id, tenant_id)` unique constraint
+with no conflict handling; the loser of the race surfaced an unhandled
+P2002. A second-order interleaving then produced phantom conflicts on
+`(cart_id, catalog_variant_id)` because READ COMMITTED deletes cannot see
+a concurrent transaction's uncommitted inserts. Fix on
+`fix/staging-acceptance-order-lifecycle`: the write phase is now a single
+RLS transaction that row-locks the customer's active carts (`FOR UPDATE`)
+before mutation — serializing concurrent syncs — with a bounded retry that
+adopts the winner's cart row after the first-time creation race. Verified
+live: 6/6 concurrent first-time syncs and 6/6 concurrent replacement syncs
+succeed, final state exactly correct (no duplicate lines).
+
+### ACC-010 — Repeat purchases impossible after first checkout — IN REVIEW
+
+Critical lifecycle defect: checkout converts the cart in place and the row
+remains, but the blanket unique constraint on `(customer_id, tenant_id)`
+had no status dimension — every subsequent cart sync for that customer at
+that merchant violated the constraint and 500'd. No customer could ever
+order twice from the same merchant. Every e2e fixture uses fresh guests,
+which is why the suite never caught it. Verified empirically: sync after
+conversion returned 500 before the fix. Fix: the constraint is now a
+partial unique index on active carts only
+(`carts_customer_tenant_active_unique`, migration
+`20261220230000_cart_active_partial_unique`), so conversion frees the slot
+while the historical row persists as the order's lineage artifact.
+Verified: sync after conversion returns 200 with correct state.
+
+### ACC-011 — Unhandled exceptions invisible in API logs — IN REVIEW
+
+The global exception filter mapped 500s into client-safe envelopes but
+never logged them server-side; every defect in this register was
+diagnosable only through client behavior. Operations cannot diagnose what
+the logs never record. Fix: the filter now logs unexpected exceptions at
+error level with the correlation reference and stack while keeping the
+response envelope client-safe. The correlation reference in the log entry
+matches the envelope correlation id returned to the caller.

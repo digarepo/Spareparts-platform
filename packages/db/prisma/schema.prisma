@@ -1177,7 +1177,12 @@ model Cart {
   items          CartItem[]
   statusHistory  CartStatusHistory[]
 
-  @@unique([customerId, tenantId]) // One cart per customer per tenant
+  // At most one ACTIVE cart per customer per tenant. Prisma cannot
+  // express the partial unique index; migration
+  // 20261220230000_cart_active_partial_unique maintains
+  // carts_customer_tenant_active_unique (WHERE status = 'active') so
+  // converted rows never block repeat purchases.
+  @@index([customerId, tenantId])
   @@index([tenantId, status])
   @@index([tenantId, customerId])
   @@index([expiresAt]) // For cart cleanup jobs

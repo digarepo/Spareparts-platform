@@ -409,19 +409,24 @@ async function main() {
     await psql(
       [
         `INSERT INTO "Product" (id, "tenantId", slug, name, status, description, "publishedAt", "createdAt", "updatedAt") VALUES ('${productId}', '${tenantId}', 'lifecycle-${productId.toLowerCase()}', 'Lifecycle Brake Pads', 'published', 'lifecycle acceptance fixture', now(), now(), now());`,
-        `INSERT INTO "Variant" (id, "productId", "tenantId", sku, name, attributes, "createdAt", "updatedAt") VALUES ('${variantId}', '${productId}', '${tenantId}', 'lc-${variantId.toLowerCase()}', 'Standard', '{"price":"1250.00","stock":"0"}'::jsonb, now(), now());`,
+        `INSERT INTO "Variant" (id, "productId", "tenantId", sku, name, attributes, "createdAt", "updatedAt") VALUES ('${variantId}', '${productId}', '${tenantId}', 'lc-${variantId.toLowerCase()}', 'Standard', '{"price":1250.00,"stock":0}'::jsonb, now(), now());`,
         '',
       ].join('\n'),
     );
 
-    const adjustment = await edge('POST', '/inventory/adjust', {
+    const initialization = await edge('POST', '/inventory/initialize', {
       token: merchantToken,
       body: {
         catalogVariantId: variantId,
-        adjustment: { adjustmentType: 'increase', quantity: 15, reason: 'initial stock load' },
+        openingQuantity: 15,
+        isSellable: true,
+        reason: 'opening stock load',
       },
     });
-    assert(adjustment.status === 200, `inventory adjustment succeeds (got ${adjustment.status}: ${JSON.stringify(adjustment.body).slice(0, 300)})`);
+    assert(
+      initialization.status === 201 || initialization.status === 200,
+      `inventory initialization succeeds (got ${initialization.status}: ${JSON.stringify(initialization.body).slice(0, 300)})`,
+    );
 
     // Initial stock truth: 15 on hand, nothing reserved or allocated.
     const initial = await psqlScalar(
@@ -434,12 +439,11 @@ async function main() {
     // 4. Guest checkout through the real cart, quote and conversion APIs.
     // ------------------------------------------------------------------
     console.log('driving guest checkout with the server-quoted totals');
-    const session = await edge('POST', '/carts/session', { host: storefrontHost });
+    const session = await edge('POST', '/carts/session');
     assert(session.status === 200 && session.body?.sessionToken, `cart session issues (got ${session.status})`);
     const cartToken = session.body.sessionToken;
 
     const lines = await edge('PUT', '/carts/lines', {
-      host: storefrontHost,
       headers: { 'x-cart-session': cartToken },
       body: { lines: [{ variantId, quantity: 1 }] },
     });
@@ -449,7 +453,6 @@ async function main() {
     // ETB 1,300.00 total under VAT-inclusive pricing with the flat ETB 50
     // delivery fee — never the historical ETB 1,463.04 double-count.
     const quote = await edge('GET', '/checkout/quote', {
-      host: storefrontHost,
       headers: { 'x-cart-session': cartToken },
     });
     assert(quote.status === 200, `checkout quote responds (got ${quote.status}: ${JSON.stringify(quote.body).slice(0, 300)})`);
@@ -472,7 +475,6 @@ async function main() {
       phoneNumber: '+251911234567',
     };
     const checkout = await edge('POST', '/checkout', {
-      host: storefrontHost,
       headers: { 'x-cart-session': cartToken, 'idempotency-key': `lifecycle-${ulid()}` },
       body: { shippingAddress: address, billingAddress: address, paymentMethodId: 'cash_on_delivery' },
     });
@@ -605,6 +607,29 @@ async function main() {
     console.log('- persisted item count correct');
     console.log('- fulfillment creation path operational end to end');
     console.log('- inventory: 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0, exactly-once consumption');
+  } catch (error) {
+    // Failure diagnostics: surface the API's error-level log lines so
+    // assertion failures are diagnosable without a live stack. The
+    // exception filter logs unexpected failures with their correlation
+    // reference (ACC-011), which the harness error messages carry.
+    try {
+      const logs = await capture(
+        'docker',
+        ['logs', `${project}-api-1`, '--since', '30m'],
+        { allowFailure: true },
+      );
+      const errors = logs
+        .split('\n')
+        .filter((line) => line.includes('"level":"error"') || line.includes('unhandled exception'))
+        .slice(-6);
+      if (errors.length > 0) {
+        console.error('--- api error logs ---');
+        for (const line of errors) console.error(line.slice(0, 700));
+      }
+    } catch {
+      // Diagnostics never mask the primary failure.
+    }
+    throw error;
   } finally {
     if (stackStarted || existsSync(envPath)) {
       if (keepStack) {

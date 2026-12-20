@@ -13,6 +13,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { CartsService } from '../carts.service';
 import { generateULID } from '@spareparts/contracts';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 const ADMIN_DATABASE_URL =
   process.env.SEED_DATABASE_URL ||
@@ -47,7 +48,29 @@ describe('Server Cart Integration', () => {
     await admin.$connect();
     await restricted.$connect();
 
-    carts = new CartsService({ db: admin } as never);
+    // The write path executes inside withRlsTransaction, which fails
+    // closed without an ambient auth context. Specs drive the service the
+    // way the request pipeline does: every call scoped by withContext.
+    const inner = new CartsService({ db: admin } as never);
+    const customerContext = (customerId: string) => ({
+      accountId: customerId,
+      identityId: customerId,
+      scope: 'customer',
+    });
+    carts = {
+      syncLines: (customerId: string, lines: { variantId: string; quantity: number }[]) =>
+        AuthContextManager.withContext(customerContext(customerId), () =>
+          inner.syncLines(customerId, lines),
+        ),
+      getCarts: (customerId: string) =>
+        AuthContextManager.withContext(customerContext(customerId), () =>
+          inner.getCarts(customerId),
+        ),
+      validateCart: (customerId: string) =>
+        AuthContextManager.withContext(customerContext(customerId), () =>
+          inner.validateCart(customerId),
+        ),
+    } as unknown as CartsService;
 
     await admin.cartStatus.createMany({
       data: [
@@ -168,6 +191,55 @@ describe('Server Cart Integration', () => {
       expect(result.cart.itemCount).toBe(3);
       expect(result.cart.grandTotal).toBe('1750.00');
       expect(result.outcomes.every((o) => o.outcome === 'synced')).toBe(true);
+    });
+
+    it('serializes concurrent first-time syncs without failures or duplicate lines', async () => {
+      // Regression: concurrent first-time syncs raced the cart insert and
+      // surfaced unique violations as 500s, or interleaved delete/create
+      // into duplicated lines. Exactly one active cart with one line must
+      // survive any interleaving.
+      const racingCustomer = `guest:test-${generateULID()}`;
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          carts.syncLines(racingCustomer, [{ variantId: variantPriced, quantity: 1 }]),
+        ),
+      );
+      expect(results.every((r) => r.outcomes[0]?.outcome === 'synced')).toBe(true);
+
+      const rows = await admin.cart.findMany({
+        where: { customerId: racingCustomer, tenantId: tenantA.id, status: 'active' },
+        include: { items: true },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.items).toHaveLength(1);
+      expect(rows[0]?.items[0]?.quantity).toBe(1);
+    });
+
+    it('allows a fresh cart after the previous one converted at checkout', async () => {
+      // Regression: conversion leaves the row in place, and the blanket
+      // unique constraint occupied the customer/tenant slot forever —
+      // repeat purchases failed with an unhandled unique violation.
+      const returningCustomer = `guest:test-${generateULID()}`;
+      await carts.syncLines(returningCustomer, [{ variantId: variantPriced, quantity: 1 }]);
+      await admin.cart.updateMany({
+        where: { customerId: returningCustomer, tenantId: tenantA.id, status: 'active' },
+        data: { status: 'converted' },
+      });
+
+      const result = await carts.syncLines(returningCustomer, [
+        { variantId: variantPriced, quantity: 3 },
+      ]);
+      expect(result.outcomes[0]?.outcome).toBe('synced');
+      expect(result.cart.itemCount).toBe(3);
+
+      const activeRows = await admin.cart.findMany({
+        where: { customerId: returningCustomer, tenantId: tenantA.id, status: 'active' },
+      });
+      expect(activeRows).toHaveLength(1);
+      const convertedRows = await admin.cart.findMany({
+        where: { customerId: returningCustomer, tenantId: tenantA.id, status: 'converted' },
+      });
+      expect(convertedRows).toHaveLength(1);
     });
 
     it('reports per-line rejection for unpublished, unpriced, and invalid lines', async () => {
