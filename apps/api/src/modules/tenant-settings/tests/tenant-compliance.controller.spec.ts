@@ -1,6 +1,13 @@
+import { Readable } from 'stream';
+
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TenantComplianceController } from '../tenant-compliance.controller';
+
+/** Produces a readable stream of a valid PDF file prefix. */
+function pdfStream() {
+  return Readable.from([Buffer.from('%PDF-1.7 fake-pdf-body-bytes')]);
+}
 
 const mockStorage = {
   prepareUpload: vi.fn(),
@@ -52,6 +59,7 @@ describe('TenantComplianceController', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rlsTxQueue.length = 0;
+    mockStorage.openReadStream.mockImplementation(async () => pdfStream());
     controller = new TenantComplianceController(prisma as never);
   });
 
@@ -126,7 +134,8 @@ describe('TenantComplianceController', () => {
 
   it('creates the pending document and returns a contract-validated upload target', async () => {
     const create = vi.fn().mockResolvedValue({});
-    rlsTxQueue.push({ tenantComplianceDocument: { create } });
+    const findFirst = vi.fn().mockResolvedValue(null);
+    rlsTxQueue.push({ tenantComplianceDocument: { create, findFirst } });
     mockStorage.prepareUpload.mockResolvedValue({
       uploadUrl:
         'http://localhost:3000/catalog/media-upload/tenant/tenant-1/compliance/doc-1?token=x',
@@ -166,6 +175,8 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      status: 'pending_upload',
+      contentType: 'application/pdf',
     });
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 999 });
@@ -199,6 +210,8 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      status: 'pending_upload',
+      contentType: 'application/pdf',
     });
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
@@ -223,6 +236,8 @@ describe('TenantComplianceController', () => {
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
         documentType: 'business_license',
+        status: 'pending_upload',
+        contentType: 'application/pdf',
       })
       .mockResolvedValueOnce({
         id: 'doc-old',
@@ -273,6 +288,8 @@ describe('TenantComplianceController', () => {
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
         documentType: 'business_license',
+        status: 'pending_upload',
+        contentType: 'application/pdf',
       })
       .mockResolvedValueOnce({
         id: 'doc-old',
@@ -301,6 +318,8 @@ describe('TenantComplianceController', () => {
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
         documentType: 'business_license',
+        status: 'pending_upload',
+        contentType: 'application/pdf',
       })
       .mockResolvedValueOnce(null);
     const update = vi.fn();
@@ -362,5 +381,139 @@ describe('TenantComplianceController', () => {
       controller.deleteDocument('missing', makeRequest(tenantAuth), mockContext as never),
     ).rejects.toThrow(NotFoundException);
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reuses the existing incomplete row for repeated identical submissions instead of duplicating', async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-existing',
+      objectKey: 'tenant/tenant-1/compliance/doc-existing',
+    });
+    rlsTxQueue.push({ tenantComplianceDocument: { create, findFirst } });
+    mockStorage.prepareUpload.mockResolvedValue({
+      uploadUrl: 'http://localhost:3000/catalog/media-upload/x?token=y',
+      uploadMethod: 'PUT',
+      uploadHeaders: { 'content-type': 'application/pdf' },
+      expiresAt: new Date('2026-12-03T15:00:00.000Z'),
+    });
+
+    const result = await controller.createUploadIntent(
+      {
+        documentType: 'business_license',
+        fileName: 'license.pdf',
+        contentType: 'application/pdf',
+        byteSize: 1000,
+      },
+      makeRequest(tenantAuth),
+      mockContext as never,
+    );
+
+    expect(create).not.toHaveBeenCalled();
+    expect(result.documentId).toBe('doc-existing');
+  });
+
+  it('re-signs the upload target for an incomplete document through resume', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-1',
+      objectKey: 'tenant/tenant-1/compliance/doc-1',
+      status: 'pending_upload',
+      contentType: 'application/pdf',
+      byteSize: BigInt(1000),
+    });
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
+    mockStorage.prepareUpload.mockResolvedValue({
+      uploadUrl: 'http://localhost:3000/catalog/media-upload/x?token=resume',
+      uploadMethod: 'PUT',
+      uploadHeaders: { 'content-type': 'application/pdf' },
+      expiresAt: new Date('2026-12-03T15:00:00.000Z'),
+    });
+
+    const result = await controller.resumeUpload(
+      'doc-1',
+      makeRequest(tenantAuth),
+      mockContext as never,
+    );
+
+    expect(result.documentId).toBe('doc-1');
+    expect(mockStorage.prepareUpload).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'tenant/tenant-1/compliance/doc-1' }),
+    );
+  });
+
+  it('rejects resume for documents that are not incomplete uploads', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-1',
+      objectKey: 'tenant/tenant-1/compliance/doc-1',
+      status: 'active',
+    });
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
+
+    await expect(
+      controller.resumeUpload('doc-1', makeRequest(tenantAuth), mockContext as never),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('returns active documents unchanged on completion retry', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-1',
+      objectKey: 'tenant/tenant-1/compliance/doc-1',
+      status: 'active',
+      documentType: 'business_license',
+      fileName: 'license.pdf',
+      contentType: 'application/pdf',
+      byteSize: BigInt(1000),
+      uploadedBy: 'account-1',
+      createdAt: new Date('2026-12-03T14:00:00.000Z'),
+    });
+    const update = vi.fn();
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
+
+    const result = await controller.completeUpload(
+      'doc-1',
+      {},
+      makeRequest(tenantAuth),
+      mockContext as never,
+    );
+
+    expect(update).not.toHaveBeenCalled();
+    expect(mockStorage.verifyObject).not.toHaveBeenCalled();
+    expect(result.document.status).toBe('active');
+  });
+
+  it('rejects completion when the stored content does not match the declared format', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-1',
+      objectKey: 'tenant/tenant-1/compliance/doc-1',
+      byteSize: BigInt(1000),
+      status: 'pending_upload',
+      contentType: 'application/pdf',
+    });
+    const update = vi.fn();
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst, update } });
+    mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
+    mockStorage.openReadStream.mockImplementation(async () =>
+      Readable.from([Buffer.from('<html>not a pdf at all</html>')]),
+    );
+
+    await expect(
+      controller.completeUpload('doc-1', {}, makeRequest(tenantAuth), mockContext as never),
+    ).rejects.toThrow(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects completion when the object never reached storage', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      id: 'doc-1',
+      objectKey: 'tenant/tenant-1/compliance/doc-1',
+      byteSize: BigInt(1000),
+      status: 'pending_upload',
+      contentType: 'application/pdf',
+    });
+    rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
+    mockStorage.verifyObject.mockResolvedValue({ exists: false, byteSize: 0 });
+
+    await expect(
+      controller.completeUpload('doc-1', {}, makeRequest(tenantAuth), mockContext as never),
+    ).rejects.toThrow(/not reached storage/);
   });
 });

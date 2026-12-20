@@ -5,6 +5,7 @@ import { MerchantProfileController } from './merchant-profile.controller';
 import { TenantComplianceController } from './tenant-compliance.controller';
 import { TenantProfileController } from './tenant-profile.controller';
 import { TenantProfileService } from './tenant-profile.service';
+import { ComplianceUploadReaperService } from './compliance-upload-reaper.service';
 import { TenantSettingsController } from './tenant-settings.controller';
 import { TenantSettingsService } from './tenant-settings.service';
 
@@ -16,6 +17,6 @@ import { TenantSettingsService } from './tenant-settings.service';
     TenantComplianceController,
     TenantProfileController,
   ],
-  providers: [TenantSettingsService, TenantProfileService],
+  providers: [TenantSettingsService, TenantProfileService, ComplianceUploadReaperService],
 })
 export class TenantSettingsModule {}
