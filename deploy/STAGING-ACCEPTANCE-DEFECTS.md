@@ -34,7 +34,14 @@ Privacy verification: compliance evidence is stored in
 and can never become visible through the public media route, which resolves
 `media_assets` rows only, active status only.
 
-### ACC-002 — No fulfillment initiation path in the merchant UI — OPEN
+### ACC-002 — No fulfillment initiation path in the merchant UI — IN REVIEW
+
+Fix on `fix/staging-acceptance-order-lifecycle`: merchant order detail gains a
+"Prepare fulfillment" action for confirmed/in-progress orders under
+`act:fulfillment`, with method selection and per-line composition defaulting to
+full ordered quantities. Server-side composition validation remains the
+authority; success links directly to the fulfillment detail for picking,
+packing, and dispatch.
 
 **Severity:** release blocker (orders cannot progress operationally).
 
@@ -52,7 +59,13 @@ line ids needed for composition are already rendered by the order detail page,
 so the UI gap is self-contained. No RLS, permission or payment precondition
 blocks creation.
 
-### ACC-003 — Order item count persists zero — OPEN
+### ACC-003 — Order item count persists zero — IN REVIEW
+
+Fix on `fix/staging-acceptance-order-lifecycle`: `totalItems` is written in the
+order-creation transaction as the sum of line quantities. Regression coverage
+in `order-inventory.integration.spec.ts`. Existing rows from before the fix
+still show zero — a non-destructive backfill is possible after backup but was
+not applied automatically.
 
 **Severity:** high (merchant operational misinformation).
 
@@ -64,7 +77,18 @@ of the RLS aggregation defect (PR #136): no count/aggregate/groupBy is involved.
 Fix direction: write `totalItems` in the same transaction that creates order
 items, or compute from lines at read time.
 
-### ACC-004 — Order total arithmetic defects — OPEN
+### ACC-004 — Order total arithmetic defects — IN REVIEW
+
+Fixes on `fix/staging-acceptance-order-lifecycle`: (1) VAT-inclusive totals no
+longer double-count — total is subtotal + delivery with VAT extracted
+informationally; acceptance case now totals ETB 1,300.00. (2) The ULID
+heuristic is removed; all customer-facing prices are VAT-inclusive by explicit
+documented posture. (3) `GET /checkout/quote` computes exactly what conversion
+charges through the single shared totals authority; the storefront renders the
+per-seller and grand total before commitment and blocks placement without a
+server quote. (4) Merchant order detail shows the full decomposition
+(subtotal, VAT treatment, delivery fee, total). The flat delivery fee schedule
+itself is unchanged and remains a documented simplification.
 
 **Severity:** release blocker (financial correctness).
 
@@ -89,7 +113,18 @@ Decomposition of the acceptance order: ETB 1,250.00 (subtotal) + ETB 163.04
 5. **No merchant financial breakdown.** The merchant order detail shows only
    totalAmount — no subtotal, tax, shipping or proceeds separation.
 
-### ACC-005 — Inventory outflow stage missing — OPEN
+### ACC-005 — Inventory outflow stage missing — IN REVIEW
+
+Fixes on `fix/staging-acceptance-order-lifecycle`: (1) stock consumption now
+happens exactly once at fulfillment completion for both methods — guarded
+on-hand + allocation decrement, allocation rows marked `consumedAt` (new
+additive migration), auditable decrease movements; in-transit quantities stay
+allocated, so shipment failure needs no compensating restoration. (2) Checkout
+reservations carry a 24-hour expiry (`ORDER_RESERVATION_HOLD_MS`, surfaced in
+/policies); a production-enabled sweep cancels still-pending orders through the
+guarded cancellation path and releases backing. Confirmed orders never expire.
+(3) Order confirm/cancel writes are now guarded status updates, closing the
+lost-update race between concurrent transitions.
 
 **Severity:** high (stock integrity drifts over time).
 
