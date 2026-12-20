@@ -500,6 +500,22 @@ runprov "cd /app/packages/db && DATABASE_URL=\"\$DATABASE_URL\" node /app/node_m
 COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
 $COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
   "select 'product' as kind, count(*) from \"ProductStatus\" union all select 'cart', count(*) from \"CartStatus\" union all select 'order', count(*) from \"OrderStatus\" order by kind;"
+
+# Run on DIGA. Verifies the IAM permission catalog and role grant matrix.
+# Expected: platform=22 permissions, tenant=17; grant counts below.
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select \"scopeCode\", count(*) from \"Permission\" group by 1 order by 1;" \
+  -c "select \"roleCode\", count(*) as grants from \"RolePermission\" group by 1 order by 1;"
+
+# Expected grant counts:
+#   platform_admin=22  platform_auditor=16  platform_operations=12
+#   platform_security_admin=8  platform_support=10
+#   tenant_admin=17  tenant_catalog_manager=7  tenant_finance=6
+#   tenant_inventory_manager=7  tenant_operations=10  tenant_owner=17
+
+# Run on DIGA. Verifies the canonical platform matrix is complete (0 rows).
+$COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select rp.* from \"RolePermission\" rp left join \"Permission\" p on p.code=rp.\"permissionCode\" and p.\"scopeCode\"=rp.\"permissionScopeCode\" where p.code is null;"
 ```
 
 If a new SSH session was opened, rerun the variable and `runprov` definition
@@ -510,9 +526,22 @@ block from phase 8 before these commands.
   role taxonomies. These are operational reference rows, not development seed
   data.
 - **Expected:** SQL scripts complete; status counts are product `3`, cart `5`,
-  and order `6` (ordering in the output may be alphabetical).
-- **Failure:** missing statuses or roles. Stop before bootstrap.
+  and order `6` (ordering in the output may be alphabetical). Permission
+  catalog shows `platform=22`, `tenant=17`; role grant counts match the table
+  above (platform_admin `22`); the orphan-grant query returns `0` rows.
+  `platform-staff-roles.sql` fails transactionally and reports the missing
+  codes if the catalog or matrix cannot be established — do not proceed past
+  a failure.
+- **Failure:** missing statuses or roles, wrong permission/grant counts, or
+  orphaned RolePermission rows. Stop before bootstrap.
 - **Repeat:** safe to repeat; the files are idempotent/re-appliable.
+- **Image-version caveat:** `runprov` executes the ops files baked into the
+  deployed API image, so they are exactly the revision that image was built
+  from. When remediating an already-deployed database with a corrected
+  provisioning file, never use `runprov` for that file; apply the reviewed
+  copy directly through the PostgreSQL container as documented in section
+  18.5. Rebuilding or redeploying the API image is not required for IAM
+  taxonomy remediation.
 
 ## 11. Bootstrap platform and tenant access
 
@@ -970,6 +999,160 @@ If a migration or ordered RLS file fails:
 | Migration fails before app startup | Stop before app startup; preserve error; use previous or corrected release            |
 | Data corruption confirmed          | Stop writes and use controlled database recovery                                      |
 | Redis/container restart only       | Inspect Redis logs/resources; database restore is unrelated                           |
+
+### 18.5 IAM taxonomy remediation on the deployed database
+
+Use this when the database was already provisioned by an older, defective
+revision of an ops file — for example a `platform-staff-roles.sql` that did
+not provision the complete permission catalog or grant matrix. The deployed
+API image still contains the old revision in its internal `ops/` directory.
+Executing `runprov` against that internal file would repeat the original
+defect. Remediation instead applies the reviewed, corrected SQL directly
+through the existing PostgreSQL container. No API image rebuild,
+redeployment, or application downtime is required: the file only inserts
+missing reference rows, corrects canonical role descriptions, and never
+mutates application data or existing grants.
+
+1. On the maintainer workstation, verify the corrected file checksum before
+   transfer:
+
+   ```bash
+   # Run on the maintainer workstation (macOS: shasum; Linux: sha256sum).
+   shasum -a 256 packages/db/ops/platform-staff-roles.sql
+   # expected: 6f89bbe8572ab49fb2da6687aa726917f60cd626936c76e1e72c64e5e4d7089a
+   ```
+
+2. Transfer the exact reviewed file:
+
+   ```bash
+   # Run on the maintainer workstation.
+   scp packages/db/ops/platform-staff-roles.sql \
+     «diga-user»@«diga-host»:/opt/marketplace/platform-staff-roles.sql
+   ```
+
+3. On DIGA, re-verify the checksum of the transferred copy. A mismatch is a
+   stop condition; never apply a file whose provenance is unverified.
+
+   ```bash
+   # Run on DIGA.
+   sha256sum /opt/marketplace/platform-staff-roles.sql
+   # expected: 6f89bbe8572ab49fb2da6687aa726917f60cd626936c76e1e72c64e5e4d7089a  /opt/marketplace/platform-staff-roles.sql
+   ```
+
+4. Capture the pre-application snapshot. Any later rollback is defined by
+   this snapshot, so it is mandatory, not optional.
+
+   ```bash
+   # Run on DIGA. Snapshots the IAM taxonomy tables before remediation.
+   cd /opt/marketplace/deploy
+   set -a; . ./.env; set +a
+   COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+   $COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<'SQL'
+   CREATE TABLE prov_snap_permission AS
+     SELECT code, "scopeCode" FROM "Permission";
+   CREATE TABLE prov_snap_role AS
+     SELECT code FROM "Role";
+   CREATE TABLE prov_snap_rolepermission AS
+     SELECT "roleCode", "permissionCode", "permissionScopeCode" FROM "RolePermission";
+   SQL
+   ```
+
+   If the snapshot tables already exist from an earlier remediation, do not
+   overwrite them: they describe that earlier boundary. Choose a stamped
+   suffix (for example `prov_snap_permission_20260101`) and use it
+   consistently in both the snapshot and any rollback.
+
+5. Apply the corrected file directly through the PostgreSQL container:
+
+   ```bash
+   # Run on DIGA. Applies the reviewed file through the db container, not the API image.
+   cd /opt/marketplace/deploy
+   docker compose --env-file .env -f docker-compose.deploy.yml exec -T db \
+     psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
+     < /opt/marketplace/platform-staff-roles.sql
+   ```
+
+   - **Expected:** output ends with `COMMIT`. `WARNING` lines naming exact
+     unexpected grants (role and permission pair) are operator-review items,
+     not failures; the rows are preserved. Record them in the deployment log.
+   - **Failure:** any `ERROR` line. The file executes in one transaction, so
+     a failure leaves the database completely unchanged. Read the precise
+     diagnostic (missing definitions, incompatible action classification,
+     canonical grants not established, or cross-scope grants), reconcile the
+     named rows manually, and rerun. Do not proceed past a failure.
+
+6. Verify with the phase-10 verification queries: permission catalog counts,
+   exact per-role grant counts, and the zero-row orphan-grant check.
+
+- **Repeat:** safe to repeat; the file is idempotent. Each rerun revalidates
+  the complete catalog and matrix and re-reports unexpected grants.
+
+### 18.6 IAM taxonomy provisioning rollback
+
+The provisioning files are additive-only: they insert missing reference rows
+and correct canonical role descriptions. Rolling back means removing exactly
+the rows the application added, nothing more.
+
+Never delete grants by matching the `reason` column or any other free-text
+field. Rows created outside the remediation can carry identical reason text,
+reason is not a provenance key, and text matching cannot distinguish rows
+that existed before application from rows the application added. The only
+correct rollback boundary is the difference between the pre-application
+snapshot (section 18.5 step 4) and the post-application state. Without a
+snapshot there is no precise boundary — stop and reconcile manually rather
+than approximating one with text matching.
+
+1. Review the exact post-minus-pre difference before deleting anything:
+
+   ```bash
+   # Run on DIGA. Lists rows present now but absent from the snapshot.
+   cd /opt/marketplace/deploy
+   COMPOSE="docker compose --env-file .env -f docker-compose.deploy.yml"
+   $COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+     "select rp.\"roleCode\", rp.\"permissionCode\", rp.\"permissionScopeCode\" from \"RolePermission\" rp
+      where not exists (select 1 from prov_snap_rolepermission s
+        where s.\"roleCode\"=rp.\"roleCode\" and s.\"permissionCode\"=rp.\"permissionCode\"
+          and s.\"permissionScopeCode\"=rp.\"permissionScopeCode\") order by 1, 2;" \
+     -c "select p.code, p.\"scopeCode\" from \"Permission\" p
+      where not exists (select 1 from prov_snap_permission s
+        where s.code=p.code and s.\"scopeCode\"=p.\"scopeCode\") order by 1;" \
+     -c "select r.code from \"Role\" r
+      where not exists (select 1 from prov_snap_role s where s.code=r.code) order by 1;"
+   ```
+
+   Every listed row must be attributable to the remediation. If unrelated
+   rows appear — grants created through governed application behavior or
+   other operator action after the snapshot — stop; removing them would
+   destroy legitimate state. Grants that existed before application are in
+   the snapshot by construction and can never appear in this difference, so
+   pre-existing customizations are always preserved.
+
+2. Only when the difference is exactly the remediation-added rows, delete it
+   in dependency order inside one transaction:
+
+   ```bash
+   # Run on DIGA. Removes exactly the post-minus-pre difference. Destructive:
+   # requires the review in step 1 and explicit approval.
+   cd /opt/marketplace/deploy
+   $COMPOSE exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<'SQL'
+   BEGIN;
+   DELETE FROM "RolePermission" rp
+    WHERE NOT EXISTS (SELECT 1 FROM prov_snap_rolepermission s
+                      WHERE s."roleCode"=rp."roleCode" AND s."permissionCode"=rp."permissionCode"
+                        AND s."permissionScopeCode"=rp."permissionScopeCode");
+   DELETE FROM "Permission" p
+    WHERE NOT EXISTS (SELECT 1 FROM prov_snap_permission s
+                      WHERE s.code=p.code AND s."scopeCode"=p."scopeCode");
+   DELETE FROM "Role" r
+    WHERE NOT EXISTS (SELECT 1 FROM prov_snap_role s WHERE s.code=r.code);
+   COMMIT;
+   SQL
+   ```
+
+3. Role description corrections applied by the provisioning upsert are
+   canonical documentation metadata, not privileges. Reverting them is
+   neither required nor recommended, and the rollback intentionally leaves
+   them in place.
 
 ## 19. Controlled DEP156 public payment validation
 

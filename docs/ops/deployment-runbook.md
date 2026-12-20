@@ -65,6 +65,46 @@ application connection string.
    catalog work, order operations, and settings governance fail closed without the tenant taxonomy.
    Platform administration fails closed without the platform taxonomy.
 
+   `platform-staff-roles.sql` is self-contained: it provisions the complete 22-code platform
+   permission catalog, the five platform roles, and the full canonical grant matrix in one
+   transaction, and aborts with the offending codes if any definition or canonical grant cannot
+   be established. After applying it, verify the catalog and matrix before bootstrapping:
+
+   ```sql
+   SELECT "scopeCode", count(*) FROM "Permission" GROUP BY 1;
+   -- expect: platform = 22, tenant = 17 (after the tenant file runs)
+
+   SELECT "roleCode", count(*) FROM "RolePermission" GROUP BY 1 ORDER BY 1;
+   -- expect: platform_admin = 22, platform_auditor = 16, platform_operations = 12,
+   --         platform_security_admin = 8, platform_support = 10
+   --         tenant_admin = 17, tenant_catalog_manager = 7, tenant_finance = 6,
+   --         tenant_inventory_manager = 7, tenant_operations = 10, tenant_owner = 17
+
+   SELECT rp.* FROM "RolePermission" rp
+     LEFT JOIN "Permission" p
+       ON p.code = rp."permissionCode" AND p."scopeCode" = rp."permissionScopeCode"
+    WHERE p.code IS NULL;
+   -- expect: 0 rows (no grants referencing missing permissions)
+   ```
+
+   Remediating an already partially provisioned database means applying the reviewed,
+   corrected file directly with the provisioning principal. When application images are
+   already deployed, the ops copies inside those images may be an older revision — never
+   remediate by executing the image-internal file. Apply the reviewed file from the
+   release source, checksum-verified, through a direct privileged connection or the
+   PostgreSQL container (see DIGA-RUNBOOK.md section 18.5 for the container procedure).
+   The file only inserts missing rows, corrects canonical role descriptions, preserves
+   existing accounts, role assignments, credentials, MFA state and governance history,
+   and reports (WARNING, never delete) platform-scoped grants outside the canonical
+   matrix by exact role/permission pair. It fails transactionally — leaving the database
+   unchanged — on missing definitions, incompatible permission action classifications,
+   unestablished canonical grants, or cross-scope platform-role grants.
+
+   Rollback, if ever required, is defined by the difference between a pre-application
+   snapshot of the taxonomy tables and the post-application state — never by matching
+   the `reason` column or any other free-text field. DIGA-RUNBOOK.md section 18.6
+   specifies the snapshot and rollback procedure.
+
 5. Confirm the application role is restricted. It must not own the schema, bypass RLS, or hold the
    migration/provisioning privileges used above.
 
