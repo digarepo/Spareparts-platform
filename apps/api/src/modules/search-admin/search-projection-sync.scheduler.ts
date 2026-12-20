@@ -1,6 +1,7 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
+import { SEARCH_PROVIDER } from '../search/search.tokens';
 import { SearchProjectionSyncService } from './search-projection-sync.service';
 import type { SearchProjectionSyncResult } from './search-projection-sync.service';
 
@@ -26,9 +27,20 @@ export class SearchProjectionSyncScheduler implements OnModuleInit, OnModuleDest
   constructor(
     private readonly prisma: PrismaService,
     private readonly sync: SearchProjectionSyncService,
+    @Inject(SEARCH_PROVIDER)
+    private readonly searchProvider: 'postgres' | 'elasticsearch' = 'postgres',
   ) {}
 
   onModuleInit(): void {
+    if (this.searchProvider === 'postgres') {
+      // PostgreSQL reads the system of record directly; there is no
+      // Elasticsearch projection to maintain. Queued rows are preserved
+      // untouched for a separately reviewed reconciliation procedure.
+      this.logger.log(
+        'Search projection sync scheduler disabled: PostgreSQL search provider reads the system of record directly',
+      );
+      return;
+    }
     if (!this.isEnabled()) {
       this.logger.log(
         'Automatic search projection sync scheduler disabled; governed reindex remains available',

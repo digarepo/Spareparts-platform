@@ -93,4 +93,27 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   async checkConnectivity(): Promise<void> {
     await this.prisma.$queryRaw`SELECT 1`;
   }
+
+  /**
+   * Bounded, lazy connectivity probe executor for health checks.
+   *
+   * @remarks
+   * Only `SELECT 1` with no parameters is permitted. This is deliberately NOT
+   * a general-purpose raw query path: the executor reaches the base Prisma
+   * client (no auth-context extension) because liveness probes legitimately
+   * run outside any request authentication context, and bounding it to
+   * `SELECT 1` means it can never become a bypass around application RLS.
+   */
+  get connectivityProbe(): {
+    $queryRawUnsafe<T>(query: string, ...values: unknown[]): Promise<T>;
+  } {
+    return {
+      $queryRawUnsafe: async <T,>(query: string, ...values: unknown[]): Promise<T> => {
+        if (query.trim().toUpperCase() !== 'SELECT 1' || values.length > 0) {
+          throw new Error('Connectivity probe is bounded to SELECT 1');
+        }
+        return (await this.prisma.$queryRawUnsafe(query)) as T;
+      },
+    };
+  }
 }
