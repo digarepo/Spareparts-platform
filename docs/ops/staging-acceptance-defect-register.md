@@ -89,8 +89,9 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 
 - **Severity:** critical (merchant compliance documents and product media
   uploads impossible)
-- **Status:** infrastructure fix implemented on branch; UX/recovery work
-  continuing on separate branch; not yet merged/released
+- **Status:** permanent correction implemented and verified on
+  `fix/media-storage-infrastructure` (commit locally, unpushed);
+  not yet merged/released
 - **Reproduction evidence:** upload intent 201, then generic safe error;
   documents stuck `pending_upload`; admin preview impossible. DIGA
   diagnostics: `/var/lib/spareparts/media` root-owned, zero stored files,
@@ -114,8 +115,12 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
   volume repair. Runbook updated.
 - **Branch/PR:** `fix/media-storage-infrastructure` (implementation in
   progress); UX/recovery on `fix/compliance-upload-ux-recovery`.
-- **Regression coverage:** preflight CRUD/persistence checks; readiness
-  storage signal; upload workflow tests on the UX branch.
+- **Regression coverage:** media-storage adapter selection spec (5 tests
+  incl. fail-closed s3-without-bucket); preflight CRUD/persistence checks;
+  write-free readiness storage signal; api build + typecheck verified.
+- **Verification status:** local verification complete; empirical fresh-volume
+  ownership proof with the production image digest; DIGA end-to-end confirmed
+  by the operator after manual repair.
 - **Deployment impact:** API image rebuild required; compose/docs changes;
   one-time repair already applied on DIGA.
 
@@ -123,7 +128,8 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 
 - **Severity:** high (evidence integrity misrepresentation, duplicate
   proliferation, no recovery path)
-- **Status:** confirmed defect; implementation in progress
+- **Status:** permanent correction implemented and verified on
+  `fix/compliance-upload-ux-recovery` (committed locally, unpushed)
 - **Reproduction evidence:** four preserved `pending_upload` rows on DIGA
   from before the storage fix; repeated attempts created additional rows;
   rows render like ordinary evidence; no resume or finish-upload path;
@@ -137,9 +143,18 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
   against existing rows, duplicate prevention, incomplete-vs-submitted
   distinction, configurable abandoned-upload retention (initially 24h) with
   bounded race-protected cleanup, completion retry semantics.
-- **Branch/PR:** `fix/compliance-upload-ux-recovery` (in progress).
-- **Deployment impact:** API + merchant-dashboard (+ possibly platform-admin)
-  image rebuilds.
+- **Branch/PR:** `fix/compliance-upload-ux-recovery`.
+- **Regression coverage:** controller spec (18 tests: dedupe, resume,
+  idempotent completion, content validation); reaper service spec (4 tests:
+  absent object, completed bytes never reaped, truncated transfer reaped,
+  concurrent completion race); HTTP boundary e2e (8 tests against the real
+  filesystem adapter and restricted role: full flow, dedupe, resume,
+  interrupted, truncated, content mismatch, invalid/oversized, cross-tenant
+  and unauthenticated isolation, admin retrieval); Playwright browser e2e
+  (real sign-in, file picker, upload to active, duplicate prevention).
+- **Verification status:** all suites green locally.
+- **Deployment impact:** API + merchant-dashboard + platform-admin image
+  rebuilds; RLS file 094 must be applied; no schema migration.
 
 ## SAD-006 — Stock React Router favicon on dashboard apps
 
