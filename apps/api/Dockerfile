@@ -71,8 +71,8 @@ RUN groupadd -r -g 999 spareparts && useradd -r -u 999 -g spareparts spareparts
 # directory must exist in the image with runtime-user ownership: docker
 # initializes fresh named volumes from the image mountpoint, so without
 # this the volume is root-owned and the non-root runtime cannot write.
-# Restrictive by design — owner-only writes, never world-writable.
-RUN mkdir -p /var/lib/spareparts/media && chown spareparts:spareparts /var/lib/spareparts/media
+# Restrictive by design — owner-only access (0700), never world-writable.
+RUN mkdir -p /var/lib/spareparts/media && chown spareparts:spareparts /var/lib/spareparts/media && chmod 700 /var/lib/spareparts/media
 # Runtime tree: production node_modules, workspace package dists, API bundle.
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 # Generated Prisma client is produced by db:generate during the build stage

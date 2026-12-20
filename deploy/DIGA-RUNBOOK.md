@@ -659,7 +659,7 @@ cd /opt/marketplace/deploy
 docker run --rm --user root \
   -v deploy_mediadata:/var/lib/spareparts/media \
   --entrypoint sh "$API_IMAGE" -c \
-  'chown 999:999 /var/lib/spareparts/media && chmod 755 /var/lib/spareparts/media'
+  'chown 999:999 /var/lib/spareparts/media && chmod 700 /var/lib/spareparts/media'
 
 # Re-run the preflight; it must pass before proceeding.
 node /opt/marketplace/tooling/verify-media-storage.mjs --compose-dir /opt/marketplace/deploy
