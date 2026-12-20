@@ -125,24 +125,6 @@ export class TenantStaffService {
   }
 
   /**
-   * Counts active owners within one tenant; drives the owner invariant.
-   */
-  private async countActiveOwners(
-    tenantId: string,
-    tx?: Prisma.TransactionClient,
-  ): Promise<number> {
-    const db = tx ?? this.prisma.db;
-    return db.account.count({
-      where: {
-        tenantId,
-        scopeCode: 'tenant',
-        accountStatusCode: 'active',
-        accountRoles: { some: { roleCode: OWNER_ROLE } },
-      },
-    });
-  }
-
-  /**
    * Lists tenant staff accounts within the caller's tenant boundary.
    */
   async listStaff(input: unknown, auth: AuthContext): Promise<TenantStaffListResponse> {
@@ -164,45 +146,54 @@ export class TenantStaffService {
       where.accountRoles = { some: { roleCode: query.role, role: { scopeCode: 'tenant' } } };
     }
 
-    const [rows, total, roleOptions] = await Promise.all([
-      this.prisma.db.account.findMany({
-        where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.page_size,
-        take: query.page_size,
-        select: {
-          id: true,
-          accountStatusCode: true,
-          createdAt: true,
-          identity: { select: { email: true } },
-          staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
-          accountRoles: {
-            orderBy: { assignedAt: 'asc' },
-            select: { role: { select: { code: true, name: true } } },
+    // Rows, total, and enrichment read inside one RLS transaction so the
+    // pagination total and the page contents come from a single consistent
+    // snapshot under the caller's actor context.
+    const { rows, total, roleOptions, lastLoginGroups } =
+      await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const txRows = await tx.account.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: (query.page - 1) * query.page_size,
+          take: query.page_size,
+          select: {
+            id: true,
+            accountStatusCode: true,
+            createdAt: true,
+            identity: { select: { email: true } },
+            staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+            accountRoles: {
+              orderBy: [{ assignedAt: 'asc' }],
+              select: { role: { select: { code: true, name: true } } },
+            },
           },
-        },
-      }),
-      this.prisma.db.account.count({ where }),
-      this.prisma.db.role.findMany({
-        where: { scopeCode: 'tenant' },
-        orderBy: [{ name: 'asc' }, { code: 'asc' }],
-        select: { code: true, name: true },
-      }),
-    ]);
+        });
+        const txTotal = await tx.account.count({ where });
+        const txRoleOptions = await tx.role.findMany({
+          where: { scopeCode: 'tenant' },
+          orderBy: [{ name: 'asc' }, { code: 'asc' }],
+          select: { code: true, name: true },
+        });
+        const txAccountIds = txRows.map((row) => row.id);
+        const txLastLoginGroups = txAccountIds.length
+          ? await tx.authEvent.groupBy({
+              by: ['accountId'],
+              where: {
+                accountId: { in: txAccountIds },
+                eventType: 'login_success',
+                scope: 'tenant',
+                success: true,
+              },
+              _max: { timestamp: true },
+            })
+          : [];
+        return { rows: txRows, total: txTotal, roleOptions: txRoleOptions, lastLoginGroups: txLastLoginGroups };
+      });
 
-    const accountIds = rows.map((row) => row.id);
-    const lastLoginGroups = accountIds.length
-      ? await this.prisma.db.authEvent.groupBy({
-          by: ['accountId'],
-          where: {
-            accountId: { in: accountIds },
-            eventType: 'login_success',
-            scope: 'tenant',
-            success: true,
-          },
-          _max: { timestamp: true },
-        })
-      : [];
     const lastLoginByAccountId = new Map(
       lastLoginGroups.map((group) => [group.accountId, group._max.timestamp ?? null]),
     );
