@@ -400,4 +400,104 @@ describe('Compliance document upload E2E', () => {
       .set('authorization', `Bearer ${ownerToken}`)
       .expect(403);
   });
+
+  it('converges concurrent duplicate intents onto exactly one incomplete row', async () => {
+    const pdf = syntheticPdf('concurrent dedupe');
+    const declarations = Array.from({ length: 5 }, () => ({
+      fileName: 'license-concurrent.pdf',
+      byteSize: pdf.length,
+    }));
+
+    const responses = await Promise.all(
+      declarations.map((declaration) => declareIntent(ownerToken, declaration)),
+    );
+    for (const response of responses) {
+      expect(response.status).toBe(201);
+    }
+    const documentIds = new Set(responses.map((response) => response.body.documentId));
+    expect(documentIds.size).toBe(1);
+
+    const rows = await privileged.tenantComplianceDocument.findMany({
+      where: { tenantId: tenantA, fileName: 'license-concurrent.pdf', deletedAt: null },
+    });
+    expect(rows).toHaveLength(1);
+
+    // Finish through the single converged row.
+    await transfer(responses[0].body, pdf);
+    await request(server)
+      .post(`/tenant/settings/documents/${responses[0].body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+  });
+
+  it('refuses to overwrite completed evidence through previously issued upload URLs', async () => {
+    const pdf = syntheticPdf('overwrite protection');
+    const intent = (
+      await declareIntent(ownerToken, { fileName: 'license-overwrite.pdf', byteSize: pdf.length }).expect(201)
+    ).body;
+
+    // Complete the document through the issued URL.
+    await transfer(intent, pdf);
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    // The still-valid signed URL must not rewrite the activated evidence.
+    const overwrite = await transfer(intent, pdf);
+    expect(overwrite.status).toBe(409);
+
+    // Resume is posture-closed once the document left the incomplete state.
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/resume`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(403);
+
+    // The stored bytes remain the original evidence.
+    const ownerView = await request(server)
+      .get(`/tenant/settings/documents/${intent.documentId}/content`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+    expect(ownerView.status).toBe(200);
+    expect(Buffer.compare(ownerView.body as Buffer, pdf)).toBe(0);
+  });
+
+  it('permits re-transfer over a truncated partial object but never over full bytes', async () => {
+    const pdf = syntheticPdf('partial then complete');
+    const truncated = pdf.subarray(0, Math.max(1, pdf.length - 8));
+    const intent = (
+      await declareIntent(ownerToken, { fileName: 'license-partial.pdf', byteSize: pdf.length }).expect(201)
+    ).body;
+
+    // First transfer attempt writes truncated bytes (simulated interruption).
+    await transfer(intent, truncated);
+
+    // A resumed transfer of the full payload must be accepted over the partial.
+    const resumed = await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/resume`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+    const fullRetry = await transfer(resumed.body, pdf);
+    expect([200, 201, 204]).toContain(fullRetry.status);
+
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    // Once full bytes exist, no further transfer is accepted even mid-flow.
+    const lateWrite = await transfer(resumed.body, pdf);
+    expect(lateWrite.status).toBe(409);
+  });
 });
+

@@ -135,7 +135,8 @@ describe('TenantComplianceController', () => {
   it('creates the pending document and returns a contract-validated upload target', async () => {
     const create = vi.fn().mockResolvedValue({});
     const findFirst = vi.fn().mockResolvedValue(null);
-    rlsTxQueue.push({ tenantComplianceDocument: { create, findFirst } });
+    const $executeRaw = vi.fn().mockResolvedValue(1);
+    rlsTxQueue.push({ tenantComplianceDocument: { create, findFirst }, $executeRaw });
     mockStorage.prepareUpload.mockResolvedValue({
       uploadUrl:
         'http://localhost:3000/catalog/media-upload/tenant/tenant-1/compliance/doc-1?token=x',
@@ -155,16 +156,11 @@ describe('TenantComplianceController', () => {
       mockContext as never,
     );
 
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          tenantId: 'tenant-1',
-          documentType: 'business_license',
-          status: 'pending_upload',
-          uploadedBy: 'account-1',
-        }),
-      }),
-    );
+    // Insertion is the atomic conflict-safe raw statement, not the naive
+    // create: concurrency convergence is enforced by the partial unique
+    // index through ON CONFLICT DO NOTHING.
+    expect($executeRaw).toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
     expect(result.uploadMethod).toBe('PUT');
     expect(result.correlationReference).toBe('corr-test-123');
     expect(result.documentId).toBeTruthy();

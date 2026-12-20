@@ -107,24 +107,48 @@ export class TenantComplianceController {
         orderBy: { createdAt: 'desc' },
       });
 
-      const documentId = existing?.id ?? generateULID();
-      const objectKey =
+      let documentId = existing?.id ?? generateULID();
+      let objectKey =
         existing?.objectKey ?? `tenant/${auth.tenantId}/compliance/${documentId}`;
 
       if (!existing) {
-        await tx.tenantComplianceDocument.create({
-          data: {
-            id: documentId,
-            tenantId: auth.tenantId,
-            documentType: input.documentType,
-            status: 'pending_upload',
-            fileName: input.fileName,
-            contentType: input.contentType,
-            byteSize: BigInt(input.byteSize),
-            objectKey,
-            uploadedBy: auth.accountId,
-          },
-        });
+        // Atomic insert-or-converge: the partial unique index admits exactly
+        // one incomplete row per declaration. ON CONFLICT DO NOTHING never
+        // aborts the transaction (unlike a caught unique violation, which
+        // poisons it in PostgreSQL), so concurrent duplicate intents always
+        // converge on one row — the winner's insert or the existing row.
+        const inserted = await tx.$executeRaw`
+          INSERT INTO tenant_compliance_documents
+            (id, tenant_id, document_type, status, file_name, content_type, byte_size, object_key, uploaded_by, created_at, updated_at)
+          VALUES (
+            ${documentId}, ${auth.tenantId}, ${input.documentType}, 'pending_upload',
+            ${input.fileName}, ${input.contentType}, ${BigInt(input.byteSize)},
+            ${objectKey}, ${auth.accountId}, now(), now()
+          )
+          ON CONFLICT (tenant_id, document_type, file_name, content_type, byte_size)
+            WHERE status = 'pending_upload' AND deleted_at IS NULL
+          DO NOTHING`;
+        if (Number(inserted) === 0) {
+          const winner = await tx.tenantComplianceDocument.findFirst({
+            where: {
+              tenantId: auth.tenantId,
+              documentType: input.documentType,
+              fileName: input.fileName,
+              contentType: input.contentType,
+              byteSize: BigInt(input.byteSize),
+              status: 'pending_upload',
+              deletedAt: null,
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (!winner) {
+            throw new ForbiddenException(
+              'The upload declaration conflicts with an existing document. Retry the upload.',
+            );
+          }
+          documentId = winner.id;
+          objectKey = winner.objectKey;
+        }
       }
 
       const prepared = await this.storage.prepareUpload({
