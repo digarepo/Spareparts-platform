@@ -1,0 +1,188 @@
+# Staging acceptance defect register
+
+Living register of defects confirmed (or disproven) during the DIGA staging
+acceptance exercise on release `fa7a69276f60ef8c63c2fe759368f7736388a2c3`.
+Each entry distinguishes confirmed defects from hypotheses, records evidence,
+root cause, remediation paths and verification status. Updated as acceptance
+progresses; entries close only after the permanent correction is merged,
+released and verified on staging.
+
+Severity scale: critical (deployment/workflow blocked), high (core workflow
+degraded), medium (incorrect behavior with workaround), low (cosmetic).
+
+---
+
+## SAD-001 — Storefront static assets unreachable in production image
+
+- **Severity:** critical (storefront unusable: unstyled HTML, dead hydration)
+- **Status:** permanent fix implemented, PR open, not yet merged/released
+- **Reproduction evidence:** HTTP 200 on `/` but all ~70 discovered same-origin
+  assets (JS bundles, CSS, brand SVGs, favicon) returned 404 with
+  `text/html` SSR fallback bodies inside the container on DIGA; reproduced
+  locally on digest `a030f542…`.
+- **Root cause (confirmed):** `@react-router/serve` resolves the relative
+  `assetsBuildDirectory = "build/client"` against `process.cwd()`. The image
+  ran with `WORKDIR /app`, so assets resolved to `/app/build/client` instead
+  of `/app/apps/storefront/build/client`. The SSR wildcard handler masked the
+  defect with HTML responses. Prior release verification only asserted
+  `GET /` 200 and never requested a referenced asset.
+- **Temporary remediation:** Compose override `working_dir` + adjusted
+  `command` on DIGA (verified: all 70 assets pass, Chrome renders correctly).
+- **Permanent correction:** runtime `WORKDIR /app/apps/storefront` with
+  adjusted startup command in `apps/storefront/Dockerfile`; release pipeline
+  extended with dynamic asset verification
+  (`tooling/verify-storefront-assets.mjs`) and Playwright browser smoke
+  (`tooling/verify-storefront-browser.mjs`), both negative-tested against the
+  broken published image.
+- **Branch/PR:** `feat/storefront-runtime-workdir`, PR #132 (open).
+- **Regression coverage:** asset-contract checks in dry-run and runtime
+  verification jobs; browser hydration/navigation smoke in CI.
+- **Deployment impact:** storefront image only; API, merchant, admin unaffected.
+
+## SAD-002 — Platform admin role taxonomy silently unprovisioned
+
+- **Severity:** critical (platform administration fully inaccessible)
+- **Status:** permanent fix implemented locally, not yet pushed/merged
+- **Reproduction evidence:** freshly bootstrapped platform administrator with
+  completed invitation, profile, MFA and successful login sees "Access not
+  permitted — required permission view:dashboard" and an empty navigation.
+  Reproduced on a clean production-shaped database provisioned exclusively
+  through the runbook path: only 6 of 22 platform permissions existed;
+  `platform_admin` held 5 of 22 intended grants.
+- **Root cause (confirmed):** `packages/db/ops/platform-staff-roles.sql`
+  inserted only 6 platform permission definitions, and its grants CTE
+  referenced ~18 codes; the `INSERT … SELECT JOIN Permission` silently
+  dropped grants for missing definitions. Additionally the CTE never granted
+  `platform_admin` the documented full set at all — the complete matrix
+  existed only as out-of-band development database state. Bootstrap validated
+  only role existence, so the entire auth lifecycle succeeded with a hollow
+  permission set.
+- **Temporary remediation:** none applied; correction is additive and safe.
+- **Permanent correction:** self-contained transactional ops SQL: complete
+  22-code permission catalog, explicit 68-row canonical grant matrix
+  (platform_admin = 22 incl. `view:fulfillment` per architecture),
+  fail-closed validation (transaction aborts naming missing definitions),
+  unexpected-grant detection as WARNING preserving customizations.
+  Verified: fresh provisioning, remediation of broken state, idempotency,
+  rollback on invalid input, effective permission resolution.
+- **Branch/PR:** `fix/platform-iam-provisioning` (local commits `f636dd8`,
+  `bd7c47d`; push pending).
+- **Regression coverage:** runbook verification queries with exact expected
+  counts; provisioning fails loudly on missing references.
+- **Deployment impact:** none — database reference data only, no image rebuild.
+
+## SAD-003 — Merchant staff directory pagination count mismatch
+
+- **Severity:** medium (misleading pagination footer)
+- **Status:** confirmed defect; fix planned on dedicated pagination branch
+- **Reproduction evidence:** merchant staff directory displays an active
+  Tenant Owner row while the footer reads "Showing 0 of 0" on DIGA.
+- **Root cause (hypothesis, high confidence):** count queries execute under
+  the restricted runtime role with RLS scoping that filters rows the page
+  query is explicitly authorized to show, or vice versa — count and page
+  queries resolve different visibility sets. Requires confirmation on the
+  pagination branch.
+- **Branch/PR:** pagination branch planned (separate, per scope rules).
+- **Deployment impact:** API image only.
+
+## SAD-004 — Media storage volume root-owned; all binary uploads fail
+
+- **Severity:** critical (merchant compliance documents and product media
+  uploads impossible)
+- **Status:** infrastructure fix implemented on branch; UX/recovery work
+  continuing on separate branch; not yet merged/released
+- **Reproduction evidence:** upload intent 201, then generic safe error;
+  documents stuck `pending_upload`; admin preview impossible. DIGA
+  diagnostics: `/var/lib/spareparts/media` root-owned, zero stored files,
+  uid 999 runtime. Proven locally with the exact production digest: `mkdir`
+  and `touch` as uid 999 in a fresh named volume fail with EACCES.
+- **Root cause (confirmed):** the API image never created the media root, so
+  docker initialized fresh named volumes with root-owned mountpoints; nothing
+  chowned them. `ensureDirectory`/write stream in
+  `PUT /catalog/media-upload/*` failed with EACCES on every binary transfer.
+- **Temporary remediation:** one-time manual `chown 999:999` on the DIGA
+  volume (verified end-to-end on staging: intent 201, preflight 204,
+  transfer 200, completion 201, status active, merchant + admin preview,
+  licensing verification).
+- **Permanent correction:** Dockerfile creates the media root with runtime
+  ownership under a pinned stable uid/gid 999 contract; fresh named volumes
+  inherit correct ownership (empirically verified). `MEDIA_STORAGE_PROVIDER`
+  reconciled as the authoritative adapter selector. Readiness gains a
+  write-free storage access signal. New deployment preflight
+  `tooling/verify-media-storage.mjs` (runtime-user CRUD, ownership check,
+  free space, optional recreation persistence). Documented one-time legacy
+  volume repair. Runbook updated.
+- **Branch/PR:** `fix/media-storage-infrastructure` (implementation in
+  progress); UX/recovery on `fix/compliance-upload-ux-recovery`.
+- **Regression coverage:** preflight CRUD/persistence checks; readiness
+  storage signal; upload workflow tests on the UX branch.
+- **Deployment impact:** API image rebuild required; compose/docs changes;
+  one-time repair already applied on DIGA.
+
+## SAD-005 — Upload UX misrepresents incomplete documents and cannot recover
+
+- **Severity:** high (evidence integrity misrepresentation, duplicate
+  proliferation, no recovery path)
+- **Status:** confirmed defect; implementation in progress
+- **Reproduction evidence:** four preserved `pending_upload` rows on DIGA
+  from before the storage fix; repeated attempts created additional rows;
+  rows render like ordinary evidence; no resume or finish-upload path;
+  generic error without correlation reference.
+- **Root cause (confirmed):** the UI creates a fresh intent per attempt with
+  no resume semantics; `pending_upload` rows are display-indistinguishable
+  from real evidence; no abandoned-upload retention or cleanup exists; the
+  binary-transfer failure surface collapses into the generic error view.
+- **Permanent correction (planned/implemented on branch):** upload progress
+  and honest state machine, correlation-reference-bearing errors, resume
+  against existing rows, duplicate prevention, incomplete-vs-submitted
+  distinction, configurable abandoned-upload retention (initially 24h) with
+  bounded race-protected cleanup, completion retry semantics.
+- **Branch/PR:** `fix/compliance-upload-ux-recovery` (in progress).
+- **Deployment impact:** API + merchant-dashboard (+ possibly platform-admin)
+  image rebuilds.
+
+## SAD-006 — Stock React Router favicon on dashboard apps
+
+- **Severity:** low (branding)
+- **Status:** permanent fix implemented locally alongside IAM branch
+- **Root cause (confirmed):** platform-admin and merchant-dashboard shipped
+  the scaffold favicon and no explicit icon links.
+- **Permanent correction:** LeMekina favicon set copied from storefront
+  assets; icon link descriptors added to both roots.
+- **Branch/PR:** `fix/platform-iam-provisioning` commit `bd7c47d` (should be
+  evaluated for re-creation on an independent branding commit if strict
+  separation is desired — see notes).
+
+## SAD-007 — Support-tools authorization hardening (in progress)
+
+- **Severity:** high (authorization correctness)
+- **Status:** confirmed defect class; remediation in progress on
+  `feat/support-tools-authorization-hardening` (separate active work)
+- **Notes:** recorded here for release coordination only; authoritative
+  detail belongs to that branch.
+
+## SAD-008 — Search observability findings
+
+- **Severity:** medium
+- **Status:** hypothesis/observational — requires confirmation; no confirmed
+  root cause recorded in this register yet. Placeholder for the search
+  observability findings referenced during acceptance planning; entries must
+  be backed by reproduction evidence before promotion to confirmed defects.
+
+---
+
+### Notes and decisions
+
+- **Same-origin filesystem upload URLs:** evaluated and deliberately NOT
+  changed. Staging evidence shows the cross-origin posture working correctly
+  (CORS preflight 204, binary transfer 200, completion 201). The filesystem
+  adapter's absolute-URL contract mirrors the S3 presigned posture, keeps
+  SSR/proxy behavior unchanged, and avoids consumer churn. Revisit only if a
+  future deployment topology cannot resolve the API hostname from browsers.
+- **Upload-token expiry ≠ abandonment:** the 15-minute intent TTL bounds the
+  signed URL only. Document abandonment uses configurable retention
+  (initially 24 hours) so slow or interrupted legitimate uploads are never
+  reaped prematurely.
+- **`MEDIA_STORAGE_PROVIDER`:** now the explicit adapter selector;
+  `MEDIA_S3_BUCKET` presence remains only a legacy fallback when the provider
+  is unset, preserving existing S3 deployment compatibility.
