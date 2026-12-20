@@ -21,7 +21,7 @@ describe('recordPolicyDeployment', () => {
     expect((await recordPolicyDeployment(db, input)).created).toBe(true);
     expect(tx.$executeRaw).toHaveBeenCalledOnce();
     const rows = tx.policyDeploymentSnapshot.createMany.mock.calls[0]![0].data;
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(getOperationalPolicyCatalog().policies.length);
     expect(rows.map((row: { snapshot: unknown }) => row.snapshot)).toEqual(
       getOperationalPolicyCatalog().policies,
     );
