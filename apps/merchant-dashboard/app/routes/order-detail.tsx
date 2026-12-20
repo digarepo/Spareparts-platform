@@ -137,6 +137,12 @@ export default function OrderDetailRoute() {
                 }
               />
               <DetailItem label="Created" value={formatDateTime(order.createdAt)} />
+              <DetailItem label="Items subtotal" value={formatMoney(order.subtotalAmount, 'ETB')} />
+              <DetailItem
+                label={order.vatIncluded ? 'Included VAT' : 'VAT'}
+                value={formatMoney(order.taxAmount, 'ETB')}
+              />
+              <DetailItem label="Delivery" value={formatMoney(order.shippingAmount, 'ETB')} />
               <DetailItem label="Total" value={formatMoney(order.totalAmount, 'ETB')} />
               <DetailItem
                 label="Payment"

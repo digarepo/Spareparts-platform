@@ -1,10 +1,16 @@
 import { z } from 'zod';
 
+const AdminPolicySettingValueSchema = z.union([
+  z.number().nonnegative(),
+  z.string().min(1).max(120),
+  z.boolean(),
+]);
+
 export const AdminPolicySettingSchema = z.object({
   key: z.string().min(1).max(80),
   label: z.string().min(1).max(160),
-  value: z.number().nonnegative(),
-  unit: z.enum(['days', 'minutes', 'items']),
+  value: AdminPolicySettingValueSchema,
+  unit: z.enum(['days', 'minutes', 'items', 'mode', 'rate', 'ETB']),
 });
 
 export const AdminPlatformPolicySchema = z.object({

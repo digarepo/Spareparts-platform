@@ -52,6 +52,11 @@ export type TenantOrderTimelineEntry = z.infer<typeof TenantOrderTimelineEntrySc
 export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
   items: z.array(TenantOrderItemSchema),
   timeline: z.array(TenantOrderTimelineEntrySchema),
+  subtotalAmount: decimalAmount,
+  taxAmount: decimalAmount,
+  shippingAmount: decimalAmount,
+  vatIncluded: z.boolean().optional(),
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 

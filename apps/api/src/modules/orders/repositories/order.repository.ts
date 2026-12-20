@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { ulid } from 'ulid';
 import {
@@ -9,9 +15,13 @@ import {
   OrderStatusHistory,
   PaymentCoverageProjection,
   Cart,
-  CartItem as PrismaCartItem,
 } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  cartQuoteFingerprint,
+  computeOrderTotals,
+  getCheckoutFinancialPolicy,
+} from '../services/order-totals';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 /**
@@ -28,9 +38,6 @@ import { AuthContextManager } from '../../../prisma/auth-context.extension';
 @Injectable()
 export class OrderRepository {
   private readonly logger = new Logger(OrderRepository.name);
-
-  // Ethiopia VAT rate (15%)
-  private readonly ETHIOPIA_VAT_RATE = 0.15;
 
   /**
    * Accesses the shared auth-context-extended Prisma client.
@@ -116,8 +123,35 @@ export class OrderRepository {
       throw new ConflictException(`Cannot create order from empty cart: ${data.cartId}`);
     }
 
-    // Calculate order totals with VAT logic
-    const orderTotals = this.calculateOrderTotals(cart.items, data.vatIncluded);
+    const financialPolicy = getCheckoutFinancialPolicy();
+    const quoteLines = cart.items.map((item) => ({
+      id: item.id,
+      variantId: item.catalogVariantId,
+      quantity: item.quantity,
+      unitPrice: item.observedUnitPrice,
+    }));
+
+    if (!data.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+    const actualFingerprint = cartQuoteFingerprint(
+      {
+        cartId: cart.id,
+        tenantId: cart.tenantId,
+        items: quoteLines,
+      },
+      financialPolicy,
+    );
+    if (actualFingerprint !== data.quoteFingerprint) {
+      throw new ConflictException(
+        'Checkout amounts changed. Review the updated quote and confirm it again.',
+      );
+    }
+
+    // Calculate order totals through the same authority used for customer review.
+    const orderTotals = computeOrderTotals(quoteLines, financialPolicy);
 
     // Create order with transaction safety
     const order = await client.order.create({
@@ -136,8 +170,10 @@ export class OrderRepository {
         metadata: {
           ...(data.metadata || {}),
           sourceCartId: data.cartId,
-          vatIncluded: data.vatIncluded,
-          originalVatRate: this.ETHIOPIA_VAT_RATE,
+          vatIncluded: orderTotals.vatIncluded,
+          priceTaxTreatment: financialPolicy.priceTaxTreatment,
+          originalVatRate: financialPolicy.vatRate,
+          checkoutQuoteFingerprint: data.quoteFingerprint,
           conversionTimestamp: new Date().toISOString(),
         },
       },
@@ -219,7 +255,7 @@ export class OrderRepository {
             pricingMetadata: {
               originalCartItemId: cartItem.id,
               priceVerified: true,
-              vatIncluded: data.vatIncluded,
+              vatIncluded: orderTotals.vatIncluded,
               priceCapturedAt: cartItem.priceCapturedAt,
               lineTotal: cartItem.lineTotal,
             },
@@ -860,74 +896,6 @@ export class OrderRepository {
   }
 
   /**
-   * Calculates order totals with Ethiopia VAT logic and shipping costs.
-   *
-   * @param items - Order items for subtotal calculation
-   * @param vatIncluded - Whether item prices include VAT
-   * @returns OrderTotals Calculated totals with proper VAT handling
-   * @private
-   */
-  private calculateOrderTotals(items: PrismaCartItem[], vatIncluded: boolean): OrderTotals {
-    // Calculate subtotal from items (using Decimal for precision)
-    const subtotal = items.reduce((sum, item) => {
-      const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
-      return sum.plus(itemTotal);
-    }, new Decimal(0));
-
-    // Calculate VAT based on price context
-    let taxAmount: Decimal;
-    if (vatIncluded) {
-      // Prices include VAT - extract VAT amount
-      taxAmount = subtotal.div(1 + this.ETHIOPIA_VAT_RATE).times(this.ETHIOPIA_VAT_RATE);
-    } else {
-      // Prices exclude VAT - add VAT amount
-      taxAmount = subtotal.times(this.ETHIOPIA_VAT_RATE);
-    }
-
-    // Calculate shipping (flat rate for now - can be enhanced with provider integration)
-    const shippingAmount = this.calculateShippingCost(items, subtotal);
-
-    // Calculate total
-    const totalAmount = subtotal.plus(taxAmount).plus(shippingAmount);
-
-    return {
-      subtotalAmount: subtotal.toFixed(2),
-      taxAmount: taxAmount.toFixed(2),
-      shippingAmount: shippingAmount.toFixed(2),
-      totalAmount: totalAmount.toFixed(2),
-    };
-  }
-
-  /**
-   * Calculates shipping cost based on items and order value.
-   *
-   * @param items - Order items
-   * @param subtotal - Order subtotal
-   * @returns Decimal Shipping cost
-   * @private
-   */
-  private calculateShippingCost(items: PrismaCartItem[], subtotal: Decimal): Decimal {
-    // Ethiopia-specific shipping logic
-    // - Base rate: 50 ETB
-    // - Free shipping for orders over 2000 ETB
-    // - Additional cost for heavy items (> 5kg total)
-
-    const baseShippingRate = new Decimal('50.00');
-    const freeShippingThreshold = new Decimal('2000.00');
-
-    // Check for free shipping eligibility
-    if (subtotal.greaterThanOrEqualTo(freeShippingThreshold)) {
-      return new Decimal('0.00');
-    }
-
-    // Calculate total weight (assuming average 1kg per item for now)
-    const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
-    const heavyItemSurcharge = totalQuantity > 5 ? new Decimal('25.00') : new Decimal('0.00');
-
-    return baseShippingRate.plus(heavyItemSurcharge);
-  }
-
-  /**
    * Calculates item total with precision.
    *
    * @param quantity - Item quantity
@@ -988,7 +956,7 @@ interface CreateOrderFromCartData {
   tenantId: string;
   shippingAddress: Record<string, unknown>;
   billingAddress: Record<string, unknown>;
-  vatIncluded: boolean; // Whether cart prices include VAT
+  quoteFingerprint: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -1014,13 +982,6 @@ interface UpdateShippingData {
   shippedAt?: Date;
   deliveryNotes?: string;
   shippingAddress?: Record<string, unknown>;
-}
-
-interface OrderTotals {
-  subtotalAmount: string;
-  taxAmount: string;
-  shippingAmount: string;
-  totalAmount: string;
 }
 
 /**

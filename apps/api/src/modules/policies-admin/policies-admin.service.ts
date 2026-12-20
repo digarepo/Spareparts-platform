@@ -25,6 +25,7 @@ import {
   CART_MAX_LINE_QUANTITY,
   DEFAULT_RESERVATION_HOLD_MS,
   RECONCILIATION_MAX_BATCH_SIZE,
+  getCheckoutFinancialPolicy,
   getReconciliationDefaults,
 } from '../../policy/operational-policies';
 
@@ -133,9 +134,56 @@ export class PoliciesAdminService {
 
 export function getOperationalPolicyCatalog(): AdminPoliciesListResponse {
   const reconciliation = getReconciliationDefaults();
+  const checkoutFinancial = getCheckoutFinancialPolicy();
   const common = { editable: false, changeManagement: 'deployment' } as const;
   return AdminPoliciesListResponseSchema.parse({
     policies: [
+      {
+        ...common,
+        id: 'checkout-tax-treatment',
+        name: 'Checkout tax treatment',
+        description:
+          'Server checkout quotes and new orders use the explicitly configured merchandise tax treatment. In inclusive mode the tax component is already included in merchandise prices and is not charged twice.',
+        scope:
+          'New checkout quotes and orders. Historical order financial snapshots are preserved unchanged. Production tax policy requires a separate business decision.',
+        settings: [
+          {
+            key: 'priceTaxTreatment',
+            label: 'Merchandise price tax treatment',
+            value: checkoutFinancial.priceTaxTreatment,
+            unit: 'mode',
+          },
+          {
+            key: 'vatRate',
+            label: 'VAT rate',
+            value: checkoutFinancial.vatRate,
+            unit: 'rate',
+          },
+        ],
+      },
+      {
+        ...common,
+        id: 'checkout-shipping',
+        name: 'Checkout shipping',
+        description:
+          'Each seller order uses the configured flat delivery charge unless its merchandise subtotal reaches the configured free delivery threshold. No hidden weight or quantity surcharge is applied.',
+        scope:
+          'New checkout quotes and orders across sellers. Shipping tax treatment, carrier pricing and production shipping policy remain business decisions.',
+        settings: [
+          {
+            key: 'flatAmount',
+            label: 'Flat delivery amount',
+            value: checkoutFinancial.shippingFlatAmount,
+            unit: 'ETB',
+          },
+          {
+            key: 'freeSubtotalThreshold',
+            label: 'Free delivery merchandise threshold',
+            value: checkoutFinancial.shippingFreeSubtotalThreshold ?? 'disabled',
+            unit: 'ETB',
+          },
+        ],
+      },
       {
         ...common,
         id: 'cart-lifetime',

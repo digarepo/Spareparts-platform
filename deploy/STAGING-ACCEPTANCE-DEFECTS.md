@@ -64,30 +64,55 @@ of the RLS aggregation defect (PR #136): no count/aggregate/groupBy is involved.
 Fix direction: write `totalItems` in the same transaction that creates order
 items, or compute from lines at read time.
 
-### ACC-004 — Order total arithmetic defects — OPEN
+### ACC-004 — Order total arithmetic defects — IN REVIEW
 
-**Severity:** release blocker (financial correctness).
+**Severity:** release blocker (financial correctness). **Branch:** `fix/checkout-financial-authority`.
 
-Decomposition of the acceptance order: ETB 1,250.00 (subtotal) + ETB 163.04
-(VAT component) + ETB 50.00 (flat shipping) = ETB 1,463.04. Defects:
+Original decomposition of the acceptance order: ETB 1,250.00 (subtotal) +
+ETB 163.04 (VAT component) + ETB 50.00 (flat shipping) = ETB 1,463.04 —
+an overcharge of 163.04 under the inclusive model the storefront sells under.
 
-1. **VAT double-count.** `calculateOrderTotals` extracts VAT from the
-   VAT-inclusive subtotal (1250/1.15*0.15 = 163.04) and then ADDS it on top:
-   `total = subtotal + tax + shipping`. Under VAT-inclusive pricing the correct
-   total is 1,300.00; under VAT-exclusive pricing it would be 1,487.50. The
-   computed 1,463.04 matches neither model — the customer is overcharged 163.04
-   under the inclusive model the storefront sells under.
-2. **VAT context is pseudo-random.** `determineVatContext` pattern-matches the
-   customer ULID for substrings `business`/`company`/`corp` — random identifiers
-   can accidentally match, and the default silently assumes B2C inclusive.
-3. **Shipping is hardcoded.** Flat ETB 50.00 regardless of delivery method,
-   address or pickup choice; free-shipping threshold 2,000; weight surcharge
-   assumes 1kg per item. No merchant or platform configuration exists.
-4. **No buyer consent to the final total.** Checkout displays "Taxes and
-   delivery — calculated before order placement" but no step ever presents the
-   computed total before the order is committed.
-5. **No merchant financial breakdown.** The merchant order detail shows only
-   totalAmount — no subtotal, tax, shipping or proceeds separation.
+Corrections implemented:
+
+1. **VAT inference removed.** `determineVatContext` (customer-ULID substring
+   pattern-matching) is deleted. Tax treatment is explicit deployment
+   configuration: `CHECKOUT_PRICE_TAX_TREATMENT` (inclusive|exclusive) and
+   `CHECKOUT_VAT_RATE`, fail-closed required in production, visible in the
+   operational policy catalog as deployment-managed entries
+   (`checkout-tax-treatment`, `checkout-shipping`). Inclusive arithmetic is
+   correct: the VAT component is extracted for display, never added twice.
+   Staging fixture verified in e2e: 1,250.00 gross at 15% inclusive yields
+   VAT 163.04, shipping 50.00, customer total exactly 1,300.00.
+2. **Server-authoritative quotation and buyer consent.** `GET /checkout/quote`
+   computes per-seller and aggregate totals server-side and returns a SHA-256
+   fingerprint over cart ownership, variants, quantities, captured prices and
+   the effective financial policy. The storefront checkout review step renders
+   the complete payable amount before placement. Order placement requires the
+   confirmed fingerprint; the server recomputes it from authoritative cart
+   rows and rejects drift with 409, forcing explicit reconfirmation. The
+   previous 5% price tolerance is removed — exact equality is required.
+3. **Configurable shipping.** `CHECKOUT_SHIPPING_FLAT_AMOUNT` and
+   `CHECKOUT_SHIPPING_FREE_THRESHOLD` (`disabled` supported) replace the
+   hardcoded flat rate and the hidden 1kg-per-item weight surcharge, which is
+   removed entirely. Shipping is per seller order.
+4. **Financial breakdowns and snapshots.** New orders persist
+   `subtotalAmount`/`taxAmount`/`shippingAmount` plus metadata snapshot fields
+   `vatIncluded`, `priceTaxTreatment`, `originalVatRate` and
+   `checkoutQuoteFingerprint`. Customer and merchant order detail surfaces
+   render the breakdown. Historical orders expose their stored treatment
+   through `extractOrderFinancialTreatment` (explicit fields, falling back to
+   the legacy `vatContext.included` fact); unknown history stays unknown — no
+   retrospective recalculation.
+5. **Idempotency hardening.** Bulk idempotency keys are marked only after
+   request validation succeeds, so quote rejection cannot strand a retry key
+   as permanently PROCESSING; per-cart failure recording covers the
+   already-converted conflict path.
+
+Unresolved business decisions flagged, not invented: production tax policy,
+shipping tax treatment, carrier pricing, discount interaction, cross-seller
+shipping allocation, commission and settlement policy. Cancellation continues
+to release inventory reservations transactionally without rewriting the
+immutable financial snapshot.
 
 ### ACC-005 — Inventory outflow stage missing — OPEN
 

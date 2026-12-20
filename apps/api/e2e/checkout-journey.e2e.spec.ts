@@ -128,14 +128,23 @@ describe('Guest checkout journey E2E', () => {
     return response.body.sessionToken;
   }
 
+  async function getCheckoutQuote(token: string): Promise<any> {
+    const response = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
+    expect(response.body.quoteFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    return response.body;
+  }
+
   it('completes a guest checkout and backs the order with reserved inventory', async () => {
-    const fixture = await seedPurchasableVariant(250, 5);
+    const fixture = await seedPurchasableVariant(1250, 5);
     const token = await createGuestSession();
 
     const sync = await request(server)
       .put('/carts/lines')
       .set('x-cart-session', token)
-      .send({ lines: [{ variantId: fixture.variantId, quantity: 2 }] })
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
       .expect(200);
     expect(sync.body.outcomes).toEqual([
       expect.objectContaining({ variantId: fixture.variantId, outcome: 'synced' }),
@@ -150,6 +159,16 @@ describe('Guest checkout journey E2E', () => {
       expect.objectContaining({ checkoutReady: true, hasLines: true }),
     );
 
+    const quote = await getCheckoutQuote(token);
+    expect(quote.totals).toEqual(
+      expect.objectContaining({
+        merchandiseSubtotalAmount: '1250.00',
+        taxAmount: '163.04',
+        shippingAmount: '50.00',
+        totalAmount: '1300.00',
+      }),
+    );
+
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -158,6 +177,7 @@ describe('Guest checkout journey E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
       })
       .expect(201);
 
@@ -166,17 +186,25 @@ describe('Guest checkout journey E2E', () => {
     expect(order.items[0].tenantId).toBe(fixture.tenantId);
     expect(order.items).toHaveLength(1);
     expect(order.items[0].inventoryReservationId).toBeTruthy();
+    expect(order.totals).toEqual(
+      expect.objectContaining({
+        subtotalAmount: '1250.00',
+        taxAmount: '163.04',
+        shippingAmount: '50.00',
+        totalAmount: '1300.00',
+      }),
+    );
 
     const inventory = await prisma.inventoryItem.findUniqueOrThrow({
       where: { id: fixture.inventoryId },
     });
-    expect(inventory.reservedQuantity).toBe(2);
+    expect(inventory.reservedQuantity).toBe(1);
 
     const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
       where: { id: order.items[0].inventoryReservationId },
     });
     expect(reservation.status).toBe('active');
-    expect(reservation.quantity).toBe(2);
+    expect(reservation.quantity).toBe(1);
 
     await restrictedPrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.actor_kind', 'customer', true)`;
@@ -255,6 +283,7 @@ describe('Guest checkout journey E2E', () => {
     });
 
     // Checkout against the drifted cart must not create an order.
+    const originalQuote = await getCheckoutQuote(token);
     const rejected = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -263,6 +292,7 @@ describe('Guest checkout journey E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: originalQuote.quoteFingerprint,
       });
     expect(rejected.status).not.toBe(201);
     expect(
@@ -285,6 +315,23 @@ describe('Guest checkout journey E2E', () => {
       .expect(200);
     expect(validation.body.checkoutReady).toBe(true);
 
+    const stale = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-stale-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: originalQuote.quoteFingerprint,
+      })
+      .expect(409);
+    expect(stale.body.message).toMatch(/quote|review|changed/i);
+    expect(await prisma.order.count({ where: { tenantId: fixture.tenantId } })).toBe(0);
+
+    const reconfirmedQuote = await getCheckoutQuote(token);
+    expect(reconfirmedQuote.quoteFingerprint).not.toBe(originalQuote.quoteFingerprint);
+
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -293,6 +340,7 @@ describe('Guest checkout journey E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: reconfirmedQuote.quoteFingerprint,
       })
       .expect(201);
     expect(checkout.body.orders).toHaveLength(1);
@@ -313,6 +361,7 @@ describe('Guest checkout journey E2E', () => {
       .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
       .expect(200);
 
+    const quote = await getCheckoutQuote(token);
     const first = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -321,6 +370,7 @@ describe('Guest checkout journey E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
       })
       .expect(201);
 
@@ -332,6 +382,7 @@ describe('Guest checkout journey E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
       });
 
     expect([200, 201]).toContain(replay.status);
@@ -344,5 +395,137 @@ describe('Guest checkout journey E2E', () => {
       where: { id: fixture.inventoryId },
     });
     expect(inventory.reservedQuantity).toBe(1);
+  });
+  it('requires quote confirmation before any order is created', async () => {
+    const fixture = await seedPurchasableVariant(1250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
+      .expect(200);
+
+    const idempotencyKey = `e2e-missing-quote-${ulid()}`;
+    const response = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      })
+      .expect(400);
+
+    expect(response.body.message).toMatch(/quote|review/i);
+    expect(await prisma.order.count({ where: { tenantId: fixture.tenantId } })).toBe(0);
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.reservedQuantity).toBe(0);
+
+    // Validation happens before the bulk operation is marked processing, so
+    // the client can correct the same logical checkout attempt safely.
+    const quote = await getCheckoutQuote(token);
+    const corrected = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
+      })
+      .expect(201);
+    expect(corrected.body.orders).toHaveLength(1);
+  });
+
+  it('accepts the reviewed aggregate quote on the single-cart checkout path', async () => {
+    const fixture = await seedPurchasableVariant(1250, 5);
+    const token = await createGuestSession();
+
+    const sync = await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
+      .expect(200);
+    expect(sync.body.outcomes).toEqual([
+      expect.objectContaining({ variantId: fixture.variantId, outcome: 'synced' }),
+    ]);
+
+    const quote = await getCheckoutQuote(token);
+    expect(quote.carts).toHaveLength(1);
+    const cartId = quote.carts[0].cartId;
+
+    const checkout = await request(server)
+      .post(`/checkout/${cartId}`)
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-single-cart-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
+      })
+      .expect(201);
+
+    expect(checkout.body.totals).toEqual(
+      expect.objectContaining({
+        subtotalAmount: '1250.00',
+        taxAmount: '163.04',
+        shippingAmount: '50.00',
+        totalAmount: '1300.00',
+      }),
+    );
+  });
+
+  it('quotes and persists shipping per seller in a multi-merchant checkout', async () => {
+    const first = await seedPurchasableVariant(1250, 5);
+    const second = await seedPurchasableVariant(1250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({
+        lines: [
+          { variantId: first.variantId, quantity: 1 },
+          { variantId: second.variantId, quantity: 1 },
+        ],
+      })
+      .expect(200);
+
+    const quote = await getCheckoutQuote(token);
+    expect(quote.carts).toHaveLength(2);
+    expect(quote.carts.every((cart: any) => cart.totalAmount === '1300.00')).toBe(true);
+    expect(quote.totals).toEqual(
+      expect.objectContaining({
+        merchandiseSubtotalAmount: '2500.00',
+        shippingAmount: '100.00',
+        totalAmount: '2600.00',
+      }),
+    );
+
+    const checkout = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-multimerchant-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
+      })
+      .expect(201);
+
+    expect(checkout.body.orders).toHaveLength(2);
+    expect(checkout.body.orders.map((order: any) => order.totals.totalAmount).sort()).toEqual([
+      '1300.00',
+      '1300.00',
+    ]);
+    const tenantIds = checkout.body.orders.map((order: any) => order.items[0].tenantId).sort();
+    expect(tenantIds).toEqual([first.tenantId, second.tenantId].sort());
   });
 });

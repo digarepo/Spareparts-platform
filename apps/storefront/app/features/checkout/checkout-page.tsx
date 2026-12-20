@@ -6,7 +6,7 @@ import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Button } from '@spareparts/ui/components/ui/button';
 import { toast } from '@spareparts/ui/components/ui/sonner';
 import type { CustomerAddress } from '@spareparts/contracts/customer';
-import { normalizeApiError } from '../../lib/api';
+import { ApiError, normalizeApiError } from '../../lib/api';
 import { useCustomer } from '../../lib/auth/customer-context';
 import {
   buildCheckoutPersistencePlan,
@@ -24,6 +24,7 @@ import {
 } from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
+  fetchCheckoutQuote,
   groupLinesByTenant,
   placeOrder,
   useCart,
@@ -97,6 +98,17 @@ export function CheckoutPage() {
     queryKey: queryKeys.paymentMethods(),
     queryFn: ({ signal }) => fetchPaymentMethods(signal),
   });
+  const cartQuoteCacheKey = useMemo(
+    () =>
+      lines
+        .map(
+          (line) =>
+            `${line.tenantId}:${line.catalogVariantId}:${line.quantity}:${line.observedUnitPrice}`,
+        )
+        .sort()
+        .join('|'),
+    [lines],
+  );
 
   const [step, setStep] = useState<CheckoutStep>('contact');
   const [contact, setContact] = useState<ContactFields>({ fullName: '', email: '', phone: '' });
@@ -136,6 +148,13 @@ export function CheckoutPage() {
   const contactPrefillAppliedRef = useRef(false);
   const shippingPrefillAppliedRef = useRef(false);
   const idempotencyKeyRef = useRef(globalThis.crypto?.randomUUID?.() ?? `checkout-${Date.now()}`);
+  const quoteQuery = useQuery({
+    queryKey: [...queryKeys.checkoutQuote(accountId), cartQuoteCacheKey],
+    enabled: step === 'review' && serverReady && lines.length > 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: ({ signal }) => fetchCheckoutQuote(signal),
+  });
 
   useEffect(() => {
     if (!isAuthenticated || !session?.label || contactEditedFieldsRef.current.has('email')) return;
@@ -279,6 +298,23 @@ export function CheckoutPage() {
         );
       }
 
+      const reviewedQuoteFingerprint = quoteQuery.data?.quoteFingerprint;
+      if (!reviewedQuoteFingerprint) {
+        throw new Error(
+          'The server checkout quote is still unavailable. Calculate it before placing the order.',
+        );
+      }
+      const refreshedQuote = await quoteQuery.refetch();
+      if (refreshedQuote.error || !refreshedQuote.data) {
+        throw normalizeApiError(
+          refreshedQuote.error,
+          'The server checkout quote is unavailable. Calculate it before placing the order.',
+        );
+      }
+      if (refreshedQuote.data.quoteFingerprint !== reviewedQuoteFingerprint) {
+        throw new Error('Checkout amounts changed. Review the updated quote and confirm it again.');
+      }
+
       const phoneNumber = EthiopianPhoneSchema.parse(contact.phone);
       const address = {
         street: shipping.street.trim(),
@@ -308,6 +344,7 @@ export function CheckoutPage() {
         shippingAddress: address,
         billingAddress: address,
         idempotencyKey: idempotencyKeyRef.current,
+        quoteFingerprint: refreshedQuote.data.quoteFingerprint,
         metadata: {
           paymentMethod,
           contactEmail: contact.email.trim(),
@@ -377,6 +414,9 @@ export function CheckoutPage() {
         `${paymentInitiationFailed ? ROUTES.checkoutFailure : ROUTES.checkoutSuccess}?${query}`,
       );
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.checkoutQuote(accountId) });
+      }
       setSubmitError(normalizeApiError(error));
     } finally {
       submittingRef.current = false;
@@ -571,14 +611,17 @@ export function CheckoutPage() {
                     !serverReady ||
                     hasDiffs ||
                     !persistenceValid ||
-                    validation?.checkoutReady === false
+                    validation?.checkoutReady === false ||
+                    quoteQuery.isFetching ||
+                    quoteQuery.isError ||
+                    !quoteQuery.data
                   }
                   className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
                 >
                   {submitting
                     ? 'Placing order…'
-                    : checking
-                      ? 'Validating cart…'
+                    : checking || quoteQuery.isFetching
+                      ? 'Calculating quote…'
                       : paymentMethod === 'cash_on_delivery'
                         ? `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'}`
                         : `Place ${groups.length > 1 ? `${groups.length} orders` : 'order'} and start payment`}
@@ -593,7 +636,15 @@ export function CheckoutPage() {
         </div>
 
         <aside className="lg:sticky lg:top-20">
-          <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+          <CheckoutReview
+            groups={groups}
+            itemCount={itemCount}
+            subtotal={subtotal}
+            quote={step === 'review' ? quoteQuery.data : undefined}
+            quotePending={step === 'review' && quoteQuery.isFetching && !quoteQuery.data}
+            quoteError={step === 'review' && quoteQuery.isError}
+            onQuoteRetry={() => void quoteQuery.refetch()}
+          />
         </aside>
       </div>
     </div>
