@@ -18,7 +18,11 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('view:fitment-reference', 'platform', 'view',
    'View shared vehicle reference definitions (Domain AO)', now(), now()),
   ('act:fitment-reference', 'platform', 'act',
-   'Create and refine shared vehicle reference definitions (Domain AO)', now(), now())
+   'Create and refine shared vehicle reference definitions (Domain AO)', now(), now()),
+  ('view:catalog-reference', 'platform', 'view',
+   'View shared hierarchical product categories (Domain I)', now(), now()),
+  ('act:catalog-reference', 'platform', 'act',
+   'Create, refine and deactivate shared hierarchical product categories (Domain I)', now(), now())
 ON CONFLICT (code, "scopeCode") DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
@@ -78,6 +82,13 @@ WITH grants(role_code, permission_code) AS (
     ('platform_admin', 'view:fitment-reference'),
     ('platform_admin', 'act:fitment-reference'),
     ('platform_auditor', 'view:fitment-reference'),
+    -- Shared category governance follows the vehicle reference pattern:
+    -- operations maintains structure, admin retains full control, auditor reads.
+    ('platform_operations', 'view:catalog-reference'),
+    ('platform_operations', 'act:catalog-reference'),
+    ('platform_admin', 'view:catalog-reference'),
+    ('platform_admin', 'act:catalog-reference'),
+    ('platform_auditor', 'view:catalog-reference'),
     ('platform_admin', 'act:support-tools'),
     -- Personal profile surfaces for every platform role.
     ('platform_admin', 'view:profile'),
