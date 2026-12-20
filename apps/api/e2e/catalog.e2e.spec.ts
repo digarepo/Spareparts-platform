@@ -421,11 +421,14 @@ describe('Catalog API boundary E2E', () => {
 
       expect(response.body.product.slug).toBe(`boundary-derived-product-${marker}`);
       expect(response.body.product.variants).toHaveLength(1);
+      // Legacy `quantity` payloads are inert: stock is never a catalog
+      // attribute and no inventory is initialized without openingStock.
       expect(response.body.product.variants[0]).toMatchObject({
         sku: `BOUNDARY-${marker.toUpperCase()}`,
         price: 1250,
-        quantity: 4,
+        availability: { tracked: false, sellable: false, quantity: null },
       });
+      expect(response.body.product.variants[0].quantity).toBeUndefined();
 
       const history = await privileged.productStatusHistory.findFirst({
         where: { productId: response.body.product.id, tenantId: tenantA },
@@ -454,9 +457,16 @@ describe('Catalog API boundary E2E', () => {
         .get(`/catalog/products/${productAPublished}`)
         .set('authorization', `Bearer ${managerToken}`)
         .expect(200);
+      // The fixture variant carries a legacy stock hint of 4 but no
+      // operational inventory row: the projection must read untracked, never 4.
       expect(response.body.variants).toEqual([
-        expect.objectContaining({ sku: 'BOUNDARY-A-001', price: 1250, quantity: 4 }),
+        expect.objectContaining({
+          sku: 'BOUNDARY-A-001',
+          price: 1250,
+          availability: { tracked: false, sellable: false, quantity: null },
+        }),
       ]);
+      expect(response.body.variants[0].quantity).toBeUndefined();
       expect(response.body.media).toEqual([]);
     });
 
