@@ -79,8 +79,8 @@ export function OrdersPage() {
                 <div className="min-w-0">
                   <p className="truncate font-mono text-xs text-muted-foreground">{order.id}</p>
                   <p className="text-sm text-foreground">
-                    {formatDate(order.timestamps.createdAt)} · {order.items.length}{' '}
-                    {order.items.length === 1 ? 'item' : 'items'}
+                    {formatDate(order.timestamps.createdAt)} · {order.totalItems}{' '}
+                    {order.totalItems === 1 ? 'item' : 'items'}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">

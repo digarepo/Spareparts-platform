@@ -108,6 +108,10 @@ export const OrderResponseSchema = z.object({
   statusId: OrderStatusCodeSchema,
   statusLabel: z.string(),
   items: z.array(OrderItemSchema),
+  /** Total ordered units across all lines. This is not the number of lines. */
+  totalItems: z.number().int().nonnegative(),
+  /** Number of distinct authoritative order lines. */
+  lineCount: z.number().int().nonnegative(),
   totals: z.object({
     subtotalAmount: CurrencyAmountSchema,
     taxAmount: CurrencyAmountSchema,

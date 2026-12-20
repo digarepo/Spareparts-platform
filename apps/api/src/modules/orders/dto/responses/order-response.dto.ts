@@ -218,6 +218,22 @@ export class OrderResponseDto implements OrderResponseContract {
   items!: OrderItemResponseDto[];
 
   @ApiProperty({
+    description: 'Total ordered units across all lines; not the number of lines',
+    example: 3,
+    minimum: 0,
+  })
+  @IsNumber({}, { message: 'Total items must be a number' })
+  totalItems!: number;
+
+  @ApiProperty({
+    description: 'Number of distinct authoritative order lines',
+    example: 2,
+    minimum: 0,
+  })
+  @IsNumber({}, { message: 'Line count must be a number' })
+  lineCount!: number;
+
+  @ApiProperty({
     description: 'Order totals and pricing information',
     type: Object,
   })

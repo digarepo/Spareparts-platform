@@ -200,7 +200,7 @@ export class OrderService {
     });
 
     this.logger.log(`Successfully updated order status: ${orderId} to ${newStatus}`);
-    return this.mapToResponseDto(Object.assign(updatedOrder, { items: [] }));
+    return this.mapToResponseDto(updatedOrder);
   }
 
   /**
@@ -241,7 +241,7 @@ export class OrderService {
     });
 
     this.logger.log(`Successfully updated shipping info for order: ${orderId}`);
-    return this.mapToResponseDto(Object.assign(updatedOrder, { items: [] }));
+    return this.mapToResponseDto(updatedOrder);
   }
 
   /**
@@ -290,7 +290,7 @@ export class OrderService {
     });
 
     this.logger.log(`Successfully cancelled order: ${orderId}`);
-    return this.mapToResponseDto(Object.assign(cancelledOrder, { items: [] }));
+    return this.mapToResponseDto(cancelledOrder);
   }
 
   /**
@@ -606,12 +606,14 @@ export class OrderService {
   }
 
   private mapTenantOrderSummary(order: any) {
+    const authoritativeItems = order.items as { quantity: number }[];
     return {
       id: order.id,
       status: order.status,
       createdAt: order.createdAt.toISOString(),
       totalAmount: order.totalAmount,
-      totalItems: order.totalItems,
+      totalItems: authoritativeItems.reduce((sum, item) => sum + item.quantity, 0),
+      lineCount: authoritativeItems.length,
       paymentStatus:
         order.paymentCoverageProjection?.coverageStatus ??
         order.payments?.[0]?.status ??
@@ -658,6 +660,8 @@ export class OrderService {
       customerId: order.customerId,
       statusId: order.status,
       statusLabel: this.getStatusLabel(order.status),
+      totalItems: order.items.reduce((sum, item) => sum + item.quantity, 0),
+      lineCount: order.items.length,
       items: order.items.map((item: OrderItem) => ({
         id: item.id,
         orderId: item.orderId,

@@ -12,6 +12,8 @@ const order: OrderView = {
   statusId: 'pending',
   statusLabel: 'pending',
   items: [],
+  totalItems: 0,
+  lineCount: 0,
   totals: {
     subtotalAmount: '100.00',
     taxAmount: '0.00',

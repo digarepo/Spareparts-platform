@@ -122,6 +122,8 @@ describe('server cart reconciliation helpers', () => {
       customerId: 'guest:test',
       statusId: 'pending',
       statusLabel: 'pending',
+      totalItems: 1,
+      lineCount: 1,
       items: [
         {
           id: 'item-1',

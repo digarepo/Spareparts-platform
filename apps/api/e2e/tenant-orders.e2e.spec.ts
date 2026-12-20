@@ -148,12 +148,12 @@ describe('Tenant orders API boundary E2E', () => {
     });
     await db.$executeRaw`
       INSERT INTO orders (id, customer_id, tenant_id, status, currency, subtotal_amount, tax_amount, shipping_amount, total_amount, shipping_address, billing_address, total_items, created_at, updated_at) VALUES
-        (${pendingOrder}, ${customerA}, ${tenantA}, 'pending', 'ETB', '100.00', '15.00', '10.00', '125.00', ${address}::jsonb, ${address}::jsonb, 1, now(), now()),
+        (${pendingOrder}, ${customerA}, ${tenantA}, 'pending', 'ETB', '100.00', '15.00', '10.00', '125.00', ${address}::jsonb, ${address}::jsonb, 99, now(), now()),
         (${cancellingOrder}, ${customerA}, ${tenantA}, 'confirmed', 'ETB', '200.00', '30.00', '0.00', '230.00', ${address}::jsonb, ${address}::jsonb, 2, now(), now()),
         (${tenantBOrder}, ${customerB}, ${tenantB}, 'pending', 'ETB', '50.00', '7.50', '5.00', '62.50', ${address}::jsonb, ${address}::jsonb, 1, now(), now())`;
     await db.$executeRaw`
       INSERT INTO order_items (id, order_id, customer_id, tenant_id, catalog_variant_id, quantity, unit_price, total_price, product_name, variant_name, created_at) VALUES
-        (${pendingItem}, ${pendingOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '100.00', '100.00', 'Boundary Brake Kit', 'Standard', now()),
+        (${pendingItem}, ${pendingOrder}, ${customerA}, ${tenantA}, ${variantA}, 2, '50.00', '100.00', 'Boundary Brake Kit', 'Standard', now()),
         (${cancellingItem}, ${cancellingOrder}, ${customerA}, ${tenantA}, ${variantA}, 2, '100.00', '200.00', 'Boundary Brake Kit', 'Standard', now()),
         (${tenantBItem}, ${tenantBOrder}, ${customerB}, ${tenantB}, ${ulid()}, 1, '50.00', '50.00', 'Tenant B Part', 'Standard', now())`;
     await db.$executeRaw`
@@ -190,9 +190,10 @@ describe('Tenant orders API boundary E2E', () => {
       .set('authorization', `Bearer ${viewerToken}`)
       .expect(200);
 
-    expect(response.body.orders.some((order: { id: string }) => order.id === pendingOrder)).toBe(
-      true,
+    const listedPending = response.body.orders.find(
+      (order: { id: string }) => order.id === pendingOrder,
     );
+    expect(listedPending).toMatchObject({ totalItems: 2, lineCount: 1 });
     expect(response.body.orders.some((order: { id: string }) => order.id === tenantBOrder)).toBe(
       false,
     );
@@ -219,13 +220,15 @@ describe('Tenant orders API boundary E2E', () => {
       id: pendingOrder,
       status: 'pending',
       totalAmount: '125.00',
+      totalItems: 2,
+      lineCount: 1,
       paymentStatus: 'not_recorded',
       fulfillmentStatus: 'not_started',
     });
     expect(response.body.items).toHaveLength(1);
     expect(response.body.items[0]).toMatchObject({
       productName: 'Boundary Brake Kit',
-      quantity: 1,
+      quantity: 2,
     });
     expect(response.body.timeline.length).toBeGreaterThan(0);
     expect(response.body).not.toHaveProperty('customerId');
