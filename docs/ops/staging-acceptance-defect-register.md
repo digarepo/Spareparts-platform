@@ -176,13 +176,44 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 - **Notes:** recorded here for release coordination only; authoritative
   detail belongs to that branch.
 
-## SAD-008 — Search observability findings
+## SAD-008 — Search observability misrepresents the PostgreSQL provider
 
-- **Severity:** medium
-- **Status:** hypothesis/observational — requires confirmation; no confirmed
-  root cause recorded in this register yet. Placeholder for the search
-  observability findings referenced during acceptance planning; entries must
-  be backed by reproduction evidence before promotion to confirmed defects.
+- **Severity:** medium (operator-facing misinformation; no customer-visible impact)
+- **Status:** permanent correction implemented on
+  `feat/postgres-search-observability` (draft PR pending)
+- **Confirmed findings (code inspection evidence):**
+  1. System health labeled the search dependency "Search (Elasticsearch)"
+     unconditionally, even when the deployment runs the PostgreSQL provider
+     and no Elasticsearch cluster exists.
+  2. The search health probe used the auth-context-extended client for its
+     `SELECT 1`, coupling liveness to request-scoped infrastructure it does
+     not depend on.
+  3. Catalog and fitment writes enqueued search projection events in
+     PostgreSQL mode even though no consumer exists; drained rows were
+     marked complete through adapter no-ops, misrepresenting projection
+     work that never happened.
+  4. The projection sync scheduler and drain path had no provider guard, so
+     existing queue rows could be silently discarded in PostgreSQL mode.
+  5. Governed reindex and index drop endpoints accepted mutations in
+     PostgreSQL mode and recorded audit entries implying physical index
+     lifecycle work that never occurred; the admin UI exposed the same
+     controls.
+- **Permanent correction:** provider-aware health labels and warnings; a
+  bounded connectivity probe limited to `SELECT 1` on the raw connectivity
+  client; projection enqueue skipped under the PostgreSQL provider;
+  scheduler disabled and drain refused in PostgreSQL mode with existing
+  queue rows preserved for a separately reviewed reconciliation procedure;
+  reindex and drop rejected server-side with explanatory conflicts and
+  hidden in the admin UI; Elasticsearch activation documented as requiring
+  the governed full reindex with concurrent-write capture semantics.
+- **Regression coverage:** `e2e/search-postgres.e2e.spec.ts` observability
+  posture tests (provider reporting, lifecycle rejection, synonym
+  preservation, enqueue provider behavior, bounded probe, health wiring)
+  plus unit coverage for the sync service provider guard, scheduler
+  disablement, reindex queue supersession window, and provider-aware health
+  labels.
+- **Deployment impact:** api and platform-admin images; no database
+  migrations or RLS changes.
 
 ## SAD-009 — Stock hint diverges from operational inventory truth
 
