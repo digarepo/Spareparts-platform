@@ -42,7 +42,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npx nx run @spareparts/api:serve',
+      command: 'npx nx run @spareparts/api:dev',
       port: API_PORT,
       reuseExistingServer: true,
       timeout: 120_000,
