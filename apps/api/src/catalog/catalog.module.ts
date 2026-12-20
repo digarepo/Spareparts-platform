@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CatalogController } from '../http/controllers/catalog.controller';
+import { CatalogReferenceAdminController } from './catalog-reference-admin.controller';
+import { CatalogReferenceService } from './catalog-reference.service';
 import { CatalogService } from './catalog.service';
 import { CatalogRepository } from './catalog.repository';
 import { CatalogReadGuard } from './catalog-read.guard';
@@ -17,8 +19,8 @@ import { TenantCatalogModule } from '../modules/tenant-catalog/tenant-catalog.mo
  */
 @Module({
   imports: [PrismaModule, AuthModule, TenantCatalogModule],
-  controllers: [CatalogController],
-  providers: [CatalogService, CatalogRepository, CatalogReadGuard],
+  controllers: [CatalogController, CatalogReferenceAdminController],
+  providers: [CatalogService, CatalogRepository, CatalogReadGuard, CatalogReferenceService],
   exports: [CatalogService],
 })
 export class CatalogModule {}
