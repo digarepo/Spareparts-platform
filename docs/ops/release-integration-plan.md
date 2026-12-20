@@ -35,6 +35,7 @@ Prepared against `dev` at `269ca023` and the branch heads as of 2026-12-21.
 | #143 | fix/order-total-items | api order response semantics; independent of this engagement's files. |
 | #131 | feat/dep157-ci-disabled-verification | docs only. |
 | #126, #125, #127 | dev, dependabot | outside this plan. |
+| (no PR) | fix/staging-acceptance-order-lifecycle | LOCAL unpushed branch carrying migration 20261220220000 plus order-lifecycle acceptance work; must enter this plan before the consolidated release — see the drift caveat in section 3.2. |
 
 ## 2. Merge compatibility evidence
 
@@ -97,14 +98,21 @@ Migrations in timestamp order:
 20261220180000_inventory_opening_reason_code        (#140)
 ```
 
-**Drift caveat:** dev already carries `20261220220000_inventory_allocation_consumed_at`,
-whose timestamp sorts AFTER the pending WS3 migration. `prisma migrate deploy`
-applies pending migrations regardless of timestamp ordering relative to
-already-applied ones, so upgrades are safe — but fresh installs will apply
-`20261220180000` BEFORE `20261220220000` while upgraded environments apply
-them in the opposite order. Both paths must be verified (section 4 and 5)
-because migration-order-dependent bugs are exactly the class that survives
-single-path verification.
+**Drift caveat — parallel local branch discovered:** dev itself carries no
+migration after `20261209130000`. However, a local unpushed branch
+`fix/staging-acceptance-order-lifecycle` contains
+`20261220220000_inventory_allocation_consumed_at`, whose timestamp sorts
+AFTER the pending WS3 migration `20261220180000`. That branch is not yet a
+PR and is outside this plan's inventory, but it is on a collision course:
+whichever of the two migrations lands second creates a timestamp inversion
+where fresh installs and upgraded environments apply the pair in opposite
+orders. `prisma migrate deploy` tolerates this (pending migrations apply
+regardless of relative timestamps), but migration-order-dependent bugs are
+exactly the class that survives single-path verification — if both branches
+are released, both orderings must be verified before the consolidated
+release, and the consolidation merge should confirm the two migrations do
+not interact (one adds a check-constraint value, the other an allocation
+column, so interaction is unlikely but must be evidenced, not assumed).
 
 ### 3.3 Ops provisioning ordering
 
