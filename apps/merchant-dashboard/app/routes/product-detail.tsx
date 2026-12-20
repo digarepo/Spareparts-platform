@@ -570,12 +570,26 @@ export default function ProductDetailRoute() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {taxonomyQuery.isPending ? (
+                      <p className="text-xs text-muted-foreground">Loading categories…</p>
+                    ) : null}
                     {taxonomyQuery.isError ? (
                       <p className="text-xs text-destructive" role="alert">
-                        Categories could not be loaded.
+                        Categories could not be loaded. Check your connection and try again.
                       </p>
                     ) : null}
-                    {!taxonomyQuery.isError && availableTaxonomies.length === 0 ? (
+                    {!taxonomyQuery.isPending &&
+                    !taxonomyQuery.isError &&
+                    taxonomies.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        No categories exist yet. The platform has not established shared categories,
+                        so classification is unavailable for every product right now.
+                      </p>
+                    ) : null}
+                    {!taxonomyQuery.isPending &&
+                    !taxonomyQuery.isError &&
+                    taxonomies.length > 0 &&
+                    availableTaxonomies.length === 0 ? (
                       <p className="text-xs text-muted-foreground">
                         Every visible category is already assigned.
                       </p>
