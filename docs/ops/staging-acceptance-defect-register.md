@@ -221,8 +221,9 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 ## SAD-010 — Platform reference data management absent (vehicles and categories)
 
 - **Severity:** high (staging acceptance blocked for fitment and classification)
-- **Status:** confirmed defect; remediation planned under the platform
-  reference management workstream
+- **Status:** permanent correction implemented on
+  `feat/platform-reference-management` (draft PR open); reference-data
+  provisioning itself requires separate approval per the acquisition strategy
 - **Reproduction evidence:** merchant vehicle fitment declaration returned
   "No shared vehicle definition matches"; product classification showed
   "This product is not classified" with no assignable categories; the platform
@@ -244,7 +245,8 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 ## SAD-011 — Merchant classification empty state misrepresents system state
 
 - **Severity:** low (honesty/UX correctness)
-- **Status:** confirmed defect; remediation planned with SAD-010
+- **Status:** permanent correction implemented on
+  `feat/platform-reference-management` alongside SAD-010
 - **Reproduction evidence:** with zero categories existing in the system, the
   merchant classification surface renders "Every visible category is already
   assigned", implying completed work rather than absent reference data.
