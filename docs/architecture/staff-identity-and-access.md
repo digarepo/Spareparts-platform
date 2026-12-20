@@ -162,6 +162,77 @@ Delivered extensions since the base rollout:
 - **Mandatory MFA for action-capable accounts** — `/auth/validate` returns `mustEnrollMfa` when the account holds any `act:*` permission without an enabled enrollment; the guarded shell blocks all routes behind the enrollment screen until `Done` re-validates. Read-only accounts are exempt.
 - **Invitation-link onboarding** — invites no longer issue temporary passwords. `inviteStaff` creates a `staff_invitation_tokens` row (SHA-256 hash of a 256-bit bearer token, 7-day expiry, single use) and returns the raw token once; the administrator relays the acceptance link (`/invite/accept?token=...`). `POST /auth/invite/accept` is a bounded pre-auth endpoint that resolves the hash, creates the invitee's chosen credential (`mustChange=false`), consumes the token, and records an `invite_accept` auth event. Expired, used, or unknown tokens fail closed. Acceptance links are delivered via `MailService` (`apps/api/src/mail`): a provider-agnostic `send()` boundary recording every attempt in `notification_events`; `MAIL_PROVIDER=resend` selects the Resend HTTP provider, any other value falls back to a log provider so local dev needs no secrets. SES plugs in later as another `MailProvider` implementation.
 
+## 7a. Administrative recovery actor-target authorization matrix
+
+The three staff-assist endpoints (`/admin/staff/:id/sessions/revoke`,
+`/password/reset`, `/mfa/reset`) are credential- and access-affecting
+recovery operations. Authorization is two-dimensional: the actor needs the
+base capability (`act:staff` or `act:support-tools`, enforced durably), and
+the specific actor-target combination must be permitted by this matrix.
+Evaluation uses effective permissions across every assigned role on both
+sides — never role names, never token claims — so multi-role accounts are
+classified by their highest effective privilege. Every combination not
+explicitly allowed is denied.
+
+Actor classes:
+
+- **Governor** — effective permissions include `act:staff`
+  (`platform_admin`, `platform_security_admin`).
+- **Support** — effective permissions include `act:support-tools` but not
+  `act:staff` (`platform_support` in the canonical taxonomy).
+
+| Target                                                            | Governor | Support |
+| ----------------------------------------------------------------- | -------- | ------- |
+| Holds `act:staff` through any role combination                    | allow*   | deny    |
+| Holds `act:support-tools` (without `act:staff`) — a peer          | allow*   | deny    |
+| Ordinary staff (neither capability, any view/act mix below them)  | allow*   | allow   |
+| Self                                                              | deny     | deny    |
+| Last active platform administrator                                | deny     | deny    |
+
+\* subject to the self and last-admin rows.
+
+Rationale and boundaries:
+
+- **Why ordinary staff are the legitimate support population.** Any
+  credential or MFA reset of an account yields that account's full privilege
+  set to whoever controls the recovery. Permitting support to reset
+  governance-capable accounts (administrators, security administrators, or
+  fellow support holders) is a privilege-escalation path: the resetter
+  obtains access-governance power they were never granted. Ordinary staff —
+  `platform_operations`, `platform_auditor`, and deployment-specific
+  read-only roles — hold no access-governance capability, so assisting them
+  cannot escalate the actor into staff governance. The residual privilege
+  difference (for example `act:audit` or `act:tenants` on the target) is
+  accepted as the documented purpose of the help desk and is mitigated by
+  step-up authentication, mandatory reasons, durable audit, and mandatory
+  MFA re-enrollment after reset.
+- **Self-targeting is denied for every actor**, including governors.
+  Self-service password change and MFA management live in the dedicated
+  authenticated account flows (`/auth/password/change`,
+  `/admin/profile/mfa/*`), which impose their own proof-of-possession
+  requirements; the administrative tools must not bypass them.
+- **The last active platform administrator can never be targeted** by any
+  actor through the assist endpoints, suspension, or removal of the
+  `platform_admin` role. Losing that account means total platform lockout.
+  Recovery of that account is the documented break-glass procedure, not an
+  administrative action. The protection is absolute — it does not depend on
+  the actor's intent or seniority.
+- **Step-up authentication**: password reset and MFA reset require the
+  actor's own current password (`stepUpPassword`), verified server-side at
+  request time. Reauthentication happens at the moment of the operation,
+  which satisfies recency by construction rather than trusting login age.
+  Session revocation is non-credential and self-recoverable by re-login, so
+  it requires the base capability and a reason but no step-up. The MFA
+  reset additionally keeps its typed email confirmation. Step-up secrets
+  are never persisted, logged, or written to audit records.
+- **Denial records**: every matrix or step-up rejection writes a
+  `<action>_denied` row to `staff_governance_events` (target, actor, cause,
+  operator reason, correlation id) before the request fails. Records never
+  contain passwords, tokens, or hashes.
+- **No mutation on rejection**: authorization runs before the mutation
+  transaction begins, so a rejected request creates no credential, MFA,
+  session, or account-state change of any kind — only the denial record.
+
 ## Deferred work (recorded, not scheduled)
 
 - **Trusted-device MFA deferral** — skip the TOTP challenge on a previously

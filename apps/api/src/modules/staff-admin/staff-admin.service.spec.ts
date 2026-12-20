@@ -220,7 +220,15 @@ function detailService() {
     createdAt: new Date('2026-11-30T10:20:31.000Z'),
   });
   const modelDelegates = {
-    account: { findFirst: findFirstAccount, update: updateAccount, create: createAccount },
+    account: {
+      findFirst: findFirstAccount,
+      update: updateAccount,
+      create: createAccount,
+      // More than one active administrator: the lockout protection never
+      // engages in these governance-path unit tests.
+      count: vi.fn().mockResolvedValue(2),
+      findMany: vi.fn().mockResolvedValue([{ id: 'admin-one' }, { id: 'admin-two' }]),
+    },
     session: { updateMany: updateManySessions },
     identity: { findUnique: findUniqueIdentity, create: createIdentity },
     passwordCredential: { create: createPasswordCredential },

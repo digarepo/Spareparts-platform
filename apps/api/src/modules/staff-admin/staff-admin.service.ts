@@ -391,6 +391,25 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffRoleUpdateRequestSchema.parse(input);
     await this.requireStaffActionPermission(auth.accountId);
+    if (request.action === 'remove' && request.roleCode === 'platform_admin') {
+      const target = await this.prisma.db.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true, accountStatusCode: true },
+      });
+      if (target && (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode))) {
+        await this.recordAssistDenial({
+          targetAccountId: target.id,
+          actorAccountId: auth.accountId,
+          action: 'revoke_staff_role',
+          cause: 'target is the last active platform administrator',
+          operatorReason: request.reason,
+          correlationId: requestContext.correlationId,
+        });
+        throw new ForbiddenException(
+          'The last active platform administrator cannot lose the admin role; use the documented break-glass procedure',
+        );
+      }
+    }
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
@@ -499,6 +518,28 @@ export class StaffAdminService {
     if (request.status === 'suspended' && safeStaffId === auth.accountId) {
       throw new ConflictException('Staff accounts cannot suspend their own account');
     }
+    if (request.status === 'suspended') {
+      const target = await this.prisma.db.account.findFirst({
+        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+        select: { id: true, accountStatusCode: true },
+      });
+      if (
+        target &&
+        (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode))
+      ) {
+        await this.recordAssistDenial({
+          targetAccountId: target.id,
+          actorAccountId: auth.accountId,
+          action: 'suspend_staff_account',
+          cause: 'target is the last active platform administrator',
+          operatorReason: request.reason,
+          correlationId: requestContext.correlationId,
+        });
+        throw new ForbiddenException(
+          'The last active platform administrator cannot be suspended; use the documented break-glass procedure',
+        );
+      }
+    }
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
@@ -592,6 +633,14 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffSessionsRevokeRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
+    await this.assertAssistTargetAuthorized({
+      actorAccountId: auth.accountId,
+      targetAccountId: safeStaffId,
+      action: 'revoke_staff_sessions',
+      reason: request.reason,
+      correlationId: requestContext.correlationId,
+      requireStepUp: false,
+    });
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
@@ -800,6 +849,15 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffPasswordResetRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
+    await this.assertAssistTargetAuthorized({
+      actorAccountId: auth.accountId,
+      targetAccountId: safeStaffId,
+      action: 'reset_staff_password',
+      reason: request.reason,
+      correlationId: requestContext.correlationId,
+      requireStepUp: true,
+      stepUpPassword: request.stepUpPassword,
+    });
 
     const temporaryPassword = randomBytes(18).toString('base64url');
     const credential = await this.passwordService.hashPassword(temporaryPassword);
@@ -893,6 +951,15 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffMfaResetRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
+    await this.assertAssistTargetAuthorized({
+      actorAccountId: auth.accountId,
+      targetAccountId: safeStaffId,
+      action: 'reset_staff_mfa',
+      reason: request.reason,
+      correlationId: requestContext.correlationId,
+      requireStepUp: true,
+      stepUpPassword: request.stepUpPassword,
+    });
 
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
@@ -1023,5 +1090,195 @@ export class StaffAdminService {
     if (!grant) {
       throw new ForbiddenException('The act:staff or act:support-tools permission is required');
     }
+  }
+
+  /**
+   * Enforces the actor-target authorization matrix for one administrative
+   * recovery action before any mutation begins.
+   *
+   * @remarks
+   * The matrix (docs/architecture/staff-identity-and-access.md) is evaluated
+   * on durable effective permissions across every assigned role, never on
+   * role names or token claims:
+   *
+   *   - Self-targeting is denied for every actor. Self-service password and
+   *     MFA management happens through the dedicated authenticated account
+   *     flows, which impose their own proof-of-possession requirements.
+   *   - The last active platform administrator can never be targeted by any
+   *     actor; administrative lockout recovery is the documented break-glass
+   *     procedure, not an administrative action.
+   *   - A support actor (`act:support-tools` without `act:staff`) can never
+   *     target an account whose effective permissions include `act:staff` or
+   *     `act:support-tools` through any combination of roles — that means
+   *     platform administrators, security administrators, peers, and any
+   *     multi-role account reaching either capability. Ordinary staff
+     *   accounts holding neither capability are the only legitimate support
+   *     target population. Every other combination is default-denied.
+   *   - Credential-affecting actions additionally require step-up
+   *     authentication with the actor's own current password. The secret is
+   *     verified in memory and never persisted, logged, or audited.
+   *
+   * Every rejection is recorded as a `<action>_denied` staff governance
+   * event before the exception is thrown, so rejected attempts leave a
+   * durable security record without any credential material. Authorization
+   * runs before the mutation transaction precisely so the denial record is
+   * not rolled back with it.
+   *
+   * @param params - Actor, target, action, step-up, and audit context.
+   */
+  private async assertAssistTargetAuthorized(params: {
+    actorAccountId: string;
+    targetAccountId: string;
+    action: 'revoke_staff_sessions' | 'reset_staff_password' | 'reset_staff_mfa';
+    reason: string;
+    correlationId: string;
+    requireStepUp: boolean;
+    stepUpPassword?: string;
+  }): Promise<void> {
+    const target = await this.prisma.db.account.findFirst({
+      where: { id: params.targetAccountId, scopeCode: 'platform', tenantId: null },
+      select: { id: true, identityId: true, accountStatusCode: true },
+    });
+    if (!target) throw new NotFoundException('Staff account not found');
+
+    const deny = async (cause: string): Promise<never> => {
+      await this.recordAssistDenial({
+        targetAccountId: target.id,
+        actorAccountId: params.actorAccountId,
+        action: params.action,
+        cause,
+        operatorReason: params.reason,
+        correlationId: params.correlationId,
+      });
+      throw new ForbiddenException(
+        'This administrative recovery action is not permitted for the target account',
+      );
+    };
+
+    if (target.id === params.actorAccountId) {
+      await deny('self-targeting through administrative support tools');
+    }
+
+    if (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode)) {
+      await deny('target is the last active platform administrator');
+    }
+
+    const actorAuthorization = await this.authService.getAuthorizationContext(
+      params.actorAccountId,
+    );
+    const actorIsGovernor = actorAuthorization.permissions.includes('act:staff');
+    if (!actorIsGovernor) {
+      const targetAuthorization = await this.authService.getAuthorizationContext(target.id);
+      const targetIsPrivileged = targetAuthorization.permissions.some(
+        (permission) => permission === 'act:staff' || permission === 'act:support-tools',
+      );
+      if (targetIsPrivileged) {
+        await deny('support actors cannot target privileged staff accounts');
+      }
+    }
+
+    if (params.requireStepUp) {
+      const stepUpOk =
+        typeof params.stepUpPassword === 'string' &&
+        params.stepUpPassword.length > 0 &&
+        (await this.verifyStepUpPassword(params.actorAccountId, params.stepUpPassword));
+      if (!stepUpOk) {
+        await deny('step-up authentication failed');
+      }
+    }
+  }
+
+  /**
+   * Verifies the actor's own current password for step-up authentication.
+   *
+   * @param accountId - Acting platform account identifier.
+   * @param password - Candidate current password supplied with the request.
+   * @returns True only when the account holds a credential and it matches.
+   */
+  private async verifyStepUpPassword(accountId: string, password: string): Promise<boolean> {
+    const account = await this.prisma.db.account.findUnique({
+      where: { id: accountId },
+      select: { identity: { select: { passwordCredentials: { select: { passwordHash: true } } } } },
+    });
+    const hash = account?.identity?.passwordCredentials[0]?.passwordHash;
+    if (!hash) return false;
+    return await this.passwordService.verifyPassword(password, hash).catch(() => false);
+  }
+
+  /**
+   * Determines whether the target is the single remaining active platform
+   * administrator — the lockout-critical account no administrative action
+   * may disable, reset, or strip of the admin role.
+   *
+   * @param targetAccountId - Target platform account identifier.
+   * @param targetStatus - Target account lifecycle status.
+   * @returns True when the target is the last active platform administrator.
+   */
+  private async isLastActivePlatformAdmin(
+    targetAccountId: string,
+    targetStatus: string,
+  ): Promise<boolean> {
+    if (targetStatus !== 'active') return false;
+    const targetAssignment = await this.prisma.db.accountRole.findFirst({
+      where: { accountId: targetAccountId, roleCode: 'platform_admin' },
+      select: { id: true },
+    });
+    if (!targetAssignment) return false;
+    // count/aggregate operations are exempt from RLS session variables in
+    // the auth-context extension (shouldSetRlsContext), so under FORCE RLS a
+    // count would see zero rows and misidentify every administrator as the
+    // last one. A primary-key projection through findMany evaluates under
+    // the correct actor context; the active-administrator population is
+    // small by design.
+    const activeAdmins = await this.prisma.db.account.findMany({
+      where: {
+        scopeCode: 'platform',
+        accountStatusCode: 'active',
+        accountRoles: { some: { roleCode: 'platform_admin' } },
+      },
+      select: { id: true },
+    });
+    return activeAdmins.length <= 1;
+  }
+
+  /**
+   * Records one rejected administrative recovery attempt as a durable staff
+   * governance security record.
+   *
+   * @remarks
+   * The record carries the target, actor, denial cause, operator reason, and
+   * correlation reference. It never carries passwords, tokens, hashes, or
+   * any other secret material. Insertion failure is fail-closed: the caller
+   * sees an error and no mutation of any kind has begun.
+   *
+   * @param params - Denial record context.
+   */
+  private async recordAssistDenial(params: {
+    targetAccountId: string;
+    actorAccountId: string;
+    action:
+      | 'revoke_staff_sessions'
+      | 'reset_staff_password'
+      | 'reset_staff_mfa'
+      | 'suspend_staff_account'
+      | 'revoke_staff_role';
+    cause: string;
+    operatorReason: string;
+    correlationId: string;
+  }): Promise<void> {
+    const reason = `denied: ${params.cause}; operator reason: ${params.operatorReason}`.slice(
+      0,
+      500,
+    );
+    await this.prisma.db.staffGovernanceEvent.create({
+      data: {
+        id: generateULID(),
+        accountId: params.targetAccountId,
+        actorAccountId: params.actorAccountId,
+        action: `${params.action}_denied`,
+        reason,
+        correlationId: params.correlationId,
+      },
+    });
   }
 }
