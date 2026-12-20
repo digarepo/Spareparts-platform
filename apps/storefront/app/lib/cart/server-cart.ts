@@ -10,7 +10,13 @@ import {
   type SyncCartResponse,
   type ValidationLine,
 } from '../contracts/cart.views';
-import { OrderViewSchema, type AddressView, type OrderView } from '../contracts/checkout.views';
+import {
+  CheckoutQuoteResponseSchema,
+  OrderViewSchema,
+  type AddressView,
+  type CheckoutQuoteResponse,
+  type OrderView,
+} from '../contracts/checkout.views';
 import { z } from 'zod';
 import type { CartLine, StaleLineDiff } from './cart-model';
 
@@ -137,6 +143,12 @@ export async function syncLinesToServer(lines: CartLine[]): Promise<SyncCartResp
 export async function fetchServerCart(): Promise<ServerCartView> {
   const headers = await sessionHeaders();
   return api.get('/carts', { headers }, ServerCartViewSchema);
+}
+
+/** Server-computed checkout quote — exactly what order conversion will charge. */
+export async function fetchCheckoutQuote(): Promise<CheckoutQuoteResponse> {
+  const headers = await sessionHeaders();
+  return api.get('/checkout/quote', { headers }, CheckoutQuoteResponseSchema);
 }
 
 /** Validates the server cart against current catalog truth (never mutates). */

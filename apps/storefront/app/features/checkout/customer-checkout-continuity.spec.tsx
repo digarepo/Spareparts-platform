@@ -81,6 +81,28 @@ vi.mock('../../lib/cart', () => ({
     hasDiffs: false,
     serverReady: true,
   }),
+  fetchCheckoutQuote: vi.fn().mockResolvedValue({
+    carts: [
+      {
+        cartId: 'cart-1',
+        tenantId: 'tenant-1',
+        tenantName: 'Seller',
+        itemCount: 1,
+        currency: 'ETB',
+        subtotalAmount: '750.00',
+        taxAmount: '97.83',
+        shippingAmount: '50.00',
+        totalAmount: '800.00',
+      },
+    ],
+    totals: {
+      itemCount: 1,
+      currency: 'ETB',
+      subtotalAmount: '750.00',
+      shippingAmount: '50.00',
+      totalAmount: '800.00',
+    },
+  }),
   validateServerCart: vi.fn().mockResolvedValue({ checkoutReady: true }),
 }));
 
