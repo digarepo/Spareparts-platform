@@ -995,6 +995,7 @@ model InventoryAllocation {
   purpose     String
   referenceId String    @map("reference_id")
   reversedAt  DateTime? @map("reversed_at")
+  consumedAt  DateTime? @map("consumed_at")
   createdAt   DateTime  @default(now()) @map("created_at")
 
   inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)

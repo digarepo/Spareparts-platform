@@ -406,21 +406,13 @@ export class OrderService {
    * @returns boolean Whether prices include VAT
    * @private
    */
-  private determineVatContext(cart: Cart, validatedItems: ValidatedItem[]): boolean {
-    // Ethiopia business rule: Determine based on customer type and pricing patterns
-    // B2C customers typically see VAT-inclusive prices, B2B see VAT-exclusive
-    const customerId = cart.customerId;
-
-    // Check if customer ID indicates B2B (contains 'business' or 'company' patterns)
-    if (
-      customerId.includes('business') ||
-      customerId.includes('company') ||
-      customerId.includes('corp')
-    ) {
-      return false; // B2B - VAT exclusive
-    }
-
-    // Default to VAT inclusive for B2C customers
+  private determineVatContext(_cart: Cart, _validatedItems: ValidatedItem[]): boolean {
+    // Platform posture: customer-facing catalog prices are VAT-inclusive.
+    // There is no business-registration signal anywhere in checkout or
+    // customer identity, so an inclusive/exclusive split cannot be derived
+    // honestly; the previous identifier substring heuristic was pseudo-random
+    // (ULIDs can accidentally contain the probed substrings). Until a real
+    // B2B pricing authority exists, every order is priced VAT-inclusive.
     return true;
   }
 
@@ -486,8 +478,14 @@ export class OrderService {
   async getTenantOrder(orderId: string, tenantId: string): Promise<TenantOrderDetailResponse> {
     const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
     if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
+    const metadata = (order.metadata as Record<string, unknown> | null) ?? {};
     return TenantOrderDetailResponseSchema.parse({
       ...this.mapTenantOrderSummary(order),
+      currency: order.currency ?? 'ETB',
+      subtotalAmount: order.subtotalAmount,
+      taxAmount: order.taxAmount,
+      shippingAmount: order.shippingAmount,
+      vatIncluded: metadata['vatIncluded'] !== false,
       items: order.items.map((item: any) => ({
         id: item.id,
         catalogVariantId: item.catalogVariantId,

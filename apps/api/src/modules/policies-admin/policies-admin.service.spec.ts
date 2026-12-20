@@ -162,7 +162,7 @@ describe('PoliciesAdminService', () => {
     const { service, getAuthorizationContext } = fixture();
     const { policies } = await service.listPolicies(platform);
     expect(getAuthorizationContext).toHaveBeenCalledWith(platform.accountId);
-    expect(policies).toHaveLength(4);
+    expect(policies).toHaveLength(5);
     expect(policies.every((p) => !p.editable && p.changeManagement === 'deployment')).toBe(true);
     expect(policies.find((p) => p.id === 'cart-lifetime')?.settings[0]?.value).toBe(
       CART_LIFETIME_DAYS,
