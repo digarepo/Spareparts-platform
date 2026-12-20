@@ -176,6 +176,23 @@ jobs:
             storefront)
               docker run --rm --entrypoint node "$IMAGE:$SHA" -e \
                 "console.log('storefront node runtime: ' + process.arch)"
+              # Static-asset contract: SSR returning 200 for "/" does not
+              # prove asset serving — a wrong runtime working directory makes
+              # every asset fall through to the SSR HTML fallback. Start the
+              # container and dynamically verify referenced same-origin
+              # assets return real responses with non-HTML MIME types.
+              docker run -d --name sf-contract -p 127.0.0.1:3301:3001 \
+                "$IMAGE:$SHA"
+              status=000
+              for attempt in $(seq 1 30); do
+                status=$(curl -sS -o /dev/null -w '%{http_code}' \
+                  http://127.0.0.1:3301/ || true)
+                if [ "$status" = '200' ]; then break; fi
+                sleep 2
+              done
+              test "$status" = '200'
+              node tooling/verify-storefront-assets.mjs http://127.0.0.1:3301
+              docker rm -f sf-contract >/dev/null 2>&1 || true
               ;;
             merchant-dashboard|platform-admin)
               docker run --rm --entrypoint nginx "$IMAGE:$SHA" -t
@@ -337,6 +354,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
       - name: log in to ghcr.io
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
@@ -513,6 +535,33 @@ jobs:
           check_http storefront http://127.0.0.1:3101/
           check_http merchant_dashboard http://127.0.0.1:3102/
           check_http platform_admin http://127.0.0.1:3103/
+
+      - name: verify storefront client assets end to end
+        run: |
+          set -euo pipefail
+          # A bare HTTP-200 check on "/" cannot detect broken static serving:
+          # SSR still renders while every asset falls through to the index
+          # document. Discover the referenced same-origin assets dynamically
+          # and require real 200 responses with non-HTML MIME types.
+          node tooling/verify-storefront-assets.mjs http://127.0.0.1:3101 \
+            | tee release-runtime-evidence/storefront-assets.txt
+
+      - name: verify storefront in a real browser
+        run: |
+          set -euo pipefail
+          # Playwright runs inside its official pinned image (browsers are
+          # preinstalled there) against the release storefront container on
+          # the shared docker network. Verifies computed styling, hydration
+          # via client-side navigation, and fails on same-origin asset
+          # failures or critical JavaScript errors.
+          docker run --rm --network release-verify \
+            -v "$PWD/tooling:/tooling:ro" \
+            --entrypoint bash mcr.microsoft.com/playwright:v1.57.0-noble -c \
+            'mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null 2>&1 \
+              && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-audit --no-fund playwright@1.57.0 >/dev/null 2>&1 \
+              && cp /tooling/verify-storefront-browser.mjs /tmp/pw/ \
+              && node /tmp/pw/verify-storefront-browser.mjs http://release-verify-storefront:3001' \
+            | tee release-runtime-evidence/storefront-browser.txt
 
       - name: inspect runtime logs for authorization and search failures
         if: always()
