@@ -391,28 +391,10 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffRoleUpdateRequestSchema.parse(input);
     await this.requireStaffActionPermission(auth.accountId);
-    if (request.action === 'remove' && request.roleCode === 'platform_admin') {
-      const target = await this.prisma.db.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true, accountStatusCode: true },
-      });
-      if (target && (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode))) {
-        await this.recordAssistDenial({
-          targetAccountId: target.id,
-          actorAccountId: auth.accountId,
-          action: 'revoke_staff_role',
-          cause: 'target is the last active platform administrator',
-          operatorReason: request.reason,
-          correlationId: requestContext.correlationId,
-        });
-        throw new ForbiddenException(
-          'The last active platform administrator cannot lose the admin role; use the documented break-glass procedure',
-        );
-      }
-    }
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
+      await this.lockStaffGovernance(tx);
       const account = await tx.account.findFirst({
         where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
         select: { id: true },
@@ -424,6 +406,14 @@ export class StaffAdminService {
         select: { code: true },
       });
       if (!role) throw new NotFoundException('Platform role not found');
+
+      const denialCause = await this.evaluateRoleAssignmentInTx(tx, {
+        actorAccountId: auth.accountId,
+        targetAccountId: safeStaffId,
+        roleCode: request.roleCode,
+        direction: request.action,
+      });
+      if (denialCause) return { denied: denialCause, ok: null } as const;
 
       const existing = await tx.accountRole.findUnique({
         where: {
@@ -479,22 +469,37 @@ export class StaffAdminService {
         },
       });
 
-      return AdminStaffRoleUpdateResponseSchema.parse({
-        roles: roles.map((assignment) => ({
-          role: { code: assignment.role.code, name: assignment.role.name },
-          assignedAt: assignment.assignedAt.toISOString(),
-          assignedBy: assignment.assignedBy,
-          reason: assignment.reason,
-        })),
-        audit: {
-          id: event.id,
-          action: event.action,
-          roleCode: request.roleCode,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
+      return {
+        denied: null,
+        ok: AdminStaffRoleUpdateResponseSchema.parse({
+          roles: roles.map((assignment) => ({
+            role: { code: assignment.role.code, name: assignment.role.name },
+            assignedAt: assignment.assignedAt.toISOString(),
+            assignedBy: assignment.assignedBy,
+            reason: assignment.reason,
+          })),
+          audit: {
+            id: event.id,
+            action: event.action,
+            roleCode: request.roleCode,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        }),
+      } as const;
     });
+
+    if (outcome.denied !== null) {
+      return await this.rejectAssistDenial({
+        targetAccountId: safeStaffId,
+        actorAccountId: auth.accountId,
+        action: request.action === 'add' ? 'assign_staff_role' : 'revoke_staff_role',
+        cause: outcome.denied,
+        operatorReason: request.reason,
+        correlationId: requestContext.correlationId,
+      });
+    }
+    return outcome.ok;
   }
 
   /**
@@ -518,31 +523,9 @@ export class StaffAdminService {
     if (request.status === 'suspended' && safeStaffId === auth.accountId) {
       throw new ConflictException('Staff accounts cannot suspend their own account');
     }
-    if (request.status === 'suspended') {
-      const target = await this.prisma.db.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true, accountStatusCode: true },
-      });
-      if (
-        target &&
-        (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode))
-      ) {
-        await this.recordAssistDenial({
-          targetAccountId: target.id,
-          actorAccountId: auth.accountId,
-          action: 'suspend_staff_account',
-          cause: 'target is the last active platform administrator',
-          operatorReason: request.reason,
-          correlationId: requestContext.correlationId,
-        });
-        throw new ForbiddenException(
-          'The last active platform administrator cannot be suspended; use the documented break-glass procedure',
-        );
-      }
-    }
-
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
+      await this.lockStaffGovernance(tx);
       const account = await tx.account.findFirst({
         where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
         select: {
@@ -558,6 +541,12 @@ export class StaffAdminService {
       if (!account) throw new NotFoundException('Staff account not found');
       if (account.accountStatusCode === request.status) {
         throw new ConflictException(`Staff account is already ${request.status}`);
+      }
+      if (
+        request.status === 'suspended' &&
+        (await this.isLastActivePlatformAdminInTx(tx, account.id, account.accountStatusCode))
+      ) {
+        return { denied: 'target is the last active platform administrator', ok: null } as const;
       }
 
       const updated = await tx.account.update({
@@ -593,26 +582,41 @@ export class StaffAdminService {
         _max: { timestamp: true },
       });
 
-      return AdminStaffStatusUpdateResponseSchema.parse({
-        staff: {
-          id: account.id,
-          email: account.identity.email,
-          displayName: joinStaffName(account.staffProfile),
-          roles: roles
-            .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
-            .sort((left, right) => left.name.localeCompare(right.name)),
-          status: updated.accountStatusCode,
-          createdAt: account.createdAt.toISOString(),
-          lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
-        },
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
+      return {
+        denied: null,
+        ok: AdminStaffStatusUpdateResponseSchema.parse({
+          staff: {
+            id: account.id,
+            email: account.identity.email,
+            displayName: joinStaffName(account.staffProfile),
+            roles: roles
+              .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
+              .sort((left, right) => left.name.localeCompare(right.name)),
+            status: updated.accountStatusCode,
+            createdAt: account.createdAt.toISOString(),
+            lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
+          },
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        }),
+      } as const;
     });
+
+    if (outcome.denied !== null) {
+      return await this.rejectAssistDenial({
+        targetAccountId: safeStaffId,
+        actorAccountId: auth.accountId,
+        action: 'suspend_staff_account',
+        cause: outcome.denied,
+        operatorReason: request.reason,
+        correlationId: requestContext.correlationId,
+      });
+    }
+    return outcome.ok;
   }
 
   /**
@@ -633,22 +637,16 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffSessionsRevokeRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
-    await this.assertAssistTargetAuthorized({
-      actorAccountId: auth.accountId,
-      targetAccountId: safeStaffId,
-      action: 'revoke_staff_sessions',
-      reason: request.reason,
-      correlationId: requestContext.correlationId,
-      requireStepUp: false,
-    });
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
-      const account = await tx.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true },
+      await this.lockStaffGovernance(tx);
+      const denialCause = await this.evaluateAssistTargetInTx(tx, {
+        actorAccountId: auth.accountId,
+        targetAccountId: safeStaffId,
+        action: 'revoke_staff_sessions',
       });
-      if (!account) throw new NotFoundException('Staff account not found');
+      if (denialCause) return { denied: denialCause, ok: null } as const;
 
       const revoked = await tx.session.updateMany({
         where: {
@@ -671,16 +669,31 @@ export class StaffAdminService {
         select: { id: true, action: true, createdAt: true },
       });
 
-      return AdminStaffSessionsRevokeResponseSchema.parse({
-        revokedSessionCount: revoked.count,
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
+      return {
+        denied: null,
+        ok: AdminStaffSessionsRevokeResponseSchema.parse({
+          revokedSessionCount: revoked.count,
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        }),
+      } as const;
     });
+
+    if (outcome.denied !== null) {
+      return await this.rejectAssistDenial({
+        targetAccountId: safeStaffId,
+        actorAccountId: auth.accountId,
+        action: 'revoke_staff_sessions',
+        cause: outcome.denied,
+        operatorReason: request.reason,
+        correlationId: requestContext.correlationId,
+      });
+    }
+    return outcome.ok;
   }
 
   /**
@@ -702,6 +715,33 @@ export class StaffAdminService {
   ): Promise<AdminStaffInviteResponse> {
     const request = AdminStaffInviteRequestSchema.parse(input);
     await this.requireStaffActionPermission(auth.accountId);
+
+    // Invitations are an alternate role-assignment path: the same governance
+    // rules apply as for direct grants. The evaluation depends only on the
+    // actor's own privileges and static role-permission data — never on
+    // mutable target state — so it runs before the creation transaction, and
+    // denials are recorded as assign_staff_role_denied security events.
+    for (const roleCode of request.roleCodes) {
+      const denialCause = await this.evaluateRoleAssignmentInTx(
+        this.prisma.db as unknown as Prisma.TransactionClient,
+        {
+          actorAccountId: auth.accountId,
+          targetAccountId: '',
+          roleCode,
+          direction: 'add',
+        },
+      );
+      if (denialCause) {
+        await this.rejectAssistDenial({
+          targetAccountId: auth.accountId,
+          actorAccountId: auth.accountId,
+          action: 'assign_staff_role',
+          cause: `invitation role assignment: ${denialCause}`,
+          operatorReason: request.reason,
+          correlationId: requestContext.correlationId,
+        });
+      }
+    }
 
     // The invitee sets their own password through the acceptance link, so no
     // credential is issued here: the raw bearer token is returned once and only
@@ -849,21 +889,28 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffPasswordResetRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
-    await this.assertAssistTargetAuthorized({
+    await this.assertStepUpVerified({
       actorAccountId: auth.accountId,
       targetAccountId: safeStaffId,
       action: 'reset_staff_password',
+      stepUpPassword: request.stepUpPassword,
       reason: request.reason,
       correlationId: requestContext.correlationId,
-      requireStepUp: true,
-      stepUpPassword: request.stepUpPassword,
     });
 
     const temporaryPassword = randomBytes(18).toString('base64url');
     const credential = await this.passwordService.hashPassword(temporaryPassword);
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
+      await this.lockStaffGovernance(tx);
+      const denialCause = await this.evaluateAssistTargetInTx(tx, {
+        actorAccountId: auth.accountId,
+        targetAccountId: safeStaffId,
+        action: 'reset_staff_password',
+      });
+      if (denialCause) return { denied: denialCause, ok: null } as const;
+
       const account = await tx.account.findFirst({
         where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
         select: { id: true, identityId: true },
@@ -920,17 +967,32 @@ export class StaffAdminService {
         select: { id: true, action: true, createdAt: true },
       });
 
-      return AdminStaffPasswordResetResponseSchema.parse({
-        temporaryPassword,
-        revokedSessionCount: revoked.count,
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
+      return {
+        denied: null,
+        ok: AdminStaffPasswordResetResponseSchema.parse({
+          temporaryPassword,
+          revokedSessionCount: revoked.count,
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        }),
+      } as const;
     });
+
+    if (outcome.denied !== null) {
+      return await this.rejectAssistDenial({
+        targetAccountId: safeStaffId,
+        actorAccountId: auth.accountId,
+        action: 'reset_staff_password',
+        cause: outcome.denied,
+        operatorReason: request.reason,
+        correlationId: requestContext.correlationId,
+      });
+    }
+    return outcome.ok;
   }
 
   /**
@@ -951,18 +1013,25 @@ export class StaffAdminService {
     const safeStaffId = AdminStaffDetailParamsSchema.parse({ staffId }).staffId;
     const request = AdminStaffMfaResetRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
-    await this.assertAssistTargetAuthorized({
+    await this.assertStepUpVerified({
       actorAccountId: auth.accountId,
       targetAccountId: safeStaffId,
       action: 'reset_staff_mfa',
+      stepUpPassword: request.stepUpPassword,
       reason: request.reason,
       correlationId: requestContext.correlationId,
-      requireStepUp: true,
-      stepUpPassword: request.stepUpPassword,
     });
 
-    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as Prisma.TransactionClient;
+      await this.lockStaffGovernance(tx);
+      const denialCause = await this.evaluateAssistTargetInTx(tx, {
+        actorAccountId: auth.accountId,
+        targetAccountId: safeStaffId,
+        action: 'reset_staff_mfa',
+      });
+      if (denialCause) return { denied: denialCause, ok: null } as const;
+
       const account = await tx.account.findFirst({
         where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
         select: { id: true, identityId: true, identity: { select: { email: true } } },
@@ -1007,17 +1076,32 @@ export class StaffAdminService {
         select: { id: true, action: true, createdAt: true },
       });
 
-      return AdminStaffMfaResetResponseSchema.parse({
-        mfaWasEnabled: enrollment !== null,
-        revokedSessionCount: revoked.count,
-        audit: {
-          id: event.id,
-          action: event.action,
-          correlationId: requestContext.correlationId,
-          occurredAt: event.createdAt.toISOString(),
-        },
-      });
+      return {
+        denied: null,
+        ok: AdminStaffMfaResetResponseSchema.parse({
+          mfaWasEnabled: enrollment !== null,
+          revokedSessionCount: revoked.count,
+          audit: {
+            id: event.id,
+            action: event.action,
+            correlationId: requestContext.correlationId,
+            occurredAt: event.createdAt.toISOString(),
+          },
+        }),
+      } as const;
     });
+
+    if (outcome.denied !== null) {
+      return await this.rejectAssistDenial({
+        targetAccountId: safeStaffId,
+        actorAccountId: auth.accountId,
+        action: 'reset_staff_mfa',
+        cause: outcome.denied,
+        operatorReason: request.reason,
+        correlationId: requestContext.correlationId,
+      });
+    }
+    return outcome.ok;
   }
 
   /**
@@ -1093,8 +1177,30 @@ export class StaffAdminService {
   }
 
   /**
-   * Enforces the actor-target authorization matrix for one administrative
-   * recovery action before any mutation begins.
+   * Serializes every platform staff governance mutation inside its RLS
+   * transaction.
+   *
+   * @remarks
+   * Authorization decisions for staff governance depend on mutable shared
+   * state — role assignments, account statuses, and the size of the active
+   * platform-administrator population. Evaluating them outside the mutation
+   * transaction would let concurrent operations each observe a consistent
+   * but mutually incompatible snapshot (two concurrent role removals could
+   * both observe two active administrators and strip the last one). Every
+   * staff governance mutation takes this transaction-scoped advisory lock
+   * before reading state, so decisions and mutations serialize. These are
+   * rare low-volume administrative operations, making one lock key the
+   * correct simplicity/throughput trade-off.
+   *
+   * @param tx - Interactive RLS transaction client.
+   */
+  private async lockStaffGovernance(tx: Prisma.TransactionClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(619873161173)`;
+  }
+
+  /**
+   * Evaluates the actor-target authorization matrix for one administrative
+   * recovery action inside the locked mutation transaction.
    *
    * @remarks
    * The matrix (docs/architecture/staff-identity-and-access.md) is evaluated
@@ -1109,83 +1215,151 @@ export class StaffAdminService {
    *     procedure, not an administrative action.
    *   - A support actor (`act:support-tools` without `act:staff`) can never
    *     target an account whose effective permissions include `act:staff` or
-   *     `act:support-tools` through any combination of roles — that means
-   *     platform administrators, security administrators, peers, and any
-   *     multi-role account reaching either capability. Ordinary staff
-     *   accounts holding neither capability are the only legitimate support
+   *     `act:support-tools` through any combination of roles. Ordinary staff
+   *     accounts holding neither capability are the only legitimate support
    *     target population. Every other combination is default-denied.
-   *   - Credential-affecting actions additionally require step-up
-   *     authentication with the actor's own current password. The secret is
-   *     verified in memory and never persisted, logged, or audited.
+   *   - Credential-affecting recovery of a platform administrator requires
+   *     the actor to be a platform administrator. Holding act:staff as a
+   *     security administrator is not sufficient, because a credential or
+   *     MFA reset yields the target's complete privilege set to whoever
+   *     controls the recovery.
    *
-   * Every rejection is recorded as a `<action>_denied` staff governance
-   * event before the exception is thrown, so rejected attempts leave a
-   * durable security record without any credential material. Authorization
-   * runs before the mutation transaction precisely so the denial record is
-   * not rolled back with it.
+   * Evaluation runs inside the locked mutation transaction so concurrent
+   * role or status changes cannot invalidate the decision.
    *
-   * @param params - Actor, target, action, step-up, and audit context.
+   * @param tx - Interactive RLS transaction client holding the governance lock.
+   * @param params - Actor, target, and action under evaluation.
+   * @returns The denial cause, or null when the combination is authorized.
    */
-  private async assertAssistTargetAuthorized(params: {
-    actorAccountId: string;
-    targetAccountId: string;
-    action: 'revoke_staff_sessions' | 'reset_staff_password' | 'reset_staff_mfa';
-    reason: string;
-    correlationId: string;
-    requireStepUp: boolean;
-    stepUpPassword?: string;
-  }): Promise<void> {
-    const target = await this.prisma.db.account.findFirst({
+  private async evaluateAssistTargetInTx(
+    tx: Prisma.TransactionClient,
+    params: {
+      actorAccountId: string;
+      targetAccountId: string;
+      action: 'revoke_staff_sessions' | 'reset_staff_password' | 'reset_staff_mfa';
+    },
+  ): Promise<string | null> {
+    const target = await tx.account.findFirst({
       where: { id: params.targetAccountId, scopeCode: 'platform', tenantId: null },
       select: { id: true, identityId: true, accountStatusCode: true },
     });
     if (!target) throw new NotFoundException('Staff account not found');
 
-    const deny = async (cause: string): Promise<never> => {
-      await this.recordAssistDenial({
-        targetAccountId: target.id,
-        actorAccountId: params.actorAccountId,
-        action: params.action,
-        cause,
-        operatorReason: params.reason,
-        correlationId: params.correlationId,
-      });
-      throw new ForbiddenException(
-        'This administrative recovery action is not permitted for the target account',
-      );
-    };
-
     if (target.id === params.actorAccountId) {
-      await deny('self-targeting through administrative support tools');
+      return 'self-targeting through administrative support tools';
     }
 
-    if (await this.isLastActivePlatformAdmin(target.id, target.accountStatusCode)) {
-      await deny('target is the last active platform administrator');
+    if (await this.isLastActivePlatformAdminInTx(tx, target.id, target.accountStatusCode)) {
+      return 'target is the last active platform administrator';
     }
 
     const actorAuthorization = await this.authService.getAuthorizationContext(
       params.actorAccountId,
+      tx,
     );
+    const targetAuthorization = await this.authService.getAuthorizationContext(target.id, tx);
+
     const actorIsGovernor = actorAuthorization.permissions.includes('act:staff');
     if (!actorIsGovernor) {
-      const targetAuthorization = await this.authService.getAuthorizationContext(target.id);
       const targetIsPrivileged = targetAuthorization.permissions.some(
         (permission) => permission === 'act:staff' || permission === 'act:support-tools',
       );
       if (targetIsPrivileged) {
-        await deny('support actors cannot target privileged staff accounts');
+        return 'support actors cannot target privileged staff accounts';
       }
     }
 
-    if (params.requireStepUp) {
-      const stepUpOk =
-        typeof params.stepUpPassword === 'string' &&
-        params.stepUpPassword.length > 0 &&
-        (await this.verifyStepUpPassword(params.actorAccountId, params.stepUpPassword));
-      if (!stepUpOk) {
-        await deny('step-up authentication failed');
+    if (
+      (params.action === 'reset_staff_password' || params.action === 'reset_staff_mfa') &&
+      targetAuthorization.roles.includes('platform_admin') &&
+      !actorAuthorization.roles.includes('platform_admin')
+    ) {
+      return 'only platform administrators may reset platform administrator credentials or MFA';
+    }
+
+    return null;
+  }
+
+  /**
+   * Evaluates role-assignment governance rules inside the locked mutation
+   * transaction.
+   *
+   * @remarks
+   *   - Self-modification of privileged role assignments (roles granting
+   *     `act:staff` or `act:support-tools`) is denied in both directions;
+   *     administrative endpoints must never be a self-promotion or
+   *     self-demonstration path for governance capability.
+   *   - The `platform_admin` role may only be granted by an actor who is
+   *     themselves a platform administrator — even a multi-role actor whose
+   *     combined permissions cover the administrator set may not create a
+   *     new administrator.
+   *   - Assignments are subset-controlled: an actor may never grant a role
+   *     conferring permissions they do not themselves hold, which makes
+   *     indirect escalation through multi-role combinations impossible by
+   *     construction.
+   *   - Removing `platform_admin` from the last active administrator is
+   *     denied as a lockout protection.
+   *
+   * @param tx - Interactive RLS transaction client holding the governance lock.
+   * @param params - Actor, target, role, and direction under evaluation.
+   * @returns The denial cause, or null when the assignment is authorized.
+   */
+  private async evaluateRoleAssignmentInTx(
+    tx: Prisma.TransactionClient,
+    params: {
+      actorAccountId: string;
+      targetAccountId: string;
+      roleCode: string;
+      direction: 'add' | 'remove';
+    },
+  ): Promise<string | null> {
+    const grants = await tx.rolePermission.findMany({
+      where: { roleCode: params.roleCode, permissionScopeCode: 'platform' },
+      select: { permission: { select: { code: true } } },
+    });
+    const rolePermissions = grants.map((grant) => grant.permission.code);
+    const roleIsPrivileged = rolePermissions.some(
+      (permission) => permission === 'act:staff' || permission === 'act:support-tools',
+    );
+
+    if (params.targetAccountId === params.actorAccountId && roleIsPrivileged) {
+      return 'self-modification of privileged role assignments through administrative endpoints';
+    }
+
+    const actorAuthorization = await this.authService.getAuthorizationContext(
+      params.actorAccountId,
+      tx,
+    );
+
+    if (params.direction === 'add') {
+      if (
+        params.roleCode === 'platform_admin' &&
+        !actorAuthorization.roles.includes('platform_admin')
+      ) {
+        return 'only platform administrators may grant the platform administrator role';
+      }
+      const missing = rolePermissions.filter(
+        (permission) => !actorAuthorization.permissions.includes(permission),
+      );
+      if (missing.length > 0) {
+        return 'actors may not grant privileges they do not themselves hold';
       }
     }
+
+    if (params.direction === 'remove' && params.roleCode === 'platform_admin') {
+      const target = await tx.account.findFirst({
+        where: { id: params.targetAccountId },
+        select: { accountStatusCode: true },
+      });
+      if (
+        target &&
+        (await this.isLastActivePlatformAdminInTx(tx, params.targetAccountId, target.accountStatusCode))
+      ) {
+        return 'target is the last active platform administrator';
+      }
+    }
+
+    return null;
   }
 
   /**
@@ -1214,23 +1388,22 @@ export class StaffAdminService {
    * @param targetStatus - Target account lifecycle status.
    * @returns True when the target is the last active platform administrator.
    */
-  private async isLastActivePlatformAdmin(
+  private async isLastActivePlatformAdminInTx(
+    tx: Prisma.TransactionClient,
     targetAccountId: string,
     targetStatus: string,
   ): Promise<boolean> {
     if (targetStatus !== 'active') return false;
-    const targetAssignment = await this.prisma.db.accountRole.findFirst({
+    const targetAssignment = await tx.accountRole.findFirst({
       where: { accountId: targetAccountId, roleCode: 'platform_admin' },
       select: { id: true },
     });
     if (!targetAssignment) return false;
     // count/aggregate operations are exempt from RLS session variables in
-    // the auth-context extension (shouldSetRlsContext), so under FORCE RLS a
-    // count would see zero rows and misidentify every administrator as the
-    // last one. A primary-key projection through findMany evaluates under
-    // the correct actor context; the active-administrator population is
-    // small by design.
-    const activeAdmins = await this.prisma.db.account.findMany({
+    // the auth-context extension (shouldSetRlsContext); inside the locked
+    // RLS transaction a findMany key projection evaluates under the correct
+    // actor context. The active-administrator population is small by design.
+    const activeAdmins = await tx.account.findMany({
       where: {
         scopeCode: 'platform',
         accountStatusCode: 'active',
@@ -1239,6 +1412,75 @@ export class StaffAdminService {
       select: { id: true },
     });
     return activeAdmins.length <= 1;
+  }
+
+  /**
+   * Verifies step-up authentication for one credential-affecting recovery
+   * action and records a denial security event when it fails.
+   *
+   * @remarks
+   * Step-up is actor-side proof of presence: it depends only on the actor's
+   * own credential, not on mutable target state, so it is verified before
+   * the locked mutation transaction begins. The secret is compared in
+   * memory and never persisted, logged, or audited.
+   *
+   * @param params - Actor, target, action, candidate secret, and audit context.
+   */
+  private async assertStepUpVerified(params: {
+    actorAccountId: string;
+    targetAccountId: string;
+    action: 'reset_staff_password' | 'reset_staff_mfa';
+    stepUpPassword?: string;
+    reason: string;
+    correlationId: string;
+  }): Promise<void> {
+    const stepUpOk =
+      typeof params.stepUpPassword === 'string' &&
+      params.stepUpPassword.length > 0 &&
+      (await this.verifyStepUpPassword(params.actorAccountId, params.stepUpPassword));
+    if (!stepUpOk) {
+      await this.rejectAssistDenial({
+        targetAccountId: params.targetAccountId,
+        actorAccountId: params.actorAccountId,
+        action: params.action,
+        cause: 'step-up authentication failed',
+        operatorReason: params.reason,
+        correlationId: params.correlationId,
+      });
+    }
+  }
+
+  /**
+   * Records one rejected administrative recovery attempt and throws the
+   * uniform authorization failure.
+   *
+   * @remarks
+   * The denial record is written through the non-transactional client after
+   * the locked mutation transaction has already committed without any
+   * mutation, so the security record survives independently of the rejected
+   * operation. The response is deliberately uniform across denial causes.
+   *
+   * @param params - Denial record context.
+   * @returns Never; always throws ForbiddenException.
+   */
+  private async rejectAssistDenial(params: {
+    targetAccountId: string;
+    actorAccountId: string;
+    action:
+      | 'revoke_staff_sessions'
+      | 'reset_staff_password'
+      | 'reset_staff_mfa'
+      | 'suspend_staff_account'
+      | 'assign_staff_role'
+      | 'revoke_staff_role';
+    cause: string;
+    operatorReason: string;
+    correlationId: string;
+  }): Promise<never> {
+    await this.recordAssistDenial(params);
+    throw new ForbiddenException(
+      'This administrative recovery action is not permitted for the target account',
+    );
   }
 
   /**
@@ -1261,6 +1503,7 @@ export class StaffAdminService {
       | 'reset_staff_password'
       | 'reset_staff_mfa'
       | 'suspend_staff_account'
+      | 'assign_staff_role'
       | 'revoke_staff_role';
     cause: string;
     operatorReason: string;

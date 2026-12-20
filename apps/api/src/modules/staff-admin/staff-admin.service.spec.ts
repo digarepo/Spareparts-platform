@@ -242,6 +242,12 @@ function detailService() {
       delete: deleteAccountRole,
     },
     role: { findFirst: findFirstRole, findMany: findManyRoles },
+    // Role assignments in these tests exercise assignment mechanics, not
+    // privilege-escalation rules: the granted permissions stay within the
+    // mocked actor envelope and carry no governance capability.
+    rolePermission: {
+      findMany: vi.fn().mockResolvedValue([{ permission: { code: 'view:staff' } }]),
+    },
     staffGovernanceEvent: { create: createGovernanceEvent },
     authEvent: {
       groupBy: groupByAuthEvents,

@@ -233,6 +233,52 @@ Rationale and boundaries:
   transaction begins, so a rejected request creates no credential, MFA,
   session, or account-state change of any kind — only the denial record.
 
+## 7b. Administrator role governance and transactional consistency
+
+Role assignment is governed by explicit anti-escalation rules, enforced
+server-side in the locked mutation transaction for direct grants and before
+the creation transaction for invitations (an alternate assignment path):
+
+- **`platform_admin` may only be granted by a platform administrator.**
+  Membership is evaluated on durable role assignments, not permission
+  coverage: even a multi-role actor whose combined permissions cover the
+  administrator set cannot create a new administrator.
+- **Assignments are subset-controlled.** An actor may never grant a role
+  conferring permissions they do not themselves hold. Because the union of
+  subsets cannot exceed the actor's own envelope, indirect escalation
+  through multi-role combinations is impossible by construction. Practical
+  consequence: security administrators can provision peer security
+  administrators but cannot provision support, operations, or auditor staff
+  whose roles carry permissions outside the security envelope; provisioning
+  those roles is the platform administrator's job.
+- **Self-modification of privileged role assignments is denied in both
+  directions** for any role granting `act:staff` or `act:support-tools`.
+  Administrative endpoints are never a self-promotion or self-demotion path
+  for governance capability.
+- **Administrator credential recovery requires administrator membership.**
+  Resetting the password or MFA of a `platform_admin` member is denied for
+  every actor who is not themselves a `platform_admin` member — holding
+  `act:staff` as a security administrator is not sufficient, because a
+  credential or MFA reset yields the target's complete privilege set to
+  whoever controls the recovery. Session revocation of administrators
+  remains available to security administrators because it cannot yield
+  credential control.
+- **Denials are security records.** Every rejected grant or invitation
+  writes `assign_staff_role_denied` (or the matching action) with the cause
+  and correlation id and no secret material.
+
+Transactional consistency: every staff governance mutation (role, status,
+session revocation, credential and MFA reset) acquires one
+transaction-scoped PostgreSQL advisory lock before reading any state, and
+the authorization matrix, role-governance rules, and last-administrator
+invariant are evaluated inside that locked transaction. Concurrent
+operations therefore serialize: two simultaneous attempts to strip the last
+two administrators cannot both succeed. These are rare low-volume
+operations, so a single lock key is the correct simplicity-throughput
+trade-off. Denied operations commit no mutation; the denial record is
+written afterwards through a separate transaction so it survives
+independently.
+
 ## Deferred work (recorded, not scheduled)
 
 - **Trusted-device MFA deferral** — skip the TOTP challenge on a previously

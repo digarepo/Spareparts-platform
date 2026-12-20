@@ -106,6 +106,8 @@ describe('Support-tools authorization hardening E2E', () => {
       ['platform_admin', 'act:staff'],
       ['platform_admin', 'act:support-tools'],
       ['platform_admin', 'act:profile'],
+      ['platform_admin', 'act:tenants'],
+      ['platform_admin', 'act:audit'],
       ['platform_admin', 'view:staff'],
       ['platform_security_admin', 'act:staff'],
       ['platform_security_admin', 'act:profile'],
@@ -420,6 +422,23 @@ describe('Support-tools authorization hardening E2E', () => {
       }
     });
 
+    it('permits suspending ordinary staff and reactivating them', async () => {
+      const target = await createAccount('suspend-target', ['platform_operations']);
+      await request(server)
+        .post(`/admin/staff/${target.accountId}/status`)
+        .set('authorization', `Bearer ${accounts.secadmin.token}`)
+        .send({ status: 'suspended', reason: 'positive suspension regression test' })
+        .expect(201);
+      const [row] = await privileged.$queryRaw<{ status: string }[]>`
+        SELECT "accountStatusCode" AS status FROM "Account" WHERE id = ${target.accountId}`;
+      expect(row?.status).toBe('suspended');
+      await request(server)
+        .post(`/admin/staff/${target.accountId}/status`)
+        .set('authorization', `Bearer ${accounts.secadmin.token}`)
+        .send({ status: 'active', reason: 'positive reactivation regression test' })
+        .expect(201);
+    });
+
     it('denies suspending the last active administrator', async () => {
       await privileged.$executeRaw`
         UPDATE "Account" SET "accountStatusCode" = 'suspended' WHERE id = ${accounts.admin2.accountId}`;
@@ -477,6 +496,222 @@ describe('Support-tools authorization hardening E2E', () => {
         INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
           (${ulid()}, ${accounts.admin2.accountId}, 'platform_admin', ${accounts.admin2.accountId}, 'stah fixture restore', now())
         ON CONFLICT ("accountId", "roleCode") DO NOTHING`;
+    });
+  });
+
+  describe('administrator credential recovery restrictions', () => {
+    it('denies a security administrator resetting a platform administrator password even with correct step-up', async () => {
+      const [before] = await privileged.$queryRaw<{ passwordHash: string }[]>`
+        SELECT "passwordHash" FROM "PasswordCredential" WHERE "identityId" = ${accounts.admin2.identityId}`;
+      await resetPassword(
+        accounts.secadmin,
+        accounts.admin2.accountId,
+        accounts.secadmin.password,
+      ).expect(403);
+      const [after] = await privileged.$queryRaw<{ passwordHash: string }[]>`
+        SELECT "passwordHash" FROM "PasswordCredential" WHERE "identityId" = ${accounts.admin2.identityId}`;
+      expect(after?.passwordHash).toBe(before?.passwordHash);
+    });
+
+    it('denies a security administrator resetting a platform administrator MFA even with correct step-up', async () => {
+      await resetMfa(accounts.secadmin, accounts.admin2, accounts.secadmin.password).expect(403);
+    });
+
+    it('permits a platform administrator resetting another administrator password with correct step-up', async () => {
+      const response = await resetPassword(
+        accounts.admin1,
+        accounts.admin2.accountId,
+        accounts.admin1.password,
+      ).expect(201);
+      expect(response.body.temporaryPassword).toBeTruthy();
+    });
+
+    it('permits a security administrator resetting ordinary staff credentials', async () => {
+      await resetPassword(
+        accounts.secadmin,
+        accounts.operations.accountId,
+        accounts.secadmin.password,
+      ).expect(201);
+    });
+  });
+
+  describe('administrator role governance', () => {
+    function assignRole(
+      actor: FixtureAccount,
+      targetId: string,
+      roleCode: string,
+      action: 'add' | 'remove' = 'add',
+    ) {
+      return request(server)
+        .post(`/admin/staff/${targetId}/roles`)
+        .set('authorization', `Bearer ${actor.token}`)
+        .send({ action, roleCode, reason: 'role governance regression test' });
+    }
+
+    it('denies a security administrator granting platform_admin', async () => {
+      const denialsBefore = await denialEvents(
+        'assign_staff_role_denied',
+        accounts.operations.accountId,
+      );
+      await assignRole(accounts.secadmin, accounts.operations.accountId, 'platform_admin').expect(
+        403,
+      );
+      expect(
+        await denialEvents('assign_staff_role_denied', accounts.operations.accountId),
+      ).toBe(denialsBefore + 1);
+      const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
+        SELECT count(*) AS count FROM "AccountRole"
+         WHERE "accountId" = ${accounts.operations.accountId} AND "roleCode" = 'platform_admin'`;
+      expect(Number(row?.count)).toBe(0);
+    });
+
+    it('denies a multi-role non-administrator granting platform_admin even when their envelope is wide', async () => {
+      // A security administrator who also holds operations and auditor roles
+      // covers much of the administrator permission set through combination,
+      // but only platform_admin members may create administrators.
+      const wide = await createAccount('wide-multi', [
+        'platform_security_admin',
+        'platform_operations',
+        'platform_auditor',
+      ]);
+      await assignRole(wide, accounts.operations.accountId, 'platform_admin').expect(403);
+    });
+
+    it('denies granting a role conferring permissions the actor does not hold', async () => {
+      // platform_support carries act:support-tools, which the security
+      // administrator envelope does not include.
+      await assignRole(accounts.secadmin, accounts.operations.accountId, 'platform_support').expect(
+        403,
+      );
+    });
+
+    it('permits a security administrator granting a role within their own envelope', async () => {
+      const target = await createAccount('role-target', ['platform_operations']);
+      await assignRole(accounts.secadmin, target.accountId, 'platform_security_admin').expect(201);
+      // Cleanup: restore the target to operations-only for isolation.
+      await privileged.$executeRaw`
+        DELETE FROM "AccountRole" WHERE "accountId" = ${target.accountId} AND "roleCode" = 'platform_security_admin'`;
+    });
+
+    it('permits a platform administrator granting platform_admin to another account', async () => {
+      const target = await createAccount('admin-candidate', ['platform_operations']);
+      await assignRole(accounts.admin1, target.accountId, 'platform_admin').expect(201);
+      await privileged.$executeRaw`
+        DELETE FROM "AccountRole" WHERE "accountId" = ${target.accountId} AND "roleCode" = 'platform_admin'`;
+    });
+
+    it('denies self-modification of privileged role assignments in both directions', async () => {
+      await assignRole(accounts.secadmin, accounts.secadmin.accountId, 'platform_admin').expect(
+        403,
+      );
+      await assignRole(
+        accounts.secadmin,
+        accounts.secadmin.accountId,
+        'platform_security_admin',
+        'remove',
+      ).expect(403);
+    });
+
+    it('denies invitations carrying platform_admin for a security administrator and records the attempt', async () => {
+      const denialsBefore = await denialEvents(
+        'assign_staff_role_denied',
+        accounts.secadmin.accountId,
+      );
+      await request(server)
+        .post('/admin/staff')
+        .set('authorization', `Bearer ${accounts.secadmin.token}`)
+        .send({
+          email: 'invitee-escalation@example.com',
+          roleCodes: ['platform_admin'],
+          reason: 'invitation escalation regression test',
+        })
+        .expect(403);
+      expect(await denialEvents('assign_staff_role_denied', accounts.secadmin.accountId)).toBe(
+        denialsBefore + 1,
+      );
+    });
+
+    it('permits a platform administrator inviting with platform_admin', async () => {
+      const email = `invitee-legitimate-${Date.now()}@example.com`;
+      await request(server)
+        .post('/admin/staff')
+        .set('authorization', `Bearer ${accounts.admin1.token}`)
+        .send({
+          email,
+          roleCodes: ['platform_admin'],
+          reason: 'legitimate admin invitation regression test',
+        })
+        .expect(201);
+      // The invited administrator must not inflate the active-administrator
+      // population for the concurrency invariant tests.
+      await privileged.$executeRaw`
+        UPDATE "Account" SET "accountStatusCode" = 'suspended'
+         WHERE "identityId" IN (SELECT id FROM "Identity" WHERE email = ${email})`;
+    });
+  });
+
+  describe('transactional authorization under concurrency', () => {
+
+    it('serializes concurrent admin-role removals so the last administrator always remains', async () => {
+      // admin1 and admin2 are the only active administrators. Concurrently
+      // removing the admin role from both must succeed at most once.
+      const [first, second] = await Promise.all([
+        request(server)
+          .post(`/admin/staff/${accounts.admin1.accountId}/roles`)
+          .set('authorization', `Bearer ${accounts.secadmin.token}`)
+          .send({
+            action: 'remove',
+            roleCode: 'platform_admin',
+            reason: 'concurrency invariant regression test',
+          }),
+        request(server)
+          .post(`/admin/staff/${accounts.admin2.accountId}/roles`)
+          .set('authorization', `Bearer ${accounts.secadmin.token}`)
+          .send({
+            action: 'remove',
+            roleCode: 'platform_admin',
+            reason: 'concurrency invariant regression test',
+          }),
+      ]);
+      const statuses = [first.status, second.status].sort();
+      expect(statuses).toEqual([201, 403]);
+      const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
+        SELECT count(*) AS count FROM "Account" a
+         WHERE a."scopeCode" = 'platform' AND a."accountStatusCode" = 'active'
+           AND EXISTS (SELECT 1 FROM "AccountRole" ar WHERE ar."accountId" = a.id AND ar."roleCode" = 'platform_admin')`;
+      expect(Number(row?.count)).toBe(1);
+      // Restore both assignments for subsequent tests.
+      for (const account of [accounts.admin1, accounts.admin2]) {
+        await privileged.$executeRaw`
+          INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
+            (${ulid()}, ${account.accountId}, 'platform_admin', ${account.accountId}, 'stah fixture restore', now())
+          ON CONFLICT ("accountId", "roleCode") DO NOTHING`;
+      }
+    });
+
+    it('serializes concurrent suspensions so the last administrator always remains', async () => {
+      const [first, second] = await Promise.all([
+        request(server)
+          .post(`/admin/staff/${accounts.admin1.accountId}/status`)
+          .set('authorization', `Bearer ${accounts.secadmin.token}`)
+          .send({ status: 'suspended', reason: 'concurrency invariant regression test' }),
+        request(server)
+          .post(`/admin/staff/${accounts.admin2.accountId}/status`)
+          .set('authorization', `Bearer ${accounts.secadmin.token}`)
+          .send({ status: 'suspended', reason: 'concurrency invariant regression test' }),
+      ]);
+      const statuses = [first.status, second.status].sort();
+      expect(statuses).toEqual([201, 403]);
+      const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
+        SELECT count(*) AS count FROM "Account" a
+         WHERE a."scopeCode" = 'platform' AND a."accountStatusCode" = 'active'
+           AND EXISTS (SELECT 1 FROM "AccountRole" ar WHERE ar."accountId" = a.id AND ar."roleCode" = 'platform_admin')`;
+      expect(Number(row?.count)).toBe(1);
+      // Restore both administrators to active for subsequent tests.
+      for (const account of [accounts.admin1, accounts.admin2]) {
+        await privileged.$executeRaw`
+          UPDATE "Account" SET "accountStatusCode" = 'active' WHERE id = ${account.accountId}`;
+      }
     });
   });
 

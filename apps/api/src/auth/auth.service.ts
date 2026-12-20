@@ -9,6 +9,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../infrastructure/password.service';
 import { AuthContextManager } from '../prisma/auth-context.extension';
@@ -1091,11 +1092,15 @@ export class AuthService {
    * @param accountId - Verified account identifier from a validated access token.
    * @returns Stable role and permission codes attached to the authenticated account.
    */
-  async getAuthorizationContext(accountId: string): Promise<{
+  async getAuthorizationContext(
+    accountId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{
     roles: string[];
     permissions: string[];
   }> {
-    const assignments = await this.prisma.db.accountRole.findMany({
+    const db = tx ?? this.prisma.db;
+    const assignments = await db.accountRole.findMany({
       where: { accountId },
       select: {
         role: {
