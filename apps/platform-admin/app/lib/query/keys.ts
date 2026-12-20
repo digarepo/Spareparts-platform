@@ -46,4 +46,7 @@ export const adminQueryKeys = {
     [...adminQueryKeys.all, 'audit', 'events', stableFilters(filters)] as const,
   auditEvent: (eventId: string) => [...adminQueryKeys.all, 'audit', 'event', eventId] as const,
   systemHealth: () => [...adminQueryKeys.all, 'system-health'] as const,
+  fitmentVehicles: (filters: QueryFilters = {}) =>
+    [...adminQueryKeys.all, 'fitment', 'vehicles', stableFilters(filters)] as const,
+  catalogReference: () => [...adminQueryKeys.all, 'catalog-reference'] as const,
 };
