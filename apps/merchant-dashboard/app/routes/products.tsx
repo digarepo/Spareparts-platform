@@ -103,6 +103,9 @@ export default function ProductsRoute() {
 
   const canCreate =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
+  const canInitializeInventory =
+    authState.status === 'authenticated' &&
+    can(authState.user.permissions, 'act', 'inventory');
   const priceValue = priceInput.trim() === '' ? null : Number(priceInput);
   const stockValue = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
   const priceValid = priceValue === null || (Number.isFinite(priceValue) && priceValue >= 0);
@@ -148,17 +151,23 @@ export default function ProductsRoute() {
           name: variantNameInput.trim(),
           sku: skuInput.trim(),
           price: priceValue,
-          stock: stockValue,
+          openingStock: canInitializeInventory ? stockValue : null,
         },
       },
       {
         onSuccess: (result) => {
           setCreatedProductId(result.product.id);
+          const initialization = (
+            result as { inventoryInitialization?: { initialized: boolean; message?: string } }
+          ).inventoryInitialization;
           setCreateOutcome({
             status: 'success',
             title: 'Product created',
-            description:
-              'The product was created as a draft. Publish it from the product detail page when it is ready for the storefront.',
+            description: initialization
+              ? initialization.initialized
+                ? 'The product was created as a draft and its opening stock initialized operational inventory. Publish it from the product detail page when it is ready for the storefront.'
+                : `${initialization.message ?? 'Opening stock could not be initialized.'} The product draft was created and the variant is untracked.`
+              : 'The product was created as a draft. Publish it from the product detail page when it is ready for the storefront.',
             auditReference: result.auditReference,
             correlationId: result.correlationReference,
           });
@@ -170,7 +179,11 @@ export default function ProductsRoute() {
               title: 'Creation failed',
               description:
                 error.status === 403
-                  ? 'Your account does not have the required catalog action permission.'
+                  ? error.message &&
+                      error.message !== 'Forbidden' &&
+                      !error.message.startsWith('The act:catalog')
+                    ? error.message
+                    : 'Your account does not have the required catalog action permission.'
                   : error.status === 422
                     ? `${error.message} No product was created.`
                     : 'The product could not be created. Nothing was saved.',
@@ -378,20 +391,28 @@ export default function ProductsRoute() {
                     value={priceInput}
                   />
                 </Field>
-                <Field className="grid gap-2">
-                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-stock">
-                    Stock hint
-                  </FieldLabel>
-                  <Input
-                    className="min-h-11 sm:min-h-7"
-                    disabled={createMutation.isPending}
-                    id="create-variant-stock"
-                    inputMode="numeric"
-                    onChange={(event) => setStockInput(event.target.value)}
-                    placeholder="Leave empty if untracked"
-                    value={stockInput}
-                  />
-                </Field>
+                {canInitializeInventory ? (
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="create-variant-stock">
+                      Opening stock
+                    </FieldLabel>
+                    <Input
+                      className="min-h-11 sm:min-h-7"
+                      disabled={createMutation.isPending}
+                      id="create-variant-stock"
+                      inputMode="numeric"
+                      onChange={(event) => setStockInput(event.target.value)}
+                      placeholder="Leave empty if untracked"
+                      value={stockInput}
+                      aria-describedby="create-variant-stock-help"
+                    />
+                    <FieldDescription id="create-variant-stock-help">
+                      Initializes operational inventory once with this quantity. Leave empty to keep
+                      the variant untracked. Untracked variants cannot be purchased. Later changes
+                      go through inventory management.
+                    </FieldDescription>
+                  </Field>
+                ) : null}
               </div>
               <Field className="grid gap-2">
                 <FieldLabel className="text-xs font-medium" htmlFor="create-product-reason">
