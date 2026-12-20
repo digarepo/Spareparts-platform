@@ -115,7 +115,7 @@ export function CheckoutReview({
           <p className="flex justify-between gap-3 border-t border-border pt-2 text-base font-semibold text-foreground">
             <span>Total</span>
             <span className="text-sm font-normal text-muted-foreground">
-              {quotePending ? 'Computing final total…' : 'Final total unavailable — retry before placing the order'}
+              {quotePending ? 'Computing final total…' : 'Final total unavailable. Retry before placing the order'}
             </span>
           </p>
         )}

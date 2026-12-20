@@ -158,3 +158,18 @@ delivered separately; awaiting implementation approval.
 `playwright.config.ts` referenced the nonexistent nx target
 `@spareparts/api:serve`; corrected to `@spareparts/api:dev` so the real-browser
 suites can boot at all.
+
+### ACC-008 — Platform permission taxonomy missing from canonical provisioning — IN REVIEW
+
+Discovered by the production-shaped lifecycle harness on the first truly
+canonical fresh provisioning. `packages/db/ops/platform-staff-roles.sql`
+grants fifteen permission codes (`act:tenants`, `act:staff`, `view:audit`,
+`view:tenants`, and eleven others) whose `Permission` rows it never creates;
+the provisioning join silently drops every one of those grants, so platform
+staff roles are hollow on any canonically provisioned database. Tenant
+lifecycle approval, staff governance, audit access, and search governance
+are all impossible until the rows are inserted by some non-canonical means.
+The DIGA database clearly carries such rows from historical ad hoc insertion,
+which is why staging never surfaced this. Fix on
+`fix/staging-acceptance-order-lifecycle`: the ops file now provisions the
+complete documented taxonomy. The tenant-scoped file was verified complete.

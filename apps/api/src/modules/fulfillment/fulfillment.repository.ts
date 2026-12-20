@@ -528,7 +528,7 @@ export class FulfillmentRepository {
             inventoryId: allocation.inventoryId,
             movementType: 'decrease',
             quantity: allocation.quantity,
-            reason: 'Fulfillment completed — stock consumed',
+            reason: 'Fulfillment completed, stock consumed',
             referenceId: allocation.id,
             initiatedBy: actorId,
           },
