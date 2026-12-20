@@ -9,6 +9,24 @@ import { AppModule } from '../src/app.module';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
 import { PasswordService } from '../src/infrastructure/password.service';
+import { base32Decode, generateTotpSecret } from '../src/infrastructure/totp';
+import { createHmac } from 'node:crypto';
+
+/** Generates the current RFC 6238 time-step code for a base32 secret. */
+function currentTotpCode(secret: string): string {
+  const key = base32Decode(secret);
+  const step = Math.floor(Date.now() / 1000 / 30);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const binary =
+    ((digest[offset] & 0x7f) << 24) |
+    ((digest[offset + 1] & 0xff) << 16) |
+    ((digest[offset + 2] & 0xff) << 8) |
+    (digest[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, '0');
+}
 
 /**
  * Support-tools actor-target authorization hardening regression suite.
@@ -41,6 +59,7 @@ type FixtureAccount = {
   email: string;
   password: string;
   token: string;
+  mfaSecret?: string;
 };
 
 describe('Support-tools authorization hardening E2E', () => {
@@ -54,7 +73,7 @@ describe('Support-tools authorization hardening E2E', () => {
   async function createAccount(
     key: string,
     roleCodes: string[],
-    options: { password?: string; status?: string } = {},
+    options: { password?: string; status?: string; mfa?: boolean } = {},
   ): Promise<FixtureAccount> {
     const identityId = ulid();
     const accountId = ulid();
@@ -75,9 +94,16 @@ describe('Support-tools authorization hardening E2E', () => {
         INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
           (${ulid()}, ${accountId}, ${roleCode}, ${accountId}, 'stah fixture', now())`;
     }
+    let mfaSecret: string | undefined;
+    if (options.mfa) {
+      mfaSecret = generateTotpSecret();
+      await privileged.$executeRaw`
+        INSERT INTO mfa_enrollments (id, identity_id, secret, status, enrolled_at, confirmed_at) VALUES
+          (${ulid().slice(0, 26)}, ${identityId}, ${mfaSecret}, 'enabled', now(), now())`;
+    }
     const tokens = new TokenService();
     const token = await tokens.generateAccessToken({ identityId, accountId, scope: 'platform' });
-    const fixture = { identityId, accountId, email, password, token };
+    const fixture = { identityId, accountId, email, password, token, mfaSecret };
     accounts[key] = fixture;
     return fixture;
   }
@@ -144,11 +170,11 @@ describe('Support-tools authorization hardening E2E', () => {
     // Actors. Two active administrators exist so the last-admin lockout
     // protection does not interfere with the general matrix; the dedicated
     // lockout tests manipulate that balance explicitly.
-    await createAccount('admin1', ['platform_admin']);
-    await createAccount('admin2', ['platform_admin']);
-    await createAccount('secadmin', ['platform_security_admin']);
-    await createAccount('support1', ['platform_support']);
-    await createAccount('support2', ['platform_support']);
+    await createAccount('admin1', ['platform_admin'], { mfa: true });
+    await createAccount('admin2', ['platform_admin'], { mfa: true });
+    await createAccount('secadmin', ['platform_security_admin'], { mfa: true });
+    await createAccount('support1', ['platform_support'], { mfa: true });
+    await createAccount('support2', ['platform_support'], { mfa: true });
 
     // Targets.
     await createAccount('operations', ['platform_operations']);
@@ -184,6 +210,7 @@ describe('Support-tools authorization hardening E2E', () => {
       .send({
         reason: 'matrix regression test reason',
         ...(stepUpPassword !== undefined ? { stepUpPassword } : {}),
+        ...(actor.mfaSecret ? { stepUpMfaCode: currentTotpCode(actor.mfaSecret) } : {}),
       });
   }
 
@@ -200,6 +227,7 @@ describe('Support-tools authorization hardening E2E', () => {
         confirmEmail,
         reason: 'matrix regression test reason',
         ...(stepUpPassword !== undefined ? { stepUpPassword } : {}),
+        ...(actor.mfaSecret ? { stepUpMfaCode: currentTotpCode(actor.mfaSecret) } : {}),
       });
   }
 
@@ -335,6 +363,37 @@ describe('Support-tools authorization hardening E2E', () => {
       expect(
         await denialEvents('reset_staff_password_denied', accounts.operations.accountId),
       ).toBeGreaterThan(0);
+    });
+
+    it('denies password reset with a wrong step-up MFA code and mutates nothing', async () => {
+      const [before] = await privileged.$queryRaw<{ passwordHash: string }[]>`
+        SELECT "passwordHash" FROM "PasswordCredential" WHERE "identityId" = ${accounts.operations.identityId}`;
+      await request(server)
+        .post(`/admin/staff/${accounts.operations.accountId}/password/reset`)
+        .set('authorization', `Bearer ${accounts.admin1.token}`)
+        .send({
+          reason: 'matrix regression test reason',
+          stepUpPassword: accounts.admin1.password,
+          stepUpMfaCode: '000000',
+        })
+        .expect(403);
+      const [after] = await privileged.$queryRaw<{ passwordHash: string }[]>`
+        SELECT "passwordHash" FROM "PasswordCredential" WHERE "identityId" = ${accounts.operations.identityId}`;
+      expect(after?.passwordHash).toBe(before?.passwordHash);
+      expect(
+        await denialEvents('reset_staff_password_denied', accounts.operations.accountId),
+      ).toBeGreaterThan(0);
+    });
+
+    it('rejects reset requests missing the MFA code at the contract boundary', async () => {
+      await request(server)
+        .post(`/admin/staff/${accounts.operations.accountId}/password/reset`)
+        .set('authorization', `Bearer ${accounts.admin1.token}`)
+        .send({
+          reason: 'matrix regression test reason',
+          stepUpPassword: accounts.admin1.password,
+        })
+        .expect(400);
     });
 
     it('rejects password reset without any step-up password at the contract boundary', async () => {
@@ -647,6 +706,106 @@ describe('Support-tools authorization hardening E2E', () => {
       await privileged.$executeRaw`
         UPDATE "Account" SET "accountStatusCode" = 'suspended'
          WHERE "identityId" IN (SELECT id FROM "Identity" WHERE email = ${email})`;
+    });
+  });
+
+  describe('immediate session revocation enforcement', () => {
+    /** Inserts a real session row and mints an access token bound to it. */
+    async function boundTokenFor(fixture: FixtureAccount, key: string): Promise<string> {
+      const family = ulid().slice(0, 26);
+      await privileged.$executeRaw`
+        INSERT INTO "Session" (id, "identityId", "accountId", "scopeCode", "tenantId", "tokenFamily", "expiresAt") VALUES
+          (${ulid().slice(0, 26)}, ${fixture.identityId}, ${fixture.accountId}, 'platform', NULL,
+           ${family}, ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)})`;
+      const tokens = new TokenService();
+      return tokens.generateAccessToken({
+        identityId: fixture.identityId,
+        accountId: fixture.accountId,
+        scope: 'platform',
+        tokenFamily: family,
+      });
+    }
+
+    it('accepts a platform token whose bound session is active', async () => {
+      const token = await boundTokenFor(accounts.operations, 'active');
+      const response = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(response.status).toBe(200);
+    });
+
+    it('rejects the access token immediately after administrative session revocation', async () => {
+      const victim = await createAccount('revokee', ['platform_operations']);
+      const token = await boundTokenFor(victim, 'victim');
+      const before = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(before.status).toBe(200);
+
+      await revokeSessions(accounts.admin1, victim.accountId).expect(201);
+
+      const after = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(after.status).toBe(401);
+    });
+
+    it('rejects the access token immediately after an administrative password reset', async () => {
+      const victim = await createAccount('reset-victim', ['platform_operations']);
+      const token = await boundTokenFor(victim, 'reset-victim');
+      await resetPassword(accounts.admin1, victim.accountId, accounts.admin1.password).expect(201);
+      const after = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(after.status).toBe(401);
+    });
+
+    it('keeps rotation-revoked access tokens valid for chain continuity', async () => {
+      const fixture = await createAccount('rotated', ['platform_operations']);
+      const family = ulid().slice(0, 26);
+      const sessionId = ulid().slice(0, 26);
+      await privileged.$executeRaw`
+        INSERT INTO "Session" (id, "identityId", "accountId", "scopeCode", "tenantId", "tokenFamily", "expiresAt", "revokedAt", "revokedReasonCode") VALUES
+          (${sessionId}, ${fixture.identityId}, ${fixture.accountId}, 'platform', NULL,
+           ${family}, ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}, now(), 'token_rotation')`;
+      const tokens = new TokenService();
+      const token = await tokens.generateAccessToken({
+        identityId: fixture.identityId,
+        accountId: fixture.accountId,
+        scope: 'platform',
+        tokenFamily: family,
+      });
+      const response = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(response.status).toBe(200);
+    });
+
+    it('rejects logout-revoked sessions immediately', async () => {
+      const fixture = await createAccount('logged-out', ['platform_operations']);
+      const family = ulid().slice(0, 26);
+      await privileged.$executeRaw`
+        INSERT INTO "Session" (id, "identityId", "accountId", "scopeCode", "tenantId", "tokenFamily", "expiresAt", "revokedAt", "revokedReasonCode") VALUES
+          (${ulid().slice(0, 26)}, ${fixture.identityId}, ${fixture.accountId}, 'platform', NULL,
+           ${family}, ${new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)}, now(), 'logout')`;
+      const tokens = new TokenService();
+      const token = await tokens.generateAccessToken({
+        identityId: fixture.identityId,
+        accountId: fixture.accountId,
+        scope: 'platform',
+        tokenFamily: family,
+      });
+      const response = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${token}`);
+      expect(response.status).toBe(401);
+    });
+
+    it('does not affect family-less legacy tokens within their own expiry', async () => {
+      const response = await request(server)
+        .get('/auth/validate')
+        .set('authorization', `Bearer ${accounts.operations.token}`);
+      expect(response.status).toBe(200);
     });
   });
 

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { verifyTotp } from '../../infrastructure/totp';
 
 import {
   BadRequestException,
@@ -894,6 +895,7 @@ export class StaffAdminService {
       targetAccountId: safeStaffId,
       action: 'reset_staff_password',
       stepUpPassword: request.stepUpPassword,
+      stepUpMfaCode: request.stepUpMfaCode,
       reason: request.reason,
       correlationId: requestContext.correlationId,
     });
@@ -1018,6 +1020,7 @@ export class StaffAdminService {
       targetAccountId: safeStaffId,
       action: 'reset_staff_mfa',
       stepUpPassword: request.stepUpPassword,
+      stepUpMfaCode: request.stepUpMfaCode,
       reason: request.reason,
       correlationId: requestContext.correlationId,
     });
@@ -1380,6 +1383,37 @@ export class StaffAdminService {
   }
 
   /**
+   * Verifies the actor's own fresh TOTP code for step-up authentication.
+   *
+   * @remarks
+   * Only the current enrollment's secret is used; the code is verified in
+   * memory and never persisted, logged, or audited. Fails closed when the
+   * actor has no enabled enrollment.
+   *
+   * @param accountId - Acting platform account identifier.
+   * @param code - Candidate six-digit TOTP code supplied with the request.
+   * @returns True only when an enabled enrollment exists and the code matches.
+   */
+  private async verifyStepUpMfa(accountId: string, code: string): Promise<boolean> {
+    const account = await this.prisma.db.account.findUnique({
+      where: { id: accountId },
+      select: {
+        identity: {
+          select: {
+            mfaEnrollments: {
+              where: { status: 'enabled' },
+              select: { secret: true },
+            },
+          },
+        },
+      },
+    });
+    const secret = account?.identity?.mfaEnrollments[0]?.secret;
+    if (!secret) return false;
+    return verifyTotp(code, secret);
+  }
+
+  /**
    * Determines whether the target is the single remaining active platform
    * administrator — the lockout-critical account no administrative action
    * may disable, reset, or strip of the admin role.
@@ -1431,13 +1465,24 @@ export class StaffAdminService {
     targetAccountId: string;
     action: 'reset_staff_password' | 'reset_staff_mfa';
     stepUpPassword?: string;
+    stepUpMfaCode?: string;
     reason: string;
     correlationId: string;
   }): Promise<void> {
-    const stepUpOk =
+    // Credential recovery is high-risk: both factors of the actor's own
+    // authentication must be proven fresh at request time. The failure cause
+    // is deliberately uniform so the response cannot oracle which factor
+    // failed. An actor without an enabled MFA enrollment fails closed —
+    // re-enrollment is always available through self-service, so this never
+    // creates a lockout.
+    const passwordOk =
       typeof params.stepUpPassword === 'string' &&
       params.stepUpPassword.length > 0 &&
       (await this.verifyStepUpPassword(params.actorAccountId, params.stepUpPassword));
+    const mfaOk =
+      typeof params.stepUpMfaCode === 'string' &&
+      (await this.verifyStepUpMfa(params.actorAccountId, params.stepUpMfaCode));
+    const stepUpOk = passwordOk && mfaOk;
     if (!stepUpOk) {
       await this.rejectAssistDenial({
         targetAccountId: params.targetAccountId,

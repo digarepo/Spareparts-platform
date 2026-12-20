@@ -279,6 +279,44 @@ trade-off. Denied operations commit no mutation; the denial record is
 written afterwards through a separate transaction so it survives
 independently.
 
+## 7c. Step-up verification, abuse bounds, and session revocation immediacy
+
+Sensitive credential recovery (password reset, MFA reset) requires **both**
+factors of the actor's own authentication, verified fresh at request time:
+
+- `stepUpPassword`: the actor's current password, verified against the
+  stored argon2id hash. Never persisted, logged, or written to audit.
+- `stepUpMfaCode`: a fresh six-digit TOTP code from the actor's enabled
+  enrollment. Actors without an enabled enrollment fail closed; MFA
+  re-enrollment is always available through self-service, so no lockout
+  condition is created. The failure response is uniform across password
+  and code failure so it cannot oracle which factor failed.
+
+Both verification attempts are bounded by explicit operational abuse lanes
+(`staff_password_reset`/`staff_mfa_reset` at 5/minute,
+`staff_session_revoke` at 10/minute, overridable per deployment through
+`RATE_LIMIT_STAFF_*_PER_MINUTE`). Lanes are consumed per client address
+AND per acting account, so neither dimension alone permits sweeping.
+Argon2 verification cost is treated as a brute-force barrier, never as a
+request-rate control.
+
+**Immediate session revocation.** Access tokens carry the issuing
+session's token family. The authentication guard validates that family
+through `app.validate_session_token_family` on every platform- and
+tenant-scope request: a session revoked for any security reason (logout,
+password change/reset, MFA reset, administrative revocation) terminates
+its access tokens immediately instead of at JWT expiry. Rotation
+revocations are not security revocations; the chain continues through its
+successor, so rotation-retired access tokens remain valid for their own
+short lifetime exactly as before. Customer scope is excluded by design:
+it carries no administrative capability, is the high-volume surface, and
+its residual exposure remains bounded by the 15-minute token lifetime.
+Tokens minted before this enforcement carry no family claim and remain
+valid until their own expiry — a bounded migration window of at most one
+access-token lifetime after deployment. The validation cost is one
+indexed security-definer lookup per staff-scope request, measured at
+roughly 1.6 ms locally; no cache is used because immediacy is the point.
+
 ## Deferred work (recorded, not scheduled)
 
 - **Trusted-device MFA deferral** — skip the TOTP challenge on a previously

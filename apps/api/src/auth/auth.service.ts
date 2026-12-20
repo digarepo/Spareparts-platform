@@ -672,7 +672,7 @@ export class AuthService {
       scope: scope as Scope,
       tenantId: claims.tenant_id,
     };
-    const accessToken = await tokenService.generateAccessToken(tokenPayload);
+    const accessToken = await tokenService.generateAccessToken({ ...tokenPayload, tokenFamily });
     const refreshToken = await tokenService.generateRefreshToken(tokenPayload, tokenFamily);
 
     const sessionId = generateULID();

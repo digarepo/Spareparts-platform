@@ -2,7 +2,7 @@ import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from
 import { decodeJwt } from 'jose';
 import { TokenService } from '../../infrastructure/token.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthContext } from '../../prisma/auth-context.extension';
+import { AuthContext, AuthContextManager } from '../../prisma/auth-context.extension';
 import { extractCustomerAccessCookie } from '../customer-session-cookies';
 import type { Request } from 'express';
 
@@ -78,6 +78,27 @@ export class AuthGuard implements CanActivate {
         tenantId: payload.tenantId,
       };
 
+      // Immediate session revocation enforcement for staff scopes. Access
+      // tokens are otherwise pure bearer JWTs: without this check a revoked
+      // session's token would keep performing privileged operations for the
+      // remainder of its 15-minute lifetime. Customer scope is excluded by
+      // design: it carries no administrative capability, is the high-volume
+      // surface, and its residual exposure stays bounded by the 15-minute
+      // token lifetime. The family claim is
+      // extracted from the already-verified JWT, never from caller input.
+      // Tokens minted before this enforcement carried no family claim;
+      // those remain valid only until their own expiry (a bounded
+      // post-deployment window of at most one access-token lifetime) and
+      // no new family-less token can be minted without the signing secret.
+      if (
+        (payload.scope === 'platform' || payload.scope === 'tenant') &&
+        payload.tokenFamily
+      ) {
+        await AuthContextManager.withContext(authContext, async () => {
+          await this.assertStaffSessionActive(payload.tokenFamily as string);
+        });
+      }
+
       // Non-secret expiry metadata: the token is already verified, so
       // decoding the payload here only surfaces its exp claim for clients
       // that schedule proactive refresh without reading credentials.
@@ -104,6 +125,37 @@ export class AuthGuard implements CanActivate {
 
       return true;
     } catch (error) {
+      throw new UnauthorizedException('Invalid or expired authentication token');
+    }
+  }
+
+  /**
+   * Verifies the session bound to a platform access token is still active.
+   *
+   * @remarks
+   * The lookup goes through the SECURITY DEFINER bootstrap function because
+   * the application role holds no table-level SELECT on sessions. Rotation
+   * revocations are not security revocations: the session chain continues
+   * through a successor, so a rotation-revoked access token remains valid
+   * for its own short lifetime exactly as before. Every other revocation
+   * reason (logout, password change/reset, MFA reset, administrative
+   * revocation, reuse detection) terminates the token immediately. Lookup
+   * failures fail closed.
+   *
+   * @param tokenFamily - Session family claim carried by the access token.
+   */
+  private async assertStaffSessionActive(tokenFamily: string): Promise<void> {
+    let rows: Array<{ validate_session_token_family: boolean }>;
+    try {
+      rows = await this.prisma.db.$queryRaw<
+        Array<{ validate_session_token_family: boolean }>
+      >`
+        SELECT app.validate_session_token_family(${tokenFamily})
+      `;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired authentication token');
+    }
+    if (rows[0]?.validate_session_token_family !== true) {
       throw new UnauthorizedException('Invalid or expired authentication token');
     }
   }
