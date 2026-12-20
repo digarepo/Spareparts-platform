@@ -14,6 +14,7 @@ import type {
   RecordDeliveryConfirmationRequest,
 } from '@spareparts/contracts/fulfillment-delivery';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthContextManager } from '../../prisma/auth-context.extension';
 
 type Tx = Prisma.TransactionClient;
 
@@ -76,24 +77,34 @@ export class FulfillmentRepository {
         { orderId: { contains: options.search, mode: 'insensitive' } },
       ];
     }
-    const [rows, total] = await Promise.all([
-      this.prisma.db.fulfillment.findMany({
-        where,
-        select: {
-          id: true,
-          orderId: true,
-          fulfillmentMethod: true,
-          status: true,
-          createdAt: true,
-          updatedAt: true,
-          _count: { select: { items: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      }),
-      this.prisma.db.fulfillment.count({ where }),
-    ]);
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [rows, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const rows = await tx.fulfillment.findMany({
+          where,
+          select: {
+            id: true,
+            orderId: true,
+            fulfillmentMethod: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: { select: { items: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (options.page - 1) * options.limit,
+          take: options.limit,
+        });
+        const total = await tx.fulfillment.count({ where });
+        return [rows, total];
+      },
+    );
     return {
       rows: rows.map((row) => ({
         id: row.id,

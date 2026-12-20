@@ -50,6 +50,21 @@ function serviceWith(rows: unknown[], total = rows.length) {
       operation({ ...modelDelegates, $executeRaw: executeRaw }),
     );
   const mailService = { send: vi.fn().mockResolvedValue({ status: 'queued', eventId: 'evt-1' }) };
+  // The service reads rows/totals inside one RLS transaction; route the
+  // boundary through the mocked client's own $transaction so transaction
+  // count assertions hold and tx-shaped delegates serve the wrapped reads.
+  vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation(
+    async (client: unknown, operation: (tx: unknown) => Promise<unknown>) =>
+      await (client as { $transaction: (op: unknown) => Promise<unknown> }).$transaction(
+        async (tx: unknown) => {
+          // Mirror the real boundary's context installation so specs can
+          // keep asserting the RLS session-variable writes happen.
+          const executeRaw = (tx as { $executeRaw?: () => Promise<unknown> }).$executeRaw;
+          if (executeRaw) await executeRaw.call(tx);
+          return await operation(tx);
+        },
+      ),
+  );
   const service = new TenantAdminService(
     {
       db: { ...modelDelegates, $transaction: transaction, $queryRaw: queryRaw },

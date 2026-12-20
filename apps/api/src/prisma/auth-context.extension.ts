@@ -670,8 +670,16 @@ function shouldSetRlsContext(model?: string, operation?: string): boolean {
   // inside flows that predate a resolved identity. Tenant is NOT exempt:
   // since RLS-84 the table is force-protected and every query must carry
   // a resolved actor context, failing closed at the database otherwise.
+  //
+  // count/groupBy/aggregate are ordinary reads and must carry actor context
+  // exactly like findMany: exempting them made every aggregation executed
+  // outside an RLS transaction fail closed to zero rows under the restricted
+  // production database role, corrupting pagination totals, dashboards, and
+  // count-based invariants. The raw-family entries are inert for
+  // authenticated contexts (model-less operations are always wrapped) but
+  // document that raw callers own their boundary semantics.
   const systemModels = ['AuthEvent'];
-  const systemOperations = ['count', 'groupBy', 'aggregate', 'raw', 'queryRaw', 'executeRaw'];
+  const systemOperations = ['raw', 'queryRaw', 'executeRaw'];
 
   let shouldSet = true;
 

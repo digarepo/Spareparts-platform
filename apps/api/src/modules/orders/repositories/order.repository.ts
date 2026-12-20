@@ -12,6 +12,7 @@ import {
   CartItem as PrismaCartItem,
 } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 /**
  * Order repository with transaction support, VAT calculations, and Ethiopia-specific features.
@@ -355,29 +356,39 @@ export class OrderRepository {
       }
     }
 
-    const [orders, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where: whereClause,
-        include: {
-          items: {
-            orderBy: {
-              createdAt: 'asc',
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [orders, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const orders = await tx.order.findMany({
+          where: whereClause,
+          include: {
+            items: {
+              orderBy: {
+                createdAt: 'asc',
+              },
             },
+            statusHistory: {
+              select: { newStatus: true, changedAt: true },
+              orderBy: { changedAt: 'asc' },
+            },
+            paymentCoverageProjection: true,
           },
-          statusHistory: {
-            select: { newStatus: true, changedAt: true },
-            orderBy: { changedAt: 'asc' },
+          orderBy: {
+            createdAt: 'desc',
           },
-          paymentCoverageProjection: true,
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-        skip,
-        take: limit,
-      }),
-      this.prisma.order.count({ where: whereClause }),
-    ]);
+          skip,
+          take: limit,
+        });
+        const total = await tx.order.count({ where: whereClause });
+        return [orders, total];
+      },
+    );
 
     const totalPages = Math.ceil(total / limit);
 
@@ -627,21 +638,31 @@ export class OrderRepository {
       if (options.dateTo) where.createdAt.lte = options.dateTo;
     }
 
-    const [orders, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where,
-        include: {
-          items: { orderBy: { createdAt: 'asc' } },
-          payments: { orderBy: { createdAt: 'desc' }, take: 1 },
-          paymentCoverageProjection: true,
-          fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
-        },
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.order.count({ where }),
-    ]);
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [orders, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const orders = await tx.order.findMany({
+          where,
+          include: {
+            items: { orderBy: { createdAt: 'asc' } },
+            payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+            paymentCoverageProjection: true,
+            fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        });
+        const total = await tx.order.count({ where });
+        return [orders, total];
+      },
+    );
 
     return { orders, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
