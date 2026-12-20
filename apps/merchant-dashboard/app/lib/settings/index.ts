@@ -55,13 +55,118 @@ export function useMerchantComplianceDocumentsQuery() {
   });
 }
 
-export function useMerchantComplianceUploadMutation() {
+/**
+ * Uploads file bytes to a signed target with progress events.
+ *
+ * @remarks `fetch` cannot report upload progress in browsers; XHR is used
+ * strictly for the byte transfer so merchants see honest progress on slow
+ * links. The upload URL is itself the authorization (signed intent), so no
+ * cookies or headers beyond the contract are attached.
+ */
+function uploadFileWithProgress(input: {
+  uploadUrl: string;
+  uploadMethod: string;
+  uploadHeaders: Record<string, string>;
+  file: File;
+  onProgress?: (fraction: number) => void;
+}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable && input.onProgress) {
+        input.onProgress(event.loaded / event.total);
+      }
+    });
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`transfer-failed:${xhr.status}`));
+    });
+    xhr.addEventListener('error', () => reject(new Error('transfer-failed:network')));
+    xhr.addEventListener('abort', () => reject(new Error('transfer-failed:aborted')));
+    xhr.open(input.uploadMethod, input.uploadUrl);
+    for (const [name, value] of Object.entries(input.uploadHeaders)) {
+      xhr.setRequestHeader(name, value);
+    }
+    xhr.send(input.file);
+  });
+}
+
+const complianceCompleteSchema = async () => {
+  const { z } = await import('zod');
+  return z.object({
+    document: z.object({
+      id: z.string(),
+      documentType: z.string(),
+      status: z.string(),
+      fileName: z.string(),
+      contentType: z.string(),
+      byteSize: z.number(),
+      uploadedBy: z.string(),
+      createdAt: z.string(),
+    }),
+    correlationReference: z.string(),
+  });
+};
+
+/**
+ * Transfers the bytes for one issued intent and completes the document.
+ *
+ * @remarks Failure feedback carries the intent's correlation reference so
+ * operations can trace incomplete uploads; bytes are verified server-side
+ * at completion, so an interrupted transfer can never become evidence.
+ */
+async function transferAndComplete(input: {
+  intent: {
+    documentId: string;
+    uploadUrl: string;
+    uploadMethod: string;
+    uploadHeaders: Record<string, string>;
+    correlationReference: string;
+  };
+  file: File;
+  completeBody: Record<string, string>;
+  onProgress?: (fraction: number) => void;
+}) {
+  try {
+    await uploadFileWithProgress({
+      uploadUrl: input.intent.uploadUrl,
+      uploadMethod: input.intent.uploadMethod,
+      uploadHeaders: input.intent.uploadHeaders,
+      file: input.file,
+      onProgress: input.onProgress,
+    });
+  } catch {
+    throw new Error(
+      `The file transfer did not finish. Nothing was submitted as evidence. Use finish upload to continue the same document. Reference ${input.intent.correlationReference}.`,
+    );
+  }
+
+  const schema = await complianceCompleteSchema();
+  return apiClient.post(
+    `/tenant/settings/documents/${encodeURIComponent(input.intent.documentId)}/complete`,
+    input.completeBody,
+    { schema, auth: 'required' },
+  );
+}
+
+function useInvalidateComplianceDocuments() {
   const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({
+      queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+    });
+    void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
+  };
+}
+
+export function useMerchantComplianceUploadMutation() {
+  const invalidate = useInvalidateComplianceDocuments();
   return useMutation({
     mutationFn: async (input: {
       documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
       file: File;
       replacesDocumentId?: string;
+      onProgress?: (fraction: number) => void;
     }) => {
       const { TenantComplianceUploadIntentResponseSchema } =
         await import('@spareparts/contracts/tenant');
@@ -76,43 +181,52 @@ export function useMerchantComplianceUploadMutation() {
         { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
       );
 
-      const uploadResponse = await fetch(intent.uploadUrl, {
-        method: intent.uploadMethod,
-        headers: intent.uploadHeaders,
-        body: input.file,
+      return transferAndComplete({
+        intent,
+        file: input.file,
+        completeBody: input.replacesDocumentId
+          ? { replacesDocumentId: input.replacesDocumentId }
+          : {},
+        onProgress: input.onProgress,
       });
-      if (!uploadResponse.ok) {
-        throw new Error('The document upload failed before completion. No document was recorded.');
-      }
+    },
+    onSuccess: invalidate,
+    onError: invalidate,
+  });
+}
 
-      const { z } = await import('zod');
-      return apiClient.post(
-        `/tenant/settings/documents/${encodeURIComponent(intent.documentId)}/complete`,
-        input.replacesDocumentId ? { replacesDocumentId: input.replacesDocumentId } : {},
-        {
-          schema: z.object({
-            document: z.object({
-              id: z.string(),
-              documentType: z.string(),
-              status: z.string(),
-              fileName: z.string(),
-              contentType: z.string(),
-              byteSize: z.number(),
-              uploadedBy: z.string(),
-              createdAt: z.string(),
-            }),
-            correlationReference: z.string(),
-          }),
-          auth: 'required',
-        },
+/**
+ * Finishes one incomplete upload against its existing document row.
+ *
+ * @remarks Resume never creates a duplicate: the server re-signs the upload
+ * target for the original object key, the bytes transfer, and the normal
+ * completion boundary activates the same document.
+ */
+export function useMerchantComplianceResumeMutation() {
+  const invalidate = useInvalidateComplianceDocuments();
+  return useMutation({
+    mutationFn: async (input: {
+      documentId: string;
+      file: File;
+      onProgress?: (fraction: number) => void;
+    }) => {
+      const { TenantComplianceUploadIntentResponseSchema } =
+        await import('@spareparts/contracts/tenant');
+      const intent = await apiClient.post(
+        `/tenant/settings/documents/${encodeURIComponent(input.documentId)}/resume`,
+        {},
+        { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
       );
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+
+      return transferAndComplete({
+        intent,
+        file: input.file,
+        completeBody: {},
+        onProgress: input.onProgress,
       });
-      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
     },
+    onSuccess: invalidate,
+    onError: invalidate,
   });
 }
 
