@@ -120,8 +120,16 @@ export class FilesystemMediaStorage implements MediaStorage {
     try {
       const fileStat = await stat(this.pathFor(key));
       return { exists: fileStat.isFile(), byteSize: fileStat.size };
-    } catch {
-      return { exists: false, byteSize: 0 };
+    } catch (error) {
+      // Only genuine absence collapses to exists:false. Storage faults
+      // (permissions, disconnected volume, IO errors) must propagate:
+      // callers like the abandoned-upload reaper depend on distinguishing
+      // "not there" from "cannot tell", because treating a fault as absence
+      // would destroy valid evidence during an outage.
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return { exists: false, byteSize: 0 };
+      }
+      throw error;
     }
   }
 

@@ -95,6 +95,23 @@ describe('ComplianceUploadReaperService', () => {
     expect(mockStorage.deleteObject).toHaveBeenCalledWith('tenant/t/compliance/doc-1');
   });
 
+  it('skips candidates when storage verification fails instead of reaping on error', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+    ]);
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    txQueue.push({ findMany, updateMany });
+    // A filesystem outage is not evidence of absence: the sweep must skip
+    // the candidate rather than destroy a potentially valid row.
+    mockStorage.verifyObject.mockRejectedValue(new Error('EIO: input/output error'));
+
+    const result = await service.sweep();
+
+    expect(result.reaped).toBe(0);
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(mockStorage.deleteObject).not.toHaveBeenCalled();
+  });
+
   it('leaves rows untouched when a concurrent completion wins the race', async () => {
     const findMany = vi.fn().mockResolvedValue([
       { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },

@@ -1,11 +1,16 @@
 /**
- * Content validation for stored compliance evidence.
+ * Format-consistency check for stored compliance evidence.
  *
  * @remarks Size and declared content type are client-supplied metadata; the
- * completion boundary additionally verifies the stored object's leading
+ * completion boundary additionally compares the stored object's leading
  * bytes against the declared format's magic signature before evidence may
- * activate. This is defense in depth behind the private, authorized read
- * posture — a mismatch can never become reviewable evidence.
+ * activate. This is a narrow consistency control, not comprehensive file
+ * safety validation: magic bytes say nothing about malformed structure,
+ * embedded active content, or exploit payloads. Documents remain private,
+ * are streamed inline only to authorized reviewers with nosniff headers,
+ * and are never executed or rendered as trusted content. Structural
+ * validation, scanning and deeper inspection are separate controls outside
+ * this boundary.
  */
 import type { MediaStorage } from '../tenant-catalog/media/media-storage';
 

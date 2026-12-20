@@ -76,10 +76,18 @@ export class ComplianceUploadReaperService implements OnModuleInit, OnModuleDest
       // Never reap rows whose bytes fully arrived: they are completable
       // through the resume flow, not abandoned garbage. Partial or absent
       // objects make the row eligible.
-      const stored = await this.storage.verifyObject(candidate.objectKey).catch(() => ({
-        exists: false,
-        byteSize: 0,
-      }));
+      let stored: { exists: boolean; byteSize: number };
+      try {
+        stored = await this.storage.verifyObject(candidate.objectKey);
+      } catch (error) {
+        // A storage failure is not evidence of absence: reaping on error
+        // would delete valid rows during a filesystem or volume outage.
+        // Skip the candidate and let the next sweep reconsider it.
+        this.logger.warn(
+          `skipping compliance upload candidate: storage verification failed (${String(error)})`,
+        );
+        continue;
+      }
       if (stored.exists && stored.byteSize === Number(candidate.byteSize)) continue;
 
       const updated = await AuthContextManager.withContext(SYSTEM_CONTEXT, async () => {

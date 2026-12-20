@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -199,6 +200,19 @@ export class TenantMediaTransferController {
     }
     if (!verifyUploadToken(secret, key, byteSize, expiresAt, token)) {
       throw new BadRequestException('Upload URL is invalid');
+    }
+
+    // Immutable-evidence guard: once an object has fully arrived (size >=
+    // the signed declaration), no signed URL — including reissued resume
+    // URLs for the same key — may rewrite it. Completion requires full-size
+    // bytes first, so this posture makes activated evidence unoverwriteable
+    // while still permitting a fresh transfer over a truncated partial
+    // object from an interrupted earlier attempt.
+    const existing = await storage.verifyObject(key).catch(() => ({ exists: false, byteSize: 0 }));
+    if (existing.exists && existing.byteSize >= byteSize) {
+      throw new ConflictException(
+        'The upload target is already complete. Finish or restart the document instead of re-transferring.',
+      );
     }
 
     await storage.ensureDirectory(key);
