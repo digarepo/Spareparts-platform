@@ -777,7 +777,7 @@ async function main() {
     // Explicit order lifecycle completion: order status never changes as a
     // fulfillment side effect (blueprint Domain P), so the merchant drives the
     // governed forward transitions through the tenant transition endpoint.
-    for (const target of ['in_progress', 'shipped', 'completed']) {
+    for (const target of ['in_progress', 'shipped']) {
       const transition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
         token: merchantToken,
         body: {
@@ -790,6 +790,45 @@ async function main() {
         `order transition to ${target} (got ${transition.status}: ${JSON.stringify(transition.body)?.slice(0, 200)})`,
       );
     }
+
+    // COD completion gate: completion without a recorded collection must fail.
+    const premature = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+      token: merchantToken,
+      body: { targetStatus: 'completed', reason: 'completion before collection must be gated' },
+    });
+    assert(
+      premature.status === 409,
+      `completion gated without recorded collection (got ${premature.status})`,
+    );
+
+    // Merchant records the cash collection at delivery (server-authoritative
+    // full amount; partial or excess payment cannot be recorded).
+    const collection = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1300.00', reason: 'cash collected at delivery' },
+    });
+    assert(
+      (collection.status === 200 || collection.status === 201) && collection.body?.collection,
+      `collection recorded (got ${collection.status}: ${JSON.stringify(collection.body)?.slice(0, 200)})`,
+    );
+    const wrongAmount = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1000.00', reason: 'partial payment must not record' },
+    });
+    assert(
+      wrongAmount.status === 200 && wrongAmount.body?.alreadyRecorded === true,
+      `replay returns the existing collection idempotently (got ${wrongAmount.status})`,
+    );
+
+    // With the collection recorded, completion succeeds.
+    const completion = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+      token: merchantToken,
+      body: { targetStatus: 'completed', reason: 'delivery and collection finished' },
+    });
+    assert(
+      completion.status === 200 && completion.body?.newStatus === 'completed',
+      `order completion after collection (got ${completion.status})`,
+    );
     const terminalTransition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
       token: merchantToken,
       body: { targetStatus: 'cancelled', reason: 'terminal orders must not be mutable' },
@@ -812,6 +851,7 @@ async function main() {
     console.log('- fulfillment creation path operational end to end');
     console.log('- inventory: 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0, exactly-once consumption');
     console.log('- explicit order lifecycle to terminal completion with audit evidence');
+    console.log('- COD collection gate and recording operational end to end');
   } catch (error) {
     // Failure diagnostics: surface the API's error-level log lines so
     // assertion failures are diagnosable without a live stack. The
