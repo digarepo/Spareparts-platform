@@ -345,7 +345,6 @@ describe('Tenant orders API boundary E2E', () => {
     expect(movement).toMatchObject({ tenantId: tenantA, quantity: 2, initiatedBy: managerAccount });
   });
 
-
   it('drives the explicit forward lifecycle to completion with audit evidence at every step', async () => {
     // confirmed -> completed directly must be rejected: the state machine
     // requires the explicit intermediate governed transitions.

@@ -89,10 +89,7 @@ export default function OrderDetailRoute() {
     { target: 'shipped', from: 'in_progress', label: 'Mark as shipped' },
     { target: 'completed', from: 'shipped', label: 'Mark as completed' },
   ];
-  const actionCopy: Record<
-    string,
-    { title: string; description: string; successTitle: string }
-  > = {
+  const actionCopy: Record<string, { title: string; description: string; successTitle: string }> = {
     confirmed: {
       title: 'Confirm order',
       description: 'Confirming accepts this order for operational handling.',
@@ -106,8 +103,7 @@ export default function OrderDetailRoute() {
     },
     in_progress: {
       title: 'Start preparation',
-      description:
-        'Starting preparation marks this order as actively being picked and packed.',
+      description: 'Starting preparation marks this order as actively being picked and packed.',
       successTitle: 'Preparation started',
     },
     shipped: {

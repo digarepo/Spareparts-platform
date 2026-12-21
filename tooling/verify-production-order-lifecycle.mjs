@@ -798,7 +798,9 @@ async function main() {
 
     const orderStatus = await psqlScalar(`SELECT status FROM orders WHERE id = '${order.id}'`);
     assert(orderStatus === 'completed', `order reached terminal completion (got ${orderStatus})`);
-    console.log('order lifecycle completed: confirmed -> in_progress -> shipped -> completed, terminal');
+    console.log(
+      'order lifecycle completed: confirmed -> in_progress -> shipped -> completed, terminal',
+    );
 
     console.log('');
     console.log('PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED');
