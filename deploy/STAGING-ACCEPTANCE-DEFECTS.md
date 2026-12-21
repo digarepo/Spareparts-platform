@@ -149,16 +149,26 @@ immutable financial snapshot.
 
 ### ACC-005 — Inventory outflow stage missing — IN REVIEW
 
-Fixes on `fix/staging-acceptance-order-lifecycle`: (1) stock consumption now
-happens exactly once at fulfillment completion for both methods — guarded
-on-hand + allocation decrement, allocation rows marked `consumedAt` (new
-additive migration), auditable decrease movements; in-transit quantities stay
-allocated, so shipment failure needs no compensating restoration. (2) Checkout
-reservations carry a 24-hour expiry (`ORDER_RESERVATION_HOLD_MS`, surfaced in
+Fixes on `fix/staging-acceptance-order-lifecycle` and
+`feat/inventory-dispatch-outflow`: (1) stock consumption is keyed on the
+physical custody transfer. Carrier quantities consume exactly once at shipment
+handoff (`created` to `handed_to_carrier`), quantity-precise per shipment item
+so partial shipments consume partially; a shipment failure after handoff
+restores on-hand and allocated together and unwinds the consumption, making
+the units re-shippable, while failure directly from creation moves nothing.
+Pickup quantities consume at collection completion, the only custody transfer
+event in the pickup lifecycle. Carrier fulfillment completion is guarded: all
+quantities must be fully dispatched first, so allocations can never strand.
+Allocation rows track quantity-precise consumption (`consumed_quantity`, new
+additive migration with a bounds constraint and backfill) and every outflow
+and restoration writes an auditable stock movement. (2) Checkout reservations
+carry a 24-hour expiry (`ORDER_RESERVATION_HOLD_MS`, surfaced in
 /policies); a production-enabled sweep cancels still-pending orders through the
 guarded cancellation path and releases backing. Confirmed orders never expire.
 (3) Order confirm/cancel writes are now guarded status updates, closing the
-lost-update race between concurrent transitions.
+lost-update race between concurrent transitions. (4) Concurrent fulfillment
+creation for the same line is serialized through the guarded reservation
+conversion: exactly one preparation wins, the loser fails closed with 409.
 
 **Severity:** high (stock integrity drifts over time).
 
