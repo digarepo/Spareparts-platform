@@ -344,7 +344,7 @@ describe('CatalogController', () => {
 
         // Act & Assert
         await expect(controller.createTaxonomy(taxonomyRequest, mockContext)).rejects.toThrow(
-          InternalServerErrorException,
+          ForbiddenException,
         );
       });
     });
