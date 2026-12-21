@@ -99,6 +99,8 @@ export const SearchConfigMutationResponseSchema = z.object({
 export type SearchConfigMutationResponse = z.infer<typeof SearchConfigMutationResponseSchema>;
 
 export const SearchIndexStatusSchema = z.object({
+  /** Active search provider; index lifecycle entries are only meaningful under elasticsearch. */
+  provider: z.enum(['postgres', 'elasticsearch']),
   indexes: z.array(
     z.object({
       id: ULIDSchema,
