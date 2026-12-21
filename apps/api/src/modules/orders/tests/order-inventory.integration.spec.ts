@@ -222,7 +222,9 @@ describe('Order inventory integration', () => {
       });
     }
 
-    const order = await repository.createOrderFromCart(checkoutData(cartId, customerId, tenantId));
+    const order = await repository.createOrderFromCart(
+      await checkoutData(cartId, customerId, tenantId),
+    );
 
     expect(order.items).toHaveLength(2);
     expect(order.totalItems).toBe(5);
@@ -233,7 +235,7 @@ describe('Order inventory integration', () => {
   it('preserves authoritative item truth in mutation response projections', async () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
     const service = new OrderService(
       repository,
