@@ -57,9 +57,9 @@ describe('Fulfillment and delivery E2E', () => {
     const accountId = ulid();
     await prisma.$executeRaw`INSERT INTO "Identity" (id, email, "createdAt", "updatedAt") VALUES (${identityId}, ${'ff-' + identityId + '@example.com'}, now(), now())`;
     await prisma.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${accountId}, ${identityId}, 'tenant', ${tenantId}, 'active', now(), now())`;
-    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()), ('view:orders', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('tenant_operations', 'tenant', 'Operations Manager', now(), now()) ON CONFLICT DO NOTHING`;
-    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant') ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:orders', 'tenant') ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${accountId}, 'tenant_operations', ${accountId}, 'fulfillment e2e fixture', now())`;
     return tokens.generateAccessToken({
       identityId,
@@ -422,6 +422,22 @@ describe('Fulfillment and delivery E2E', () => {
       })
       .expect(409);
 
+    // The merchant order detail projection reports authoritative per-line
+    // committed quantities and the order-scoped fulfillment list the creation
+    // UI navigates by.
+    const committedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      committedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(2);
+    expect(committedDetail.body.fulfillments).toHaveLength(2);
+    expect(committedDetail.body.fulfillments[0]).toEqual(
+      expect.objectContaining({ method: 'carrier_delivery', status: 'created', itemCount: 1 }),
+    );
+
     let inventory = await prisma.inventoryItem.findUniqueOrThrow({
       where: { id: fixture.inventoryId },
     });
@@ -455,6 +471,23 @@ describe('Fulfillment and delivery E2E', () => {
         where: { referenceId: second.body.items[0].id, reversedAt: null },
       }),
     ).toBe(0);
+
+    // Cancelling one fulfillment releases its line quantity back into the
+    // merchant-visible fulfillable remainder; cancelled rows remain visible.
+    const compensatedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      compensatedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(1);
+    expect(compensatedDetail.body.fulfillments).toHaveLength(2);
+    expect(
+      compensatedDetail.body.fulfillments.some(
+        (row: { status: string }) => row.status === 'cancelled',
+      ),
+    ).toBe(true);
 
     const replacement = await request(server)
       .post('/fulfillments')

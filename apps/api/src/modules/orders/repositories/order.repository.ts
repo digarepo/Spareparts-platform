@@ -734,7 +734,10 @@ export class OrderRepository {
         items: { orderBy: { createdAt: 'asc' } },
         payments: { orderBy: { createdAt: 'desc' }, take: 1 },
         paymentCoverageProjection: true,
-        fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        fulfillments: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: true },
+        },
         statusHistory: { orderBy: { changedAt: 'desc' } },
       },
     });

@@ -274,10 +274,10 @@ Verified: the exact poisoned-session insert succeeds, live API on a
 poisoned pool returns 200, harness regression coverage added. Deployments
 must apply the new RLS file in order.
 
-## Release record — order lifecycle consolidation (2026-12-21)
+## Release record — order lifecycle consolidation (2026-12-21, final)
 
-Merged to dev: 421cd09 (Merge branch 'fix/staging-acceptance-order-lifecycle' into dev).
-Release pipeline: deploy-images run 50719217696 against dev.
+Final release merge: 5938397 (includes ACC-012 lifecycle completion and the
+authoritative order-status reference vocabulary correction).
 
 Harness verdict: PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED against the release images
 on the disposable production-shaped stack (restricted runtime role, postgres search,
@@ -306,3 +306,60 @@ Open defects remaining after this release:
 Deployment status: DIGA Docker daemon access is blocked (no docker group, sudo requires
 password not available to the automation). Recorded as blocked pending operator action;
 images publish to ghcr.io for manual or credentialed deployment.
+
+## ACC-012 — Order lifecycle completion unreachable (corrected)
+
+**Severity:** critical — orders could never progress beyond `confirmed` through any surface.
+
+**Evidence:** The tenant transition endpoint (`PATCH /orders/tenant/orders/:id/status`)
+was deliberately bounded to `confirmed` and `cancelled` targets only. The repository
+state machine (`pending -> confirmed -> in_progress -> shipped -> completed`) existed
+with guarded writes, audit evidence, and terminal states, but no API surface, UI action,
+or automation could reach `in_progress`, `shipped`, or `completed`. After harness-verified
+fulfillment completion the order remained `confirmed` forever. Blueprint Domain P forbids
+order mutation as a side effect, so fulfillment completion correctly does not roll up
+order status; the missing piece was the explicit governed transition path.
+
+**Correction:** Extended the tenant transition contract, endpoint, service, and repository
+typing to the full forward lifecycle (`in_progress`, `shipped`, `completed`, `failed` in
+addition to `confirmed`/`cancelled`). The server-side state machine remains the sole
+legality enforcement; illegal skips and terminal mutations fail closed with 409 and
+failure-audit evidence. Merchant dashboard order detail now surfaces contextual forward
+actions (Start preparation, Mark as shipped, Mark as completed) as governed dialog actions
+with mandatory reasons, consistent with the confirm/cancel pattern. The acceptance harness
+drives the complete lifecycle to terminal completion and verifies terminal immutability.
+
+**Regression coverage:** `tenant-orders.e2e.spec.ts` lifecycle progression test —
+skip rejection, per-step audit evidence, terminal enforcement.
+
+## Release inputs — order lifecycle consolidation (deploy-images run 50727646135)
+
+Source commit: 18b0e4a2f9993318e554adf7ff713915a55712f0 (dev, CI green including tests).
+linux/amd64, runtime-verified by the release workflow:
+
+```text
+RELEASE_SHA=18b0e4a2f9993318e554adf7ff713915a55712f0
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:1e7bd5ea7dd9fa76bbedbe847d18287d9d48fd7ea1c100daa3be24760179df73
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:8c2b36a903a9ee76c94b1a3191acc78ea3dfae47c50db996b70fbedf4f504436
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:0ff156752f6de4d30c079d79aed763b54e6e487a1eda424f93b37da0be6ed8e9
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:080cb7fe4fa7a4784b2b870d31a737915e6caf6c409255b898e2911125df1bd2
+```
+
+Provisioning evidence for this release: 60 Prisma migrations, 55 ordered RLS files,
+plus ops provisioning files (platform/tenant role taxonomies, reference data).
+
+## ACC-013 — COD collection recording surface absent (open, needs product design)
+
+**Severity:** high for the COD operating model — cash collection at delivery cannot be
+recorded anywhere.
+
+**Evidence:** With `PAYMENT_PROVIDER_DRIVER=disabled` the order lifecycle now reaches
+terminal `completed` through explicit merchant transitions, but payment coverage remains
+"not recorded" permanently: the payments surface is read-only observability by design,
+and no merchant endpoint or UI exists to record cash collection at delivery. Fulfillment
+completion and order completion are stock/order-state evidence only. This is missing
+functionality rather than a defect in existing behavior, and the correct design
+(COD as a first-class payment instrument in Domain Q, collection evidence authority,
+escrow inapplicability) requires product review before implementation.
+
+**Status:** open — documented for product design decision; not corrected in this release.
