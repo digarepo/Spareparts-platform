@@ -126,6 +126,10 @@ describe('Payments E2E', () => {
       .set('x-cart-session', token)
       .send({ lines: [{ variantId, quantity: 2 }] })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -134,6 +138,7 @@ describe('Payments E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
       })
       .expect(201);
 

@@ -120,6 +120,36 @@ if (apiEnv) {
   if (apiEnv.NODE_ENV !== 'production') {
     warnings.push(`${apiEnvPath}: NODE_ENV is not production — confirm this is intentional`);
   }
+  for (const required of [
+    'CHECKOUT_PRICE_TAX_TREATMENT',
+    'CHECKOUT_VAT_RATE',
+    'CHECKOUT_SHIPPING_FLAT_AMOUNT',
+    'CHECKOUT_SHIPPING_FREE_THRESHOLD',
+  ]) {
+    if (!apiEnv[required]) problems.push(`${apiEnvPath}: ${required} missing`);
+  }
+  if (
+    apiEnv.CHECKOUT_PRICE_TAX_TREATMENT &&
+    !['inclusive', 'exclusive'].includes(apiEnv.CHECKOUT_PRICE_TAX_TREATMENT)
+  ) {
+    problems.push(`${apiEnvPath}: CHECKOUT_PRICE_TAX_TREATMENT must be inclusive or exclusive`);
+  }
+  for (const decimal of [
+    'CHECKOUT_VAT_RATE',
+    'CHECKOUT_SHIPPING_FLAT_AMOUNT',
+    'CHECKOUT_SHIPPING_FREE_THRESHOLD',
+  ]) {
+    const value = apiEnv[decimal];
+    const disabledAllowed =
+      decimal === 'CHECKOUT_SHIPPING_FREE_THRESHOLD' && value.toLowerCase() === 'disabled';
+    if (value && !disabledAllowed && !/^\d+(\.\d+)?$/.test(value)) {
+      problems.push(`${apiEnvPath}: ${decimal} must be a non-negative decimal string`);
+    }
+  }
+  if (apiEnv.CHECKOUT_VAT_RATE && Number(apiEnv.CHECKOUT_VAT_RATE) > 1) {
+    problems.push(`${apiEnvPath}: CHECKOUT_VAT_RATE must not be greater than 1`);
+  }
+
   // Payment driver (fail-closed production boot contract, verified): the
   // sandbox driver is banned in production. 'disabled' is the explicit
   // no-online-payment staging mode and needs no provider credentials;

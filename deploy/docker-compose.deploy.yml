@@ -103,6 +103,13 @@ services:
     logging: *default-logging
     environment:
       API_INTERNAL_URL: http://api:3000
+      # Required only when product media is served from an external S3/CDN
+      # origin: comma-separated bare origins explicitly trusted in the
+      # storefront CSP img-src/media-src directives. The filesystem provider
+      # serves same-origin media and needs no entry. Wildcards, paths and
+      # malformed entries are dropped server-side rather than widening the
+      # policy. Example: MEDIA_TRUSTED_ORIGINS=https://cdn-media.example.com
+      MEDIA_TRUSTED_ORIGINS: ${MEDIA_TRUSTED_ORIGINS:-}
     networks:
       - edge
     depends_on:
