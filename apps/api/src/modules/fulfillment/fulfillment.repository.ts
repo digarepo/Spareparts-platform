@@ -507,7 +507,11 @@ export class FulfillmentRepository {
    * allocation row tracks quantity-precise consumption and is marked
    * consumedAt only once its full quantity has left the building.
    */
-  private async consumeShippedInventory(tx: Tx, shipmentId: string, actorId: string): Promise<void> {
+  private async consumeShippedInventory(
+    tx: Tx,
+    shipmentId: string,
+    actorId: string,
+  ): Promise<void> {
     const shipment = await tx.shipment.findUniqueOrThrow({
       where: { id: shipmentId },
       select: { tenantId: true, items: { select: { fulfillmentItemId: true, quantity: true } } },
@@ -740,7 +744,8 @@ export class FulfillmentRepository {
               reservedQuantity: keepReserved ? { increment: remainder } : undefined,
             },
           });
-          if (inventoryReversal.count !== 1) throw new Error('INVENTORY_ALLOCATION_REVERSAL_FAILED');
+          if (inventoryReversal.count !== 1)
+            throw new Error('INVENTORY_ALLOCATION_REVERSAL_FAILED');
         }
         await tx.inventoryAllocation.update({
           where: { id: allocation.id },

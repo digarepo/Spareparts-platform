@@ -690,12 +690,20 @@ describe('Fulfillment and delivery E2E', () => {
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'completed', reason: 'premature completion' })
       .expect(409);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 2, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
 
     // Handoff is the custody transfer: on-hand and allocated both decrease by
     // the shipped quantity exactly here, not at any later milestone.
     const shipment = await createAndDispatchShipment(fulfillment, sellerToken, 2);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 8, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
 
     const allocations = await prisma.inventoryAllocation.findMany({
       where: { tenantId: fixture.tenantId },
@@ -719,7 +727,11 @@ describe('Fulfillment and delivery E2E', () => {
         .send({ status })
         .expect(200);
     }
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 8, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
 
     // Completion succeeds after full dispatch and consumes nothing itself.
     await request(server)
@@ -727,9 +739,15 @@ describe('Fulfillment and delivery E2E', () => {
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'completed', reason: 'goods delivered' })
       .expect(200);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 8, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
     expect(
-      await prisma.stockMovement.count({ where: { tenantId: fixture.tenantId, movementType: 'decrease' } }),
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+      }),
     ).toBe(1);
 
     // Completion is terminal — no second consumption is possible.
@@ -748,7 +766,11 @@ describe('Fulfillment and delivery E2E', () => {
 
     // First partial shipment: one of three units leaves.
     await createAndDispatchShipment(fulfillment, sellerToken, 1);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 9, allocated: 2, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 9,
+      allocated: 2,
+      reserved: 0,
+    });
 
     const allocation = await prisma.inventoryAllocation.findFirstOrThrow({
       where: { tenantId: fixture.tenantId },
@@ -766,7 +788,11 @@ describe('Fulfillment and delivery E2E', () => {
 
     // Second shipment carries the remainder; the allocation fully consumes.
     await createAndDispatchShipment(fulfillment, sellerToken, 2);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 7, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 7,
+      allocated: 0,
+      reserved: 0,
+    });
     const fullyConsumed = await prisma.inventoryAllocation.findFirstOrThrow({
       where: { tenantId: fixture.tenantId },
     });
@@ -786,7 +812,11 @@ describe('Fulfillment and delivery E2E', () => {
     const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
 
     const first = await createAndDispatchShipment(fulfillment, sellerToken, 2);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 8, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
 
     // Transport failure returns the goods to merchant custody: on-hand and
     // allocated increase together, and the consumption unwinds quantity-precisely.
@@ -800,7 +830,11 @@ describe('Fulfillment and delivery E2E', () => {
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'failed', reason: 'recipient unreachable, goods returned' })
       .expect(200);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 2, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
 
     const allocation = await prisma.inventoryAllocation.findFirstOrThrow({
       where: { tenantId: fixture.tenantId },
@@ -808,14 +842,20 @@ describe('Fulfillment and delivery E2E', () => {
     expect(allocation.consumedQuantity).toBe(0);
     expect(allocation.consumedAt).toBeNull();
     expect(
-      await prisma.stockMovement.count({ where: { tenantId: fixture.tenantId, movementType: 'increase' } }),
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'increase' },
+      }),
     ).toBe(1);
 
     // The failed shipment releases its composition, so a replacement shipment
     // carries the same quantities and consumption happens again at handoff.
     const replacement = await createAndDispatchShipment(fulfillment, sellerToken, 2);
     expect(replacement.id).not.toBe(first.id);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 8, allocated: 0, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
 
     const movements = await prisma.stockMovement.findMany({
       where: { tenantId: fixture.tenantId, movementType: 'decrease' },
@@ -850,7 +890,11 @@ describe('Fulfillment and delivery E2E', () => {
       .send({ status: 'failed', reason: 'carrier rejected parcel' })
       .expect(200);
 
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 1, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 1,
+      reserved: 0,
+    });
     // The only pre-existing movement is the checkout reservation; failure of
     // an undispatched shipment must add neither consumption nor restoration.
     expect(
@@ -871,7 +915,11 @@ describe('Fulfillment and delivery E2E', () => {
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'failed', reason: 'goods returned to sender' })
       .expect(200);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 2, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
 
     // With every shipment failed, cancellation is possible again; the
     // restored allocation reverses back into the order's reservation.
@@ -880,7 +928,11 @@ describe('Fulfillment and delivery E2E', () => {
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'cancelled', reason: 'customer withdrew after failed delivery' })
       .expect(200);
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 0, reserved: 2 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 0,
+      reserved: 2,
+    });
   });
 
   it('rejects concurrent fulfillment creation that would over-allocate the same line', async () => {
@@ -911,9 +963,15 @@ describe('Fulfillment and delivery E2E', () => {
     const statuses = outcomes.map((outcome) => outcome.status).sort();
     expect(statuses).toEqual([201, 409]);
 
-    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 2, reserved: 0 });
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
     expect(
-      await prisma.fulfillment.count({ where: { orderId: fixture.order.id, status: { not: 'cancelled' } } }),
+      await prisma.fulfillment.count({
+        where: { orderId: fixture.order.id, status: { not: 'cancelled' } },
+      }),
     ).toBe(1);
   });
 
