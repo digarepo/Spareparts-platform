@@ -85,7 +85,97 @@ describe('Fulfillment and delivery E2E', () => {
     });
   }
 
-  async function ensureProductStatuses() {
+  async function ensureLookupStatuses() {
+    // Spec-owned reference data: these statuses have FK dependencies and were
+    // previously satisfied incidentally by other spec files running first,
+    // which made this spec order-dependent on a fresh database.
+    // Mirrors ops/reference-data.sql exactly.
+    await prisma.cartStatus.createMany({
+      data: [
+        { code: 'active', label: 'active', isModifiable: true, isConvertible: true, sortOrder: 0 },
+        {
+          code: 'converted',
+          label: 'converted',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 1,
+        },
+        {
+          code: 'expired',
+          label: 'expired',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 2,
+        },
+        {
+          code: 'abandoned',
+          label: 'abandoned',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 3,
+        },
+        {
+          code: 'deleted',
+          label: 'deleted',
+          isModifiable: false,
+          isConvertible: false,
+          isDeleted: true,
+          sortOrder: 4,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    await prisma.orderStatus.createMany({
+      data: [
+        {
+          code: 'pending',
+          label: 'pending',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 0,
+        },
+        {
+          code: 'confirmed',
+          label: 'confirmed',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 1,
+        },
+        {
+          code: 'in_progress',
+          label: 'in_progress',
+          isModifiable: true,
+          isTerminal: false,
+          sortOrder: 2,
+        },
+        { code: 'shipped', label: 'shipped', isModifiable: false, isTerminal: false, sortOrder: 3 },
+        {
+          code: 'delivered',
+          label: 'delivered',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 4,
+        },
+        {
+          code: 'completed',
+          label: 'completed',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 4,
+        },
+        {
+          code: 'cancelled',
+          label: 'cancelled',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 5,
+        },
+        { code: 'failed', label: 'failed', isModifiable: true, isTerminal: false, sortOrder: 6 },
+      ],
+      skipDuplicates: true,
+    });
     for (const status of [
       { code: 'draft', label: 'Draft', isPublic: false, isOrderable: false, sortOrder: 1 },
       { code: 'published', label: 'Published', isPublic: true, isOrderable: true, sortOrder: 2 },
@@ -152,7 +242,7 @@ describe('Fulfillment and delivery E2E', () => {
   }
 
   async function createOrderFixture(quantity = 2) {
-    await ensureProductStatuses();
+    await ensureLookupStatuses();
     const tenantId = ulid();
     const productId = ulid();
     const variantId = ulid();
