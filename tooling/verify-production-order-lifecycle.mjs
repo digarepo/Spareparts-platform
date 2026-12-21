@@ -570,8 +570,8 @@ async function main() {
       `quote total is exactly 1300.00 (got ${quoteTotals?.totalAmount})`,
     );
     assert(
-      quoteTotals?.subtotalAmount === '1250.00',
-      `quote subtotal is 1250.00 (got ${quoteTotals?.subtotalAmount})`,
+      quoteTotals?.merchandiseSubtotalAmount === '1250.00',
+      `quote subtotal is 1250.00 (got ${quoteTotals?.merchandiseSubtotalAmount})`,
     );
     assert(
       quoteTotals?.shippingAmount === '50.00',
@@ -583,7 +583,7 @@ async function main() {
       `quote extracts VAT 163.04 informationally (got ${quoteCart?.taxAmount})`,
     );
     console.log(
-      `quote verified: subtotal ${quoteTotals.subtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`,
+      `quote verified: subtotal ${quoteTotals.merchandiseSubtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`,
     );
 
     const address = {
@@ -602,6 +602,9 @@ async function main() {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        // Server-authoritative confirmation: the customer reviewed exactly
+        // this quote; a stale fingerprint is rejected with 409.
+        quoteFingerprint: quote.body.quoteFingerprint,
       },
     });
     assert(
