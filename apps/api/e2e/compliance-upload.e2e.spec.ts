@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
+import { signUploadToken } from '../src/modules/tenant-catalog/media/media-storage';
 import { ulid } from 'ulid';
 import { createHash } from 'crypto';
 import { AppModule } from '../src/app.module';
@@ -397,6 +398,53 @@ describe('Compliance document upload E2E', () => {
       where: { tenantId: tenantA, fileName: 'license-resume.pdf', deletedAt: null },
     });
     expect(rows).toHaveLength(1);
+  });
+
+  it('rejects expired upload targets and recovers through a fresh transfer', async () => {
+    const pdf = syntheticPdf('expired target');
+    const intentResponse = await declareIntent(ownerToken, {
+      fileName: 'license-expiry.pdf',
+      byteSize: pdf.length,
+    }).expect(201);
+    const intent = intentResponse.body;
+
+    // A correctly signed but expired target: the server rejects the transfer
+    // before any byte is accepted as evidence.
+    const row = await privileged.tenantComplianceDocument.findUnique({
+      where: { id: intent.documentId },
+    });
+    const expiredAt = Date.now() - 1000;
+    const expiredToken = signUploadToken(
+      process.env.MEDIA_UPLOAD_SECRET ?? 'dev-only-media-upload-secret',
+      row!.objectKey,
+      pdf.length,
+      expiredAt,
+    );
+    const directPath = `/catalog/media-upload/${row!.objectKey}?token=${encodeURIComponent(expiredToken)}&size=${pdf.length}&expires=${expiredAt}`;
+    const rejected = await request(server)
+      .put(directPath)
+      .set('content-type', 'application/pdf')
+      .send(pdf);
+    expect(rejected.status).toBe(400);
+    expect(rejected.text).toContain('expired');
+
+    // No bytes landed under the object key: expiry is rejection, not partial
+    // acceptance. Completion is impossible.
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(403);
+
+    // Recovery: transferring through the still-valid original signed target
+    // succeeds, exactly what a client retry with a fresh intent performs.
+    const recovered = await transfer(intent, pdf);
+    expect([200, 201, 204]).toContain(recovered.status);
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
   });
 
   it('rejects completion when the transfer is interrupted and bytes are missing', async () => {
