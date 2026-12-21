@@ -367,9 +367,7 @@ describe('PostgreSQL search provider HTTP boundary', () => {
         .set('authorization', `Bearer ${platformToken}`)
         .expect(200);
       expect(
-        listed.body.configurations.some(
-          (row: { key: string }) => row.key === 'zxpostgres-synonym',
-        ),
+        listed.body.configurations.some((row: { key: string }) => row.key === 'zxpostgres-synonym'),
       ).toBe(true);
     });
 
@@ -396,9 +394,7 @@ describe('PostgreSQL search provider HTTP boundary', () => {
 
       expect(process.env.SEARCH_PROVIDER).toBe('postgres');
       await enqueueOnce();
-      expect(
-        await privileged.searchProjectionQueue.findMany({ where: { productId } }),
-      ).toEqual([]);
+      expect(await privileged.searchProjectionQueue.findMany({ where: { productId } })).toEqual([]);
 
       // Simulates the post-transition deployment: once the elasticsearch
       // provider is active, the same write path enqueues projection events

@@ -319,9 +319,7 @@ describe('SearchAdminService governance boundary', () => {
 describe('SearchAdminService PostgreSQL provider posture', () => {
   it('rejects reindex and drop with an explanatory conflict before parsing or scanning', async () => {
     const { service, db } = postgresProviderFixture();
-    await expect(service.reindex(request, auth, context)).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(service.reindex(request, auth, context)).rejects.toBeInstanceOf(ConflictException);
     await expect(service.reindex(request, auth, context)).rejects.toThrow(/PostgreSQL/);
     await expect(
       service.dropIndex(

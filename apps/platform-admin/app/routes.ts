@@ -20,6 +20,8 @@ export default [
     route('roles', 'routes/roles.tsx'),
     route('policies', 'routes/policies.tsx'),
     route('search-governance', 'routes/search-governance.tsx'),
+    route('fitment', 'routes/fitment.tsx'),
+    route('categories', 'routes/categories.tsx'),
     route('payments', 'routes/payments.tsx'),
     route('audit', 'routes/audit.tsx'),
     route('audit/:eventId', 'routes/audit-detail.tsx'),

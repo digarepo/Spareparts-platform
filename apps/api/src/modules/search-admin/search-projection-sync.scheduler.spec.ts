@@ -4,11 +4,7 @@ import { SearchProjectionSyncScheduler } from './search-projection-sync.schedule
 function fixture(provider: 'postgres' | 'elasticsearch') {
   const prisma = { db: {} };
   const sync = { runPass: vi.fn() };
-  const scheduler = new SearchProjectionSyncScheduler(
-    prisma as never,
-    sync as never,
-    provider,
-  );
+  const scheduler = new SearchProjectionSyncScheduler(prisma as never, sync as never, provider);
   return { scheduler, sync };
 }
 

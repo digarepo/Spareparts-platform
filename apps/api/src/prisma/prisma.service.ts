@@ -147,7 +147,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     $queryRawUnsafe<T>(query: string, ...values: unknown[]): Promise<T>;
   } {
     return {
-      $queryRawUnsafe: async <T,>(query: string, ...values: unknown[]): Promise<T> => {
+      $queryRawUnsafe: async <T>(query: string, ...values: unknown[]): Promise<T> => {
         if (query.trim().toUpperCase() !== 'SELECT 1' || values.length > 0) {
           throw new Error('Connectivity probe is bounded to SELECT 1');
         }

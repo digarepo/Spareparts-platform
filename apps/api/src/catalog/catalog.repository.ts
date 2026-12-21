@@ -556,7 +556,7 @@ export class CatalogRepository {
    * - Handles platform vs tenant ownership
    */
   async createTaxonomy(
-    taxonomyData: TaxonomyCreateRequest,
+    taxonomyData: TaxonomyCreateRequest & { sortOrder?: number },
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
     this.logger.debug(`Creating taxonomy: ${taxonomyData.label} for tenant: ${ctx.tenantId}`);
@@ -859,6 +859,113 @@ export class CatalogRepository {
    * - Permanently removes the taxonomy
    * - Requires platform operator permissions
    */
+  /**
+   * Finds a shared platform-owned taxonomy node by ID.
+   *
+   * @param taxonomyId - Taxonomy node ID
+   * @returns Taxonomy entity or null when absent, tenant-owned, or soft-deleted visibility applies
+   *
+   * @remarks
+   * - **Scope:** platform — shared reference governance only; tenant-owned
+   *   nodes are never resolved through this path regardless of RLS posture.
+   */
+  async findSharedTaxonomyById(taxonomyId: string): Promise<any> {
+    this.logger.debug(`Finding shared taxonomy by ID: ${taxonomyId}`);
+
+    const prisma = this.prisma.db;
+
+    return await (prisma as any).taxonomy.findFirst({
+      where: {
+        id: taxonomyId,
+        tenantId: null,
+        isPlatformOwned: true,
+      },
+      include: {
+        parent: true,
+        children: true,
+      },
+    });
+  }
+
+  /**
+   * Finds a shared platform taxonomy node by label within a parent scope.
+   *
+   * @param label - Taxonomy label to find
+   * @param parentId - Parent taxonomy ID or null for root scope
+   * @returns Taxonomy entity or null if not found
+   */
+  async findSharedTaxonomyByLabelAndParent(label: string, parentId: string | null): Promise<any> {
+    this.logger.debug(`Finding shared taxonomy by label: ${label} with parent: ${parentId}`);
+
+    const prisma = this.prisma.db;
+
+    return await (prisma as any).taxonomy.findFirst({
+      where: {
+        label,
+        parentId,
+        tenantId: null,
+        isPlatformOwned: true,
+        deletedAt: null,
+      },
+    });
+  }
+
+  /**
+   * Lists all shared platform-owned taxonomy nodes including soft-deleted rows.
+   *
+   * @returns Flat list of shared taxonomy nodes ordered for tree construction
+   *
+   * @remarks
+   * Executes inside the caller's platform ALS context; the platform taxonomy
+   * RLS policy admits the full shared set. Soft-deleted rows are included so
+   * operators can see deactivated structure honestly.
+   */
+  async listSharedTaxonomies(): Promise<any[]> {
+    this.logger.debug('Listing shared platform taxonomies');
+
+    const prisma = this.prisma.db;
+
+    return await (prisma as any).taxonomy.findMany({
+      where: {
+        tenantId: null,
+        isPlatformOwned: true,
+      },
+      include: {
+        parent: true,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
+    });
+  }
+
+  /**
+   * Records a platform audit event for shared catalog reference governance.
+   *
+   * @remarks Mirrors the fitment-reference audit precedent: append-only
+   * platform_audit_events rows carrying actor, action, entity, detail,
+   * mandatory reason and correlation reference.
+   */
+  async recordPlatformAudit(data: {
+    actorAccountId: string;
+    action: string;
+    entityId: string;
+    detail: Record<string, unknown>;
+    reason: string;
+    correlationId: string;
+  }) {
+    return await (this.prisma.db as any).platformAuditEvent.create({
+      data: {
+        id: generateULID(),
+        actorAccountId: data.actorAccountId,
+        action: data.action,
+        entityType: 'taxonomy',
+        entityId: data.entityId,
+        detail: data.detail,
+        reason: data.reason,
+        correlationId: data.correlationId,
+      },
+    });
+  }
+
   async hardDeleteTaxonomy(taxonomyId: string, ctx: RequestContext): Promise<void> {
     this.logger.debug(`Hard deleting taxonomy: ${taxonomyId}`);
 
@@ -1183,7 +1290,7 @@ export class CatalogRepository {
    */
   async updateTaxonomy(
     taxonomyId: string,
-    updateData: TaxonomyUpdateRequest,
+    updateData: TaxonomyUpdateRequest & { sortOrder?: number },
     ctx: RequestContext,
   ): Promise<TaxonomyEntity> {
     this.logger.debug(`Updating taxonomy: ${taxonomyId}`);
