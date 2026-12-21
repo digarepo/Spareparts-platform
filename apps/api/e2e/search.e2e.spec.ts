@@ -87,7 +87,10 @@ describe('Search API boundary E2E', () => {
     const originalDatabaseUrl = process.env.DATABASE_URL;
     originalSearchProvider = process.env.SEARCH_PROVIDER;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
-    process.env.SEARCH_PROVIDER = 'postgres';
+    // Index lifecycle governance (reindex) is only supported under the
+    // Elasticsearch provider; this suite exercises that lifecycle through a
+    // mocked adapter, so the provider token must resolve accordingly.
+    process.env.SEARCH_PROVIDER = 'elasticsearch';
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(SEARCH_ADAPTER)
       .useValue(adapter)
@@ -172,7 +175,7 @@ describe('Search API boundary E2E', () => {
       expect(warn).toHaveBeenCalledWith(
         'Search provider execution failed',
         expect.objectContaining({
-          provider: 'postgres',
+          provider: 'elasticsearch',
           correlationId: 'corr-search-http-test',
           errorName: 'Error',
           errorMessage: expect.not.stringContaining('brake'),

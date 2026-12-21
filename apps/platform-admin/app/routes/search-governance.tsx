@@ -159,11 +159,19 @@ export default function SearchGovernanceRoute() {
                 state.
               </p>
             ) : null}
-            {healthData.indexes.length === 0 ? (
+            {healthData.provider === 'postgres' ? (
+              <p className="rounded-lg border p-3 text-xs text-muted-foreground">
+                The PostgreSQL search provider is active. Search reads product records directly, so
+                there is no separate index to build, rebuild, or drop. Any index records shown here
+                are historical entries from earlier Elasticsearch operation.
+              </p>
+            ) : null}
+            {healthData.indexes.length === 0 && healthData.provider === 'elasticsearch' ? (
               <p className="text-xs text-muted-foreground">
                 No product indexes have been recorded.
               </p>
-            ) : (
+            ) : null}
+            {healthData.indexes.length > 0 ? (
               <ul className="grid gap-3 lg:grid-cols-2" aria-label="Search indexes">
                 {healthData.indexes.map((index) => (
                   <li key={index.id} className="min-w-0 space-y-2 rounded-lg border p-4">
@@ -199,35 +207,37 @@ export default function SearchGovernanceRoute() {
                   </li>
                 ))}
               </ul>
-            )}
-            <div className="flex flex-col items-start gap-3 border-t pt-4">
-              <p className="break-all text-xs">
-                Next rebuild:{' '}
-                <span className="font-mono">{healthData.reindexTarget.physicalIndexName}</span>
-              </p>
-              {healthData.reindexTarget.building ? (
-                <p role="status" className="text-xs text-muted-foreground">
-                  A rebuild is already in progress. Refresh to check its status.
+            ) : null}
+            {healthData.provider === 'elasticsearch' ? (
+              <div className="flex flex-col items-start gap-3 border-t pt-4">
+                <p className="break-all text-xs">
+                  Next rebuild:{' '}
+                  <span className="font-mono">{healthData.reindexTarget.physicalIndexName}</span>
                 </p>
-              ) : null}
-              {canAct ? (
-                <AdminButton
-                  variant="outline"
-                  disabled={
-                    !canChange ||
-                    healthDegradation.mode !== 'none' ||
-                    healthData.reindexTarget.building ||
-                    healthData.warnings.length > 0 ||
-                    health.isFetching
-                  }
-                  onClick={() =>
-                    setAction({ kind: 'reindex', target: { ...healthData.reindexTarget } })
-                  }
-                >
-                  Reindex product search
-                </AdminButton>
-              ) : null}
-            </div>
+                {healthData.reindexTarget.building ? (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    A rebuild is already in progress. Refresh to check its status.
+                  </p>
+                ) : null}
+                {canAct ? (
+                  <AdminButton
+                    variant="outline"
+                    disabled={
+                      !canChange ||
+                      healthDegradation.mode !== 'none' ||
+                      healthData.reindexTarget.building ||
+                      healthData.warnings.length > 0 ||
+                      health.isFetching
+                    }
+                    onClick={() =>
+                      setAction({ kind: 'reindex', target: { ...healthData.reindexTarget } })
+                    }
+                  >
+                    Reindex product search
+                  </AdminButton>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </AdminCard>

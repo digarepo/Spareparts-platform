@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -10,6 +10,8 @@ import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
 import { AuthContextManager } from '../src/prisma/auth-context.extension';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { AuthService } from '../src/auth/auth.service';
+import { enqueueSearchProjection } from '../src/prisma/search-projection-queue';
 
 /**
  * PostgreSQL search provider HTTP boundary coverage.
@@ -290,5 +292,152 @@ describe('PostgreSQL search provider HTTP boundary', () => {
         new Set([tenantAPublished, tenantADraft, tenantBPublished, tenantBDraft]),
       );
     }
+  });
+
+  describe('PostgreSQL provider observability posture', () => {
+    function governancespy(permissions: string[]) {
+      return vi
+        .spyOn(app.get(AuthService), 'getAuthorizationContext')
+        .mockResolvedValue({ roles: ['test-platform'], permissions } as never);
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reports the postgres provider in governed index status', async () => {
+      governancespy(['view:search-governance']);
+      const response = await request(server)
+        .get('/admin/search/index-status')
+        .set('authorization', `Bearer ${platformToken}`)
+        .expect(200);
+      expect(response.body.provider).toBe('postgres');
+      expect(response.body.warnings).toEqual([]);
+    });
+
+    it('rejects governed reindex server-side under the postgres provider', async () => {
+      governancespy(['act:search-governance']);
+      const response = await request(server)
+        .post('/admin/search/reindex')
+        .set('authorization', `Bearer ${platformToken}`)
+        .send({
+          entityType: 'product',
+          reason: 'postgres provider rejection test',
+          expectedIndexName: 'spareparts-products',
+          expectedVersion: 1,
+          confirmation: 'REINDEX spareparts-products v1',
+        })
+        .expect(409);
+      expect(JSON.stringify(response.body)).toContain('PostgreSQL');
+
+      const metadata = await privileged.searchIndexMetadata.findMany({
+        where: { indexName: 'spareparts-products' },
+      });
+      expect(metadata).toEqual([]);
+    });
+
+    it('rejects governed index drop server-side under the postgres provider', async () => {
+      governancespy(['act:search-governance']);
+      await request(server)
+        .post('/admin/search/indexes/drop')
+        .set('authorization', `Bearer ${platformToken}`)
+        .send({
+          entityType: 'product',
+          reason: 'postgres provider rejection test',
+          expectedVersion: 1,
+          confirmation: 'DROP spareparts-products v1',
+        })
+        .expect(409);
+    });
+
+    it('preserves synonym and relevance governance under the postgres provider', async () => {
+      governancespy(['view:search-governance', 'act:search-governance']);
+      const response = await request(server)
+        .post('/admin/search/synonyms')
+        .set('authorization', `Bearer ${platformToken}`)
+        .send({
+          scope: 'global',
+          key: 'zxpostgres-synonym',
+          terms: ['brake', 'braking'],
+          reason: 'postgres provider synonym preservation test',
+        })
+        .expect(201);
+      expect(response.body).toMatchObject({ configType: 'synonym', version: 1, status: 'active' });
+
+      const listed = await request(server)
+        .get('/admin/search/configuration?scope=global')
+        .set('authorization', `Bearer ${platformToken}`)
+        .expect(200);
+      expect(
+        listed.body.configurations.some(
+          (row: { key: string }) => row.key === 'zxpostgres-synonym',
+        ),
+      ).toBe(true);
+    });
+
+    it('skips projection enqueue under postgres and enqueues under elasticsearch', async () => {
+      const productId = ulid();
+      const db = app.get(PrismaService).db as unknown as PrismaClient;
+
+      const systemContext = {
+        accountId: 'search-projection-enqueue-test',
+        scope: 'system',
+        identityId: 'search-projection-enqueue-test',
+        isInternalSystem: true as const,
+        systemType: 'cron' as const,
+        reason: 'projection enqueue provider behavior verification',
+      };
+      const enqueueOnce = async () =>
+        await AuthContextManager.withContext(systemContext as never, async () => {
+          await AuthContextManager.withRlsTransaction(db, async (tx) => {
+            await enqueueSearchProjection(tx as never, [
+              { productId, tenantId: tenantA, trigger: 'catalog_updated' },
+            ]);
+          });
+        });
+
+      expect(process.env.SEARCH_PROVIDER).toBe('postgres');
+      await enqueueOnce();
+      expect(
+        await privileged.searchProjectionQueue.findMany({ where: { productId } }),
+      ).toEqual([]);
+
+      // Simulates the post-transition deployment: once the elasticsearch
+      // provider is active, the same write path enqueues projection events
+      // that the sync sweep drains after the governed reindex completes.
+      process.env.SEARCH_PROVIDER = 'elasticsearch';
+      try {
+        await enqueueOnce();
+      } finally {
+        process.env.SEARCH_PROVIDER = 'postgres';
+      }
+      const rows = await privileged.searchProjectionQueue.findMany({ where: { productId } });
+      expect(rows).toHaveLength(1);
+      await privileged.searchProjectionQueue.deleteMany({ where: { productId } });
+    });
+
+    it('bounds the connectivity probe executor to SELECT 1', async () => {
+      const probe = app.get(PrismaService).connectivityProbe;
+      await expect(probe.$queryRawUnsafe('SELECT 1')).resolves.toBeDefined();
+      await expect(probe.$queryRawUnsafe('SELECT id FROM "Product" LIMIT 1')).rejects.toThrow(
+        'bounded to SELECT 1',
+      );
+      await expect(probe.$queryRawUnsafe('select 1', 'unexpected-parameter')).rejects.toThrow(
+        'bounded to SELECT 1',
+      );
+    });
+
+    it('probes search health through the real connectivity wiring and labels the provider', async () => {
+      governancespy(['view:system-health']);
+      const response = await request(server)
+        .get('/admin/system/health')
+        .set('authorization', `Bearer ${platformToken}`)
+        .expect(200);
+      const searchDependency = response.body.dependencies.find(
+        (dependency: { id: string }) => dependency.id === 'search',
+      );
+      expect(searchDependency).toMatchObject({
+        label: 'Search (PostgreSQL)',
+        status: 'ok',
+      });
+    });
   });
 });

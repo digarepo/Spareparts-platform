@@ -41,11 +41,39 @@ function fixture() {
     { db } as never,
     adapter as never,
     { productAlias: 'products' } as never,
+    'elasticsearch',
   );
   return { service, db, adapter };
 }
 
+function postgresFixture() {
+  const db = {
+    searchIndexMetadata: { findFirst: vi.fn() },
+    searchProjectionQueue: {
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
+  };
+  const service = new SearchProjectionSyncService(
+    { db } as never,
+    { indexProductDocuments: vi.fn() } as never,
+    { productAlias: 'products' } as never,
+    'postgres',
+  );
+  return { service, db };
+}
+
 describe('SearchProjectionSyncService', () => {
+  it('never drains the queue under the PostgreSQL provider', async () => {
+    const { service, db } = postgresFixture();
+    const result = await service.runPass();
+    expect(result).toEqual({ claimed: 0, indexed: 0, deleted: 0, skipped: 'postgres_provider' });
+    expect(db.searchIndexMetadata.findFirst).not.toHaveBeenCalled();
+    expect(db.searchProjectionQueue.findMany).not.toHaveBeenCalled();
+    expect(db.searchProjectionQueue.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('does nothing when no search index is active', async () => {
     const { service, db, adapter } = fixture();
     db.searchIndexMetadata.findFirst.mockResolvedValue(null);

@@ -139,6 +139,7 @@ describe('SearchGovernanceRoute', () => {
     ).rejects.toThrow();
   });
   const health = {
+    provider: 'elasticsearch',
     indexes: [
       {
         id: '01KAY8H4A00000000000000000',
@@ -161,7 +162,7 @@ describe('SearchGovernanceRoute', () => {
       building: false,
     },
   };
-  async function renderSearch(actAllowed = true, status = 200) {
+  async function renderSearch(actAllowed = true, status = 200, healthOverride?: unknown) {
     window.sessionStorage.setItem('pa.accessToken', 'test-token');
     const fetchMock = vi.fn(
       async (url: string, options?: RequestInit) =>
@@ -181,7 +182,7 @@ describe('SearchGovernanceRoute', () => {
                     correlationId: 'test-search-action',
                   }
                 : String(url).includes('index-status')
-                  ? health
+                  ? (healthOverride ?? health)
                   : { configurations: [], hasMore: false },
           ),
           {
@@ -259,6 +260,36 @@ describe('SearchGovernanceRoute', () => {
     expect(container.textContent).toContain('Access not permitted');
     expect(container.textContent).not.toContain('products-v3');
     expect(button('Add synonym group')).toBeUndefined();
+  });
+
+  it('hides lifecycle controls and explains the live-read posture under the postgres provider', async () => {
+    const { container } = await renderSearch(true, 200, {
+      provider: 'postgres',
+      indexes: [],
+      warnings: [],
+      reindexTarget: {
+        indexName: 'products',
+        version: 1,
+        physicalIndexName: 'products-v1',
+        building: false,
+      },
+    });
+    expect(button('Reindex product search')).toBeUndefined();
+    expect(container.textContent).toContain('PostgreSQL search provider is active');
+    expect(container.textContent).not.toContain('No product indexes have been recorded');
+    expect(container.textContent).not.toContain('products-v1');
+    expect(container.textContent).toContain('Synonyms and relevance weights');
+  });
+
+  it('shows historical index records with the postgres explanation when both exist', async () => {
+    const { container } = await renderSearch(true, 200, {
+      ...health,
+      provider: 'postgres',
+    });
+    expect(button('Reindex product search')).toBeUndefined();
+    expect(container.textContent).toContain('PostgreSQL search provider is active');
+    expect(container.textContent).toContain('historical entries');
+    expect(container.textContent).toContain('Version 2');
   });
   it('requires exact typed confirmation before a reindex can be sent', async () => {
     const { fetchMock } = await renderSearch();
