@@ -811,13 +811,21 @@ async function main() {
       (collection.status === 200 || collection.status === 201) && collection.body?.collection,
       `collection recorded (got ${collection.status}: ${JSON.stringify(collection.body)?.slice(0, 200)})`,
     );
+    const replay = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1300.00', reason: 'replay must return the existing record' },
+    });
+    assert(
+      replay.status === 200 && replay.body?.alreadyRecorded === true,
+      `replay returns the existing collection idempotently (got ${replay.status})`,
+    );
     const wrongAmount = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
       token: merchantToken,
       body: { collectedAmount: '1000.00', reason: 'partial payment must not record' },
     });
     assert(
-      wrongAmount.status === 200 && wrongAmount.body?.alreadyRecorded === true,
-      `replay returns the existing collection idempotently (got ${wrongAmount.status})`,
+      wrongAmount.status === 409,
+      `partial collection rejected (got ${wrongAmount.status})`,
     );
 
     // With the collection recorded, completion succeeds.
