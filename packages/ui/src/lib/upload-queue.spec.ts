@@ -75,6 +75,33 @@ describe('createUploadQueue', () => {
     );
   });
 
+  it('never exceeds three simultaneous transfers under the default configuration', async () => {
+    // Acceptance bound: the default configuration must stay within three
+    // concurrent byte transfers even with many queued files. Both merchant
+    // surfaces further pin concurrency at 2.
+    let active = 0;
+    let peak = 0;
+    const gates: Array<() => void> = [];
+    const queue = makeQueue(async () => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise<void>((resolve) => gates.push(() => resolve()));
+      active -= 1;
+    });
+    queue.enqueue(Array.from({ length: 8 }, (_, index) => fakeFile(`batch-${index}.bin`)));
+    await vi.waitFor(() => expect(active).toBeGreaterThan(0));
+    while (gates.length > 0) {
+      const release = gates.shift();
+      release?.();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await vi.waitFor(() =>
+      expect(queue.getItems().every((item) => item.phase === 'completed')).toBe(true),
+    );
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(3);
+  });
+
   it('marks failures with the error and retries them in place', async () => {
     let attempts = 0;
     const queue = makeQueue(async () => {

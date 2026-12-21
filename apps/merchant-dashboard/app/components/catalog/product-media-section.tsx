@@ -226,19 +226,44 @@ export function ProductMediaSection({
     setBatchReason('');
   }
 
+  /**
+   * Computes the first free gallery positions for a batch, accounting for
+   * positions already claimed by in-flight uploads. Assigning positions in
+   * selection order at confirm time keeps the gallery ordering deterministic
+   * even when concurrent transfers complete out of order.
+   */
+  function nextFreePositions(count: number): number[] {
+    const taken = new Set<number>(media.map((entry) => entry.position));
+    for (const item of queue.items) {
+      if (item.phase === 'failed' || item.phase === 'cancelled') continue;
+      const position = (item.meta as MerchantMediaUploadMeta | undefined)?.position;
+      if (typeof position === 'number') taken.add(position);
+    }
+    const positions: number[] = [];
+    let candidate = 0;
+    while (positions.length < count) {
+      if (!taken.has(candidate)) positions.push(candidate);
+      candidate += 1;
+    }
+    return positions;
+  }
+
   function confirmBatch() {
     if (!batch || !reasonValid || !batchAltValid) return;
     const reason = batchReason.trim();
+    const positions = nextFreePositions(batch.length);
     // Per-file metadata is attached synchronously at enqueue time through
     // the factory, so the pipeline never observes a file without its alt
-    // text even when the first lane starts immediately.
+    // text even when the first lane starts immediately. The position travels
+    // in selection order: the batch array order IS the user's chosen order.
     queue.enqueue(
       batch.map((entry) => entry.file),
-      (file) => {
+      (file, index) => {
         const entry = batch.find((candidate) => candidate.file === file);
         return {
           altText: entry?.altText.trim() ?? '',
           reason,
+          position: positions[index],
         } satisfies MerchantMediaUploadMeta;
       },
     );
@@ -325,7 +350,10 @@ export function ProductMediaSection({
           image is the primary visual.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        <ul
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
+          aria-label="Product media gallery"
+        >
           {sorted.map((entry, index) => (
             <li key={entry.id} className="group relative">
               <div className="overflow-hidden rounded-lg border bg-muted/30">
@@ -370,7 +398,7 @@ export function ProductMediaSection({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Move earlier"
+                      aria-label={`Move ${entry.altText ?? entry.asset.altText ?? `media ${index + 1}`} earlier`}
                       disabled={index === 0 || updateMutation.isPending}
                       onClick={() => move(entry, -1)}
                     >
@@ -380,7 +408,7 @@ export function ProductMediaSection({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Move later"
+                      aria-label={`Move ${entry.altText ?? entry.asset.altText ?? `media ${index + 1}`} later`}
                       disabled={index === sorted.length - 1 || updateMutation.isPending}
                       onClick={() => move(entry, 1)}
                     >
@@ -390,7 +418,7 @@ export function ProductMediaSection({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Edit alt text"
+                      aria-label={`Edit alt text for ${entry.altText ?? entry.asset.altText ?? `media ${index + 1}`}`}
                       onClick={() => {
                         setAction({ kind: 'alt', entry });
                         setAltInput(entry.altText ?? entry.asset.altText ?? '');
@@ -404,7 +432,7 @@ export function ProductMediaSection({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Remove media"
+                      aria-label={`Remove ${entry.altText ?? entry.asset.altText ?? `media ${index + 1}`} media`}
                       onClick={() => {
                         setAction({ kind: 'remove', entry });
                         setReasonInput('');

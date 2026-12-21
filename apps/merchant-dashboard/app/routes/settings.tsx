@@ -138,6 +138,14 @@ export default function SettingsRoute() {
   const [documentType, setDocumentType] = useState<
     'business_license' | 'commercial_registration' | 'tin_certificate'
   >('business_license');
+  // Files awaiting batch confirmation. Each entry carries its own document
+  // classification so one batch can mix licenses, registrations and
+  // certificates; the section-level selector seeds the per-file default.
+  const [pendingBatch, setPendingBatch] = useState<Array<{
+    key: string;
+    file: File;
+    documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
+  }> | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<{
     id: string;
@@ -361,7 +369,7 @@ export default function SettingsRoute() {
               <div className="mb-4 rounded-lg border bg-muted/30 p-3">
                 <FieldGroup className="flex flex-col gap-3">
                   <Field className="sm:max-w-xs">
-                    <FieldLabel htmlFor="document-type">Document type</FieldLabel>
+                    <FieldLabel htmlFor="document-type">Default document type</FieldLabel>
                     <Select
                       value={documentType}
                       onValueChange={(value) => setDocumentType(value as typeof documentType)}
@@ -378,7 +386,7 @@ export default function SettingsRoute() {
                       </SelectContent>
                     </Select>
                     <FieldDescription>
-                      Every file dropped below uploads as this document type.
+                      New files start with this type; you can adjust each file before uploading.
                     </FieldDescription>
                   </Field>
                   <UploadDropzone
@@ -403,13 +411,114 @@ export default function SettingsRoute() {
                         setUploadError(rejected.join(' '));
                       }
                       if (accepted.length > 0) {
-                        uploadQueue.enqueue(accepted, { documentType });
+                        setPendingBatch((current) => [
+                          ...(current ?? []),
+                          ...accepted.map((file, index) => ({
+                            key: `${file.name}-${file.size}-${Date.now()}-${index}`,
+                            file,
+                            documentType,
+                          })),
+                        ]);
                       }
                     }}
                     label="Drop documents here, or browse"
                     hint="PDF, JPEG, PNG, or WebP. You can upload several documents at once."
                   />
                 </FieldGroup>
+                {pendingBatch && pendingBatch.length > 0 ? (
+                  <div
+                    className="mt-3 rounded-md border bg-background p-3"
+                    aria-label="Documents ready to upload"
+                  >
+                    <p className="text-xs font-medium">
+                      {pendingBatch.length}{' '}
+                      {pendingBatch.length === 1 ? 'document' : 'documents'} ready to upload
+                    </p>
+                    <ul className="mt-2 space-y-2">
+                      {pendingBatch.map((entry) => (
+                        <li
+                          key={entry.key}
+                          className="flex flex-wrap items-center gap-2 rounded-md border p-2"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                            {entry.file.name}
+                          </span>
+                          <Select
+                            value={entry.documentType}
+                            onValueChange={(value) =>
+                              setPendingBatch((current) =>
+                                current
+                                  ? current.map((candidate) =>
+                                      candidate.key === entry.key
+                                        ? {
+                                            ...candidate,
+                                            documentType:
+                                              value as typeof entry.documentType,
+                                          }
+                                        : candidate,
+                                    )
+                                  : current,
+                              )
+                            }
+                          >
+                            <SelectTrigger
+                              className="min-h-11 w-full sm:min-h-7 sm:w-56"
+                              aria-label={`Document type for ${entry.file.name}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="business_license">Business license</SelectItem>
+                              <SelectItem value="commercial_registration">
+                                Commercial registration
+                              </SelectItem>
+                              <SelectItem value="tin_certificate">TIN certificate</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <MerchantButton
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Remove ${entry.file.name} from batch`}
+                            onClick={() =>
+                              setPendingBatch((current) =>
+                                current ? current.filter((c) => c.key !== entry.key) : current,
+                              )
+                            }
+                          >
+                            <X aria-hidden="true" className="size-3" />
+                          </MerchantButton>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <MerchantButton
+                        type="button"
+                        onClick={() => {
+                          const batch = pendingBatch;
+                          setPendingBatch(null);
+                          uploadQueue.enqueue(
+                            batch.map((entry) => entry.file),
+                            (file) => {
+                              const entry = batch.find((candidate) => candidate.file === file);
+                              return { documentType: entry?.documentType ?? documentType };
+                            },
+                          );
+                        }}
+                      >
+                        Upload {pendingBatch.length}{' '}
+                        {pendingBatch.length === 1 ? 'document' : 'documents'}
+                      </MerchantButton>
+                      <MerchantButton
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setPendingBatch(null)}
+                      >
+                        Discard batch
+                      </MerchantButton>
+                    </div>
+                  </div>
+                ) : null}
                 {uploadQueue.items.filter((item) => item.phase !== 'cancelled').length > 0 ? (
                   <ul className="mt-3 space-y-2" aria-label="Document upload queue">
                     {uploadQueue.items

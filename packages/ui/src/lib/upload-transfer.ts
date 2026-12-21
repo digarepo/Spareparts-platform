@@ -52,3 +52,17 @@ export function uploadFileWithProgress(input: {
     xhr.send(input.file);
   });
 }
+
+/**
+ * Computes the lowercase hex SHA-256 digest of a file's bytes.
+ *
+ * @remarks Upload declarations use the digest as content identity: only
+ * genuinely identical files converge under server-side dedupe, so equal
+ * names and sizes with different bytes can never corrupt one another.
+ */
+export async function sha256Hex(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}

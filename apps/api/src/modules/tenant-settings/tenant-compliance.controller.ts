@@ -91,17 +91,23 @@ export class TenantComplianceController {
       // incomplete row instead of accumulating duplicate intents: an
       // identical declaration inside the retention window IS the same
       // upload. The merchant receives a freshly signed target for the
-      // original document, which doubles as the resume mechanism.
+      // original document, which doubles as the resume mechanism. Identity
+      // includes the content digest, so two different documents that merely
+      // share a file name and byte size never collapse onto one row.
       const dedupeCutoff = new Date(Date.now() - abandonedUploadRetentionMs());
+      const dedupeIdentity = {
+        tenantId: auth.tenantId,
+        documentType: input.documentType,
+        fileName: input.fileName,
+        contentType: input.contentType,
+        byteSize: BigInt(input.byteSize),
+        contentSha256: input.contentSha256,
+        status: 'pending_upload',
+        deletedAt: null,
+      } as const;
       const existing = await tx.tenantComplianceDocument.findFirst({
         where: {
-          tenantId: auth.tenantId,
-          documentType: input.documentType,
-          fileName: input.fileName,
-          contentType: input.contentType,
-          byteSize: BigInt(input.byteSize),
-          status: 'pending_upload',
-          deletedAt: null,
+          ...dedupeIdentity,
           createdAt: { gt: dedupeCutoff },
         },
         orderBy: { createdAt: 'desc' },
@@ -118,26 +124,18 @@ export class TenantComplianceController {
         // converge on one row — the winner's insert or the existing row.
         const inserted = await tx.$executeRaw`
           INSERT INTO tenant_compliance_documents
-            (id, tenant_id, document_type, status, file_name, content_type, byte_size, object_key, uploaded_by, created_at, updated_at)
+            (id, tenant_id, document_type, status, file_name, content_type, byte_size, content_sha256, object_key, uploaded_by, created_at, updated_at)
           VALUES (
             ${documentId}, ${auth.tenantId}, ${input.documentType}, 'pending_upload',
-            ${input.fileName}, ${input.contentType}, ${BigInt(input.byteSize)},
+            ${input.fileName}, ${input.contentType}, ${BigInt(input.byteSize)}, ${input.contentSha256},
             ${objectKey}, ${auth.accountId}, now(), now()
           )
-          ON CONFLICT (tenant_id, document_type, file_name, content_type, byte_size)
+          ON CONFLICT (tenant_id, document_type, file_name, content_type, byte_size, content_sha256)
             WHERE status = 'pending_upload' AND deleted_at IS NULL
           DO NOTHING`;
         if (Number(inserted) === 0) {
           const winner = await tx.tenantComplianceDocument.findFirst({
-            where: {
-              tenantId: auth.tenantId,
-              documentType: input.documentType,
-              fileName: input.fileName,
-              contentType: input.contentType,
-              byteSize: BigInt(input.byteSize),
-              status: 'pending_upload',
-              deletedAt: null,
-            },
+            where: dedupeIdentity,
             orderBy: { createdAt: 'desc' },
           });
           if (!winner) {

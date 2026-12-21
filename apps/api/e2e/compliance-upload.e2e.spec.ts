@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
+import { createHash } from 'crypto';
 import { AppModule } from '../src/app.module';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
@@ -133,8 +134,17 @@ describe('Compliance document upload E2E', () => {
 
   function declareIntent(
     token: string,
-    input: { fileName: string; byteSize: number; contentType?: string; documentType?: string },
+    input: {
+      fileName: string;
+      byteSize: number;
+      contentType?: string;
+      documentType?: string;
+      content?: Buffer;
+    },
   ) {
+    const digest = createHash('sha256')
+      .update(input.content ?? Buffer.alloc(input.byteSize))
+      .digest('hex');
     return request(server)
       .post('/tenant/settings/documents/upload-intents')
       .set('authorization', `Bearer ${token}`)
@@ -143,6 +153,7 @@ describe('Compliance document upload E2E', () => {
         fileName: input.fileName,
         contentType: input.contentType ?? 'application/pdf',
         byteSize: input.byteSize,
+        contentSha256: digest,
       });
   }
 
@@ -243,6 +254,56 @@ describe('Compliance document upload E2E', () => {
       .set('authorization', `Bearer ${ownerToken}`)
       .send({})
       .expect(201);
+  });
+
+  it('keeps same-name equal-size files with different content as independent documents', async () => {
+    // Regression: declaration dedupe used to converge on (name, type, size)
+    // alone, so two genuinely different documents sharing a file name and
+    // byte size collapsed onto one row and one object key — the second
+    // upload overwrote the first's bytes. Content digests now join the
+    // dedupe identity: only identical bytes converge.
+    const first = syntheticPdf('collision one');
+    // Equal length, different bytes.
+    const second = Buffer.from(first);
+    second[second.length - 3] = second[second.length - 3] === 65 ? 66 : 65;
+
+    const firstIntent = (
+      await declareIntent(ownerToken, {
+        fileName: 'license-collision.pdf',
+        byteSize: first.length,
+        content: first,
+      }).expect(201)
+    ).body;
+    const secondIntent = (
+      await declareIntent(ownerToken, {
+        fileName: 'license-collision.pdf',
+        byteSize: second.length,
+        content: second,
+      }).expect(201)
+    ).body;
+
+    expect(secondIntent.documentId).not.toBe(firstIntent.documentId);
+    expect(secondIntent.uploadUrl).not.toBe(firstIntent.uploadUrl);
+
+    // Both documents complete with their own bytes intact.
+    await transfer(firstIntent, first);
+    await transfer(secondIntent, second);
+    await request(server)
+      .post(`/tenant/settings/documents/${firstIntent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+    await request(server)
+      .post(`/tenant/settings/documents/${secondIntent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    const rows = await privileged.tenantComplianceDocument.findMany({
+      where: { tenantId: tenantA, fileName: 'license-collision.pdf', deletedAt: null },
+    });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.objectKey)).size).toBe(2);
   });
 
   it('re-signs the original object key through resume without creating rows', async () => {

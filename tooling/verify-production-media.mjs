@@ -106,7 +106,7 @@ const COMPLIANCE_PDF_BYTES = Buffer.from(
 
 async function main() {
   if (!skipBuild) {
-    await run('node', ['tooling/build-images.mjs', '--only', 'api,storefront']);
+    await run('node', ['tooling/build-images.mjs', '--only', 'api,storefront,merchant-dashboard']);
   }
 
   const project = `spmedia${Date.now().toString(36)}`;
@@ -312,12 +312,13 @@ async function main() {
       );
     }
 
-    await compose(['up', '-d', 'redis', 'api', 'storefront', 'caddy']);
+    await compose(['up', '-d', 'redis', 'api', 'storefront', 'merchant-dashboard', 'caddy']);
     stackStarted = true;
     await waitHealthy('api');
     await waitHealthy('storefront');
     await waitForEdge(apiHost, '/health/ready');
     await waitForEdge(storefrontHost, '/');
+    await waitForEdge('merchant.diga.lan', '/');
 
     const tenantId = ulid();
     const productId = ulid();
@@ -340,6 +341,46 @@ async function main() {
         `INSERT INTO "product_media" (id, tenant_id, product_id, media_asset_id, position, alt_text, created_at, updated_at) VALUES ('${ulid()}', '${tenantId}', '${productId}', '${imageAssetId}', 0, 'production gallery alt', now(), now());`,
         `INSERT INTO "product_media" (id, tenant_id, product_id, media_asset_id, position, alt_text, created_at, updated_at) VALUES ('${ulid()}', '${tenantId}', '${productId}', '${videoAssetId}', 1, null, now(), now());`,
         `INSERT INTO "tenant_compliance_documents" (id, tenant_id, document_type, status, file_name, content_type, byte_size, object_key, uploaded_by, created_at, updated_at, deleted_at) VALUES ('${complianceDocumentId}', '${tenantId}', 'business_license', 'active', 'license.pdf', 'application/pdf', ${COMPLIANCE_PDF_BYTES.length}, '${complianceKey}', '${tenantId}', now(), now(), null);`,
+        '',
+      ].join('\n'),
+    );
+
+    console.log('provisioning merchant staff account for production upload acceptance');
+    const merchantEmail = 'owner@media-acceptance.test';
+    const merchantPassword = `Pm${secret().slice(0, 18)}!`;
+    const hashOutput = (
+      await capture(
+        'docker',
+        [
+          ...composeBase,
+          'exec',
+          '-T',
+          '-e',
+          `HASH_INPUT=${merchantPassword}`,
+          'api',
+          'node',
+          '-e',
+          "require('argon2').hash(process.env.HASH_INPUT).then((h) => console.log(h))",
+        ],
+        { cwd: work },
+      )
+    ).trim();
+    const passwordHash = hashOutput.split(/\r?\n/).pop() ?? '';
+    if (!passwordHash.startsWith('$argon2')) {
+      throw new Error('argon2 hash generation inside the api container failed');
+    }
+    const identityId = ulid();
+    const accountId = ulid();
+    const uploadProductId = ulid();
+    const uploadVariantId = ulid();
+    await psql(
+      [
+        `INSERT INTO "Identity" (id, email, email_verified_at, "lifecycleStatusCode", "createdAt", "updatedAt") VALUES ('${identityId}', '${merchantEmail}', now(), 'active', now(), now());`,
+        `INSERT INTO "PasswordCredential" ("identityId", "passwordHash", algorithm, must_change, last_changed_at, "createdAt", "updatedAt") VALUES ('${identityId}', '${passwordHash}', 'argon2id', false, now(), now(), now());`,
+        `INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES ('${accountId}', '${identityId}', 'tenant', '${tenantId}', 'active', now(), now());`,
+        `INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedAt", "assignedBy", reason) VALUES ('${ulid()}', '${accountId}', 'tenant_owner', now(), 'production-acceptance-provisioning', 'disposable acceptance fixture');`,
+        `INSERT INTO "Product" (id, "tenantId", slug, name, status, description, "createdAt", "updatedAt") VALUES ('${uploadProductId}', '${tenantId}', 'production-upload-${uploadProductId.toLowerCase()}', 'Production Upload Product', 'published', 'production upload acceptance fixture', now(), now());`,
+        `INSERT INTO "Variant" (id, "productId", "tenantId", sku, name, attributes, "createdAt", "updatedAt") VALUES ('${uploadVariantId}', '${uploadProductId}', '${tenantId}', 'production-upload-${uploadVariantId.toLowerCase()}', 'Upload Variant', '{"price":"900.00","stock":"5"}'::jsonb, now(), now());`,
         '',
       ].join('\n'),
     );
@@ -390,7 +431,11 @@ async function main() {
         PRODUCTION_ACCEPTANCE_HTTPS_PORT: httpsPort,
         PRODUCTION_ACCEPTANCE_STOREFRONT_HOST: storefrontHost,
         PRODUCTION_ACCEPTANCE_API_HOST: apiHost,
+        PRODUCTION_ACCEPTANCE_MERCHANT_HOST: 'merchant.diga.lan',
         PRODUCTION_ACCEPTANCE_EDGE_ADDRESS: '127.0.0.1',
+        PRODUCTION_MERCHANT_EMAIL: merchantEmail,
+        PRODUCTION_MERCHANT_PASSWORD: merchantPassword,
+        PRODUCTION_MERCHANT_PRODUCT_ID: uploadProductId,
       },
     });
     console.log('production media acceptance passed');

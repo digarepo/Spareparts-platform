@@ -4,7 +4,7 @@ import {
   TenantSettingsSchema,
 } from '@spareparts/contracts/tenant';
 
-import { uploadFileWithProgress } from '@spareparts/ui/lib/upload-transfer';
+import { sha256Hex, uploadFileWithProgress } from '@spareparts/ui/lib/upload-transfer';
 
 import { apiClient } from '../api';
 import { merchantQueryKeys } from '../query/keys';
@@ -161,6 +161,7 @@ export async function runMerchantComplianceUploadPipeline(input: {
       fileName: file.name,
       contentType: file.type,
       byteSize: file.size,
+      contentSha256: await sha256Hex(file),
     },
     { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
   );
@@ -209,6 +210,7 @@ export function useMerchantComplianceUploadMutation() {
           fileName: input.file.name,
           contentType: input.file.type,
           byteSize: input.file.size,
+          contentSha256: await sha256Hex(input.file),
         },
         { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
       );

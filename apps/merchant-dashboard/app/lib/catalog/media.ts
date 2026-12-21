@@ -41,6 +41,13 @@ export const MERCHANT_MEDIA_LIMITS = {
 export interface MerchantMediaUploadMeta {
   altText: string;
   reason: string;
+  /**
+   * Intended gallery position assigned in selection order at batch confirm
+   * time. Without it, positions follow attach completion order, which is
+   * nondeterministic under concurrent transfers and scrambles the user's
+   * chosen ordering.
+   */
+  position?: number;
 }
 
 export interface MerchantMediaUploadReceipt {
@@ -122,7 +129,12 @@ export async function runMerchantMediaUploadPipeline(input: {
   callbacks.setPhase('finalizing');
   return await apiClient.post(
     `/catalog/products/${encodeURIComponent(productId)}/media`,
-    { mediaAssetId: intent.assetId, altText: meta.altText || undefined, reason: meta.reason },
+    {
+      mediaAssetId: intent.assetId,
+      altText: meta.altText || undefined,
+      reason: meta.reason,
+      ...(typeof meta.position === 'number' ? { position: meta.position } : {}),
+    },
     { schema: TenantMediaMutationResponseSchema, auth: 'required' },
   );
 }

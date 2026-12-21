@@ -44,8 +44,8 @@ test.describe('merchant compliance document upload', () => {
     const section = page.getByText(/license documents/i).first();
     await expect(section).toBeVisible({ timeout: 15_000 });
 
-    // The dropzone input accepts several files at once; selection enqueues
-    // the batch immediately through the upload queue.
+    // The dropzone input accepts several files at once; selection stages
+    // the batch for review with per-file classification before uploading.
     const fileInput = page.locator('[data-slot="upload-dropzone"] input[type="file"]').first();
     await fileInput.setInputFiles([
       {
@@ -60,6 +60,16 @@ test.describe('merchant compliance document upload', () => {
       },
     ]);
 
+    // The review panel carries independent document types within one batch.
+    const review = page.getByLabel(/documents ready to upload/i);
+    await expect(review).toBeVisible({ timeout: 10_000 });
+    await expect(review.getByText(fileName)).toBeVisible();
+    await review
+      .getByLabel(`Document type for ${secondFileName}`)
+      .click();
+    await page.getByRole('option', { name: /tin certificate/i }).click();
+    await review.getByRole('button', { name: /upload 2 documents/i }).click();
+
     // Both documents must reach the active posture — success is only
     // reported after byte persistence and server-side completion verification.
     const documentList = page.getByRole('list', { name: /compliance documents/i });
@@ -72,6 +82,12 @@ test.describe('merchant compliance document upload', () => {
       const rows = await documentList.locator('li', { hasText: name }).count();
       expect(rows).toBe(1);
     }
+    // Per-file classifications survive the batch: the first file keeps the
+    // default business license type, the second was reclassified.
+    const firstRow = documentList.locator('li', { hasText: fileName }).first();
+    await expect(firstRow.getByText(/business license/i)).toBeVisible();
+    const secondRow = documentList.locator('li', { hasText: secondFileName }).first();
+    await expect(secondRow.getByText(/tin certificate/i)).toBeVisible();
     // The upload queue reported honest completion for both files.
     const queue = page.getByRole('list', { name: /document upload queue/i });
     await expect(queue.getByText(/^uploaded$/i)).toHaveCount(2);
