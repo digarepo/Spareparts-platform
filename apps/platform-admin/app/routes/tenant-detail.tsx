@@ -698,9 +698,7 @@ export default function TenantDetailRoute() {
                   />
                 </dl>
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Licensing evidence
-                  </p>
+                  <p className="text-xs font-medium text-muted-foreground">Licensing evidence</p>
                   {documentsError ? (
                     <p className="text-xs text-muted-foreground">{documentsError}</p>
                   ) : documents.length ? (

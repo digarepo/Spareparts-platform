@@ -401,11 +401,7 @@ export default function SettingsRoute() {
                   </MerchantButton>
                 </FieldGroup>
                 {uploadMutation.isPending ? (
-                  <div
-                    aria-live="polite"
-                    className="mt-3"
-                    role="status"
-                  >
+                  <div aria-live="polite" className="mt-3" role="status">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                       <div
                         className="h-full rounded-full bg-primary transition-[width]"
@@ -441,9 +437,9 @@ export default function SettingsRoute() {
                       </p>
                       {document.status === 'pending_upload' ? (
                         <p className="mt-1 text-xs text-warning">
-                          Incomplete upload. The file transfer did not finish, so this record is
-                          not submitted evidence. Use finish upload with the same file to complete
-                          it, or remove it.
+                          Incomplete upload. The file transfer did not finish, so this record is not
+                          submitted evidence. Use finish upload with the same file to complete it,
+                          or remove it.
                         </p>
                       ) : null}
                     </div>
