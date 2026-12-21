@@ -218,7 +218,7 @@ which is why staging never surfaced this. Fix on
 `fix/staging-acceptance-order-lifecycle`: the ops file now provisions the
 complete documented taxonomy. The tenant-scoped file was verified complete.
 
-### ACC-013 — Interactive transactions non-atomic under the RLS extension — IN REVIEW
+### ACC-013 — Interactive transactions non-atomic under the RLS extension — RESOLVED on `fix/rls-transaction-atomicity` and `fix/batch-transaction-atomicity` (PRs #149, #151)
 
 **Severity:** critical (data integrity, platform-wide).
 
@@ -256,15 +256,14 @@ rollback on callback failure, successful multi-write commit with
 read-your-writes, and tenant isolation inside transactions; full suite
 95 files / 843 tests green.
 
-Known follow-up within the same defect class: the batch (array) form of
-`$transaction` cannot carry the callback binding because there is no
-callback to wrap, and each element is re-dispatched independently exactly
-as before. Five call sites are affected (catalog repository assignment
-writes, staff-admin role assignment, profile-admin password rotation).
-They were equally non-atomic before this fix, so this is not a
-regression, but they remain non-atomic until converted to the
-interactive form. Conversion plus a batch-form regression test is the
-next fast-follow PR.
+Batch (array) form follow-up, resolved on `fix/batch-transaction-atomicity`
+(PR #151): the array form of `$transaction` could not carry the callback
+binding, so each element was re-dispatched independently exactly as before.
+All five affected call sites (catalog repository assignment writes,
+staff-admin role assignment, profile-admin MFA enrollment/disable and
+password rotation) were converted to interactive transactions. The batch
+form is now prohibited repo-wide (AGENTS.md); no array-form call sites
+remain.
 
 ### ACC-009 — Concurrent cart synchronization fails with unhandled unique violations — IN REVIEW
 
@@ -406,7 +405,10 @@ ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:080cb7fe4fa7a4784b
 Provisioning evidence for this release: 60 Prisma migrations, 55 ordered RLS files,
 plus ops provisioning files (platform/tenant role taxonomies, reference data).
 
-## ACC-013 — COD collection recording surface absent (open, needs product design)
+## ACC-014 — COD collection recording surface absent (open, needs product design)
+
+(Renumbered from ACC-013 to resolve a heading collision with the interactive
+transaction atomicity defect above.)
 
 **Severity:** high for the COD operating model — cash collection at delivery cannot be
 recorded anywhere.
@@ -421,3 +423,28 @@ functionality rather than a defect in existing behavior, and the correct design
 escrow inapplicability) requires product review before implementation.
 
 **Status:** open — documented for product design decision; not corrected in this release.
+
+## ACC-015 — E2E cross-spec fixture-ordering race — RESOLVED on `fix/test-provision-reference-data` (PR #153)
+
+**Severity:** medium (test integrity; masked real failures and produced false ones).
+
+**Evidence:** The fulfillment-delivery e2e suite (and likely others) depended on
+lookup-table rows (`CartStatus`, `OrderStatus`, `ProductStatus`) that were only
+seeded by an unrelated spec (`checkout.integration.spec.ts`) running earlier in
+file order. On a freshly provisioned `test_spareparts` — exactly what CI runs —
+the suite failed with `carts_status_fkey` violations whenever file scheduling or
+timing shifted. The same hazard caused the intermittent `checkout-journey` and
+catalog-media failures observed in full-suite runs: each passed in isolation.
+
+**Correction:** Canonical static reference data now lives in
+`packages/db/ops/reference-data.sql` (idempotent `ON CONFLICT DO NOTHING`
+inserts for every FK-required status/lookup row used by cart, product, and
+order flows) and is applied by `tooling/provision-test-database.mjs` during
+test-database provisioning. The fulfillment spec additionally seeds its own
+required statuses in `beforeAll` so it owns its fixtures outright. Suites must
+never rely on Vitest file ordering for shared fixture state.
+
+**Residual observation:** the `syncLines` concurrent-first-time-sync test in
+`carts.integration.spec.ts` failed once under concurrent suite load post-fix
+and passes deterministically in isolation; treat recurrence as a real
+serialization signal worth investigating rather than a fixture artifact.
