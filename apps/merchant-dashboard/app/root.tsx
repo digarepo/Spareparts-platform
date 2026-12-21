@@ -3,6 +3,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
+import { OfflineBanner } from '@spareparts/ui/components/ui/offline-banner';
 import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
 import { MerchantAuthProvider } from './lib/auth';
@@ -77,7 +78,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
  * @returns The admin shell containing the current React Router outlet.
  */
 export default function App() {
-  return <Outlet />;
+  return (
+    <>
+      <OfflineBanner />
+      <Outlet />
+    </>
+  );
 }
 
 /**

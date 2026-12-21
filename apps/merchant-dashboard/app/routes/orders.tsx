@@ -79,7 +79,7 @@ export default function OrdersRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Orders"
-        description="Tenant-scoped orders, payment outcomes, and fulfillment state."
+        description="Orders, payment outcomes, and fulfillment state for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <MerchantSection title="Orders">

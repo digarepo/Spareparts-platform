@@ -11,6 +11,7 @@ import {
 import type { Route } from './+types/root';
 import './app.css';
 import { documentSecurityHeaders } from '@spareparts/ui/lib/security-headers';
+import { OfflineBanner } from '@spareparts/ui/components/ui/offline-banner';
 import { Toaster } from '@spareparts/ui/components/ui/sonner';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
 import { UIConfigProvider } from '@spareparts/ui/providers/ui-config-provider';
@@ -94,7 +95,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  return (
+    <>
+      <OfflineBanner />
+      <Outlet />
+    </>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

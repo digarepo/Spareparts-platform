@@ -108,7 +108,11 @@ function assert(condition, message) {
 
 async function main() {
   if (!skipBuild) {
-    await run('node', ['tooling/build-images.mjs', '--only', 'api,storefront,merchant,admin']);
+    await run('node', [
+      'tooling/build-images.mjs',
+      '--only',
+      'api,storefront,merchant-dashboard,platform-admin',
+    ]);
   }
 
   const project = `splc${Date.now().toString(36)}`;

@@ -657,7 +657,7 @@ export function ProductMediaSection({
           </ul>
           <Field className="mt-4 grid gap-2">
             <FieldLabel className="text-xs font-medium" htmlFor="batch-reason-input">
-              Governance reason
+              Reason
             </FieldLabel>
             <Textarea
               aria-describedby="batch-reason-help"
@@ -719,7 +719,7 @@ export function ProductMediaSection({
           ) : null}
           <Field className="mt-4 grid gap-2">
             <FieldLabel className="text-xs font-medium" htmlFor="media-reason-input">
-              Governance reason
+              Reason
             </FieldLabel>
             <Textarea
               aria-describedby="media-reason-help"

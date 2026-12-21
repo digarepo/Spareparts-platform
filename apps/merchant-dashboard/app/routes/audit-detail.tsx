@@ -17,6 +17,9 @@ import {
 import { formatDateTime } from '../lib/format';
 import { downloadAuditEventPdf, useMerchantAuditEventQuery } from '../lib/audit';
 import { getMerchantRouteMeta } from '../lib/navigation';
+import { AppErrorState } from '../components/states/app-error-state';
+import { DegradedDataBanner } from '../components/states/degraded-data-banner';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { formatStatusLabel } from '../lib/status';
 
 export function meta() {
@@ -46,6 +49,7 @@ export default function AuditDetailRoute() {
   const { eventRef = '' } = useParams();
   const decodedRef = decodeURIComponent(eventRef);
   const query = useMerchantAuditEventQuery(decodedRef);
+  const detailDegradation = evaluateAdminDataDegradation(query.error, Boolean(query.data));
   const event = query.data;
   const [exportState, setExportState] = useState<'idle' | 'pending' | 'failed'>('idle');
 
@@ -84,15 +88,34 @@ export default function AuditDetailRoute() {
           Loading audit detail.
         </div>
       ) : null}
-      {query.isError ? (
-        <p role="alert">Audit detail is unavailable. Unverified information is not shown.</p>
+      {query.isError && detailDegradation.mode !== 'stale' ? (
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Audit detail is unavailable"
+          description="Unverified information is not shown."
+        />
+      ) : null}
+      {detailDegradation.mode === 'stale' ? (
+        <DegradedDataBanner
+          kind="stale"
+          description="The latest refresh failed. The information below was verified earlier and remains visible only with this warning."
+          correlationId={detailDegradation.view.correlationId}
+          staleAt={query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined}
+          staleLabel={query.dataUpdatedAt ? formatDateTime(query.dataUpdatedAt) : undefined}
+          action={
+            <MerchantButton type="button" onClick={() => void query.refetch()}>
+              Try again
+            </MerchantButton>
+          }
+        />
       ) : null}
       {exportState === 'failed' ? (
         <p role="alert" className="text-xs text-destructive">
           The PDF export failed. The evidence on this page remains authoritative.
         </p>
       ) : null}
-      {event ? (
+      {event && detailDegradation.mode !== 'hidden' ? (
         <>
           <MerchantSection title="What happened" description="The recorded action and its outcome.">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

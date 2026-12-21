@@ -870,7 +870,7 @@ export default function ProductDetailRoute() {
             ) : null}
             <Field className="grid gap-2">
               <FieldLabel className="text-xs font-medium" htmlFor="product-edit-reason">
-                Governance reason
+                Reason
               </FieldLabel>
               <Textarea
                 aria-describedby="product-edit-reason-help"

@@ -4,12 +4,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { FulfillmentView, ShipmentView } from '@spareparts/contracts/fulfillment-delivery';
 import { Badge } from '@spareparts/ui/components/ui/badge';
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from '@spareparts/ui/components/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
   Select,
@@ -46,6 +41,11 @@ import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
+import { ActionPermissionNote } from '../components/states/action-permission-note';
+import { AppErrorState } from '../components/states/app-error-state';
+import { DegradedDataBanner } from '../components/states/degraded-data-banner';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
+import { SectionQueryError } from '../components/states/section-query-error';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import {
   useMerchantAppendTrackingEventMutation,
@@ -204,6 +204,12 @@ function ShipmentCard({
           <p className="mt-2 text-xs text-muted-foreground" role="status">
             Loading tracking events.
           </p>
+        ) : trackingQuery.isError ? (
+          <SectionQueryError
+            section="Tracking events"
+            error={trackingQuery.error}
+            onRetry={() => void trackingQuery.refetch()}
+          />
         ) : tracking?.events.length ? (
           <ol className="mt-2 space-y-3">
             {tracking.events.map((event) => (
@@ -269,6 +275,7 @@ function ShipmentCard({
 export default function FulfillmentDetailRoute() {
   const { fulfillmentId = '' } = useParams();
   const query = useMerchantFulfillmentQuery(fulfillmentId);
+  const detailDegradation = evaluateAdminDataDegradation(query.error, Boolean(query.data));
   const shipmentsQuery = useMerchantFulfillmentShipmentsQuery(fulfillmentId);
   const fulfillmentMutation = useMerchantFulfillmentTransitionMutation(fulfillmentId);
   const shipmentCreateMutation = useMerchantCreateShipmentMutation();
@@ -487,17 +494,37 @@ export default function FulfillmentDetailRoute() {
           ) : undefined
         }
       />
+      {state.status === 'authenticated' && !canAct && fulfillment ? (
+        <ActionPermissionNote area="fulfillment actions" />
+      ) : null}
       {query.isPending && !fulfillment ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading fulfillment detail.
         </div>
       ) : null}
-      {query.isError ? (
-        <FieldError>
-          Fulfillment detail is unavailable. Unverified information is not shown.
-        </FieldError>
+      {query.isError && detailDegradation.mode !== 'stale' ? (
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Fulfillment detail is unavailable"
+          description="Unverified information is not shown."
+        />
       ) : null}
-      {fulfillment ? (
+      {detailDegradation.mode === 'stale' ? (
+        <DegradedDataBanner
+          kind="stale"
+          description="The latest refresh failed. The information below was verified earlier and remains visible only with this warning."
+          correlationId={detailDegradation.view.correlationId}
+          staleAt={query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined}
+          staleLabel={query.dataUpdatedAt ? formatDateTime(query.dataUpdatedAt) : undefined}
+          action={
+            <MerchantButton type="button" onClick={() => void query.refetch()}>
+              Try again
+            </MerchantButton>
+          }
+        />
+      ) : null}
+      {fulfillment && detailDegradation.mode !== 'hidden' ? (
         <>
           <MerchantSection title="Fulfillment summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -594,11 +621,37 @@ export default function FulfillmentDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
+          {fulfillment.status === 'completed' ? (
+            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
+              <p className="text-sm font-medium text-card-foreground">
+                This fulfillment is complete.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Delivery is finished for the fulfilled quantities. No further shipment changes are
+                possible.
+              </p>
+              <p className="mt-3 text-sm">
+                <Link
+                  to={`/orders/${fulfillment.orderId}`}
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Open the order
+                </Link>{' '}
+                to review completion and collection.
+              </p>
+            </div>
+          ) : null}
           <MerchantSection title="Shipments">
             {shipmentsQuery.isPending ? (
               <p className="text-xs text-muted-foreground" role="status">
                 Loading shipments.
               </p>
+            ) : shipmentsQuery.isError ? (
+              <SectionQueryError
+                section="Shipments"
+                error={shipmentsQuery.error}
+                onRetry={() => void shipmentsQuery.refetch()}
+              />
             ) : shipments.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 {fulfillment.method === 'in_store_pickup'
@@ -692,12 +745,26 @@ export default function FulfillmentDetailRoute() {
             : undefined
         }
       >
+        {outcome?.status === 'success' &&
+        dialog?.kind === 'fulfillment-transition' &&
+        dialog.targetStatus === 'completed' &&
+        fulfillment ? (
+          <p className="text-sm">
+            <Link
+              to={`/orders/${fulfillment.orderId}`}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              Open the order
+            </Link>{' '}
+            to review completion and collection.
+          </p>
+        ) : null}
         {!outcome &&
         dialog &&
         (dialog.kind === 'fulfillment-transition' || dialog.kind === 'shipment-transition') ? (
           <Field>
             <FieldLabel className="text-xs font-medium" htmlFor="fulfillment-action-reason">
-              Governance reason{needsReason ? ' (required)' : ' (optional)'}
+              Reason{needsReason ? ' (required)' : ' (optional)'}
             </FieldLabel>
             <Textarea
               id="fulfillment-action-reason"

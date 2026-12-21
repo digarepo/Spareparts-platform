@@ -445,7 +445,7 @@ export default function StaffDetailRoute() {
               ) : null}
               <Field className="grid gap-2">
                 <FieldLabel className="text-xs font-medium" htmlFor="staff-detail-action-reason">
-                  Governance reason
+                  Reason
                 </FieldLabel>
                 <Textarea
                   aria-describedby="staff-detail-action-reason-help"

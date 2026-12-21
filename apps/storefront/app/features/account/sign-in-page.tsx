@@ -81,7 +81,10 @@ export function SignInPage() {
       <Card>
         <CardHeader className="text-center">
           <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
-          <CardDescription>Track orders and check out faster with saved details.</CardDescription>
+          <CardDescription>
+            Track orders and check out faster with saved details. Items already in your cart are
+            kept when you sign in.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <CustomerSignInForm
