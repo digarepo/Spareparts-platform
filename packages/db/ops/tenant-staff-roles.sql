@@ -26,6 +26,7 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('view:fulfillment', 'tenant', 'view', 'View tenant fulfillments and shipments', now(), now()),
   ('act:fulfillment', 'tenant', 'act', 'Create and update tenant fulfillments and shipments', now(), now()),
   ('view:payments', 'tenant', 'view', 'View tenant payment outcomes', now(), now()),
+  ('act:collections', 'tenant', 'act', 'Record and reverse cash-on-delivery collections', now(), now()),
   ('view:staff', 'tenant', 'view', 'View tenant staff directory', now(), now()),
   ('act:staff', 'tenant', 'act', 'Invite, role, and disable tenant staff', now(), now()),
   ('view:settings', 'tenant', 'view', 'View tenant settings', now(), now()),
@@ -77,6 +78,7 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_owner', 'view:fulfillment'),
     ('tenant_owner', 'act:fulfillment'),
     ('tenant_owner', 'view:payments'),
+    ('tenant_owner', 'act:collections'),
     ('tenant_owner', 'view:staff'),
     ('tenant_owner', 'act:staff'),
     ('tenant_owner', 'view:settings'),
@@ -95,6 +97,7 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_admin', 'view:fulfillment'),
     ('tenant_admin', 'act:fulfillment'),
     ('tenant_admin', 'view:payments'),
+    ('tenant_admin', 'act:collections'),
     ('tenant_admin', 'view:staff'),
     ('tenant_admin', 'act:staff'),
     ('tenant_admin', 'view:settings'),
@@ -124,6 +127,7 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_operations', 'act:orders'),
     ('tenant_operations', 'view:fulfillment'),
     ('tenant_operations', 'act:fulfillment'),
+    ('tenant_operations', 'act:collections'),
     ('tenant_operations', 'view:settings'),
 
     -- Finance: read-only payment outcomes and order context.

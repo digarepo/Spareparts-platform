@@ -14,7 +14,10 @@ import {
   OrderItem,
   OrderStatusHistory,
   PaymentCoverageProjection,
+  OrderPaymentCollection,
 } from '@prisma/client';
+import { decimalStringToMinorUnits } from '@spareparts/contracts/payments';
+import type { RecordOrderCollectionRequest } from '@spareparts/contracts/checkout';
 import { ORDER_RESERVATION_HOLD_MS } from '../../../policy/operational-policies';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
@@ -339,6 +342,7 @@ export class OrderRepository {
           orderBy: { changedAt: 'asc' },
         },
         paymentCoverageProjection: true,
+        paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
 
@@ -420,6 +424,7 @@ export class OrderRepository {
               orderBy: { changedAt: 'asc' },
             },
             paymentCoverageProjection: true,
+            paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
           },
           orderBy: {
             createdAt: 'desc',
@@ -716,6 +721,7 @@ export class OrderRepository {
             items: { orderBy: { createdAt: 'asc' } },
             payments: { orderBy: { createdAt: 'desc' }, take: 1 },
             paymentCoverageProjection: true,
+            paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
             fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
           },
           orderBy: { createdAt: 'desc' },
@@ -738,12 +744,24 @@ export class OrderRepository {
         items: { orderBy: { createdAt: 'asc' } },
         payments: { orderBy: { createdAt: 'desc' }, take: 1 },
         paymentCoverageProjection: true,
+        paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
         fulfillments: {
           orderBy: { createdAt: 'desc' },
           include: { items: true },
         },
         statusHistory: { orderBy: { changedAt: 'desc' } },
       },
+    });
+  }
+
+  /** Returns the most recent collection record for a tenant-scoped order. */
+  async findOrderCollection(
+    orderId: string,
+    tenantId: string,
+  ): Promise<OrderPaymentCollection | null> {
+    return this.prisma.orderPaymentCollection.findFirst({
+      where: { orderId, tenantId },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
@@ -770,10 +788,13 @@ export class OrderRepository {
       await this.applyTransactionAuthContext(client);
       const order = await client.order.findFirst({
         where: { id: data.orderId, tenantId: data.tenantId },
-        include: { items: true },
+        include: { items: true, paymentCoverageProjection: true },
       });
       if (!order) throw new NotFoundException(`Order not found: ${data.orderId}`);
       this.validateStatusTransition(order.status, data.targetStatus);
+      if (data.targetStatus === 'completed') {
+        await this.assertCollectionRecordedForCompletion(client, order);
+      }
 
       const statusHistoryId = this.generateULID();
       // Guarded write: the transition commits only if the order is still in
@@ -992,6 +1013,216 @@ export class OrderRepository {
   private generateULID(): string {
     return ulid();
   }
+
+  /**
+   * Whether the operator explicitly disabled online payment providers
+   * (`PAYMENT_PROVIDER_DRIVER=disabled`). Mirrors the provider registry's
+   * deployment fact; it is never inferred from order or payment rows.
+   */
+  private paymentsDisabled(): boolean {
+    return process.env.PAYMENT_PROVIDER_DRIVER === 'disabled';
+  }
+
+  /**
+   * Whether an order obligation requires a recorded cash collection before
+   * normal financial completion.
+   *
+   * @remarks The collected method is authoritative when the checkout recorded
+   * `cash_on_delivery`. When online providers are disabled for the
+   * deployment, every order without complete online coverage is a cash
+   * obligation and must not complete without a recorded collection (Domain S:
+   * payments satisfy the obligation the order defines). A failed or
+   * undelivered shipment state never substitutes for recorded collection.
+   */
+  private requiresRecordedCollection(order: {
+    metadata: unknown;
+    paymentCoverageProjection?: { coverageStatus: string } | null;
+  }): boolean {
+    const metadata = order.metadata as Record<string, unknown> | null;
+    if (metadata?.paymentMethodId === 'cash_on_delivery') return true;
+    if (this.paymentsDisabled() && order.paymentCoverageProjection?.coverageStatus !== 'complete') {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Completion gate: `completed` is normal financial completion and requires
+   * an active recorded collection for cash-obligation orders.
+   */
+  private async assertCollectionRecordedForCompletion(
+    client: Prisma.TransactionClient,
+    order: {
+      id: string;
+      metadata: unknown;
+      paymentCoverageProjection?: { coverageStatus: string } | null;
+    },
+  ): Promise<void> {
+    if (!this.requiresRecordedCollection(order)) return;
+    const collection = await client.orderPaymentCollection.findFirst({
+      where: { orderId: order.id, status: 'recorded' },
+      select: { id: true },
+    });
+    if (!collection) {
+      throw new ConflictException(
+        'ORDER_REQUIRES_RECORDED_COLLECTION: cash-on-delivery collection must be recorded before the order can be completed',
+      );
+    }
+  }
+
+  /**
+   * Records an explicit full cash collection for an order obligation.
+   *
+   * @remarks Server-authoritative: the expected amount is the persisted order
+   * total converted to integer minor units. Partial collection and
+   * overpayment are rejected. Replay returns the existing active record
+   * (idempotent), and the partial unique index enforces exactly one active
+   * collection under concurrency. No provider payment, intent, or reference
+   * is created; merchant collection is distinct from platform settlement.
+   */
+  async recordOrderCollection(data: {
+    orderId: string;
+    tenantId: string;
+    actorAccountId: string;
+    request: RecordOrderCollectionRequest;
+    correlationId: string;
+  }): Promise<{ collection: OrderPaymentCollection; alreadyRecorded: boolean }> {
+    return this.prisma.$transaction(async (client) => {
+      await this.applyTransactionAuthContext(client);
+      const order = await client.order.findFirst({
+        where: { id: data.orderId, tenantId: data.tenantId },
+        select: {
+          id: true,
+          tenantId: true,
+          customerId: true,
+          status: true,
+          currency: true,
+          totalAmount: true,
+          metadata: true,
+        },
+      });
+      if (!order) throw new NotFoundException(`Order not found: ${data.orderId}`);
+
+      const collectibleStatuses = ['confirmed', 'in_progress', 'shipped'];
+      if (!collectibleStatuses.includes(order.status)) {
+        throw new ConflictException(`Order cannot accept collection in status: ${order.status}`);
+      }
+
+      const metadata = order.metadata as Record<string, unknown> | null;
+      const isCashObligation =
+        metadata?.paymentMethodId === 'cash_on_delivery' || this.paymentsDisabled();
+      if (!isCashObligation) {
+        throw new ConflictException(
+          'Order is not a cash-on-delivery obligation; online payment coverage governs it',
+        );
+      }
+
+      const expectedMinor = decimalStringToMinorUnits(order.totalAmount, order.currency);
+      let collectedMinor: number;
+      try {
+        collectedMinor = decimalStringToMinorUnits(data.request.collectedAmount, order.currency);
+      } catch (error) {
+        throw new BadRequestException(
+          `Invalid collectedAmount: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      if (collectedMinor !== expectedMinor) {
+        throw new ConflictException(
+          `Collection must be the full order amount ${expectedMinor} minor ${order.currency}; partial collection and overpayment are not supported`,
+        );
+      }
+
+      const existing = await client.orderPaymentCollection.findFirst({
+        where: { orderId: order.id, status: 'recorded' },
+      });
+      if (existing) return { collection: existing, alreadyRecorded: true };
+
+      const collectedAt = data.request.collectedAt
+        ? new Date(data.request.collectedAt)
+        : new Date();
+      try {
+        const collection = await client.orderPaymentCollection.create({
+          data: {
+            id: this.generateULID(),
+            orderId: order.id,
+            tenantId: order.tenantId,
+            customerId: order.customerId,
+            currency: order.currency,
+            expectedAmountMinor: expectedMinor,
+            collectedAmountMinor: collectedMinor,
+            status: 'recorded',
+            collectedAt,
+            receiptReference: data.request.receiptReference,
+            recordedByAccountId: data.actorAccountId,
+            actorType: 'tenant',
+            reason: data.request.reason,
+            correlationId: data.correlationId,
+          },
+        });
+        return { collection, alreadyRecorded: false };
+      } catch (error) {
+        // Concurrent recording raced the partial unique index; the winner's
+        // record is the idempotent answer.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          const winner = await client.orderPaymentCollection.findFirst({
+            where: { orderId: order.id, status: 'recorded' },
+          });
+          if (winner) return { collection: winner, alreadyRecorded: true };
+        }
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Reverses an active collection as a governed, non-destructive correction.
+   * The original record is preserved with reversal evidence; nothing is
+   * deleted or rewritten (Domain S additive-correction rule).
+   */
+  async reverseOrderCollection(data: {
+    orderId: string;
+    tenantId: string;
+    actorAccountId: string;
+    reversalReason: string;
+    correlationId: string;
+  }): Promise<OrderPaymentCollection> {
+    return this.prisma.$transaction(async (client) => {
+      await this.applyTransactionAuthContext(client);
+      const order = await client.order.findFirst({
+        where: { id: data.orderId, tenantId: data.tenantId },
+        select: { id: true },
+      });
+      if (!order) throw new NotFoundException(`Order not found: ${data.orderId}`);
+
+      const active = await client.orderPaymentCollection.findFirst({
+        where: { orderId: order.id, status: 'recorded' },
+      });
+      if (!active) {
+        throw new ConflictException('Order has no active collection to reverse');
+      }
+
+      // Guarded write: the reversal commits only while the record is still
+      // the active one; concurrent reversals fail closed.
+      const reversedAt = new Date();
+      const updated = await client.orderPaymentCollection.updateMany({
+        where: { id: active.id, status: 'recorded' },
+        data: {
+          status: 'reversed',
+          reversedAt,
+          reversedByAccountId: data.actorAccountId,
+          reversalReason: data.reversalReason,
+          correlationId: data.correlationId,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('Collection is no longer active');
+      }
+      const reversed = await client.orderPaymentCollection.findUniqueOrThrow({
+        where: { id: active.id },
+      });
+      return reversed;
+    });
+  }
 }
 
 // Type definitions for the repository
@@ -1043,6 +1274,7 @@ export type OrderWithCustomerTruth = Order & {
   items: OrderItem[];
   statusHistory: Pick<OrderStatusHistory, 'newStatus' | 'changedAt'>[];
   paymentCoverageProjection?: PaymentCoverageProjection | null;
+  paymentCollections?: OrderPaymentCollection[];
 };
 
 interface OrderListResult {
