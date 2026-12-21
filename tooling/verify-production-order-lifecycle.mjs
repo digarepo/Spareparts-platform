@@ -291,7 +291,7 @@ async function main() {
     const newline = raw.lastIndexOf('\n');
     const status = Number(raw.slice(newline + 1));
     const text = raw.slice(0, newline);
-    let parsed = null;
+    let parsed;
     try {
       parsed = JSON.parse(text);
     } catch {
