@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { loadE2ECredentials } from '../helpers/e2e-env';
+import { seedMerchantSession } from '../helpers/merchant-session';
 
 /**
  * TEST14-061 — merchant dashboard operations e2e.
@@ -18,16 +19,24 @@ test.describe('merchant operations', () => {
     'e2e credentials not provisioned — run tooling/provision-e2e-accounts.mjs',
   );
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    // The authentication abuse lane (10 sign-ins per minute) is correct
+    // production behavior: only the dedicated sign-in test drives the real
+    // form, every other test seeds its session through one memoized API
+    // login per worker.
+    if (testInfo.title.startsWith('sign-in')) {
+      return;
+    }
+    await seedMerchantSession(page);
+  });
+
+  test('sign-in reaches an authenticated dashboard with real data', async ({ page }) => {
     await page.goto('/sign-in');
     await page.getByLabel(/work email/i).fill(credentials!.merchantEmail);
     await page.getByLabel(/^password/i).fill(credentials!.password);
     await page.getByRole('button', { name: /sign in/i }).click();
     // A successful sign-in leaves the public auth route.
     await expect(page).not.toHaveURL(/sign-in/, { timeout: 15_000 });
-  });
-
-  test('sign-in reaches an authenticated dashboard with real data', async ({ page }) => {
     await expect(page).toHaveURL(/dashboard|^http:\/\/localhost:3002\//);
     // The dashboard renders operational content rather than an error or empty shell.
     await expect(page.locator('main')).not.toBeEmpty();
