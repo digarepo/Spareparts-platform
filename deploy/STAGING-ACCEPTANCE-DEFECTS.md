@@ -216,3 +216,26 @@ the logs never record. Fix: the filter now logs unexpected exceptions at
 error level with the correlation reference and stack while keeping the
 response envelope client-safe. The correlation reference in the log entry
 matches the envelope correlation id returned to the caller.
+
+### ACC-012 — PostgreSQL GUC residue poisons pooled connections for cart creation and checkout — IN REVIEW
+
+Production-only, root-caused through the production-shaped harness and
+direct database evidence. Every customer cart creation failed with 500
+(`invalid input syntax for type json`) once the API process had served any
+inventory mutation. Mechanism, proven empirically: PostgreSQL cannot truly
+unset a custom GUC — after `set_config('app.audit_metadata', ..., true)`
+inside a committed transaction, the session-level value becomes the empty
+string rather than NULL on that connection, permanently. Inventory
+mutations set this variable in every transaction; the pooled connection is
+then reused for customer traffic, where the checkout status-history
+trigger evaluated `''::jsonb` because its guard tested only IS NOT NULL.
+Every later cart or order insert on that connection failed. The defect
+chain on DIGA: merchant initializes inventory (required setup) → pool
+poisoned → all customer carts and checkouts 500. Invisible locally because
+the dev server process never exercised inventory mutations before cart
+writes in manual verification, and integration tests construct service
+instances with fresh clients. Fix: `packages/db/rls/095` redefines both
+trigger functions treating the empty state as absent (`NULLIF(..., '')`).
+Verified: the exact poisoned-session insert succeeds, live API on a
+poisoned pool returns 200, harness regression coverage added. Deployments
+must apply the new RLS file in order.

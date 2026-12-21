@@ -215,6 +215,36 @@ describe('Server Cart Integration', () => {
       expect(rows[0]?.items[0]?.quantity).toBe(1);
     });
 
+    it('cart creation survives empty-string audit-metadata residue on pooled connections', async () => {
+      // Regression (production-only defect): PostgreSQL cannot truly
+      // unset a custom GUC — once any transaction on a pooled connection
+      // sets app.audit_metadata transaction-locally (every inventory
+      // mutation does), the post-commit session value becomes the empty
+      // string. The checkout status-history trigger then evaluated
+      // ''::jsonb on every later cart insert on that connection, so any
+      // inventory mutation permanently poisoned customer cart creation
+      // and checkout with 500s. The trigger now treats the empty state
+      // as absent; this pins the exact poisoned-session state on one
+      // connection.
+      const poisonedCustomer = `guest:test-${generateULID()}`;
+      await admin.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.audit_metadata', '', true)`;
+        await tx.cart.create({
+          data: {
+            id: `cart_${generateULID()}`,
+            customerId: poisonedCustomer,
+            tenantId: tenantA.id,
+            status: 'active',
+          },
+        });
+      });
+
+      const rows = await admin.cart.findMany({
+        where: { customerId: poisonedCustomer, tenantId: tenantA.id },
+      });
+      expect(rows).toHaveLength(1);
+    });
+
     it('allows a fresh cart after the previous one converted at checkout', async () => {
       // Regression: conversion leaves the row in place, and the blanket
       // unique constraint occupied the customer/tenant slot forever —
