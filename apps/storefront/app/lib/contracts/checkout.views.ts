@@ -79,6 +79,8 @@ export const OrderViewSchema = z.object({
     taxAmount: z.string(),
     shippingAmount: z.string(),
     totalAmount: z.string(),
+    vatIncluded: z.boolean().optional(),
+    priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
   }),
   addresses: z.object({
     shipping: AddressViewSchema,
@@ -119,10 +121,48 @@ export const CheckoutStatusViewSchema = z.object({
 });
 export type CheckoutStatusView = z.infer<typeof CheckoutStatusViewSchema>;
 
+const CheckoutQuoteFingerprintViewSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
+export const CheckoutQuoteCartViewSchema = z.object({
+  cartId: z.string().min(1),
+  tenantId: z.string().min(1),
+  tenantName: z.string().min(1),
+  lineCount: z.number().int().nonnegative(),
+  totalUnits: z.number().int().nonnegative(),
+  currency: z.literal('ETB'),
+  merchandiseSubtotalAmount: z.string(),
+  taxAmount: z.string(),
+  shippingAmount: z.string(),
+  totalAmount: z.string(),
+  vatIncluded: z.boolean(),
+  quoteFingerprint: CheckoutQuoteFingerprintViewSchema,
+});
+export type CheckoutQuoteCartView = z.infer<typeof CheckoutQuoteCartViewSchema>;
+
+export const CheckoutQuoteViewSchema = z.object({
+  quoteFingerprint: CheckoutQuoteFingerprintViewSchema,
+  generatedAt: IsoDate,
+  currency: z.literal('ETB'),
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']),
+  vatRate: z.string(),
+  carts: z.array(CheckoutQuoteCartViewSchema),
+  totals: z.object({
+    lineCount: z.number().int().nonnegative(),
+    totalUnits: z.number().int().nonnegative(),
+    currency: z.literal('ETB'),
+    merchandiseSubtotalAmount: z.string(),
+    taxAmount: z.string(),
+    shippingAmount: z.string(),
+    totalAmount: z.string(),
+  }),
+});
+export type CheckoutQuoteView = z.infer<typeof CheckoutQuoteViewSchema>;
+
 /** Request body for POST /checkout/:cartId (server fills ids from auth). */
 export const PlaceOrderViewSchema = z.object({
   shippingAddress: AddressViewSchema,
   billingAddress: AddressViewSchema,
+  quoteFingerprint: CheckoutQuoteFingerprintViewSchema,
   metadata: z
     .object({
       paymentMethod: z.enum(['mobile_money', 'bank_transfer', 'cash_on_delivery', 'card']),

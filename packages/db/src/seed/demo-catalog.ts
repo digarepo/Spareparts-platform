@@ -336,7 +336,7 @@ export async function seedDemoMarketplace(
               productId,
               sku,
               name: 'Standard',
-              attributes: { price, stock, demoSeed: revision },
+              attributes: { price, demoSeed: revision },
             },
           });
           await tx.inventoryItem.create({

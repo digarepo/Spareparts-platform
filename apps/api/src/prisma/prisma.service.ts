@@ -1,7 +1,12 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
-import { withAuthContext, PrismaAuthContext } from './auth-context.extension';
+import {
+  withAuthContext,
+  PrismaAuthContext,
+  applyRlsContextVars,
+  runWithBoundRlsTransaction,
+} from './auth-context.extension';
 
 /**
  * Extended Prisma client with auth context capabilities.
@@ -41,8 +46,42 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     // Apply auth context extension
     this.prismaWithAuth = withAuthContext(this.prisma) as unknown as ExtendedPrismaClient;
 
+    this.patchInteractiveTransactions();
+
     // Connect to database
     await this.prismaWithAuth.$connect();
+  }
+
+  /**
+   * Binds RLS context inside interactive transactions so they stay atomic.
+   *
+   * @remarks The query extension cannot tell whether an operation was invoked
+   * on an interactive-transaction client, so without this patch every
+   * RLS-relevant operation — including those inside `$transaction` callbacks —
+   * is re-dispatched into its own independent wrapper transaction. That makes
+   * interactive transactions hollow: mid-transaction failures cannot roll
+   * back earlier writes. Here the callback form of `$transaction` is wrapped
+   * so the canonical session variables are set transaction-locally up front
+   * and the whole callback executes under the bound-transaction marker,
+   * keeping every operation on the real transaction client.
+   */
+  private patchInteractiveTransactions(): void {
+    const client = this.prismaWithAuth as unknown as Record<string, unknown>;
+    const original = (client.$transaction as (...args: unknown[]) => unknown).bind(
+      this.prismaWithAuth,
+    );
+    client.$transaction = (callbackOrBatch: unknown, options?: unknown): unknown => {
+      if (typeof callbackOrBatch !== 'function') {
+        return original(callbackOrBatch, options);
+      }
+      const callback = callbackOrBatch as (tx: never) => Promise<unknown>;
+      return original(async (tx: Parameters<typeof applyRlsContextVars>[0]) => {
+        const context = this.getAuthContext();
+        if (!context) return callback(tx as never);
+        await applyRlsContextVars(tx, context);
+        return runWithBoundRlsTransaction(() => callback(tx as never));
+      }, options);
+    };
   }
 
   /**
@@ -92,5 +131,28 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   async checkConnectivity(): Promise<void> {
     await this.prisma.$queryRaw`SELECT 1`;
+  }
+
+  /**
+   * Bounded, lazy connectivity probe executor for health checks.
+   *
+   * @remarks
+   * Only `SELECT 1` with no parameters is permitted. This is deliberately NOT
+   * a general-purpose raw query path: the executor reaches the base Prisma
+   * client (no auth-context extension) because liveness probes legitimately
+   * run outside any request authentication context, and bounding it to
+   * `SELECT 1` means it can never become a bypass around application RLS.
+   */
+  get connectivityProbe(): {
+    $queryRawUnsafe<T>(query: string, ...values: unknown[]): Promise<T>;
+  } {
+    return {
+      $queryRawUnsafe: async <T,>(query: string, ...values: unknown[]): Promise<T> => {
+        if (query.trim().toUpperCase() !== 'SELECT 1' || values.length > 0) {
+          throw new Error('Connectivity probe is bounded to SELECT 1');
+        }
+        return (await this.prisma.$queryRawUnsafe(query)) as T;
+      },
+    };
   }
 }

@@ -110,6 +110,18 @@ describe('admin policy contracts', () => {
       }).success,
     ).toBe(false);
   });
+  it('accepts explicit string and boolean operational values', () => {
+    const financialPolicy = {
+      ...policy,
+      settings: [
+        { key: 'priceTaxTreatment', label: 'Tax treatment', value: 'inclusive', unit: 'mode' },
+        { key: 'flatAmount', label: 'Flat delivery amount', value: '50.00', unit: 'ETB' },
+      ],
+    };
+    expect(AdminPolicyDetailResponseSchema.safeParse({ policy: financialPolicy }).success).toBe(
+      true,
+    );
+  });
   it('validates list and detail envelopes', () => {
     expect(AdminPoliciesListResponseSchema.parse({ policies: [policy] }).policies).toEqual([
       policy,

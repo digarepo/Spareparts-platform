@@ -122,16 +122,26 @@ export class TenantAdminService {
       if (query.created_to) where.createdAt.lt = utcExclusiveEndOfDate(query.created_to);
     }
 
-    const [rows, total] = await Promise.all([
-      this.prisma.db.tenant.findMany({
-        where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.page_size,
-        take: query.page_size,
-        select: { id: true, name: true, status: true, createdAt: true },
-      }),
-      this.prisma.db.tenant.count({ where }),
-    ]);
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [rows, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const rows = await tx.tenant.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: (query.page - 1) * query.page_size,
+          take: query.page_size,
+          select: { id: true, name: true, status: true, createdAt: true },
+        });
+        const total = await tx.tenant.count({ where });
+        return [rows, total];
+      },
+    );
 
     return AdminTenantListResponseSchema.parse({
       tenants: rows.map((tenant) => ({

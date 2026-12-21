@@ -125,16 +125,26 @@ export class PaymentRepository {
         { orderId: { contains: options.search, mode: 'insensitive' } },
       ];
     }
-    const [rows, total] = await Promise.all([
-      this.prisma.payment.findMany({
-        where,
-        include: { attempts: { orderBy: { createdAt: 'desc' } } },
-        orderBy: { createdAt: 'desc' },
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      }),
-      this.prisma.payment.count({ where }),
-    ]);
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [rows, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const rows = await tx.payment.findMany({
+          where,
+          include: { attempts: { orderBy: { createdAt: 'desc' } } },
+          orderBy: { createdAt: 'desc' },
+          skip: (options.page - 1) * options.limit,
+          take: options.limit,
+        });
+        const total = await tx.payment.count({ where });
+        return [rows, total];
+      },
+    );
     return { rows: rows as PaymentWithAttempts[], total };
   }
 
@@ -143,16 +153,26 @@ export class PaymentRepository {
     statusCounts: Array<{ status: string; count: number }>;
     failureReasons: Array<{ reason: string; count: number }>;
   }> {
-    const statusCounts = await this.prisma.payment.groupBy({
-      by: ['status'],
-      where: { tenantId },
-      _count: { _all: true },
-    });
-    const failures = await this.prisma.paymentAttempt.groupBy({
-      by: ['failureReason'],
-      where: { status: 'failed', failureReason: { not: null }, payment: { tenantId } },
-      _count: { _all: true },
-    });
+    const { statusCounts, failures } = await AuthContextManager.withRlsTransaction(
+      this.prisma,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const txStatusCounts = await tx.payment.groupBy({
+          by: ['status'],
+          where: { tenantId },
+          _count: { _all: true },
+        });
+        const txFailures = await tx.paymentAttempt.groupBy({
+          by: ['failureReason'],
+          where: { status: 'failed', failureReason: { not: null }, payment: { tenantId } },
+          _count: { _all: true },
+        });
+        return { statusCounts: txStatusCounts, failures: txFailures };
+      },
+    );
     return {
       statusCounts: statusCounts.map((row) => ({ status: row.status, count: row._count._all })),
       failureReasons: failures

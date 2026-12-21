@@ -7,7 +7,7 @@ import {
   type AdminSystemHealthResponse,
 } from '@spareparts/contracts/admin';
 import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
-import { SEARCH_ADAPTER } from '../search/search.tokens';
+import { SEARCH_ADAPTER, SEARCH_PROVIDER } from '../search/search.tokens';
 import { AuthService } from '../../auth/auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthContext } from '../../prisma/auth-context.extension';
@@ -26,6 +26,8 @@ export class SystemHealthService {
     private readonly prisma: PrismaService,
     @Inject('REDIS_CLIENT') private readonly redis: Redis,
     @Inject(SEARCH_ADAPTER) private readonly searchAdapter: ProductSearchAdapter,
+    @Inject(SEARCH_PROVIDER)
+    private readonly searchProvider: 'postgres' | 'elasticsearch' = 'postgres',
   ) {}
 
   async health(auth: AuthContext): Promise<AdminSystemHealthResponse> {
@@ -65,12 +67,17 @@ export class SystemHealthService {
     id: AdminHealthDependency['id'],
     check: () => Promise<void>,
   ): Promise<AdminHealthDependency> {
+    const label = id === 'search' ? this.searchLabel() : labelFor(id);
     try {
       await check();
-      return { id, label: labelFor(id), status: 'ok', detail: 'Reachable' };
+      return { id, label, status: 'ok', detail: 'Reachable' };
     } catch {
-      return { id, label: labelFor(id), status: 'unavailable', detail: 'Not reachable' };
+      return { id, label, status: 'unavailable', detail: 'Not reachable' };
     }
+  }
+
+  private searchLabel(): string {
+    return this.searchProvider === 'postgres' ? 'Search (PostgreSQL)' : 'Search (Elasticsearch)';
   }
 
   /**

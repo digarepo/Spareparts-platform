@@ -32,8 +32,13 @@ export const VariantCreateRequestSchema = z.object({
   attributes: z.record(z.string(), z.string()).optional(),
   /** Interim major-unit price projection until the dedicated pricing domain exists. */
   price: z.number().nonnegative().nullable().optional(),
-  /** Interim quantity projection until inventory/pricing domains expose authoritative values. */
-  quantity: z.number().int().nonnegative().nullable().optional(),
+  /**
+   * Optional opening stock initialized exactly once through the inventory
+   * domain when the actor holds the inventory mutation permission. Absent or
+   * null leaves the variant untracked. Stock is never a mutable catalog
+   * attribute; later changes go through inventory adjustments.
+   */
+  openingStock: z.number().int().nonnegative().nullable().optional(),
   /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
   reason: z.string().trim().min(10).max(500).optional(),
   dimensions: z
@@ -68,8 +73,6 @@ export const VariantUpdateRequestSchema = z.object({
   attributes: z.record(z.string(), z.string()).optional(),
   /** Interim major-unit price projection; null clears the interim value. */
   price: z.number().nonnegative().nullable().optional(),
-  /** Interim quantity projection; null clears the interim value. */
-  quantity: z.number().int().nonnegative().nullable().optional(),
   /** Seller governance reason. Required by mutation surfaces even though legacy API callers may omit it. */
   reason: z.string().trim().min(10).max(500).optional(),
   dimensions: z

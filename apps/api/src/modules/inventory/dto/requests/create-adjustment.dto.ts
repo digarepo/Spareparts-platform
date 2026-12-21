@@ -77,13 +77,13 @@ class AdjustmentMetadataDto {
 
   @ApiProperty({
     description: 'Reason classification for the adjustment',
-    enum: ['restock', 'correction', 'damage', 'shrinkage', 'return'],
+    enum: ['opening', 'restock', 'correction', 'damage', 'shrinkage', 'return'],
     example: 'restock',
   })
-  @IsIn(['restock', 'correction', 'damage', 'shrinkage', 'return'], {
+  @IsIn(['opening', 'restock', 'correction', 'damage', 'shrinkage', 'return'], {
     message: 'Reason code must be a supported inventory adjustment classification',
   })
-  reasonCode!: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
+  reasonCode!: 'opening' | 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
 
   @ApiPropertyOptional({
     description: 'Additional notes',

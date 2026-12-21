@@ -8,9 +8,11 @@ import { TenantProductMediaEntrySchema } from './media';
  * @remarks
  * Products are tenant-owned catalog entities per the Domain G blueprint: they
  * are semantic offerings, not inventory or pricing records. Interim pricing
- * contract: until Domain J (pricing) exists, unit price and stock hints live
- * in `Variant.attributes` and are exposed here as optional values — a missing
- * price means the item is not currently purchasable.
+ * contract: until Domain J (pricing) exists, unit price lives in
+ * `Variant.attributes` and is exposed here as an optional value — a missing
+ * price means the item is not currently purchasable. Stock is never a catalog
+ * attribute: operational InventoryItem rows are the only source of sellable
+ * availability, managed exclusively through the inventory domain.
  */
 
 /** Product lifecycle states aligned with the catalog data model. */
@@ -52,6 +54,17 @@ export const TenantProductListResponseSchema = z.object({
 });
 export type TenantProductListResponse = z.infer<typeof TenantProductListResponseSchema>;
 
+/** Inventory-authoritative availability of a variant on merchant surfaces. */
+export const TenantVariantAvailabilitySchema = z.object({
+  /** Whether an operational inventory row exists for this variant. */
+  tracked: z.boolean(),
+  /** Whether the inventory row is active and marked sellable. */
+  sellable: z.boolean(),
+  /** Sellable available quantity; null when untracked. */
+  quantity: z.number().int().nonnegative().nullable(),
+});
+export type TenantVariantAvailability = z.infer<typeof TenantVariantAvailabilitySchema>;
+
 /** Variant as exposed on the product detail surface. */
 export const TenantProductVariantSchema = z.object({
   id: z.string().min(1),
@@ -59,7 +72,7 @@ export const TenantProductVariantSchema = z.object({
   name: z.string().min(1),
   description: z.string().nullable(),
   price: z.number().nonnegative().nullable(),
-  stock: z.number().int().nullable(),
+  availability: TenantVariantAvailabilitySchema,
 });
 export type TenantProductVariant = z.infer<typeof TenantProductVariantSchema>;
 
@@ -92,7 +105,6 @@ export const TenantProductUpdateInputSchema = z
           id: z.string().min(1),
           name: z.string().trim().min(1).max(200).optional(),
           price: z.number().nonnegative().max(100_000_000).nullable().optional(),
-          stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
         }),
       )
       .max(100)
@@ -108,11 +120,21 @@ export const TenantProductUpdateInputSchema = z
   );
 export type TenantProductUpdateInput = z.infer<typeof TenantProductUpdateInputSchema>;
 
+/** Outcome of an opening-stock initialization attempted during creation. */
+export const TenantInventoryInitializationOutcomeSchema = z.object({
+  initialized: z.boolean(),
+  inventoryId: z.string().min(1).optional(),
+  auditReference: z.string().min(1).optional(),
+  message: z.string().min(1).optional(),
+});
+
 /** Governed edit outcome with audit references. */
 export const TenantProductUpdateResponseSchema = z.object({
   product: TenantProductDetailResponseSchema,
   auditReference: z.string().min(1),
   correlationReference: z.string().min(1),
+  /** Present when opening stock initialization was requested for a new variant. */
+  inventoryInitialization: TenantInventoryInitializationOutcomeSchema.optional(),
 });
 export type TenantProductUpdateResponse = z.infer<typeof TenantProductUpdateResponseSchema>;
 
@@ -133,7 +155,13 @@ export const TenantProductCreateInputSchema = z.object({
         'SKU must be alphanumeric with dashes, dots, or underscores',
       ),
     price: z.number().nonnegative().max(100_000_000).nullable().optional(),
-    stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
+    /**
+     * Optional opening stock initialized exactly once through the inventory
+     * domain. Requires the inventory mutation permission; absent or null
+     * leaves the variant untracked, and untracked variants are never
+     * purchasable. An explicit zero initializes a tracked zero-stock row.
+     */
+    openingStock: z.number().int().min(0).max(1_000_000).nullable().optional(),
   }),
 });
 export type TenantProductCreateInput = z.infer<typeof TenantProductCreateInputSchema>;
@@ -143,5 +171,7 @@ export const TenantProductCreateResponseSchema = z.object({
   product: TenantProductDetailResponseSchema,
   auditReference: z.string().min(1),
   correlationReference: z.string().min(1),
+  /** Present when opening stock initialization was requested. */
+  inventoryInitialization: TenantInventoryInitializationOutcomeSchema.optional(),
 });
 export type TenantProductCreateResponse = z.infer<typeof TenantProductCreateResponseSchema>;

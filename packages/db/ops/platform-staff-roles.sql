@@ -15,7 +15,7 @@
 
 BEGIN;
 
--- Complete canonical platform permission catalog (22 codes). Scope-composite
+-- Complete canonical platform permission catalog (24 codes). Scope-composite
 -- identity: (code, scopeCode). Tenant-scope permissions with identical code
 -- strings are intentionally separate rows, provisioned by
 -- tenant-staff-roles.sql. The catalog is staged once in a temporary table so
@@ -43,7 +43,9 @@ INSERT INTO expected_catalog (code, expected_action, description) VALUES
   ('act:fitment-reference', 'act', 'Create and refine shared vehicle reference definitions (Domain AO)'),
   ('view:profile', 'view', 'View own staff profile'),
   ('act:profile', 'act', 'Edit own staff profile'),
-  ('act:support-tools', 'act', 'Bounded staff assist actions: revoke sessions, reset password, reset MFA');
+  ('act:support-tools', 'act', 'Bounded staff assist actions: revoke sessions, reset password, reset MFA'),
+  ('view:catalog-reference', 'view', 'View shared hierarchical product categories (Domain I)'),
+  ('act:catalog-reference', 'act', 'Create, refine and deactivate shared hierarchical product categories (Domain I)');
 
 INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "updatedAt")
 SELECT c.code, 'platform', c.expected_action, c.description, now(), now()
@@ -99,7 +101,7 @@ ON CONFLICT (code) DO UPDATE SET
 -- catalog later must be granted deliberately.
 CREATE TEMPORARY TABLE expected_grants (role_code text, permission_code text, PRIMARY KEY (role_code, permission_code)) ON COMMIT DROP;
 INSERT INTO expected_grants (role_code, permission_code) VALUES
-  -- platform_admin: full platform control (all 22 catalog codes).
+  -- platform_admin: full platform control (all 24 catalog codes).
   ('platform_admin', 'view:dashboard'),
   ('platform_admin', 'view:tenants'),
   ('platform_admin', 'act:tenants'),
@@ -119,6 +121,8 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_admin', 'view:fulfillment'),
   ('platform_admin', 'view:fitment-reference'),
   ('platform_admin', 'act:fitment-reference'),
+  ('platform_admin', 'view:catalog-reference'),
+  ('platform_admin', 'act:catalog-reference'),
   ('platform_admin', 'act:support-tools'),
   ('platform_admin', 'view:profile'),
   ('platform_admin', 'act:profile'),
@@ -137,6 +141,7 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_auditor', 'view:fulfillment'),
   ('platform_auditor', 'act:audit'),
   ('platform_auditor', 'view:fitment-reference'),
+  ('platform_auditor', 'view:catalog-reference'),
   ('platform_auditor', 'view:profile'),
   ('platform_auditor', 'act:profile'),
   -- Support: observability plus bounded assist actions (session revoke,
@@ -163,6 +168,8 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_operations', 'act:search-governance'),
   ('platform_operations', 'view:fitment-reference'),
   ('platform_operations', 'act:fitment-reference'),
+  ('platform_operations', 'view:catalog-reference'),
+  ('platform_operations', 'act:catalog-reference'),
   ('platform_operations', 'view:profile'),
   ('platform_operations', 'act:profile'),
   -- Security admin: access governance and audit export only.

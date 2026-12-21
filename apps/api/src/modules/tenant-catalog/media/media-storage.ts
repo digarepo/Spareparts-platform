@@ -93,6 +93,7 @@ export class FilesystemMediaStorage implements MediaStorage {
     private readonly root: string,
     private readonly apiPublicBaseUrl: string,
     private readonly secret: string,
+    private readonly publicReadBase: string,
   ) {}
 
   async prepareUpload(params: {
@@ -120,13 +121,21 @@ export class FilesystemMediaStorage implements MediaStorage {
     try {
       const fileStat = await stat(this.pathFor(key));
       return { exists: fileStat.isFile(), byteSize: fileStat.size };
-    } catch {
-      return { exists: false, byteSize: 0 };
+    } catch (error) {
+      // Only genuine absence collapses to exists:false. Storage faults
+      // (permissions, disconnected volume, IO errors) must propagate:
+      // callers like the abandoned-upload reaper depend on distinguishing
+      // "not there" from "cannot tell", because treating a fault as absence
+      // would destroy valid evidence during an outage.
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return { exists: false, byteSize: 0 };
+      }
+      throw error;
     }
   }
 
   readUrl(key: string): string {
-    return `${this.apiPublicBaseUrl}/catalog/media-files/${key}`;
+    return `${this.publicReadBase}/catalog/media-files/${key}`;
   }
 
   async deleteObject(key: string): Promise<void> {
@@ -229,14 +238,26 @@ export class S3MediaStorage implements MediaStorage {
 /**
  * Selects the storage adapter from the environment.
  *
- * @remarks `MEDIA_S3_BUCKET` activates the S3 adapter; otherwise the
- * filesystem dev adapter is used. The upload secret is required outside
- * development — an ephemeral random secret would invalidate in-flight
- * upload URLs on restart, which is acceptable only locally.
+ * @remarks `MEDIA_STORAGE_PROVIDER` is the explicit selector and always
+ * wins: `s3` selects object storage, `filesystem` selects the volume-backed
+ * adapter. When the provider is unset, `MEDIA_S3_BUCKET` presence remains
+ * the legacy detector so existing S3 deployments are unaffected. Outside
+ * development the runtime-config contract requires an explicit provider
+ * choice, so the legacy fallback is a development convenience only. The
+ * upload secret is required outside development — an ephemeral random
+ * secret would invalidate in-flight upload URLs on restart, which is
+ * acceptable only locally.
  */
 export function createMediaStorage(): MediaStorage {
+  const provider = (process.env.MEDIA_STORAGE_PROVIDER ?? '').trim().toLowerCase();
   const bucket = process.env.MEDIA_S3_BUCKET;
-  if (bucket) {
+  const useS3 = provider ? provider === 's3' : Boolean(bucket);
+  if (useS3) {
+    if (!bucket) {
+      // Fail closed at startup: an S3 deployment without a bucket is
+      // misconfigured, not a filesystem deployment in disguise.
+      throw new Error('MEDIA_S3_BUCKET is required when the s3 media storage provider is active');
+    }
     return new S3MediaStorage(
       bucket,
       (process.env.MEDIA_PUBLIC_BASE_URL ?? '').replace(/\/+$/, ''),
@@ -247,7 +268,18 @@ export function createMediaStorage(): MediaStorage {
   const root = process.env.MEDIA_STORAGE_ROOT ?? '.data/media';
   const apiBase = (process.env.API_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
   const secret = process.env.MEDIA_UPLOAD_SECRET ?? 'dev-only-media-upload-secret';
-  return new FilesystemMediaStorage(root, apiBase, secret);
+  // Public read URLs are same-origin by default: every application surface
+  // proxies `/api/*` to the API with the prefix stripped (DEP153 Caddy
+  // topology, mirrored by the vite dev proxies), so `/api/catalog/media-files`
+  // resolves to the serving endpoint on whichever host the browser is already
+  // on. Same-origin reads satisfy the strict `img-src 'self'` production CSP,
+  // need no cross-origin DNS or certificate trust for the API hostname, and
+  // carry no environment-specific domain. MEDIA_FILESYSTEM_PUBLIC_BASE exists
+  // only for deployments that intentionally serve media through a different
+  // external base; operators must then trust that origin in the consuming
+  // apps' CSP media directives explicitly.
+  const publicReadBase = (process.env.MEDIA_FILESYSTEM_PUBLIC_BASE ?? '/api').replace(/\/+$/, '');
+  return new FilesystemMediaStorage(root, apiBase, secret, publicReadBase);
 }
 
 export { createReadStream, createWriteStream, pipeline };

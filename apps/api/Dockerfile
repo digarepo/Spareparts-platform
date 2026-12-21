@@ -62,7 +62,17 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
   && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
-RUN groupadd -r spareparts && useradd -r -g spareparts spareparts
+# Stable runtime identity contract (DEP154): uid/gid are pinned to 999 so
+# host-visible artifacts — above all the mediadata volume ownership — are
+# reproducible across rebuilds. Deployment repair tooling and the runbook
+# reference this contract; never let it drift.
+RUN groupadd -r -g 999 spareparts && useradd -r -u 999 -g spareparts spareparts
+# Media storage root for the filesystem adapter (MEDIA_STORAGE_ROOT). The
+# directory must exist in the image with runtime-user ownership: docker
+# initializes fresh named volumes from the image mountpoint, so without
+# this the volume is root-owned and the non-root runtime cannot write.
+# Restrictive by design — owner-only access (0700), never world-writable.
+RUN mkdir -p /var/lib/spareparts/media && chown spareparts:spareparts /var/lib/spareparts/media && chmod 700 /var/lib/spareparts/media
 # Runtime tree: production node_modules, workspace package dists, API bundle.
 COPY --from=prod-deps --chown=spareparts:spareparts /app/node_modules ./node_modules
 # Generated Prisma client is produced by db:generate during the build stage

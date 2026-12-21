@@ -147,6 +147,10 @@ describe('Payment sessions E2E', () => {
         ],
       })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
@@ -155,6 +159,7 @@ describe('Payment sessions E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
       })
       .expect(201);
     expect(checkout.body.orders).toHaveLength(2);

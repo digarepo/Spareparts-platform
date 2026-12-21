@@ -77,7 +77,12 @@ services:
     volumes:
       # Filesystem media adapter persistence — required when
       # MEDIA_STORAGE_PROVIDER=filesystem. Without this volume uploads
-      # vanish on container recreation.
+      # vanish on container recreation. Fresh named volumes inherit the
+      # image mountpoint ownership (uid/gid 999, the stable runtime
+      # contract), so no chown is ever needed on new deployments. Volumes
+      # initialized by release images BEFORE the ownership fix are
+      # root-owned — repair them once with the documented legacy-volume
+      # procedure in DIGA-RUNBOOK.md; never run recursive chown per deploy.
       - mediadata:/var/lib/spareparts/media
     networks:
       - edge
@@ -98,6 +103,13 @@ services:
     logging: *default-logging
     environment:
       API_INTERNAL_URL: http://api:3000
+      # Required only when product media is served from an external S3/CDN
+      # origin: comma-separated bare origins explicitly trusted in the
+      # storefront CSP img-src/media-src directives. The filesystem provider
+      # serves same-origin media and needs no entry. Wildcards, paths and
+      # malformed entries are dropped server-side rather than widening the
+      # policy. Example: MEDIA_TRUSTED_ORIGINS=https://cdn-media.example.com
+      MEDIA_TRUSTED_ORIGINS: ${MEDIA_TRUSTED_ORIGINS:-}
     networks:
       - edge
     depends_on:
