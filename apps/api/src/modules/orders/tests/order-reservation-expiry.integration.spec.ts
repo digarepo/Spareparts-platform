@@ -4,6 +4,7 @@ import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
 import { OrderReservationExpiryScheduler } from '../order-reservation-expiry.scheduler';
+import { cartQuoteFingerprint } from '../services/order-totals';
 
 const TEST_DB_PATH = new URL(
   process.env.TEST_DATABASE_URL ||
@@ -111,13 +112,23 @@ describe('Order reservation expiry sweep', () => {
       },
     });
 
+    const items = await prisma.cartItem.findMany({ where: { cartId } });
     const order = await repository.createOrderFromCart({
       cartId,
       customerId,
       tenantId,
       shippingAddress: address,
       billingAddress: address,
-      vatIncluded: true,
+      quoteFingerprint: cartQuoteFingerprint({
+        cartId,
+        tenantId,
+        items: items.map((item) => ({
+          id: item.id,
+          variantId: item.catalogVariantId,
+          quantity: item.quantity,
+          unitPrice: item.observedUnitPrice,
+        })),
+      }),
     });
 
     if (!options.expired) {

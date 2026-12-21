@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
+import { cartQuoteFingerprint } from '../services/order-totals';
 
 const TEST_DB_PATH = new URL(
   process.env.TEST_DATABASE_URL ||
@@ -114,14 +115,26 @@ describe('Order inventory integration', () => {
     return { tenantId, customerId, variantId, cartId };
   }
 
-  function checkoutData(cartId: string, customerId: string, tenantId: string, vatIncluded = false) {
+  async function checkoutData(cartId: string, customerId: string, tenantId: string) {
+    // The fingerprint is computed from the same persisted cart rows the
+    // conversion will read, so the confirmation always agrees with the quote.
+    const items = await prisma.cartItem.findMany({ where: { cartId } });
     return {
       cartId,
       customerId,
       tenantId,
       shippingAddress: address,
       billingAddress: address,
-      vatIncluded,
+      quoteFingerprint: cartQuoteFingerprint({
+        cartId,
+        tenantId,
+        items: items.map((item) => ({
+          id: item.id,
+          variantId: item.catalogVariantId,
+          quantity: item.quantity,
+          unitPrice: item.observedUnitPrice,
+        })),
+      }),
     };
   }
 
@@ -129,7 +142,7 @@ describe('Order inventory integration', () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
 
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     expect(order.items).toHaveLength(1);
@@ -159,7 +172,7 @@ describe('Order inventory integration', () => {
 
     await expect(
       repository.createOrderFromCart(
-        checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+        await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
       ),
     ).rejects.toBeInstanceOf(ConflictException);
 
@@ -211,8 +224,8 @@ describe('Order inventory integration', () => {
     });
 
     const results = await Promise.allSettled([
-      repository.createOrderFromCart(checkoutData(first.cartId, first.customerId, tenantId)),
-      repository.createOrderFromCart(checkoutData(secondCartId, secondCustomerId, tenantId)),
+      repository.createOrderFromCart(await checkoutData(first.cartId, first.customerId, tenantId)),
+      repository.createOrderFromCart(await checkoutData(secondCartId, secondCustomerId, tenantId)),
     ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -227,7 +240,7 @@ describe('Order inventory integration', () => {
   it('releases active reservations atomically when the order is cancelled', async () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     const cancelled = await repository.cancelOrderAndReleaseReservations({
@@ -262,7 +275,7 @@ describe('Order inventory integration', () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 3 });
 
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     expect(order.totalItems).toBe(3);
@@ -280,7 +293,7 @@ describe('Order inventory integration', () => {
     });
 
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId, true),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     expect(order.subtotalAmount).toBe('1250.00');
@@ -296,9 +309,20 @@ describe('Order inventory integration', () => {
       data: { observedUnitPrice: '1250.00', lineTotal: '1250.00' },
     });
 
-    const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId, false),
-    );
+    const previousTreatment = process.env.CHECKOUT_PRICE_TAX_TREATMENT;
+    process.env.CHECKOUT_PRICE_TAX_TREATMENT = 'exclusive';
+    let order;
+    try {
+      order = await repository.createOrderFromCart(
+        await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      );
+    } finally {
+      if (previousTreatment === undefined) {
+        delete process.env.CHECKOUT_PRICE_TAX_TREATMENT;
+      } else {
+        process.env.CHECKOUT_PRICE_TAX_TREATMENT = previousTreatment;
+      }
+    }
 
     expect(order.subtotalAmount).toBe('1250.00');
     expect(order.taxAmount).toBe('187.50');
@@ -309,7 +333,7 @@ describe('Order inventory integration', () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 1 });
 
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
@@ -324,7 +348,7 @@ describe('Order inventory integration', () => {
   it('refuses cancellation when the requireStatus guard no longer matches', async () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
     // Simulate a confirmed order: the sweep-style requireStatus guard must
     // skip cancellation and release nothing.

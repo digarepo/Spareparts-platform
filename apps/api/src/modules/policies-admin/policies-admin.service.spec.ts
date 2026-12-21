@@ -10,7 +10,7 @@ import {
   DEFAULT_RESERVATION_HOLD_MS,
   getReconciliationDefaults,
 } from '../../policy/operational-policies';
-import { PoliciesAdminService } from './policies-admin.service';
+import { getOperationalPolicyCatalog, PoliciesAdminService } from './policies-admin.service';
 
 const platform = { accountId: 'staff-account', scope: 'platform' } as AuthContext;
 function fixture(permissions = ['view:policies']) {
@@ -162,7 +162,7 @@ describe('PoliciesAdminService', () => {
     const { service, getAuthorizationContext } = fixture();
     const { policies } = await service.listPolicies(platform);
     expect(getAuthorizationContext).toHaveBeenCalledWith(platform.accountId);
-    expect(policies).toHaveLength(5);
+    expect(policies).toHaveLength(getOperationalPolicyCatalog().policies.length);
     expect(policies.every((p) => !p.editable && p.changeManagement === 'deployment')).toBe(true);
     expect(policies.find((p) => p.id === 'cart-lifetime')?.settings[0]?.value).toBe(
       CART_LIFETIME_DAYS,

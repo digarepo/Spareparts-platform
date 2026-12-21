@@ -1,5 +1,6 @@
 import { PolicyComparison } from './policy-comparison';
 import { Link } from 'react-router';
+import { formatPolicySettingValue } from '../lib/policies';
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { AdminCard } from './page';
@@ -80,8 +81,7 @@ export function PolicyHistory({ policyId }: { policyId: string }) {
                       <div key={setting.key}>
                         <dt className="text-xs text-muted-foreground">{setting.label}</dt>
                         <dd className="text-xs font-medium tabular-nums">
-                          {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
-                          {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
+                          {formatPolicySettingValue(setting)}
                         </dd>
                       </div>
                     ))}

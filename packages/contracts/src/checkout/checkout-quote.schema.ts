@@ -1,34 +1,64 @@
 import { z } from 'zod';
+import { CurrencyAmountSchema } from './value-objects';
 
-const decimalAmount = z.string().regex(/^\d+(\.\d{1,2})?$/);
+const QuoteFingerprintSchema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/, 'quoteFingerprint must be a lowercase SHA-256 hex digest');
+
+const VatRateSchema = z.string().regex(/^\d+(\.\d+)?$/, 'VAT rate must be a decimal rate');
 
 /**
- * Server-computed checkout quote — the exact financial decomposition the
- * customer will be charged, produced by the same totals authority used at
- * order conversion. Prices are VAT-inclusive; `taxAmount` is the informational
- * VAT component already contained in the subtotal, never added on top.
+ * Confirmation that the customer reviewed the current server-computed quote.
+ */
+export const CheckoutQuoteConfirmationSchema = z.object({
+  quoteFingerprint: QuoteFingerprintSchema,
+});
+export type CheckoutQuoteConfirmation = z.infer<typeof CheckoutQuoteConfirmationSchema>;
+
+const QuoteMoneySchema = CurrencyAmountSchema;
+
+/**
+ * Customer-reviewable financial quote for one seller cart.
+ *
+ * @remarks In inclusive mode `taxAmount` is the tax component already included
+ * in the merchandise subtotal. It is informational there and is not added to
+ * `totalAmount` again. In exclusive mode it is an additional payable component.
  */
 export const CheckoutQuoteCartSchema = z.object({
   cartId: z.string().min(1),
   tenantId: z.string().min(1),
-  tenantName: z.string().nullable(),
-  itemCount: z.number().int().nonnegative(),
+  tenantName: z.string().min(1),
+  lineCount: z.number().int().nonnegative(),
+  totalUnits: z.number().int().nonnegative(),
   currency: z.literal('ETB'),
-  subtotalAmount: decimalAmount,
-  taxAmount: decimalAmount,
-  shippingAmount: decimalAmount,
-  totalAmount: decimalAmount,
+  merchandiseSubtotalAmount: QuoteMoneySchema,
+  taxAmount: QuoteMoneySchema,
+  shippingAmount: QuoteMoneySchema,
+  totalAmount: QuoteMoneySchema,
+  vatIncluded: z.boolean(),
+  quoteFingerprint: QuoteFingerprintSchema,
 });
 export type CheckoutQuoteCart = z.infer<typeof CheckoutQuoteCartSchema>;
 
+export const CheckoutQuoteTotalsSchema = z.object({
+  lineCount: z.number().int().nonnegative(),
+  totalUnits: z.number().int().nonnegative(),
+  currency: z.literal('ETB'),
+  merchandiseSubtotalAmount: QuoteMoneySchema,
+  taxAmount: QuoteMoneySchema,
+  shippingAmount: QuoteMoneySchema,
+  totalAmount: QuoteMoneySchema,
+});
+export type CheckoutQuoteTotals = z.infer<typeof CheckoutQuoteTotalsSchema>;
+
+/** Server-authoritative checkout quote across all non-empty active seller carts. */
 export const CheckoutQuoteResponseSchema = z.object({
+  quoteFingerprint: QuoteFingerprintSchema,
+  generatedAt: z.iso.datetime(),
+  currency: z.literal('ETB'),
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']),
+  vatRate: VatRateSchema,
   carts: z.array(CheckoutQuoteCartSchema),
-  totals: z.object({
-    itemCount: z.number().int().nonnegative(),
-    currency: z.literal('ETB'),
-    subtotalAmount: decimalAmount,
-    shippingAmount: decimalAmount,
-    totalAmount: decimalAmount,
-  }),
+  totals: CheckoutQuoteTotalsSchema,
 });
 export type CheckoutQuoteResponse = z.infer<typeof CheckoutQuoteResponseSchema>;

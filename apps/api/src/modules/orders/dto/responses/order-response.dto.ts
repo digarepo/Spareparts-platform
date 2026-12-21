@@ -227,6 +227,8 @@ export class OrderResponseDto implements OrderResponseContract {
     taxAmount: string;
     shippingAmount: string;
     totalAmount: string;
+    vatIncluded?: boolean;
+    priceTaxTreatment?: 'inclusive' | 'exclusive';
   };
 
   @ApiProperty({

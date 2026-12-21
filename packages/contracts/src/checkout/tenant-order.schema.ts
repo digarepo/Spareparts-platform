@@ -81,9 +81,13 @@ export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
    * Whether the persisted subtotal is VAT-inclusive. When true, `taxAmount`
    * is the informational VAT component already contained in the subtotal and
    * the total decomposes as subtotal + shipping. When false the total
-   * decomposes as subtotal + tax + shipping.
+   * decomposes as subtotal + tax + shipping. Optional because historical
+   * order snapshots predate explicit treatment persistence and are never
+   * retrospectively recalculated.
    */
-  vatIncluded: z.boolean(),
+  vatIncluded: z.boolean().optional(),
+  /** Explicit tax treatment recorded at order placement, when known. */
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 

@@ -200,11 +200,20 @@ describe('Fulfillment and delivery E2E', () => {
       .set('x-cart-session', cartToken)
       .send({ lines: [{ variantId, quantity }] })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', cartToken)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', cartToken)
       .set('idempotency-key', `fulfillment-checkout-${ulid()}`)
-      .send({ shippingAddress: address, billingAddress: address, paymentMethodId: 'mobile_money' })
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
+      })
       .expect(201);
     const orderId = checkout.body.orders[0].id as string;
     const order = await prisma.order.findUniqueOrThrow({

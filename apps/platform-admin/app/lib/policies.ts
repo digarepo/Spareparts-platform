@@ -4,10 +4,22 @@ import {
   AdminPolicyHistoryResponseSchema,
   AdminPolicyDiffResponseSchema,
   AdminPolicyAuditResponseSchema,
+  type AdminPlatformPolicy,
 } from '@spareparts/contracts/admin';
 import { apiClient } from './api';
 import { adminQueryKeys } from './query/keys';
 import { ADMIN_QUERY_STALE_TIME } from './query/query-client';
+
+/** Formats a read-only operational policy value without treating it as financial arithmetic. */
+export function formatPolicySettingValue(setting: AdminPlatformPolicy['settings'][number]): string {
+  if (typeof setting.value === 'number') {
+    const value = setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 });
+    return `${value} ${setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}`;
+  }
+  if (typeof setting.value === 'boolean') return setting.value ? 'Enabled' : 'Disabled';
+  if (setting.unit === 'ETB') return `ETB ${setting.value}`;
+  return setting.value;
+}
 
 export function adminPoliciesQueryOptions() {
   return {
