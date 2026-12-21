@@ -883,10 +883,7 @@ async function main() {
       token: merchantToken,
       body: { collectedAmount: '1000.00', reason: 'partial payment must not record' },
     });
-    assert(
-      wrongAmount.status === 409,
-      `partial collection rejected (got ${wrongAmount.status})`,
-    );
+    assert(wrongAmount.status === 409, `partial collection rejected (got ${wrongAmount.status})`);
 
     // With the collection recorded, completion succeeds.
     const completion = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
