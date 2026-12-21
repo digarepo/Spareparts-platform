@@ -24,14 +24,14 @@ Common threads adopted here:
 
 Provisioned by `packages/db/ops/tenant-staff-roles.sql` (idempotent):
 
-| Role                     | Powers                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| tenant_owner             | everything; protected bootstrap identity                                      |
-| tenant_admin             | same operational breadth; not protected                                       |
-| tenant_catalog_manager   | act:catalog, view:inventory; no collection permissions                        |
-| tenant_inventory_manager | act:inventory, view:catalog; no collection permissions                        |
+| Role                     | Powers                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| tenant_owner             | everything; protected bootstrap identity                                                    |
+| tenant_admin             | same operational breadth; not protected                                                     |
+| tenant_catalog_manager   | act:catalog, view:inventory; no collection permissions                                      |
+| tenant_inventory_manager | act:inventory, view:catalog; no collection permissions                                      |
 | tenant_operations        | act:orders, act:fulfillment, view:collections, act:collections; read-only catalog/inventory |
-| tenant_finance           | view:payments, view:collections, view:orders (read-only)                      |
+| tenant_finance           | view:payments, view:collections, view:orders (read-only)                                    |
 
 All roles carry the personal profile grants and view:dashboard.
 

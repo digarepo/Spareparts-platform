@@ -533,13 +533,9 @@ describe('Order collections API boundary E2E', () => {
       .get('/orders/tenant/orders?page=1&limit=20')
       .set('Authorization', `Bearer ${managerToken}`)
       .expect(200);
-    const codEntry = list.body.orders.find(
-      (entry: { id: string }) => entry.id === codShippedOrder,
-    );
+    const codEntry = list.body.orders.find((entry: { id: string }) => entry.id === codShippedOrder);
     expect(codEntry.paymentStatus).toBe('collected');
-    const onlineEntry = list.body.orders.find(
-      (entry: { id: string }) => entry.id === onlineOrder,
-    );
+    const onlineEntry = list.body.orders.find((entry: { id: string }) => entry.id === onlineOrder);
     expect(onlineEntry.paymentStatus).toBe('not_recorded');
   });
 
