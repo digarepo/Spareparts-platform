@@ -448,6 +448,39 @@ explicit checkout financial policy (CHECKOUT_PRICE_TAX_TREATMENT, CHECKOUT_VAT_R
 CHECKOUT_SHIPPING_FLAT_AMOUNT, CHECKOUT_SHIPPING_FREE_THRESHOLD); production refuses
 silent defaults. The consolidated deployment script validates this in preflight.
 
+## Release inputs — CONSOLIDATED RELEASE, supersedes the 7e79a4f inputs above (deploy-images run 50887021791)
+
+Source commit: be7cbc634856b89c09d7a8d47f1dfaab4e3e966b (dev). This is the deployment
+authority. It contains the 7e79a4f release in full (that commit is its ancestor) plus
+the merged UX functional corrections: offline connectivity states across all three
+applications, honest degraded states and retry recovery on detail routes, terminal-state
+continuity, permission-denied visibility, copy corrections, mobile viewport verification
+for all three applications, and the production lifecycle harness corrections without
+which the harness could not boot its own stack. The 7e79a4f images above predate that
+merge and MUST NOT be deployed; they are recorded for audit only. dev later moved to
+68f5565 with a documentation-only commit (this file), so the application tree of the
+release below is byte-identical to the dev tip.
+
+Verification evidence for this release: all four CI gates green on the exact merged
+content; api integration 104/104 files; contracts/db/observability/search-infrastructure/ui
+unit suites green; all three application unit suites green; browser e2e green across all
+three projects including mobile viewports at 375px; production order lifecycle acceptance
+PASSED end to end for the first time (registration through terminal completion with
+exactly-once inventory and the COD collection gate); production media acceptance PASSED
+(multi-file batch through the production-built merchant bundle, image decode, video,
+compliance privacy). Mobile viewport sweeps pass on all three applications.
+
+linux/amd64, runtime-verified by the release workflow (including ephemeral-infra
+provisioning, readiness with storage probe, and Sandy Bridge native-module smoke):
+
+```text
+RELEASE_SHA=be7cbc634856b89c09d7a8d47f1dfaab4e3e966b
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:93b875a4484f5d3c5baeb709674e71f3f8a8481ab764f33d837fbe4f877d9e5a
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:41cc9fe224f6bbceb8a074f8e7a47ae5bbf59e0ef7d19abc63e4a0cb26d2c611
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:1368c4d4cfce332e3105cb5073288bbb02b537d5bbb4a5b01aa0d286b343ae1f
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:48405cbcd7326cfee89ccbae369bc68fbb016ae650a100bd322dc5d7c64ccd8c
+```
+
 ## ACC-014 — COD collection recording surface absent (open, needs product design)
 
 (Renumbered from ACC-013 to resolve a heading collision with the interactive
