@@ -174,6 +174,13 @@ async function main() {
       `MEDIA_UPLOAD_SECRET=${secret()}`,
       `API_PUBLIC_URL=https://${apiHost}:${httpsPort}`,
       'PAYMENT_PROVIDER_DRIVER=disabled',
+      // Explicit checkout financial policy: production refuses silent
+      // defaults, so the harness provisions the canonical runbook values
+      // exactly like a governed deployment.
+      'CHECKOUT_PRICE_TAX_TREATMENT=inclusive',
+      'CHECKOUT_VAT_RATE=0.15',
+      'CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00',
+      'CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00',
       '',
     ].join('\n'),
     { mode: 0o600 },
