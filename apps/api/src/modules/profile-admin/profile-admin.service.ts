@@ -218,20 +218,22 @@ export class ProfileAdminService {
 
     const codes = generateRecoveryCodes();
     const hashes = await Promise.all(codes.map((code) => this.passwordService.hashPassword(code)));
-    await this.prisma.db.$transaction([
-      this.prisma.db.mfaEnrollment.update({
+    // Interactive form required: batch-form transactions are re-dispatched
+    // per element by the auth-context extension and are not atomic (ACC-013).
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.mfaEnrollment.update({
         where: { id: enrollment.id },
         data: { status: 'enabled', confirmedAt: new Date() },
-      }),
-      this.prisma.db.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } }),
-      this.prisma.db.mfaRecoveryCode.createMany({
+      });
+      await tx.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } });
+      await tx.mfaRecoveryCode.createMany({
         data: hashes.map((credential) => ({
           id: generateULID(),
           identityId: auth.identityId,
           codeHash: credential.hash,
         })),
-      }),
-    ]);
+      });
+    });
     await this.auditService.recordAuthSuccess({
       identityId: auth.identityId,
       accountId: auth.accountId,
@@ -270,13 +272,13 @@ export class ProfileAdminService {
     }
     if (!verified) throw new BadRequestException('Invalid verification code');
 
-    await this.prisma.db.$transaction([
-      this.prisma.db.mfaEnrollment.update({
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.mfaEnrollment.update({
         where: { id: enrollment.id },
         data: { status: 'disabled', disabledAt: new Date() },
-      }),
-      this.prisma.db.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } }),
-    ]);
+      });
+      await tx.mfaRecoveryCode.deleteMany({ where: { identityId: auth.identityId } });
+    });
     await this.auditService.recordAuthSuccess({
       identityId: auth.identityId,
       accountId: auth.accountId,

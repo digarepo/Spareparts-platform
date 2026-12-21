@@ -635,15 +635,18 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
     const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const [assignment, history] = await (prisma as any).$transaction([
-      (prisma as any).productTaxonomy.create({
+    // Interactive form is required: batch-form transactions cannot bind the
+    // RLS context and each element is re-dispatched into its own transaction
+    // by the auth-context extension, losing atomicity (ACC-013).
+    const [assignment, history] = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.productTaxonomy.create({
         data: {
           productId: assignmentData.productId,
           taxonomyId: assignmentData.taxonomyId,
           tenantId: ctx.tenantId,
         },
-      }),
-      (prisma as any).productTaxonomyHistory.create({
+      });
+      const historyRow = await tx.productTaxonomyHistory.create({
         data: {
           id: generateULID(),
           productId: assignmentData.productId,
@@ -654,8 +657,8 @@ export class CatalogRepository {
           actorType: ctx.actor.kind,
           reason: assignmentData.reason ?? null,
         },
-      }),
-      (prisma as any).searchProjectionQueue.upsert({
+      });
+      await tx.searchProjectionQueue.upsert({
         where: { productId: assignmentData.productId },
         create: {
           id: generateULID(),
@@ -669,8 +672,9 @@ export class CatalogRepository {
           lastError: null,
           enqueuedAt: new Date(),
         },
-      }),
-    ]);
+      });
+      return [created, historyRow];
+    });
 
     return {
       productId: assignment.productId,
@@ -741,16 +745,16 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
     const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const [, history] = await (prisma as any).$transaction([
-      (prisma as any).productTaxonomy.delete({
+    const [, history] = await (prisma as any).$transaction(async (tx: any) => {
+      await tx.productTaxonomy.delete({
         where: {
           productId_taxonomyId: {
             productId,
             taxonomyId,
           },
         },
-      }),
-      (prisma as any).productTaxonomyHistory.create({
+      });
+      const historyRow = await tx.productTaxonomyHistory.create({
         data: {
           id: generateULID(),
           productId,
@@ -761,8 +765,8 @@ export class CatalogRepository {
           actorType: ctx.actor.kind,
           reason: reason ?? null,
         },
-      }),
-      (prisma as any).searchProjectionQueue.upsert({
+      });
+      await tx.searchProjectionQueue.upsert({
         where: { productId },
         create: {
           id: generateULID(),
@@ -776,8 +780,9 @@ export class CatalogRepository {
           lastError: null,
           enqueuedAt: new Date(),
         },
-      }),
-    ]);
+      });
+      return [undefined, historyRow];
+    });
     return history.id;
   }
 

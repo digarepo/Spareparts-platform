@@ -30,8 +30,8 @@ misleading health status.
 | Fuzziness/typo tolerance | None (documented difference)                                                                     | Analyzer-dependent                                                 |
 | Synonym expansion        | Application-side phrase expansion, same input as ES                                              | Same application-side expansion                                    |
 | Fitment filtering        | Exact relational semantics of `expandEdgeYearKeys`/`isFullSpanExclusion`, computed at query time | Pre-expanded fit keys materialized at index time                   |
-| Index lifecycle          | Honest no-ops; the database IS the index                                                         | Physical index build, alias swap, deletion                         |
-| Reindex operation        | Completes immediately; nothing to rebuild                                                        | Full projection rebuild into a new physical index                  |
+| Index lifecycle          | No lifecycle exists; the database IS the index. Lifecycle mutations are rejected server-side     | Physical index build, alias swap, deletion                         |
+| Reindex operation        | Rejected with a conflict: there is nothing to rebuild because reads are live                     | Full projection rebuild into a new physical index                  |
 | Operational cost         | Zero additional infrastructure                                                                   | ~1 GB RAM idle, plus index management                              |
 
 ### Intentional documented differences
@@ -48,10 +48,11 @@ misleading health status.
 3. **Prefix/wildcard matching.** Elasticsearch analyzes edge n-grams or
    tokenizer behavior depending on mapping; PostgreSQL containment matching
    naturally covers substring and prefix queries.
-4. **Reindex audit trail.** Under PostgreSQL, governed reindex operations
-   complete instantly and their audit records reflect a verification pass
-   rather than a physical rebuild. This is honest: there is nothing to
-   rebuild because reads are live.
+4. **Index lifecycle rejection.** Under PostgreSQL, governed reindex and
+   index drop operations are rejected server-side with an explanatory
+   conflict, and the platform-admin lifecycle controls are hidden. There is
+   nothing to rebuild because reads are live; pretending a rebuild happened
+   would be a lie about system state.
 
 ## Tenant isolation
 
@@ -113,10 +114,34 @@ one or more measured conditions hold:
 
 ## Projection sync under PostgreSQL
 
-The projection queue continues to drain through the same sync pipeline.
-Because the adapter's indexing methods are no-ops, queue entries complete
-immediately. This is intentional: no special casing exists anywhere in the
-system, and switching providers never requires queue surgery. The queue
-also remains correct if Elasticsearch is activated later — entries written
-while PostgreSQL was active are long since drained, so activation relies on
-the governed full reindex (step 4), not queue replay.
+Under the PostgreSQL provider the projection pipeline is fully inactive:
+
+- **Catalog and fitment writes do not enqueue projection events.** The
+  enqueue operation resolves the deployment provider and skips the outbox
+  write, because no consumer exists and dead rows would misrepresent work
+  waiting to happen.
+- **The projection sync scheduler is disabled**, and the sync service
+  refuses to drain as defense in depth. Existing queue rows — for example
+  rows written during a prior Elasticsearch period — are preserved
+  untouched until a separately reviewed reconciliation procedure is
+  established. They must never be silently discarded, because they are the
+  only record of what the Elasticsearch projection last knew.
+- **Transitioning to Elasticsearch therefore REQUIRES the governed full
+  reindex** (step 4 of the activation procedure). Queue replay can never
+  reconstruct writes made while PostgreSQL was active, because those writes
+  were never enqueued.
+
+### Concurrent catalog changes during provider transition
+
+The safe activation ordering is: deploy with `SEARCH_PROVIDER=elasticsearch`
+first, then run the governed reindex. From the moment the provider flips,
+every catalog write enqueues projection events again. Writes that commit
+while the reindex scan is running are captured by the queue, survive the
+reindex completion (only rows enqueued before the build started are
+superseded), and are reprojected into the new active index by the next sync
+pass, which re-reads current state rather than trusting the scanned snapshot.
+Because the scan itself reads the system of record, any write committed
+before the scan read it is already in the fresh index. The residual race —
+a transaction that enqueued before the reindex started but commits mid-scan —
+is bounded by keeping reindex windows quiet; run the reindex during low
+catalog-write volume and verify the document count matches afterwards.

@@ -59,8 +59,36 @@ function fixture(permissions = ['view:search-governance', 'act:search-governance
     { invalidate: vi.fn() } as never,
     { getAuthorizationContext: vi.fn().mockResolvedValue({ permissions }) } as never,
     { loadFacts: vi.fn().mockResolvedValue([]) } as never,
+    'elasticsearch',
   );
   return { service, db, adapter };
+}
+
+function postgresProviderFixture(options: { pingFails?: boolean } = {}) {
+  const db = {
+    searchIndexMetadata: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+  };
+  const ping = options.pingFails
+    ? vi.fn().mockRejectedValue(new Error('down'))
+    : vi.fn().mockResolvedValue(undefined);
+  const service = new SearchAdminService(
+    { db } as never,
+    { ping } as never,
+    { productAlias: 'products' } as never,
+    { invalidate: vi.fn() } as never,
+    {
+      getAuthorizationContext: vi.fn().mockResolvedValue({
+        permissions: ['view:search-governance', 'act:search-governance'],
+      }),
+    } as never,
+    { loadFacts: vi.fn() } as never,
+    'postgres',
+  );
+  return { service, db };
 }
 const request = {
   reason: 'Approved product rebuild',
@@ -172,6 +200,21 @@ describe('SearchAdminService governance boundary', () => {
     });
   });
 
+  it('supersedes only queue rows enqueued before the build so concurrent writes survive', async () => {
+    // Provider-transition safety: catalog writes that commit while the
+    // reindex scan runs enqueue rows after the build started. The completion
+    // step must never delete those rows — the next sync pass reprojects them
+    // into the freshly activated index.
+    const { service, db } = fixture();
+    await service.reindex(request, auth, context);
+    expect(db.searchProjectionQueue.deleteMany).toHaveBeenCalledTimes(1);
+    const argument = db.searchProjectionQueue.deleteMany.mock.calls[0]?.[0] as {
+      where: { enqueuedAt: { lt: Date } };
+    };
+    expect(argument.where.enqueuedAt.lt).toBeInstanceOf(Date);
+    expect(argument.where.enqueuedAt.lt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   describe('governed index drop', () => {
     const dropRequest = {
       reason: 'Reclaim inactive projection storage',
@@ -270,5 +313,41 @@ describe('SearchAdminService governance boundary', () => {
         }),
       });
     });
+  });
+});
+
+describe('SearchAdminService PostgreSQL provider posture', () => {
+  it('rejects reindex and drop with an explanatory conflict before parsing or scanning', async () => {
+    const { service, db } = postgresProviderFixture();
+    await expect(service.reindex(request, auth, context)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(service.reindex(request, auth, context)).rejects.toThrow(/PostgreSQL/);
+    await expect(
+      service.dropIndex(
+        {
+          reason: 'drop request',
+          entityType: 'product',
+          expectedVersion: 3,
+          confirmation: 'DROP products v3',
+        },
+        auth,
+        context,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(db.searchIndexMetadata.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reports the postgres provider in index status', async () => {
+    const { service } = postgresProviderFixture();
+    const status = await service.indexStatus(auth);
+    expect(status.provider).toBe('postgres');
+    expect(status.warnings).toEqual([]);
+  });
+
+  it('emits a postgres-specific warning when the connectivity probe fails', async () => {
+    const { service } = postgresProviderFixture({ pingFails: true });
+    const status = await service.indexStatus(auth);
+    expect(status.warnings).toEqual(['postgres_unavailable']);
   });
 });

@@ -580,12 +580,19 @@ export function SearchHealthWidget() {
       {state ?? (
         <div className="space-y-3">
           {staleQueryMessage(query)}
-          {indexes.length === 0 ? (
+          {indexes.length === 0 && query.data?.provider === 'postgres' ? (
+            <WidgetMessage
+              title="PostgreSQL search provider active"
+              description="Search reads live product records directly. There is no separate index to build or monitor."
+            />
+          ) : null}
+          {indexes.length === 0 && query.data?.provider === 'elasticsearch' ? (
             <WidgetMessage
               title="No search indexes reported"
               description="The backend returned no platform search index metadata. No index state is inferred."
             />
-          ) : (
+          ) : null}
+          {indexes.length > 0 ? (
             <dl className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-muted/45 p-2">
                 <dt className="text-xs text-muted-foreground">Active</dt>
@@ -600,7 +607,7 @@ export function SearchHealthWidget() {
                 <dd className="text-base font-semibold">{failedCount}</dd>
               </div>
             </dl>
-          )}
+          ) : null}
           {query.data?.warnings.length ? (
             <WidgetMessage
               title="Search dependency warning"
@@ -660,11 +667,17 @@ export function useDashboardIncidents() {
     }
   }
 
-  if (searchHealth.data?.warnings.includes('elasticsearch_unavailable')) {
+  if (
+    searchHealth.data?.warnings.includes('elasticsearch_unavailable') ||
+    searchHealth.data?.warnings.includes('postgres_unavailable')
+  ) {
+    const provider = searchHealth.data.warnings.includes('postgres_unavailable')
+      ? 'PostgreSQL search store'
+      : 'Elasticsearch';
     incidents.push({
-      id: 'elasticsearch-unavailable',
-      title: 'Elasticsearch degraded',
-      description: 'The platform search health boundary reports Elasticsearch as unavailable.',
+      id: 'search-backend-unavailable',
+      title: `${provider} degraded`,
+      description: `The platform search health boundary reports ${provider} as unavailable.`,
       severity: 'degraded',
     });
   }
