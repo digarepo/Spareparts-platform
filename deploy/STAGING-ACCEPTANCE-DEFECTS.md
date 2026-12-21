@@ -246,6 +246,16 @@ rollback on callback failure, successful multi-write commit with
 read-your-writes, and tenant isolation inside transactions; full suite
 95 files / 843 tests green.
 
+Known follow-up within the same defect class: the batch (array) form of
+`$transaction` cannot carry the callback binding because there is no
+callback to wrap, and each element is re-dispatched independently exactly
+as before. Five call sites are affected (catalog repository assignment
+writes, staff-admin role assignment, profile-admin password rotation).
+They were equally non-atomic before this fix, so this is not a
+regression, but they remain non-atomic until converted to the
+interactive form. Conversion plus a batch-form regression test is the
+next fast-follow PR.
+
 ### ACC-009 — Concurrent cart synchronization fails with unhandled unique violations — IN REVIEW
 
 Reproduced deterministically on the production-shaped harness and the dev
