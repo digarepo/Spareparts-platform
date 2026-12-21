@@ -1,7 +1,7 @@
 /** Tenant fulfillment detail with governed transition, shipment, tracking, and delivery actions. */
 
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import type { FulfillmentView, ShipmentView } from '@spareparts/contracts/fulfillment-delivery';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import {
@@ -137,6 +137,8 @@ function ShipmentCard({
   const tracking = trackingQuery.data;
   const delivery = tracking?.deliveryConfirmation;
   const isFinal = shipment.status === 'delivered' || shipment.status === 'failed';
+  const canRecordDelivery = shipment.status === 'delivered' && !delivery;
+  const hasActions = transitions.length > 0 || !isFinal || canRecordDelivery;
 
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5">
@@ -237,7 +239,7 @@ function ShipmentCard({
           </div>
         ) : null}
       </div>
-      {canAct && (transitions.length > 0 || !isFinal) ? (
+      {canAct && hasActions ? (
         <div className="flex flex-wrap gap-2 border-t pt-3">
           {transitions.map((target) => (
             <MerchantButton
@@ -253,7 +255,7 @@ function ShipmentCard({
               Add tracking event
             </MerchantButton>
           ) : null}
-          {shipment.status === 'delivered' && !delivery ? (
+          {canRecordDelivery ? (
             <MerchantButton variant="outline" onClick={onRecordDelivery}>
               Record delivery confirmation
             </MerchantButton>
@@ -505,7 +507,17 @@ export default function FulfillmentDetailRoute() {
               />
               <DetailItem
                 label="Order"
-                value={<CopyableId value={fulfillment.orderId} label="Order ID" />}
+                value={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <Link
+                      className="text-primary underline-offset-4 hover:underline"
+                      to={`/orders/${fulfillment.orderId}`}
+                    >
+                      Open order
+                    </Link>
+                    <CopyableId value={fulfillment.orderId} label="Order ID" />
+                  </span>
+                }
               />
               <DetailItem label="Method" value={formatStatusLabel(fulfillment.method)} />
               <DetailItem

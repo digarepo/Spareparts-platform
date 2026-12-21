@@ -57,9 +57,9 @@ describe('Fulfillment and delivery E2E', () => {
     const accountId = ulid();
     await prisma.$executeRaw`INSERT INTO "Identity" (id, email, "createdAt", "updatedAt") VALUES (${identityId}, ${'ff-' + identityId + '@example.com'}, now(), now())`;
     await prisma.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${accountId}, ${identityId}, 'tenant', ${tenantId}, 'active', now(), now())`;
-    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()), ('view:orders', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('tenant_operations', 'tenant', 'Operations Manager', now(), now()) ON CONFLICT DO NOTHING`;
-    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant') ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:orders', 'tenant') ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${accountId}, 'tenant_operations', ${accountId}, 'fulfillment e2e fixture', now())`;
     return tokens.generateAccessToken({
       identityId,
@@ -200,11 +200,20 @@ describe('Fulfillment and delivery E2E', () => {
       .set('x-cart-session', cartToken)
       .send({ lines: [{ variantId, quantity }] })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', cartToken)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', cartToken)
       .set('idempotency-key', `fulfillment-checkout-${ulid()}`)
-      .send({ shippingAddress: address, billingAddress: address, paymentMethodId: 'mobile_money' })
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
+      })
       .expect(201);
     const orderId = checkout.body.orders[0].id as string;
     const order = await prisma.order.findUniqueOrThrow({
@@ -413,6 +422,22 @@ describe('Fulfillment and delivery E2E', () => {
       })
       .expect(409);
 
+    // The merchant order detail projection reports authoritative per-line
+    // committed quantities and the order-scoped fulfillment list the creation
+    // UI navigates by.
+    const committedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      committedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(2);
+    expect(committedDetail.body.fulfillments).toHaveLength(2);
+    expect(committedDetail.body.fulfillments[0]).toEqual(
+      expect.objectContaining({ method: 'carrier_delivery', status: 'created', itemCount: 1 }),
+    );
+
     let inventory = await prisma.inventoryItem.findUniqueOrThrow({
       where: { id: fixture.inventoryId },
     });
@@ -446,6 +471,23 @@ describe('Fulfillment and delivery E2E', () => {
         where: { referenceId: second.body.items[0].id, reversedAt: null },
       }),
     ).toBe(0);
+
+    // Cancelling one fulfillment releases its line quantity back into the
+    // merchant-visible fulfillable remainder; cancelled rows remain visible.
+    const compensatedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      compensatedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(1);
+    expect(compensatedDetail.body.fulfillments).toHaveLength(2);
+    expect(
+      compensatedDetail.body.fulfillments.some(
+        (row: { status: string }) => row.status === 'cancelled',
+      ),
+    ).toBe(true);
 
     const replacement = await request(server)
       .post('/fulfillments')
@@ -570,5 +612,136 @@ describe('Fulfillment and delivery E2E', () => {
         data: { note: 'rewrite confirmation' },
       }),
     ).rejects.toThrow();
+  });
+
+  it('consumes stock permanently when a carrier fulfillment completes, exactly once', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+
+    const before = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(before.onHandQuantity).toBe(10);
+    expect(before.allocatedQuantity).toBe(2);
+    expect(before.reservedQuantity).toBe(0);
+
+    for (const status of ['processing', 'packed', 'dispatched', 'completed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+
+    // Physical outflow at completion: on-hand and allocated both decrease by
+    // the fulfilled quantity; nothing remains reserved or allocated.
+    const after = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(after.onHandQuantity).toBe(8);
+    expect(after.allocatedQuantity).toBe(0);
+    expect(after.reservedQuantity).toBe(0);
+
+    // Allocation rows are marked consumed, never reversed.
+    const allocations = await prisma.inventoryAllocation.findMany({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocations.length).toBeGreaterThan(0);
+    for (const allocation of allocations) {
+      expect(allocation.consumedAt).not.toBeNull();
+      expect(allocation.reversedAt).toBeNull();
+    }
+
+    // The outflow is auditable through stock movements.
+    const consumptionMovements = await prisma.stockMovement.findMany({
+      where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+    });
+    expect(consumptionMovements).toHaveLength(1);
+    expect(consumptionMovements[0]?.quantity).toBe(2);
+
+    // Completion is terminal — no second consumption is possible.
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'repeat attempt' })
+      .expect(409);
+    const final = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(final.onHandQuantity).toBe(8);
+  });
+
+  it('consumes stock when an in-store pickup fulfillment completes', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        method: 'in_store_pickup',
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare pickup',
+      })
+      .expect(201);
+
+    for (const status of ['processing', 'packed', 'ready_for_pickup', 'completed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(9);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(0);
+  });
+
+  it('cancelled fulfillment before completion never consumes stock', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'cancelled', reason: 'customer withdrew' })
+      .expect(200);
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(10);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(1);
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+      }),
+    ).toBe(0);
   });
 });

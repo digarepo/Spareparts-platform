@@ -5,6 +5,9 @@ import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { AppModule } from '../src/app.module';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
@@ -14,6 +17,7 @@ describe('Catalog product media HTTP boundary', () => {
   let server: ReturnType<typeof app.getHttpServer>;
   let privileged: PrismaClient;
   let originalDatabaseUrl: string | undefined;
+  let mediaRoot = '';
 
   const tenantA = ulid();
   const tenantB = ulid();
@@ -63,6 +67,19 @@ describe('Catalog product media HTTP boundary', () => {
       scope: 'customer',
     });
 
+    // Serving-endpoint coverage needs real object bytes where the filesystem
+    // adapter resolves them. MEDIA_STORAGE_ROOT is read once at adapter
+    // construction, so it is set before the module compiles.
+    mediaRoot = mkdtempSync(join(tmpdir(), 'catalog-media-e2e-'));
+    mkdirSync(join(mediaRoot, 'tenant', tenantA), { recursive: true });
+    mkdirSync(join(mediaRoot, 'tenant', tenantB), { recursive: true });
+    // Exactly 128 bytes: the seeded asset rows declare byte_size 128 and the
+    // serving endpoint projects that value as the content-length.
+    writeFileSync(join(mediaRoot, `tenant/${tenantA}/${assetAActive}`), Buffer.alloc(128, 7));
+    writeFileSync(join(mediaRoot, `tenant/${tenantB}/${assetBActive}`), Buffer.alloc(128, 9));
+    process.env.MEDIA_STORAGE_ROOT = mediaRoot;
+    delete process.env.MEDIA_S3_BUCKET;
+
     originalDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = restrictedDatabaseUrl;
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -78,6 +95,8 @@ describe('Catalog product media HTTP boundary', () => {
     await app?.close();
     await privileged?.$disconnect();
     if (originalDatabaseUrl !== undefined) process.env.DATABASE_URL = originalDatabaseUrl;
+    delete process.env.MEDIA_STORAGE_ROOT;
+    if (mediaRoot) rmSync(mediaRoot, { recursive: true, force: true });
   });
 
   async function seedFixtures(db: PrismaClient): Promise<void> {
@@ -166,7 +185,14 @@ describe('Catalog product media HTTP boundary', () => {
       altText: 'public image alt',
       asset: { id: assetAActive, status: 'active' },
     });
-    expect(response.body.media[0].asset.url).toContain(`tenant/${tenantA}/${assetAActive}`);
+    // Public filesystem-backed media reads are same-origin proxy-relative
+    // URLs (DEP153): the reverse proxy strips the `/api` prefix, so the URL
+    // resolves on whichever host the browser is already on and satisfies the
+    // strict production `img-src 'self'` CSP. Absolute API-host URLs are what
+    // the CSP blocked in the staging acceptance defect.
+    expect(response.body.media[0].asset.url).toBe(
+      `/api/catalog/media-files/tenant/${tenantA}/${assetAActive}`,
+    );
   });
 
   it('keeps authenticated customer product-media reads on the public posture', async () => {
@@ -195,6 +221,26 @@ describe('Catalog product media HTTP boundary', () => {
       assetAPending,
       assetADeleted,
     ]);
+  });
+
+  it('serves active media object bytes anonymously under the public capability posture', async () => {
+    const response = await request(server)
+      .get(`/catalog/media-files/tenant/${tenantA}/${assetAActive}`)
+      .expect(200);
+
+    expect(response.headers['content-type']).toBe('image/png');
+    expect(response.headers['content-length']).toBe('128');
+    expect(response.headers['cache-control']).toContain('public');
+    expect(response.body).toHaveLength(128);
+  });
+
+  it('never serves pending or deleted assets through the public route', async () => {
+    await request(server)
+      .get(`/catalog/media-files/tenant/${tenantA}/${assetAPending}`)
+      .expect(404);
+    await request(server)
+      .get(`/catalog/media-files/tenant/${tenantA}/${assetADeleted}`)
+      .expect(404);
   });
 
   it('keeps cross-tenant product media reads closed', async () => {

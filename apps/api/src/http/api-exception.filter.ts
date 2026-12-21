@@ -1,4 +1,11 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Logger,
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ZodError } from 'zod';
 
@@ -15,6 +22,8 @@ import { ApiErrorCodeSchema } from '@spareparts/contracts';
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name);
+
   /**
    * Handles any thrown error, converting it into a canonical API error response.
    *
@@ -39,6 +48,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     const { status, apiError } = this.mapException(exception);
+
+    // Unexpected failures must be observable: the response intentionally
+    // carries no internals, but operations cannot diagnose what the logs
+    // never record. Log the exception server-side with its correlation
+    // reference; expected client errors (4xx) stay silent.
+    if (status >= 500) {
+      const failure = exception as { message?: unknown; stack?: unknown; code?: unknown };
+      this.logger.error(
+        `unhandled exception (${correlationId ?? 'no-correlation-id'}): ` +
+          `${typeof failure?.message === 'string' ? failure.message : String(exception)}` +
+          `${typeof failure?.code === 'string' ? ` code=${failure.code}` : ''}`,
+        typeof failure?.stack === 'string' ? failure.stack : undefined,
+      );
+    }
     if (correlationId) {
       apiError.correlationId = correlationId;
     }

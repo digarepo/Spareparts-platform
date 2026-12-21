@@ -93,6 +93,7 @@ export class FilesystemMediaStorage implements MediaStorage {
     private readonly root: string,
     private readonly apiPublicBaseUrl: string,
     private readonly secret: string,
+    private readonly publicReadBase: string,
   ) {}
 
   async prepareUpload(params: {
@@ -134,7 +135,7 @@ export class FilesystemMediaStorage implements MediaStorage {
   }
 
   readUrl(key: string): string {
-    return `${this.apiPublicBaseUrl}/catalog/media-files/${key}`;
+    return `${this.publicReadBase}/catalog/media-files/${key}`;
   }
 
   async deleteObject(key: string): Promise<void> {
@@ -255,7 +256,18 @@ export function createMediaStorage(): MediaStorage {
   const root = process.env.MEDIA_STORAGE_ROOT ?? '.data/media';
   const apiBase = (process.env.API_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
   const secret = process.env.MEDIA_UPLOAD_SECRET ?? 'dev-only-media-upload-secret';
-  return new FilesystemMediaStorage(root, apiBase, secret);
+  // Public read URLs are same-origin by default: every application surface
+  // proxies `/api/*` to the API with the prefix stripped (DEP153 Caddy
+  // topology, mirrored by the vite dev proxies), so `/api/catalog/media-files`
+  // resolves to the serving endpoint on whichever host the browser is already
+  // on. Same-origin reads satisfy the strict `img-src 'self'` production CSP,
+  // need no cross-origin DNS or certificate trust for the API hostname, and
+  // carry no environment-specific domain. MEDIA_FILESYSTEM_PUBLIC_BASE exists
+  // only for deployments that intentionally serve media through a different
+  // external base; operators must then trust that origin in the consuming
+  // apps' CSP media directives explicitly.
+  const publicReadBase = (process.env.MEDIA_FILESYSTEM_PUBLIC_BASE ?? '/api').replace(/\/+$/, '');
+  return new FilesystemMediaStorage(root, apiBase, secret, publicReadBase);
 }
 
 export { createReadStream, createWriteStream, pipeline };
