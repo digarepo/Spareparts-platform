@@ -480,8 +480,9 @@ async function main() {
     });
     assert(checkout.status === 201, `checkout converts (got ${checkout.status}: ${JSON.stringify(checkout.body).slice(0, 300)})`);
     const order = checkout.body.orders[0];
-    assert(order.totalAmount === '1300.00' || order.totalAmount === 1300, `order total matches the quote exactly (got ${order.totalAmount})`);
-    console.log(`order ${order.id} placed at ETB ${order.totalAmount}`);
+    const orderTotal = order.totals?.totalAmount ?? order.totalAmount;
+    assert(orderTotal === '1300.00', `order total matches the quote exactly (got ${orderTotal})`);
+    console.log(`order ${order.id} placed at ETB ${orderTotal}`);
 
     // ACC-003: the persisted item count is the real quantity sum.
     const itemCountRow = await psqlScalar(`SELECT total_items FROM orders WHERE id = '${order.id}'`);
@@ -506,7 +507,7 @@ async function main() {
     console.log('confirming the order as the merchant');
     const confirm = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
       token: merchantToken,
-      body: { status: 'confirmed', reason: 'stock verified, ready to prepare' },
+      body: { targetStatus: 'confirmed', reason: 'stock verified, ready to prepare' },
     });
     assert(confirm.status === 200, `merchant confirmation succeeds (got ${confirm.status}: ${JSON.stringify(confirm.body).slice(0, 300)})`);
 
@@ -518,11 +519,11 @@ async function main() {
     // Merchant financial breakdown visibility (ACC-004 surface).
     const detail = await edge('GET', `/orders/tenant/orders/${order.id}`, { token: merchantToken });
     assert(detail.status === 200, `merchant order detail loads (got ${detail.status})`);
-    const totals = detail.body?.totals;
-    assert(totals?.totalAmount === '1300.00', `merchant breakdown total matches the quote (got ${totals?.totalAmount})`);
-    assert(totals?.subtotalAmount === '1250.00', `merchant breakdown subtotal (got ${totals?.subtotalAmount})`);
-    assert(totals?.shippingAmount === '50.00', `merchant breakdown delivery (got ${totals?.shippingAmount})`);
-    assert(totals?.taxAmount === '163.04', `merchant breakdown VAT extraction (got ${totals?.taxAmount})`);
+    assert(detail.body?.totalAmount === '1300.00', `merchant breakdown total matches the quote (got ${detail.body?.totalAmount})`);
+    assert(detail.body?.subtotalAmount === '1250.00', `merchant breakdown subtotal (got ${detail.body?.subtotalAmount})`);
+    assert(detail.body?.shippingAmount === '50.00', `merchant breakdown delivery (got ${detail.body?.shippingAmount})`);
+    assert(detail.body?.taxAmount === '163.04', `merchant breakdown VAT extraction (got ${detail.body?.taxAmount})`);
+    assert(detail.body?.vatIncluded === true, `merchant breakdown declares VAT-inclusive pricing (got ${detail.body?.vatIncluded})`);
     assert(detail.body?.totalItems === 1, `merchant breakdown item count (got ${detail.body?.totalItems})`);
     console.log('merchant financial breakdown verified: subtotal 1250.00, VAT-inclusive 163.04, delivery 50.00, total 1300.00');
 
