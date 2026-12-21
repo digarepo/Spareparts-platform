@@ -40,9 +40,7 @@ describe('Order reservation expiry sweep', () => {
       db: prisma,
     } as unknown as ConstructorParameters<typeof OrderRepository>[0]);
     scheduler = new OrderReservationExpiryScheduler(
-      { db: prisma } as unknown as ConstructorParameters<
-        typeof OrderReservationExpiryScheduler
-      >[0],
+      { db: prisma } as unknown as ConstructorParameters<typeof OrderReservationExpiryScheduler>[0],
       repository,
     );
   });

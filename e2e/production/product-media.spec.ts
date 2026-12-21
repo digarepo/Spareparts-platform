@@ -118,7 +118,10 @@ test.describe('production product media acceptance', () => {
       videoWidth: 16,
       videoHeight: 16,
     });
-    expect(videoResponses.length, 'video object request reached the API through the proxy').toBeGreaterThan(0);
+    expect(
+      videoResponses.length,
+      'video object request reached the API through the proxy',
+    ).toBeGreaterThan(0);
     expect(videoResponses[0].status).toBe(200);
     expect(videoResponses[0].contentType).toContain('video/mp4');
 

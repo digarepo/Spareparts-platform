@@ -26,7 +26,10 @@ import { AddressValidationPipe } from '../../shared/pipes/address-validation.pip
 import { EthiopiaAddressDto } from '../../shared/dto/ethiopia-address.dto';
 import type { AuthenticatedRequest, CheckoutRequestBody } from '../../types/request.types';
 import { buildCheckoutQuote } from '../orders/services/order-totals';
-import { CheckoutQuoteResponseSchema, type CheckoutQuoteResponse } from '@spareparts/contracts/checkout';
+import {
+  CheckoutQuoteResponseSchema,
+  type CheckoutQuoteResponse,
+} from '@spareparts/contracts/checkout';
 
 /**
  * Checkout controller with idempotent cart-to-order conversion.

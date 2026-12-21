@@ -34,7 +34,10 @@ export class OrderReservationExpiryScheduler implements OnModuleInit, OnModuleDe
       this.logger.log('Order reservation expiry sweep disabled');
       return;
     }
-    const intervalSeconds = this.positiveIntegerEnv('ORDER_RESERVATION_EXPIRY_INTERVAL_SECONDS', 300);
+    const intervalSeconds = this.positiveIntegerEnv(
+      'ORDER_RESERVATION_EXPIRY_INTERVAL_SECONDS',
+      300,
+    );
     const initialDelaySeconds = this.positiveIntegerEnv(
       'ORDER_RESERVATION_EXPIRY_INITIAL_DELAY_SECONDS',
       60,

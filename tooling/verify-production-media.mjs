@@ -228,7 +228,12 @@ async function main() {
       if (id) {
         const status = await capture(
           'docker',
-          ['inspect', '--format', '{{if .State.Health}}{{.State.Health.Status}}{{else}}running{{end}}', id],
+          [
+            'inspect',
+            '--format',
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}running{{end}}',
+            id,
+          ],
           { allowFailure: true },
         );
         if (status === 'healthy' || status === 'running') return;
@@ -264,7 +269,19 @@ async function main() {
 
   async function psql(sql) {
     await compose(
-      ['exec', '-T', 'db', 'psql', '-q', '-U', postgresUser, '-d', postgresDb, '-v', 'ON_ERROR_STOP=1'],
+      [
+        'exec',
+        '-T',
+        'db',
+        'psql',
+        '-q',
+        '-U',
+        postgresUser,
+        '-d',
+        postgresDb,
+        '-v',
+        'ON_ERROR_STOP=1',
+      ],
       { input: sql },
     );
   }
@@ -276,14 +293,20 @@ async function main() {
     await waitHealthy('db');
 
     console.log('applying migrations, ordered RLS, runtime role and reference data');
-    await runProvision('cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy');
+    await runProvision(
+      'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy',
+    );
     await runProvision(
       'cd /app/packages/db && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done',
     );
     await runProvision(
-      'cd /app/packages/db && sed "s|:\'app_db_password\'|\'${APP_DB_PASSWORD}\'|g" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin',
+      "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin",
     );
-    for (const file of ['ops/reference-data.sql', 'ops/platform-staff-roles.sql', 'ops/tenant-staff-roles.sql']) {
+    for (const file of [
+      'ops/reference-data.sql',
+      'ops/platform-staff-roles.sql',
+      'ops/tenant-staff-roles.sql',
+    ]) {
       await runProvision(
         `cd /app/packages/db && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ${file}`,
       );

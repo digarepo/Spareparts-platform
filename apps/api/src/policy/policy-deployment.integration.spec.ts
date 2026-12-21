@@ -1,7 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { PoliciesAdminService, getOperationalPolicyCatalog } from '../modules/policies-admin/policies-admin.service';
+import {
+  PoliciesAdminService,
+  getOperationalPolicyCatalog,
+} from '../modules/policies-admin/policies-admin.service';
 import type { AuthService } from '../auth/auth.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AuthContext } from '../prisma/auth-context.extension';

@@ -107,15 +107,17 @@ export function CheckoutReview({
               <PriceDisplay amount={Number(quote.totals.totalAmount)} />
             </p>
             <p className="text-xs leading-5 text-muted-foreground">
-              Catalog prices include VAT. This total is computed by the server and is exactly
-              what your order will charge.
+              Catalog prices include VAT. This total is computed by the server and is exactly what
+              your order will charge.
             </p>
           </>
         ) : (
           <p className="flex justify-between gap-3 border-t border-border pt-2 text-base font-semibold text-foreground">
             <span>Total</span>
             <span className="text-sm font-normal text-muted-foreground">
-              {quotePending ? 'Computing final total…' : 'Final total unavailable. Retry before placing the order'}
+              {quotePending
+                ? 'Computing final total…'
+                : 'Final total unavailable. Retry before placing the order'}
             </span>
           </p>
         )}

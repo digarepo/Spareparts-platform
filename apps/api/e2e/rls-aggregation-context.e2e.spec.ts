@@ -124,7 +124,13 @@ describe('RLS aggregation context regression E2E', () => {
     // Platform caller and cohort of exactly PLATFORM_STAFF_COUNT staff whose
     // emails share a unique searchable prefix.
     const platformCaller = { identityId: platformCallerIdentity, accountId: platformCallerAccount };
-    await insertIdentityAccountRaw(db, platformCaller, `rlsagg-caller-${cohort}@example.com`, 'platform', null);
+    await insertIdentityAccountRaw(
+      db,
+      platformCaller,
+      `rlsagg-caller-${cohort}@example.com`,
+      'platform',
+      null,
+    );
     await assignRole(db, platformCaller.accountId, 'rlsagg-caller', 'rls_agg_platform_viewer');
     for (let index = 0; index < PLATFORM_STAFF_COUNT; index += 1) {
       const member = await insertIdentityAccountRaw(

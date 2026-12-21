@@ -36,7 +36,10 @@ export interface OrderTotals {
  * ETB 2,000 merchandise threshold, plus a weight surcharge placeholder when
  * more than five units ship in one order (1kg per unit assumed).
  */
-export function computeOrderShipping(items: readonly OrderTotalsInputItem[], subtotal: Decimal): Decimal {
+export function computeOrderShipping(
+  items: readonly OrderTotalsInputItem[],
+  subtotal: Decimal,
+): Decimal {
   const baseShippingRate = new Decimal('50.00');
   const freeShippingThreshold = new Decimal('2000.00');
 
