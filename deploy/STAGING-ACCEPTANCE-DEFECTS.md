@@ -208,6 +208,44 @@ which is why staging never surfaced this. Fix on
 `fix/staging-acceptance-order-lifecycle`: the ops file now provisions the
 complete documented taxonomy. The tenant-scoped file was verified complete.
 
+### ACC-013 — Interactive transactions non-atomic under the RLS extension — IN REVIEW
+
+**Severity:** critical (data integrity, platform-wide).
+
+Discovered through the ACC-005 concurrent fulfillment creation test: the race
+loser left behind an orphaned empty fulfillment row even though its item
+insert had failed inside what the code treats as one transaction. Root cause:
+the RLS query extension re-dispatches every context-requiring operation into
+its own independent wrapper transaction (a workaround for Prisma's extension
+connection limitation). Operations invoked inside interactive `$transaction`
+callbacks therefore never executed in the caller's transaction at all — each
+statement committed individually, and mid-transaction failures could not roll
+back earlier writes. All roughly forty interactive transaction call sites
+were hollow: checkout order creation, inventory reservation conversion,
+fulfillment lifecycle transitions, payment session handling. Guarded
+conditional updates and the database composition triggers prevented the worst
+invariants from breaking, which is why the defect stayed hidden; multi-row
+atomicity was never actually guaranteed.
+
+Second-order effect: ACC-009's cart row-lock serialization was also
+ineffective as designed — the `FOR UPDATE` lock released when its hollow
+per-operation wrapper committed instead of spanning the mutation. The
+adopt-the-winner retry masked that in verification.
+
+Fix on `fix/rls-transaction-atomicity`: the callback form of `$transaction`
+is wrapped in `PrismaService` so the canonical RLS session variables are
+bound transaction-locally at the start of every interactive transaction and
+the whole callback executes under the bound-transaction marker. Operations
+then take the extension's direct path on the real transaction client, so
+commit and rollback span the full callback exactly as the code always
+intended. Standalone operations keep the per-operation wrapper, which is the
+correct behavior outside explicit transactions. Transaction-local
+`set_config` hygiene (ACC-012) is unchanged. Regression coverage:
+`transaction-atomicity.e2e.spec.ts` proves rollback on constraint violation,
+rollback on callback failure, successful multi-write commit with
+read-your-writes, and tenant isolation inside transactions; full suite
+95 files / 843 tests green.
+
 ### ACC-009 — Concurrent cart synchronization fails with unhandled unique violations — IN REVIEW
 
 Reproduced deterministically on the production-shaped harness and the dev
