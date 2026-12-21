@@ -593,6 +593,26 @@ export default function FulfillmentDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
+          {fulfillment.status === 'completed' ? (
+            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
+              <p className="text-sm font-medium text-card-foreground">
+                This fulfillment is complete.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Delivery is finished for the fulfilled quantities. No further shipment changes are
+                possible.
+              </p>
+              <p className="mt-3 text-sm">
+                <Link
+                  to={`/orders/${fulfillment.orderId}`}
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Open the order
+                </Link>{' '}
+                to review completion and collection.
+              </p>
+            </div>
+          ) : null}
           <MerchantSection title="Shipments">
             {shipmentsQuery.isPending ? (
               <p className="text-xs text-muted-foreground" role="status">
@@ -691,6 +711,20 @@ export default function FulfillmentDetailRoute() {
             : undefined
         }
       >
+        {outcome?.status === 'success' &&
+        dialog?.kind === 'fulfillment-transition' &&
+        dialog.targetStatus === 'completed' &&
+        fulfillment ? (
+          <p className="text-sm">
+            <Link
+              to={`/orders/${fulfillment.orderId}`}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              Open the order
+            </Link>{' '}
+            to review completion and collection.
+          </p>
+        ) : null}
         {!outcome &&
         dialog &&
         (dialog.kind === 'fulfillment-transition' || dialog.kind === 'shipment-transition') ? (

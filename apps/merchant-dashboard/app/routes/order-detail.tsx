@@ -494,6 +494,38 @@ export default function OrderDetailRoute() {
               <DetailItem label="Order lines" value={String(order.lineCount)} />
             </dl>
           </MerchantSection>
+          {order.status === 'completed' ? (
+            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
+              <p className="text-sm font-medium text-card-foreground">This order is complete.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Delivery and collection are finished. No further status changes are possible.
+              </p>
+              <p className="mt-3 text-sm">
+                <Link
+                  to="/orders"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Return to the order list
+                </Link>
+              </p>
+            </div>
+          ) : null}
+          {order.status === 'cancelled' ? (
+            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
+              <p className="text-sm font-medium text-card-foreground">This order was cancelled.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Active inventory reservations were released. No further status changes are possible.
+              </p>
+              <p className="mt-3 text-sm">
+                <Link
+                  to="/orders"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Return to the order list
+                </Link>
+              </p>
+            </div>
+          ) : null}
           <MerchantSection title="Financial breakdown">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <DetailItem
@@ -775,6 +807,15 @@ export default function OrderDetailRoute() {
         onConfirm={submit}
         confirmDisabled={reason.trim().length < 10}
       >
+        {outcome?.status === 'success' && action === 'completed' ? (
+          <p className="text-sm">
+            The order is finished.{' '}
+            <Link to="/orders" className="font-medium text-primary underline underline-offset-4">
+              Return to the order list
+            </Link>{' '}
+            to continue with the next order.
+          </p>
+        ) : null}
         <Field>
           <FieldLabel className="text-xs font-medium" htmlFor="order-action-reason">
             Governance reason

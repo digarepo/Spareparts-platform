@@ -273,5 +273,23 @@ test.describe('merchant COD collection', () => {
       arranged.token,
     );
     expect(completed.status).toBe(200);
+
+    // Terminal continuity: the completed order states the finished outcome
+    // explicitly and offers the next step instead of dead-ending.
+    await page.reload();
+    // Let the post-reload refetch settle before interacting: fresh data
+    // re-renders the continuity panel, and clicking mid-replacement can land
+    // on a detached element.
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText('This order is complete.')).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(
+        'Delivery and collection are finished. No further status changes are possible.',
+      ),
+    ).toBeVisible();
+    const returnLink = page.getByRole('link', { name: 'Return to the order list' });
+    await expect(returnLink).toBeVisible();
+    await returnLink.click();
+    await expect(page).toHaveURL(/\/orders$/, { timeout: 15_000 });
   });
 });

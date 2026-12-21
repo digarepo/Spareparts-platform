@@ -243,9 +243,22 @@ test.describe('merchant fulfillment lifecycle', () => {
     });
     await expect(page.getByText('Delivery confirmed')).toBeVisible({ timeout: 15_000 });
 
-    // Complete the fulfillment.
+    // Complete the fulfillment: the success outcome offers the order as the
+    // next step instead of dead-ending inside the dialog.
     await page.getByRole('button', { name: 'Mark Completed', exact: true }).click();
-    await confirmDialogAction(page, 'Confirm transition');
+    const completionDialog = page.getByRole('alertdialog');
+    await completionDialog.getByRole('button', { name: 'Confirm transition' }).click();
+    await expect(completionDialog.getByRole('link', { name: 'Open the order' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await completionDialog.getByRole('button', { name: 'Close' }).click();
+
+    // Terminal continuity: the completed fulfillment states the finished
+    // outcome explicitly and links back to its order.
+    await expect(page.getByText('This fulfillment is complete.')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('link', { name: 'Open the order' })).toBeVisible();
 
     // Navigate back to the order: the linkage is explicit in both directions.
     await page.getByRole('link', { name: 'Open order' }).click();
