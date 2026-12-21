@@ -9,3 +9,4 @@ export * from './classification-assignment.request';
 export * from './product-mutation.request';
 export * from './variant-mutation.request';
 export * from './catalog-listing.request';
+export * from './taxonomy-admin';

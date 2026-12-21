@@ -365,7 +365,8 @@ export default function OrderDetailRoute() {
                   </Badge>
                 }
               />
-              <DetailItem label="Items" value={String(order.totalItems)} />
+              <DetailItem label="Ordered units" value={String(order.totalItems)} />
+              <DetailItem label="Order lines" value={String(order.lineCount)} />
             </dl>
           </MerchantSection>
           <MerchantSection title="Financial breakdown">

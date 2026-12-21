@@ -1288,7 +1288,8 @@ model Order {
   ///    * Strictly validated at application layer before DB insertion.
   billingAddress  Json      @map("billing_address")
   /// *
-  ///    * Number of items in the order (sum of quantities).
+  ///    * Total ordered units in the order (sum of line quantities).
+  ///    * This is deliberately not the order line count.
   ///    * Denormalized for order list performance.
   totalItems      Int       @default(0) @map("total_items")
   /// *

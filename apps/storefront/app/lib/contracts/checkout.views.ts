@@ -74,6 +74,8 @@ export const OrderViewSchema = z.object({
   statusId: z.string().min(1),
   statusLabel: z.string(),
   items: z.array(OrderItemViewSchema),
+  totalItems: z.number().int().nonnegative(),
+  lineCount: z.number().int().nonnegative(),
   totals: z.object({
     subtotalAmount: z.string(),
     taxAmount: z.string(),

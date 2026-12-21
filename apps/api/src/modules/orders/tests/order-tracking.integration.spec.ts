@@ -343,6 +343,8 @@ describe('Customer order tracking reads (real HTTP + RLS)', () => {
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(order.id);
     expect(res.body.customerId).toBe(guest.guestCustomerId);
+    expect(res.body.totalItems).toBe(2);
+    expect(res.body.lineCount).toBe(1);
 
     // Milestone timestamps derive from append-only status history.
     expect(res.body.timestamps.confirmedAt).toBe(confirmedAt.toISOString());
@@ -455,6 +457,8 @@ describe('Customer order tracking reads (real HTTP + RLS)', () => {
     const ids = res.body.orders.map((order: { id: string }) => order.id);
     expect(ids).toContain(mine.id);
     expect(ids.length).toBe(1);
+    expect(res.body.orders[0].totalItems).toBe(2);
+    expect(res.body.orders[0].lineCount).toBe(1);
     expect(res.body.orders[0].statusHistory[0].status).toBe('pending');
   });
 

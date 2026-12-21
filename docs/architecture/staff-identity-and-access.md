@@ -160,6 +160,13 @@ Delivered extensions since the base rollout:
 
 - **Audited support assistance** — `act:support-tools` granted to `platform_support` and `platform_admin`, accepted beside `act:staff` on the three bounded staff-assist endpoints (session revoke, password reset, MFA reset); invite/role/status remain `act:staff` only.
 - **Mandatory MFA for action-capable accounts** — `/auth/validate` returns `mustEnrollMfa` when the account holds any `act:*` permission without an enabled enrollment; the guarded shell blocks all routes behind the enrollment screen until `Done` re-validates. Read-only accounts are exempt.
+- **Catalog reference governance** — `view:catalog-reference` and
+  `act:catalog-reference` govern the shared hierarchical product category
+  structure (Domain I). Grants follow the vehicle reference pattern:
+  `platform_operations` maintains structure, `platform_admin` retains full
+  control, `platform_auditor` reads for compliance review. Tenant actors can
+  never create or mutate shared categories; tenant-defined internal
+  classifications remain tenant-scoped at the RLS boundary.
 - **Invitation-link onboarding** — invites no longer issue temporary passwords. `inviteStaff` creates a `staff_invitation_tokens` row (SHA-256 hash of a 256-bit bearer token, 7-day expiry, single use) and returns the raw token once; the administrator relays the acceptance link (`/invite/accept?token=...`). `POST /auth/invite/accept` is a bounded pre-auth endpoint that resolves the hash, creates the invitee's chosen credential (`mustChange=false`), consumes the token, and records an `invite_accept` auth event. Expired, used, or unknown tokens fail closed. Acceptance links are delivered via `MailService` (`apps/api/src/mail`): a provider-agnostic `send()` boundary recording every attempt in `notification_events`; `MAIL_PROVIDER=resend` selects the Resend HTTP provider, any other value falls back to a log provider so local dev needs no secrets. SES plugs in later as another `MailProvider` implementation.
 
 ## 7a. Administrative recovery actor-target authorization matrix
