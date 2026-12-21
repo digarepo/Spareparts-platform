@@ -297,3 +297,35 @@ drives the complete lifecycle to terminal completion and verifies terminal immut
 
 **Regression coverage:** `tenant-orders.e2e.spec.ts` lifecycle progression test —
 skip rejection, per-step audit evidence, terminal enforcement.
+
+## Release inputs — order lifecycle consolidation (deploy-images run 50727646135)
+
+Source commit: 18b0e4a2f9993318e554adf7ff713915a55712f0 (dev, CI green including tests).
+linux/amd64, runtime-verified by the release workflow:
+
+```text
+RELEASE_SHA=18b0e4a2f9993318e554adf7ff713915a55712f0
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:1e7bd5ea7dd9fa76bbedbe847d18287d9d48fd7ea1c100daa3be24760179df73
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:8c2b36a903a9ee76c94b1a3191acc78ea3dfae47c50db996b70fbedf4f504436
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:0ff156752f6de4d30c079d79aed763b54e6e487a1eda424f93b37da0be6ed8e9
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:080cb7fe4fa7a4784b2b870d31a737915e6caf6c409255b898e2911125df1bd2
+```
+
+Provisioning evidence for this release: 60 Prisma migrations, 55 ordered RLS files,
+plus ops provisioning files (platform/tenant role taxonomies, reference data).
+
+## ACC-013 — COD collection recording surface absent (open, needs product design)
+
+**Severity:** high for the COD operating model — cash collection at delivery cannot be
+recorded anywhere.
+
+**Evidence:** With `PAYMENT_PROVIDER_DRIVER=disabled` the order lifecycle now reaches
+terminal `completed` through explicit merchant transitions, but payment coverage remains
+"not recorded" permanently: the payments surface is read-only observability by design,
+and no merchant endpoint or UI exists to record cash collection at delivery. Fulfillment
+completion and order completion are stock/order-state evidence only. This is missing
+functionality rather than a defect in existing behavior, and the correct design
+(COD as a first-class payment instrument in Domain Q, collection evidence authority,
+escrow inapplicability) requires product review before implementation.
+
+**Status:** open — documented for product design decision; not corrected in this release.
