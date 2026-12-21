@@ -148,6 +148,15 @@ chmod 440 /etc/sudoers.d/diga-deploy
 docker login ghcr.io -u «github-user»
 # Paste a read:packages token at the hidden prompt. Verify:
 docker pull ghcr.io/digarepo/spareparts-api@sha256:1e7bd5ea7dd9fa76bbedbe847d18287d9d48fd7ea1c100daa3be24760179df73
+
+# 7. Verify root can use the compose plugin and the runtime tools the script
+#    needs. Docker CLI plugins can live in the installing user's home; if
+#    `docker compose version` fails as root, install the plugin system-wide
+#    (for example /usr/local/libexec/docker/cli-plugins) rather than weakening
+#    the script.
+docker compose version
+docker --version
+flock --version | head -1
 ```
 
 ## Required operator action before the first run
