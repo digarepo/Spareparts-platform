@@ -20,7 +20,7 @@ import { TokenService } from '../src/infrastructure/token.service';
  * Proves the canonical ops/platform-staff-roles.sql file end to end:
  *
  *   1. the real file, applied verbatim, produces exactly the reviewed
- *      22-permission catalog and 68-grant matrix (exact code-set equality
+ *      24-permission catalog and 73-grant matrix (exact code-set equality
  *      per role, both directions — count-only checks cannot catch a wrong
  *      code at a right count);
  *   2. re-application is idempotent and unexpected platform-scoped grants
@@ -67,6 +67,8 @@ const CANONICAL_CATALOG = [
   'view:fulfillment',
   'view:fitment-reference',
   'act:fitment-reference',
+  'view:catalog-reference',
+  'act:catalog-reference',
   'view:profile',
   'act:profile',
   'act:support-tools',
@@ -89,6 +91,7 @@ const CANONICAL_MATRIX: Record<string, string[]> = {
     'view:fulfillment',
     'act:audit',
     'view:fitment-reference',
+    'view:catalog-reference',
     'view:profile',
     'act:profile',
   ].sort(),
@@ -115,6 +118,8 @@ const CANONICAL_MATRIX: Record<string, string[]> = {
     'act:search-governance',
     'view:fitment-reference',
     'act:fitment-reference',
+    'view:catalog-reference',
+    'act:catalog-reference',
     'view:profile',
     'act:profile',
   ].sort(),
@@ -200,8 +205,10 @@ describe('Platform IAM provisioning regression', () => {
   let adminAccountId = '';
   let mfaSecret = '';
 
-  const restrictedAccounts: Record<string, { identityId: string; accountId: string; token: string }> =
-    {};
+  const restrictedAccounts: Record<
+    string,
+    { identityId: string; accountId: string; token: string }
+  > = {};
   let targetStaffAccountId = '';
 
   beforeAll(async () => {
@@ -237,7 +244,7 @@ describe('Platform IAM provisioning regression', () => {
   });
 
   describe('canonical catalog and matrix', () => {
-    it('produces exactly the 22-code platform permission catalog', async () => {
+    it('produces exactly the 24-code platform permission catalog', async () => {
       const rows = await privileged.$queryRaw<{ code: string }[]>`
         SELECT code FROM "Permission" WHERE "scopeCode" = 'platform' ORDER BY code`;
       expect(rows.map((row) => code_of(row))).toEqual(CANONICAL_CATALOG);
@@ -263,12 +270,12 @@ describe('Platform IAM provisioning regression', () => {
       },
     );
 
-    it('establishes exactly 68 unique grants across the five roles', async () => {
+    it('establishes exactly 73 unique grants across the five roles', async () => {
       const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
         SELECT count(*) AS count FROM "RolePermission" rp
          WHERE rp."roleCode" IN
            ('platform_admin','platform_auditor','platform_support','platform_operations','platform_security_admin')`;
-      expect(Number(row?.count)).toBe(68);
+      expect(Number(row?.count)).toBe(73);
     });
 
     it('is idempotent on re-application and reports no unexpected grants in a clean state', async () => {
@@ -522,6 +529,8 @@ describe('Platform IAM provisioning regression', () => {
       }
 
       // A fixture staff account acting as the target of support-assist actions.
+      // The target must not hold act:staff or act:support-tools: the assist
+      // matrix denies support actors against privileged staff.
       const targetIdentity = ulid();
       targetStaffAccountId = ulid();
       await privileged.$executeRaw`
@@ -532,7 +541,7 @@ describe('Platform IAM provisioning regression', () => {
           (${targetStaffAccountId}, ${targetIdentity}, 'platform', null, 'active', now(), now())`;
       await privileged.$executeRaw`
         INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
-          (${ulid()}, ${targetStaffAccountId}, 'platform_support', ${targetStaffAccountId}, 'iam regression fixture', now())`;
+          (${ulid()}, ${targetStaffAccountId}, 'platform_auditor', ${targetStaffAccountId}, 'iam regression fixture', now())`;
     });
 
     it('denies platform_support the act:staff invitation boundary', async () => {
