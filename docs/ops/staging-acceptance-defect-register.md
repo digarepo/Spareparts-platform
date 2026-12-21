@@ -287,6 +287,63 @@ degraded), medium (incorrect behavior with workaround), low (cosmetic).
 - **Permanent correction:** honest empty states distinguishing all four
   conditions, planned in the platform reference management workstream.
 
+## SAD-012 — Delivery confirmation unreachable on delivered shipments
+
+- **Severity:** high (delivery completion evidence cannot be recorded through
+  the merchant UI; the immutable confirmation the delivery lifecycle depends
+  on is dead code exactly when it becomes required)
+- **Status:** permanent fix implemented, PR open, not yet merged/released
+- **Reproduction evidence:** merchant fulfillment detail, shipment in
+  `out_for_delivery`: transition it to `delivered`. The shipment actions row
+  disappears entirely, so "Record delivery confirmation" is never rendered.
+  Confirmed by real Chromium acceptance coverage
+  (`e2e/merchant/fulfillment-lifecycle.spec.ts`), which timed out waiting for
+  the button after a successful delivery transition.
+- **Root cause (confirmed):** the shipment actions container was conditional
+  on `transitions.length > 0 || !isFinal`. `delivered` is a final state with
+  no further transitions, so the container unmounted at the precise moment
+  the delivery-confirmation action (nested inside it) became applicable.
+- **Permanent correction:** the container visibility now also accounts for a
+  delivered shipment lacking confirmation (`canRecordDelivery`), so the
+  action remains reachable until the immutable confirmation is recorded.
+- **Branch/PR:** `feat/merchant-fulfillment-ui`, PR #148 (draft).
+- **Regression coverage:** the lifecycle browser spec drives preparation,
+  dispatch, carrier progression, tracking, delivery, confirmation, and
+  completion end to end; it fails without this correction.
+
+## SAD-013 — Fulfillment preparation blind to remaining fulfillable quantities
+
+- **Severity:** medium (server-side composition validation prevents actual
+  over-fulfillment, but every repeat preparation defaults to impossible
+  quantities and fails only after a server round trip; duplicate creation is
+  invited rather than prevented)
+- **Status:** permanent fix implemented, PR open, not yet merged/released
+- **Reproduction evidence:** prepare a partial fulfillment for part of an
+  order line, then reopen preparation. The composition defaults each line to
+  its full ordered quantity and clamps input to the ordered quantity, as if
+  nothing were committed. The order detail renders no list of existing
+  fulfillments and no per-line fulfilled quantities, so the merchant cannot
+  see what remains without leaving the screen.
+- **Root cause (confirmed):** the tenant order detail projection exposed no
+  fulfillment composition facts, so the UI had nothing authoritative to bind
+  to; the creation dialog clamped to ordered quantities as the only
+  available bound.
+- **Permanent correction:** the order detail projection now reports per-line
+  `fulfilledQuantity` committed to non-cancelled fulfillments plus the
+  order-scoped fulfillment list, derived from the same composition invariant
+  the backend enforces; the UI defaults composition to remaining quantities,
+  rejects over-commitment client-side, hides preparation when nothing
+  remains, and renders fulfillment rows with direct navigation plus
+  actionable empty states. Cancelled fulfillments release quantities back
+  into the remainder.
+- **Branch/PR:** `feat/merchant-fulfillment-ui`, PR #148 (draft).
+- **Regression coverage:** projection assertions in
+  `apps/api/e2e/fulfillment-delivery.e2e.spec.ts` (committed and
+  cancellation-compensated remainders) and
+  `apps/api/e2e/tenant-orders.e2e.spec.ts`; browser coverage of
+  over-commitment rejection, partial composition, and terminal remainder
+  exhaustion in `e2e/merchant/fulfillment-lifecycle.spec.ts`.
+
 ---
 
 ### Notes and decisions
