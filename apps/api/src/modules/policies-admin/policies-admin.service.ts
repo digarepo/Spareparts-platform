@@ -24,6 +24,7 @@ import {
   CART_LIFETIME_DAYS,
   CART_MAX_LINE_QUANTITY,
   DEFAULT_RESERVATION_HOLD_MS,
+  ORDER_RESERVATION_HOLD_MS,
   RECONCILIATION_MAX_BATCH_SIZE,
   getReconciliationDefaults,
 } from '../../policy/operational-policies';
@@ -180,6 +181,23 @@ export function getOperationalPolicyCatalog(): AdminPoliciesListResponse {
             label: 'Default hold duration',
             value: DEFAULT_RESERVATION_HOLD_MS / 60_000,
             unit: 'minutes',
+          },
+        ],
+      },
+      {
+        ...common,
+        id: 'order-reservation-hold',
+        name: 'Unconfirmed order hold',
+        description:
+          'Checkout reservations backing unconfirmed orders expire after this window; the expiry sweep cancels the abandoned order and releases its stock.',
+        scope:
+          'Orders that remain pending. Confirmed orders no longer expire because the merchant has committed to fulfil them.',
+        settings: [
+          {
+            key: 'orderHoldHours',
+            label: 'Unconfirmed order hold duration',
+            value: ORDER_RESERVATION_HOLD_MS / 3_600_000,
+            unit: 'hours',
           },
         ],
       },

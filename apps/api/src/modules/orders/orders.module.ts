@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { OrdersController } from './orders.controller';
 import { OrderService } from './services/order.service';
 import { OrderRepository } from './repositories/order.repository';
+import { OrderReservationExpiryScheduler } from './order-reservation-expiry.scheduler';
 import { CartRepository } from './repositories/cart.repository';
 import { ProductCatalogService } from '../catalog/services/product-catalog.service';
 import { PrismaModule } from '../../prisma/prisma.module';
@@ -28,7 +29,7 @@ import { CartsModule } from '../carts/carts.module';
 @Module({
   imports: [PrismaModule, AuthModule, CatalogModule, CartsModule],
   controllers: [OrdersController],
-  providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService],
+  providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService, OrderReservationExpiryScheduler],
   exports: [OrderService, OrderRepository],
 })
 export class OrdersModule {}

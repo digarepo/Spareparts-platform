@@ -52,6 +52,17 @@ export type TenantOrderTimelineEntry = z.infer<typeof TenantOrderTimelineEntrySc
 export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
   items: z.array(TenantOrderItemSchema),
   timeline: z.array(TenantOrderTimelineEntrySchema),
+  currency: z.string().min(3).max(3),
+  subtotalAmount: decimalAmount,
+  taxAmount: decimalAmount,
+  shippingAmount: decimalAmount,
+  /**
+   * Whether the persisted subtotal is VAT-inclusive. When true, `taxAmount`
+   * is the informational VAT component already contained in the subtotal and
+   * the total decomposes as subtotal + shipping. When false the total
+   * decomposes as subtotal + tax + shipping.
+   */
+  vatIncluded: z.boolean(),
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 

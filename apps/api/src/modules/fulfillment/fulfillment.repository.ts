@@ -238,6 +238,17 @@ export class FulfillmentRepository {
         await this.reverseFulfillmentAllocations(tx, input.id);
       }
 
+      if (input.status === 'completed') {
+        // Physical outflow: completion is the single irreversible custody
+        // transfer declaration for both methods (carrier goods are with the
+        // customer, pickup goods are collected). Stock consumption happens
+        // exactly here — allocated quantity converts to a permanent on-hand
+        // reduction. Quantities in transit stay allocated until this point,
+        // so a failed shipment never needs a compensating restoration and
+        // available supply is correct throughout.
+        await this.consumeFulfilledInventory(tx, input.id, input.actorId);
+      }
+
       const updated = await tx.fulfillment.updateMany({
         where: { id: input.id, status: fulfillment.status },
         data: { status: input.status },
@@ -466,6 +477,67 @@ export class FulfillmentRepository {
   }
 
   /**
+   * Consumes every unreversed allocation of a completing fulfillment as
+   * permanent stock outflow. Each decrement is guarded on sufficient
+   * allocated quantity, so corruption fails closed inside the transition
+   * transaction rather than producing negative or drifting stock. The
+   * completion transition is terminal and single-entry, which makes this
+   * exactly-once by construction.
+   */
+  private async consumeFulfilledInventory(
+    tx: Tx,
+    fulfillmentId: string,
+    actorId: string,
+  ): Promise<void> {
+    const fulfillment = await tx.fulfillment.findUniqueOrThrow({
+      where: { id: fulfillmentId },
+      select: {
+        tenantId: true,
+        items: { select: { id: true } },
+      },
+    });
+
+    for (const item of fulfillment.items) {
+      const allocations = await tx.inventoryAllocation.findMany({
+        where: { referenceId: item.id, reversedAt: null, consumedAt: null },
+      });
+      for (const allocation of allocations) {
+        const consumed = await tx.inventoryItem.updateMany({
+          where: {
+            id: allocation.inventoryId,
+            tenantId: fulfillment.tenantId,
+            allocatedQuantity: { gte: allocation.quantity },
+            onHandQuantity: { gte: allocation.quantity },
+          },
+          data: {
+            allocatedQuantity: { decrement: allocation.quantity },
+            onHandQuantity: { decrement: allocation.quantity },
+          },
+        });
+        if (consumed.count !== 1) throw new Error('INVENTORY_CONSUMPTION_FAILED');
+
+        await tx.inventoryAllocation.update({
+          where: { id: allocation.id },
+          data: { consumedAt: new Date() },
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            id: ulid(),
+            tenantId: fulfillment.tenantId,
+            inventoryId: allocation.inventoryId,
+            movementType: 'decrease',
+            quantity: allocation.quantity,
+            reason: 'Fulfillment completed, stock consumed',
+            referenceId: allocation.id,
+            initiatedBy: actorId,
+          },
+        });
+      }
+    }
+  }
+
+  /**
    * Reverses unconsumed fulfillment allocations as a compensating inventory
    * action. If the order obligation is still active, quantity returns to the
    * reservation so a replacement fulfillment can be created; if the order was
@@ -484,7 +556,7 @@ export class FulfillmentRepository {
 
     for (const item of fulfillment.items) {
       const allocations = await tx.inventoryAllocation.findMany({
-        where: { referenceId: item.id, reversedAt: null },
+        where: { referenceId: item.id, reversedAt: null, consumedAt: null },
       });
       for (const allocation of allocations) {
         const inventoryReversal = await tx.inventoryItem.updateMany({
@@ -546,6 +618,7 @@ export class FulfillmentRepository {
       where: {
         referenceId: { in: orderFulfillmentItems.map((item) => item.id) },
         reversedAt: null,
+        consumedAt: null,
       },
       select: { quantity: true },
     });

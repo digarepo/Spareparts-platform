@@ -24,6 +24,7 @@ import {
 } from '../../lib/payment/payment-client';
 import { storePaymentCheckoutContexts } from '../../lib/payment/payment-checkout-context';
 import {
+  fetchCheckoutQuote,
   groupLinesByTenant,
   placeOrder,
   useCart,
@@ -96,6 +97,22 @@ export function CheckoutPage() {
   const paymentMethodsQuery = useQuery({
     queryKey: queryKeys.paymentMethods(),
     queryFn: ({ signal }) => fetchPaymentMethods(signal),
+  });
+
+  // Server-computed quote: exactly what order conversion will charge. The
+  // key carries a line fingerprint so the quote refetches whenever cart
+  // content changes; the server recomputation is the same authority used at
+  // order placement.
+  const lineFingerprint = lines
+    .map((line) => `${line.catalogVariantId}:${line.quantity}`)
+    .sort()
+    .join('|');
+  const quoteQuery = useQuery({
+    queryKey: ['checkout-quote', lineFingerprint],
+    queryFn: () => fetchCheckoutQuote(),
+    enabled: hydrated && lines.length > 0 && serverReady,
+    retry: 1,
+    staleTime: 0,
   });
 
   const [step, setStep] = useState<CheckoutStep>('contact');
@@ -571,7 +588,11 @@ export function CheckoutPage() {
                     !serverReady ||
                     hasDiffs ||
                     !persistenceValid ||
-                    validation?.checkoutReady === false
+                    validation?.checkoutReady === false ||
+                    // The customer must see the authoritative final total
+                    // before committing; without a server quote there is no
+                    // honest consent to the charge.
+                    !quoteQuery.data
                   }
                   className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
                 >
@@ -593,7 +614,13 @@ export function CheckoutPage() {
         </div>
 
         <aside className="lg:sticky lg:top-20">
-          <CheckoutReview groups={groups} itemCount={itemCount} subtotal={subtotal} />
+          <CheckoutReview
+            groups={groups}
+            itemCount={itemCount}
+            subtotal={subtotal}
+            quote={quoteQuery.data ?? null}
+            quotePending={quoteQuery.isPending}
+          />
         </aside>
       </div>
     </div>

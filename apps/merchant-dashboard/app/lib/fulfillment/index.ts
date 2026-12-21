@@ -6,6 +6,7 @@ import {
   ShipmentViewSchema,
   TenantFulfillmentListResponseSchema,
   type AppendTrackingEventRequest,
+  type CreateFulfillmentRequest,
   type CreateShipmentRequest,
   type RecordDeliveryConfirmationRequest,
   type TransitionFulfillmentRequest,
@@ -148,6 +149,22 @@ export function useMerchantFulfillmentTransitionMutation(fulfillmentId: string) 
     mutationFn: async (input: TransitionFulfillmentRequest) => {
       const headers = correlationHeaders();
       const view = await apiClient.patch(`/fulfillments/${fulfillmentId}/status`, input, {
+        schema: FulfillmentViewSchema,
+        auth: 'required',
+        headers,
+      });
+      return { view, correlationId: headers['x-correlation-id'] };
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useMerchantCreateFulfillmentMutation() {
+  const invalidate = useInvalidateFulfillment();
+  return useMutation({
+    mutationFn: async (input: CreateFulfillmentRequest) => {
+      const headers = correlationHeaders();
+      const view = await apiClient.post(`/fulfillments`, input, {
         schema: FulfillmentViewSchema,
         auth: 'required',
         headers,

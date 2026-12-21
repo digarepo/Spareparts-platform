@@ -25,6 +25,8 @@ import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { AddressValidationPipe } from '../../shared/pipes/address-validation.pipe';
 import { EthiopiaAddressDto } from '../../shared/dto/ethiopia-address.dto';
 import type { AuthenticatedRequest, CheckoutRequestBody } from '../../types/request.types';
+import { buildCheckoutQuote } from '../orders/services/order-totals';
+import { CheckoutQuoteResponseSchema, type CheckoutQuoteResponse } from '@spareparts/contracts/checkout';
 
 /**
  * Checkout controller with idempotent cart-to-order conversion.
@@ -159,6 +161,33 @@ export class CheckoutController {
       }
       throw error;
     }
+  }
+
+  /**
+   * Server-computed checkout quote for the customer's active carts.
+   *
+   * The quote is produced by the same totals authority used at order
+   * conversion, so what the customer sees before committing is exactly what
+   * they will be charged. Prices are VAT-inclusive; the tax figure is the
+   * informational VAT component already contained in the merchandise
+   * subtotal.
+   */
+  @Get('quote')
+  @Scopes('customer')
+  @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  async getCheckoutQuote(@Request() request: AuthenticatedRequest): Promise<CheckoutQuoteResponse> {
+    const customerId = request.user.sub;
+    const view = await this.cartsService.getCarts(customerId);
+    return CheckoutQuoteResponseSchema.parse(
+      buildCheckoutQuote(
+        view.carts.map((cart) => ({
+          id: cart.id,
+          tenantId: cart.tenantId,
+          tenantName: cart.tenantName,
+          items: cart.items.map((item) => ({ unitPrice: item.unitPrice, quantity: item.quantity })),
+        })),
+      ),
+    );
   }
 
   /**

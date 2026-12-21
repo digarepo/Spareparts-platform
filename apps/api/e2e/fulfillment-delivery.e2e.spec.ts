@@ -571,4 +571,135 @@ describe('Fulfillment and delivery E2E', () => {
       }),
     ).rejects.toThrow();
   });
+
+  it('consumes stock permanently when a carrier fulfillment completes, exactly once', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+
+    const before = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(before.onHandQuantity).toBe(10);
+    expect(before.allocatedQuantity).toBe(2);
+    expect(before.reservedQuantity).toBe(0);
+
+    for (const status of ['processing', 'packed', 'dispatched', 'completed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+
+    // Physical outflow at completion: on-hand and allocated both decrease by
+    // the fulfilled quantity; nothing remains reserved or allocated.
+    const after = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(after.onHandQuantity).toBe(8);
+    expect(after.allocatedQuantity).toBe(0);
+    expect(after.reservedQuantity).toBe(0);
+
+    // Allocation rows are marked consumed, never reversed.
+    const allocations = await prisma.inventoryAllocation.findMany({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocations.length).toBeGreaterThan(0);
+    for (const allocation of allocations) {
+      expect(allocation.consumedAt).not.toBeNull();
+      expect(allocation.reversedAt).toBeNull();
+    }
+
+    // The outflow is auditable through stock movements.
+    const consumptionMovements = await prisma.stockMovement.findMany({
+      where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+    });
+    expect(consumptionMovements).toHaveLength(1);
+    expect(consumptionMovements[0]?.quantity).toBe(2);
+
+    // Completion is terminal — no second consumption is possible.
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'repeat attempt' })
+      .expect(409);
+    const final = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(final.onHandQuantity).toBe(8);
+  });
+
+  it('consumes stock when an in-store pickup fulfillment completes', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        method: 'in_store_pickup',
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare pickup',
+      })
+      .expect(201);
+
+    for (const status of ['processing', 'packed', 'ready_for_pickup', 'completed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(9);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(0);
+  });
+
+  it('cancelled fulfillment before completion never consumes stock', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'cancelled', reason: 'customer withdrew' })
+      .expect(200);
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(10);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(1);
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+      }),
+    ).toBe(0);
+  });
 });
