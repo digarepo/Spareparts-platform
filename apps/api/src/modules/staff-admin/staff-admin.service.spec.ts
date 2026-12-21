@@ -30,13 +30,39 @@ function serviceWith(rows: unknown[], total = rows.length) {
     roles: ['platform_admin'],
     permissions: ['view:staff'],
   });
-  const service = new StaffAdminService(
-    {
-      db: {
+  const transaction = vi
+    .fn()
+    .mockImplementation(async (operation: (tx: unknown) => Promise<unknown>) =>
+      operation({
         account: { findMany, count },
         role: { findMany: findManyRoles },
         authEvent: { groupBy },
-      },
+      }),
+    );
+  const db = {
+    account: { findMany, count },
+    role: { findMany: findManyRoles },
+    authEvent: { groupBy },
+    $transaction: transaction,
+  };
+  // The service reads rows/totals inside one RLS transaction; route the
+  // boundary through the mocked client's own $transaction so transaction
+  // count assertions hold and tx-shaped delegates serve the wrapped reads.
+  vi.spyOn(AuthContextManager, 'withRlsTransaction').mockImplementation(
+    async (client: unknown, operation: (tx: unknown) => Promise<unknown>) =>
+      await (client as { $transaction: (op: unknown) => Promise<unknown> }).$transaction(
+        async (tx: unknown) => {
+          // Mirror the real boundary's context installation so specs can
+          // keep asserting the RLS session-variable writes happen.
+          const executeRaw = (tx as { $executeRaw?: () => Promise<unknown> }).$executeRaw;
+          if (executeRaw) await executeRaw.call(tx);
+          return await operation(tx);
+        },
+      ),
+  );
+  const service = new StaffAdminService(
+    {
+      db,
     } as unknown as PrismaService,
     { getAuthorizationContext } as unknown as AuthService,
     { hashPassword: vi.fn() } as unknown as PasswordService,
@@ -220,7 +246,15 @@ function detailService() {
     createdAt: new Date('2026-11-30T10:20:31.000Z'),
   });
   const modelDelegates = {
-    account: { findFirst: findFirstAccount, update: updateAccount, create: createAccount },
+    account: {
+      findFirst: findFirstAccount,
+      update: updateAccount,
+      create: createAccount,
+      // More than one active administrator: the lockout protection never
+      // engages in these governance-path unit tests.
+      count: vi.fn().mockResolvedValue(2),
+      findMany: vi.fn().mockResolvedValue([{ id: 'admin-one' }, { id: 'admin-two' }]),
+    },
     session: { updateMany: updateManySessions },
     identity: { findUnique: findUniqueIdentity, create: createIdentity },
     passwordCredential: { create: createPasswordCredential },
@@ -234,6 +268,12 @@ function detailService() {
       delete: deleteAccountRole,
     },
     role: { findFirst: findFirstRole, findMany: findManyRoles },
+    // Role assignments in these tests exercise assignment mechanics, not
+    // privilege-escalation rules: the granted permissions stay within the
+    // mocked actor envelope and carry no governance capability.
+    rolePermission: {
+      findMany: vi.fn().mockResolvedValue([{ permission: { code: 'view:staff' } }]),
+    },
     staffGovernanceEvent: { create: createGovernanceEvent },
     authEvent: {
       groupBy: groupByAuthEvents,

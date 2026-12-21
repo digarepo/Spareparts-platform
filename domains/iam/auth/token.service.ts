@@ -60,6 +60,7 @@ export class TokenService {
       accountId: string;
       scope: Scope;
       tenantId?: string;
+      tokenFamily?: string;
     },
     expiresIn: string = '15m',
   ): Promise<string> {
@@ -71,6 +72,10 @@ export class TokenService {
       scope: payload.scope,
       tenant_id: payload.tenantId,
       type: 'access',
+      // Session binding: the family claim ties the access token to its
+      // issuing session row so security revocations take effect within the
+      // token's remaining lifetime instead of only at refresh.
+      ...(payload.tokenFamily ? { family: payload.tokenFamily as ULID } : {}),
     } satisfies SparepartsJWTPayload)
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuer(this.issuer)
@@ -139,6 +144,7 @@ export class TokenService {
     accountId: string;
     scope: Scope;
     tenantId?: string;
+    tokenFamily?: string;
   }> {
     try {
       const { payload } = await jwtVerify(token, this.accessSecret, {
@@ -157,6 +163,7 @@ export class TokenService {
         accountId: p.account_id,
         scope: p.scope,
         tenantId: p.tenant_id,
+        tokenFamily: p.family,
       };
     } catch {
       throw new Error('Invalid access token');

@@ -14,6 +14,7 @@ import type {
   RecordDeliveryConfirmationRequest,
 } from '@spareparts/contracts/fulfillment-delivery';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthContextManager } from '../../prisma/auth-context.extension';
 
 type Tx = Prisma.TransactionClient;
 
@@ -76,24 +77,34 @@ export class FulfillmentRepository {
         { orderId: { contains: options.search, mode: 'insensitive' } },
       ];
     }
-    const [rows, total] = await Promise.all([
-      this.prisma.db.fulfillment.findMany({
-        where,
-        select: {
-          id: true,
-          orderId: true,
-          fulfillmentMethod: true,
-          status: true,
-          createdAt: true,
-          updatedAt: true,
-          _count: { select: { items: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      }),
-      this.prisma.db.fulfillment.count({ where }),
-    ]);
+    // Page contents and total read inside one RLS transaction so both come
+    // from a single consistent snapshot under the caller's actor context.
+    const [rows, total] = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        // Sequential within the transaction: interactive transactions ride
+        // one connection, and concurrent dispatch trips the pg driver's
+        // single-query-at-a-time contract.
+        const rows = await tx.fulfillment.findMany({
+          where,
+          select: {
+            id: true,
+            orderId: true,
+            fulfillmentMethod: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: { select: { items: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (options.page - 1) * options.limit,
+          take: options.limit,
+        });
+        const total = await tx.fulfillment.count({ where });
+        return [rows, total];
+      },
+    );
     return {
       rows: rows.map((row) => ({
         id: row.id,
@@ -225,6 +236,17 @@ export class FulfillmentRepository {
         });
         if (activeShipments > 0) throw new Error('FULFILLMENT_HAS_ACTIVE_SHIPMENTS');
         await this.reverseFulfillmentAllocations(tx, input.id);
+      }
+
+      if (input.status === 'completed') {
+        // Physical outflow: completion is the single irreversible custody
+        // transfer declaration for both methods (carrier goods are with the
+        // customer, pickup goods are collected). Stock consumption happens
+        // exactly here — allocated quantity converts to a permanent on-hand
+        // reduction. Quantities in transit stay allocated until this point,
+        // so a failed shipment never needs a compensating restoration and
+        // available supply is correct throughout.
+        await this.consumeFulfilledInventory(tx, input.id, input.actorId);
       }
 
       const updated = await tx.fulfillment.updateMany({
@@ -455,6 +477,67 @@ export class FulfillmentRepository {
   }
 
   /**
+   * Consumes every unreversed allocation of a completing fulfillment as
+   * permanent stock outflow. Each decrement is guarded on sufficient
+   * allocated quantity, so corruption fails closed inside the transition
+   * transaction rather than producing negative or drifting stock. The
+   * completion transition is terminal and single-entry, which makes this
+   * exactly-once by construction.
+   */
+  private async consumeFulfilledInventory(
+    tx: Tx,
+    fulfillmentId: string,
+    actorId: string,
+  ): Promise<void> {
+    const fulfillment = await tx.fulfillment.findUniqueOrThrow({
+      where: { id: fulfillmentId },
+      select: {
+        tenantId: true,
+        items: { select: { id: true } },
+      },
+    });
+
+    for (const item of fulfillment.items) {
+      const allocations = await tx.inventoryAllocation.findMany({
+        where: { referenceId: item.id, reversedAt: null, consumedAt: null },
+      });
+      for (const allocation of allocations) {
+        const consumed = await tx.inventoryItem.updateMany({
+          where: {
+            id: allocation.inventoryId,
+            tenantId: fulfillment.tenantId,
+            allocatedQuantity: { gte: allocation.quantity },
+            onHandQuantity: { gte: allocation.quantity },
+          },
+          data: {
+            allocatedQuantity: { decrement: allocation.quantity },
+            onHandQuantity: { decrement: allocation.quantity },
+          },
+        });
+        if (consumed.count !== 1) throw new Error('INVENTORY_CONSUMPTION_FAILED');
+
+        await tx.inventoryAllocation.update({
+          where: { id: allocation.id },
+          data: { consumedAt: new Date() },
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            id: ulid(),
+            tenantId: fulfillment.tenantId,
+            inventoryId: allocation.inventoryId,
+            movementType: 'decrease',
+            quantity: allocation.quantity,
+            reason: 'Fulfillment completed, stock consumed',
+            referenceId: allocation.id,
+            initiatedBy: actorId,
+          },
+        });
+      }
+    }
+  }
+
+  /**
    * Reverses unconsumed fulfillment allocations as a compensating inventory
    * action. If the order obligation is still active, quantity returns to the
    * reservation so a replacement fulfillment can be created; if the order was
@@ -473,7 +556,7 @@ export class FulfillmentRepository {
 
     for (const item of fulfillment.items) {
       const allocations = await tx.inventoryAllocation.findMany({
-        where: { referenceId: item.id, reversedAt: null },
+        where: { referenceId: item.id, reversedAt: null, consumedAt: null },
       });
       for (const allocation of allocations) {
         const inventoryReversal = await tx.inventoryItem.updateMany({
@@ -535,6 +618,7 @@ export class FulfillmentRepository {
       where: {
         referenceId: { in: orderFulfillmentItems.map((item) => item.id) },
         reversedAt: null,
+        consumedAt: null,
       },
       select: { quantity: true },
     });

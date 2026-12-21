@@ -45,7 +45,7 @@ Each phase states:
 
 Copy one block at a time. Values printed by commands are evidence; record them
 in the deployment log. For this release candidate the provisioning evidence is
-**56 Prisma migrations** and **53 ordered RLS files**. If a future release
+**60 Prisma migrations** and **55 ordered RLS files**. If a future release
 changes those numbers, use the evidence from that release workflow instead.
 
 ## Release inputs
@@ -254,10 +254,16 @@ MAIL_FROM=no-reply@diga.lan
 MEDIA_STORAGE_PROVIDER=filesystem
 MEDIA_UPLOAD_SECRET=$(openssl rand -hex 32)
 API_PUBLIC_URL=https://api.diga.lan
+CHECKOUT_PRICE_TAX_TREATMENT=inclusive
+CHECKOUT_VAT_RATE=0.15
+CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00
+CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00
 PAYMENT_PROVIDER_DRIVER=disabled
 EOF
 chmod 600 api.env
 ```
+
+Checkout financial values in this example reproduce only the staging acceptance fixture. They are not final production tax or shipping policy and must be reviewed deliberately before production-use decisions.
 
 Payment modes: `PAYMENT_PROVIDER_DRIVER` accepts three explicit values.
 

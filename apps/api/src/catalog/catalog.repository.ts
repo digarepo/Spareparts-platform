@@ -1365,14 +1365,10 @@ export class CatalogRepository {
         : undefined,
     };
 
-    // Use the whitelisted findMany read primitive in both public and tenant
-    // contexts. Prisma aggregate/count operations bypass per-operation RLS
-    // context installation in the current extension, which would fail closed
-    // to zero rows and weaken pagination truthfulness.
-    const rows = await this.readScoped(ctx.tenantId, (db) =>
-      (db as any).product.findMany({ where, select: { id: true } }),
-    );
-    return (rows as unknown[]).length;
+    // count carries actor context exactly like findMany since the RLS
+    // aggregation-context fix, so the database can answer directly instead
+    // of shipping every matching id into memory for a length check.
+    return await this.readScoped(ctx.tenantId, (db) => (db as any).product.count({ where }));
   }
   /**
    * Maps database entities to product response format.

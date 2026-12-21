@@ -20,7 +20,7 @@ function database() {
     $executeRaw: vi.fn().mockResolvedValue(1),
     productStatus: { createMany: vi.fn().mockResolvedValue({ count: 3 }) },
     cartStatus: { createMany: vi.fn().mockResolvedValue({ count: 5 }) },
-    orderStatus: { createMany: vi.fn().mockResolvedValue({ count: 6 }) },
+    orderStatus: { createMany: vi.fn().mockResolvedValue({ count: 9 }) },
   };
   const client = {
     $transaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
@@ -130,7 +130,7 @@ describe('development seed boundaries', () => {
       databaseUser: 'migration-role',
       operator: 'local-operator',
       mode: 'reference',
-      created: { productStatuses: 3, cartStatuses: 5, orderStatuses: 6 },
+      created: { productStatuses: 3, cartStatuses: 5, orderStatuses: 9 },
     });
     for (const delegate of [tx.productStatus, tx.cartStatus, tx.orderStatus]) {
       expect(delegate.createMany).toHaveBeenCalledWith(

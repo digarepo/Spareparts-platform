@@ -1,7 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { PoliciesAdminService } from '../modules/policies-admin/policies-admin.service';
+import {
+  getOperationalPolicyCatalog,
+  PoliciesAdminService,
+} from '../modules/policies-admin/policies-admin.service';
 import type { AuthService } from '../auth/auth.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AuthContext } from '../prisma/auth-context.extension';
@@ -103,7 +106,7 @@ describe('policy deployment persistence', () => {
         expect((await recordPolicyDeployment(client, metadata)).created).toBe(true);
         expect((await recordPolicyDeployment(client, metadata)).created).toBe(false);
         const rows = await tx.policyDeploymentSnapshot.findMany({ where: { deploymentRef } });
-        expect(rows).toHaveLength(4);
+        expect(rows).toHaveLength(getOperationalPolicyCatalog().policies.length);
         expect(new Set(rows.map((row) => row.recordedAt.toISOString())).size).toBe(1);
         await tx.$executeRawUnsafe('SET LOCAL ROLE spareparts_app');
         await tx.$executeRaw`SELECT set_config('app.actor_kind', 'tenant', true)`;
@@ -113,7 +116,7 @@ describe('policy deployment persistence', () => {
         await tx.$executeRaw`SELECT set_config('app.actor_kind', 'platform', true)`;
         expect(
           await tx.policyDeploymentSnapshot.findMany({ where: { deploymentRef } }),
-        ).toHaveLength(4);
+        ).toHaveLength(getOperationalPolicyCatalog().policies.length);
         const [permissions] = await tx.$queryRaw<
           Array<{ insert: boolean; update: boolean; delete: boolean }>
         >`

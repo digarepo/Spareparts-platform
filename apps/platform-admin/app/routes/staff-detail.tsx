@@ -32,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@spareparts/ui/components/ui/select';
+import { Input } from '@spareparts/ui/components/ui/input';
 import { Skeleton } from '@spareparts/ui/components/ui/skeleton';
 import { Textarea } from '@spareparts/ui/components/ui/textarea';
 
@@ -215,6 +216,8 @@ export default function StaffDetailRoute() {
   const resetPasswordMutation = useAdminStaffPasswordResetMutation(staffId);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetReason, setResetReason] = useState('');
+  const [resetStepUp, setResetStepUp] = useState('');
+  const [resetStepUpMfa, setResetStepUpMfa] = useState('');
   const [resetOutcome, setResetOutcome] = useState<GovernanceActionOutcome | null>(null);
   const [resetPasswordResult, setResetPasswordResult] = useState<{
     temporaryPassword: string;
@@ -223,6 +226,8 @@ export default function StaffDetailRoute() {
   const mfaResetMutation = useAdminStaffMfaResetMutation(staffId);
   const [mfaResetOpen, setMfaResetOpen] = useState(false);
   const [mfaResetReason, setMfaResetReason] = useState('');
+  const [mfaResetStepUp, setMfaResetStepUp] = useState('');
+  const [mfaResetStepUpMfa, setMfaResetStepUpMfa] = useState('');
   const [mfaResetOutcome, setMfaResetOutcome] = useState<GovernanceActionOutcome | null>(null);
   const detail = query.data;
   const canActOnStaff =
@@ -236,8 +241,12 @@ export default function StaffDetailRoute() {
   const nextStatus = statusAction === 'suspend' ? 'suspended' : 'active';
   const statusReasonValid = statusReason.trim().length >= 8;
   const revokeReasonValid = revokeReason.trim().length >= 8;
-  const resetReasonValid = resetReason.trim().length >= 8;
-  const mfaResetReasonValid = mfaResetReason.trim().length >= 8;
+  const resetReasonValid =
+    resetReason.trim().length >= 8 && resetStepUp.length > 0 && /^\d{6}$/.test(resetStepUpMfa);
+  const mfaResetReasonValid =
+    mfaResetReason.trim().length >= 8 &&
+    mfaResetStepUp.length > 0 &&
+    /^\d{6}$/.test(mfaResetStepUpMfa);
   const reasonValid = reason.trim().length >= 8;
   const degradation = evaluateAdminDataDegradation(
     query.isError ? query.error : undefined,
@@ -342,6 +351,8 @@ export default function StaffDetailRoute() {
   function openResetAction() {
     setResetOpen(true);
     setResetReason('');
+    setResetStepUp('');
+    setResetStepUpMfa('');
     setResetOutcome(null);
     setResetPasswordResult(null);
     resetPasswordMutation.reset();
@@ -351,6 +362,8 @@ export default function StaffDetailRoute() {
     if (open) return;
     setResetOpen(false);
     setResetReason('');
+    setResetStepUp('');
+    setResetStepUpMfa('');
     setResetOutcome(null);
     setResetPasswordResult(null);
     resetPasswordMutation.reset();
@@ -360,7 +373,7 @@ export default function StaffDetailRoute() {
     if (!detail || !resetReasonValid) return;
     setResetOutcome(null);
     resetPasswordMutation.mutate(
-      { reason: resetReason.trim() },
+      { reason: resetReason.trim(), stepUpPassword: resetStepUp, stepUpMfaCode: resetStepUpMfa },
       {
         onSuccess: (result) => {
           setResetPasswordResult({
@@ -389,6 +402,8 @@ export default function StaffDetailRoute() {
   function openMfaResetAction() {
     setMfaResetOpen(true);
     setMfaResetReason('');
+    setMfaResetStepUp('');
+    setMfaResetStepUpMfa('');
     setMfaResetOutcome(null);
     mfaResetMutation.reset();
   }
@@ -397,6 +412,8 @@ export default function StaffDetailRoute() {
     if (open) return;
     setMfaResetOpen(false);
     setMfaResetReason('');
+    setMfaResetStepUp('');
+    setMfaResetStepUpMfa('');
     setMfaResetOutcome(null);
     mfaResetMutation.reset();
   }
@@ -405,7 +422,12 @@ export default function StaffDetailRoute() {
     if (!detail || !mfaResetReasonValid) return;
     setMfaResetOutcome(null);
     mfaResetMutation.mutate(
-      { confirmEmail: detail.staff.email, reason: mfaResetReason.trim() },
+      {
+        confirmEmail: detail.staff.email,
+        reason: mfaResetReason.trim(),
+        stepUpPassword: mfaResetStepUp,
+        stepUpMfaCode: mfaResetStepUpMfa,
+      },
       {
         onSuccess: (result) =>
           setMfaResetOutcome({
@@ -1084,7 +1106,7 @@ export default function StaffDetailRoute() {
         <GovernanceActionDialog
           actionLabel="Reset password"
           confirmDisabled={!resetReasonValid}
-          description="Issue a temporary password and sign this staff member out everywhere. They must set a new password at next sign-in. Enter their email and a reason to confirm."
+          description="Issue a temporary password and sign this staff member out everywhere. They must set a new password at next sign-in. Enter their email, your own current password, and a reason to confirm."
           destructive
           isSubmitting={resetPasswordMutation.isPending}
           onConfirm={confirmResetAction}
@@ -1144,6 +1166,47 @@ export default function StaffDetailRoute() {
               </FieldDescription>
             </Field>
           ) : null}
+          {resetOutcome?.status !== 'success' && !resetPasswordResult ? (
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-reset-step-up">
+                Your current password
+              </FieldLabel>
+              <Input
+                aria-describedby="staff-reset-step-up-help"
+                autoComplete="current-password"
+                disabled={resetPasswordMutation.isPending}
+                id="staff-reset-step-up"
+                type="password"
+                value={resetStepUp}
+                onChange={(event) => setResetStepUp(event.target.value)}
+              />
+              <FieldDescription id="staff-reset-step-up-help">
+                Step-up authentication is required for credential recovery actions. It is verified
+                and never stored.
+              </FieldDescription>
+            </Field>
+          ) : null}
+          {resetOutcome?.status !== 'success' && !resetPasswordResult ? (
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-reset-step-up-mfa">
+                Your authenticator code
+              </FieldLabel>
+              <Input
+                aria-describedby="staff-reset-step-up-mfa-help"
+                autoComplete="one-time-code"
+                disabled={resetPasswordMutation.isPending}
+                id="staff-reset-step-up-mfa"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6-digit code"
+                value={resetStepUpMfa}
+                onChange={(event) => setResetStepUpMfa(event.target.value.replace(/\D/g, ''))}
+              />
+              <FieldDescription id="staff-reset-step-up-mfa-help">
+                A fresh code from your authenticator is required. It is verified and never stored.
+              </FieldDescription>
+            </Field>
+          ) : null}
         </GovernanceActionDialog>
       ) : null}
 
@@ -1151,7 +1214,7 @@ export default function StaffDetailRoute() {
         <GovernanceActionDialog
           actionLabel="Reset MFA"
           confirmDisabled={!mfaResetReasonValid}
-          description="Disable this staff member's multi-factor authentication and sign them out everywhere. They re-enroll after signing in with their password. Enter their email and a reason to confirm."
+          description="Disable this staff member's multi-factor authentication and sign them out everywhere. They re-enroll after signing in with their password. Enter their email, your own current password, and a reason to confirm."
           destructive
           isSubmitting={mfaResetMutation.isPending}
           onConfirm={confirmMfaResetAction}
@@ -1196,6 +1259,47 @@ export default function StaffDetailRoute() {
               />
               <FieldDescription id="staff-mfa-reset-reason-help">
                 At least 8 characters. Saved in the audit log.
+              </FieldDescription>
+            </Field>
+          ) : null}
+          {mfaResetOutcome?.status !== 'success' ? (
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-mfa-reset-step-up">
+                Your current password
+              </FieldLabel>
+              <Input
+                aria-describedby="staff-mfa-reset-step-up-help"
+                autoComplete="current-password"
+                disabled={mfaResetMutation.isPending}
+                id="staff-mfa-reset-step-up"
+                type="password"
+                value={mfaResetStepUp}
+                onChange={(event) => setMfaResetStepUp(event.target.value)}
+              />
+              <FieldDescription id="staff-mfa-reset-step-up-help">
+                Step-up authentication is required for credential recovery actions. It is verified
+                and never stored.
+              </FieldDescription>
+            </Field>
+          ) : null}
+          {mfaResetOutcome?.status !== 'success' ? (
+            <Field className="grid gap-2">
+              <FieldLabel className="text-xs font-medium" htmlFor="staff-mfa-reset-step-up-mfa">
+                Your authenticator code
+              </FieldLabel>
+              <Input
+                aria-describedby="staff-mfa-reset-step-up-mfa-help"
+                autoComplete="one-time-code"
+                disabled={mfaResetMutation.isPending}
+                id="staff-mfa-reset-step-up-mfa"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6-digit code"
+                value={mfaResetStepUpMfa}
+                onChange={(event) => setMfaResetStepUpMfa(event.target.value.replace(/\D/g, ''))}
+              />
+              <FieldDescription id="staff-mfa-reset-step-up-mfa-help">
+                A fresh code from your authenticator is required. It is verified and never stored.
               </FieldDescription>
             </Field>
           ) : null}
