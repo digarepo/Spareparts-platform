@@ -14,7 +14,10 @@ export const TenantOrderSummarySchema = z.object({
   status: z.string().min(1),
   createdAt: isoDateTime,
   totalAmount: decimalAmount,
+  /** Total ordered units across all lines. This is not the number of lines. */
   totalItems: z.number().int().nonnegative(),
+  /** Number of distinct authoritative order lines. */
+  lineCount: z.number().int().nonnegative(),
   paymentStatus: z.string().min(1),
   fulfillmentStatus: z.string().min(1),
 });

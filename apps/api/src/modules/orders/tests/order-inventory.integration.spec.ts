@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
+import { OrderService } from '../services/order.service';
 import { cartQuoteFingerprint } from '../services/order-totals';
 
 const TEST_DB_PATH = new URL(
@@ -165,6 +166,116 @@ describe('Order inventory integration', () => {
       where: { referenceId: item?.id, movementType: 'reservation' },
     });
     expect(movement.quantity).toBe(2);
+  });
+
+  it('stores total_items as total ordered units rather than order line count', async () => {
+    const tenantId = ulid();
+    const customerId = ulid();
+    const cartId = ulid();
+    const firstVariantId = ulid();
+    const secondVariantId = ulid();
+    await prisma.tenant.create({ data: { id: tenantId, name: 'Inventory Tenant' } });
+    for (const variantId of [firstVariantId, secondVariantId]) {
+      await prisma.inventoryItem.create({
+        data: {
+          id: ulid(),
+          tenantId,
+          catalogVariantId: variantId,
+          onHandQuantity: 10,
+          reservedQuantity: 0,
+          allocatedQuantity: 0,
+          isActive: true,
+          isSellable: true,
+        },
+      });
+    }
+    await prisma.cart.create({
+      data: {
+        id: cartId,
+        customerId,
+        tenantId,
+        status: 'active',
+        currency: 'ETB',
+        subtotalAmount: '500.00',
+        totalItems: 5,
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    for (const [variantId, quantity] of [
+      [firstVariantId, 2],
+      [secondVariantId, 3],
+    ] as const) {
+      await prisma.cartItem.create({
+        data: {
+          id: ulid(),
+          cartId,
+          customerId,
+          tenantId,
+          catalogVariantId: variantId,
+          quantity,
+          observedUnitPrice: '100.00',
+          lineTotal: (100 * quantity).toFixed(2),
+          productName: 'Brake pads',
+          variantName: 'Standard',
+          priceCapturedAt: new Date(),
+        },
+      });
+    }
+
+    const order = await repository.createOrderFromCart(
+      await checkoutData(cartId, customerId, tenantId),
+    );
+
+    expect(order.items).toHaveLength(2);
+    expect(order.totalItems).toBe(5);
+    const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(persisted.totalItems).toBe(5);
+  });
+
+  it('preserves authoritative item truth in mutation response projections', async () => {
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+    const service = new OrderService(
+      repository,
+      {} as ConstructorParameters<typeof OrderService>[1],
+      {} as ConstructorParameters<typeof OrderService>[2],
+      {} as ConstructorParameters<typeof OrderService>[3],
+    );
+
+    const confirmed = await service.updateOrderStatus(
+      order.id,
+      'confirmed',
+      fixture.tenantId,
+      fixture.customerId,
+      'integration-test',
+    );
+    expect(confirmed.items).toHaveLength(1);
+    expect(confirmed.totalItems).toBe(2);
+    expect(confirmed.lineCount).toBe(1);
+
+    const shipped = await service.updateShippingInfo(
+      order.id,
+      { provider: 'Integration Carrier', trackingNumber: 'TRACK-1' },
+      fixture.tenantId,
+      fixture.customerId,
+    );
+    expect(shipped.items).toHaveLength(1);
+    expect(shipped.totalItems).toBe(2);
+    expect(shipped.lineCount).toBe(1);
+
+    const cancelled = await service.cancelOrder(
+      order.id,
+      fixture.tenantId,
+      fixture.customerId,
+      'customer requested cancellation',
+      'integration-test',
+    );
+    expect(cancelled.items).toHaveLength(1);
+    expect(cancelled.items[0]?.quantity).toBe(2);
+    expect(cancelled.totalItems).toBe(2);
+    expect(cancelled.lineCount).toBe(1);
   });
 
   it('rolls back the complete conversion when sellable stock is insufficient', async () => {

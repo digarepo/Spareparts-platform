@@ -47,6 +47,8 @@ function orderFixture(overrides: Record<string, unknown> = {}) {
     customerId: 'guest:guest-1',
     statusId: 'confirmed',
     statusLabel: 'confirmed',
+    totalItems: 2,
+    lineCount: 1,
     items: [
       {
         id: 'oi-1',
@@ -226,7 +228,7 @@ describe('order tracking surfaces', () => {
       'x-cart-session': 'gst_test-token',
     });
     expect(container.textContent).toContain(orderId);
-    expect(container.textContent).toContain('1 item');
+    expect(container.textContent).toContain('2 items');
     expect(container.textContent).toContain('guest orders tied to this browser');
   });
 

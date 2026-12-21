@@ -466,7 +466,10 @@ export class OrderRepository {
    * @throws {NotFoundException} When order not found
    * @throws {ConflictException} When status transition is invalid
    */
-  async updateOrderStatus(data: UpdateOrderStatusData, tx?: PrismaClient): Promise<Order> {
+  async updateOrderStatus(
+    data: UpdateOrderStatusData,
+    tx?: PrismaClient,
+  ): Promise<Order & { items: OrderItem[] }> {
     const client = tx || this.prisma;
     this.logger.log(`Updating order status: ${data.orderId} to ${data.newStatus}`);
 
@@ -501,6 +504,7 @@ export class OrderRepository {
           },
         },
       },
+      include: { items: true },
     });
 
     // Create status history entry
@@ -519,7 +523,7 @@ export class OrderRepository {
 
     this.logger.log(`Successfully updated order status: ${data.orderId} to ${data.newStatus}`);
 
-    return Object.assign(updatedOrder, { items: [] });
+    return updatedOrder;
   }
 
   /**
@@ -891,7 +895,10 @@ export class OrderRepository {
    * @returns Promise<Order> Updated order with shipping info
    * @throws {NotFoundException} When order not found
    */
-  async updateShippingInfo(data: UpdateShippingData, tx?: PrismaClient): Promise<Order> {
+  async updateShippingInfo(
+    data: UpdateShippingData,
+    tx?: PrismaClient,
+  ): Promise<Order & { items: OrderItem[] }> {
     const client = tx || this.prisma;
     this.logger.log(`Updating shipping info for order: ${data.orderId}`);
 
@@ -925,11 +932,12 @@ export class OrderRepository {
         },
         updatedAt: new Date(),
       },
+      include: { items: true },
     });
 
     this.logger.log(`Successfully updated shipping info for order: ${data.orderId}`);
 
-    return Object.assign(updatedOrder, { items: [] });
+    return updatedOrder;
   }
 
   /**

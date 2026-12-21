@@ -191,6 +191,8 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
           customerId: order.customerId,
           statusId: order.status,
           statusLabel: order.status,
+          totalItems: orderItems.reduce((sum, item) => sum + item.quantity, 0),
+          lineCount: orderItems.length,
           items: orderItems.map((item) => ({
             id: item.id,
             orderId: item.orderId,
