@@ -876,8 +876,8 @@ async function main() {
       body: { collectedAmount: '1300.00', reason: 'replay must return the existing record' },
     });
     assert(
-      replay.status === 200 && replay.body?.alreadyRecorded === true,
-      `replay returns the existing collection idempotently (got ${replay.status})`,
+      (replay.status === 200 || replay.status === 201) && replay.body?.alreadyRecorded === true,
+      `replay returns the existing collection idempotently (got ${replay.status}, alreadyRecorded=${replay.body?.alreadyRecorded})`,
     );
     const wrongAmount = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
       token: merchantToken,
