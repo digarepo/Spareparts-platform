@@ -158,8 +158,7 @@ export class CatalogReferenceService {
     }
 
     if (request.label && request.label !== existing.label) {
-      const parentId =
-        request.parentId !== undefined ? request.parentId : existing.parentId;
+      const parentId = request.parentId !== undefined ? request.parentId : existing.parentId;
       const conflict = await this.catalogRepository.findSharedTaxonomyByLabelAndParent(
         request.label,
         parentId,
@@ -182,11 +181,7 @@ export class CatalogReferenceService {
     if (request.sortOrder !== undefined) updatePayload.sortOrder = request.sortOrder;
     if (request.metadata !== undefined) updatePayload.metadata = request.metadata;
 
-    const updated = await this.catalogRepository.updateTaxonomy(
-      taxonomyId,
-      updatePayload,
-      ctx,
-    );
+    const updated = await this.catalogRepository.updateTaxonomy(taxonomyId, updatePayload, ctx);
 
     const audit = await this.catalogRepository.recordPlatformAudit({
       actorAccountId: ctx.actor.kind === 'platform' ? ctx.actor.userId : 'unknown',

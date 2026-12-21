@@ -11,10 +11,7 @@
 
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  VehicleCreateRequestSchema,
-  type Vehicle,
-} from '@spareparts/contracts/fitment';
+import { VehicleCreateRequestSchema, type Vehicle } from '@spareparts/contracts/fitment';
 import {
   Field,
   FieldDescription,
@@ -53,13 +50,12 @@ export function VehicleActionDialog({
 
   const mutation = useMutation({
     mutationFn: async (input: unknown) =>
-      action.kind === 'create'
-        ? createVehicle(input)
-        : refineVehicle(action.vehicle.id, input),
+      action.kind === 'create' ? createVehicle(input) : refineVehicle(action.vehicle.id, input),
     onSuccess: (result) => {
       setOutcome({
         status: 'success',
-        title: action.kind === 'create' ? 'Vehicle definition created' : 'Vehicle definition refined',
+        title:
+          action.kind === 'create' ? 'Vehicle definition created' : 'Vehicle definition refined',
         description:
           'The shared reference is updated. Merchants declaring fitment see the refined definition immediately.',
         auditReference: result.auditReference,
@@ -95,7 +91,9 @@ export function VehicleActionDialog({
             reason,
             ...(make !== existing?.make ? { make } : {}),
             ...(model !== existing?.model ? { model } : {}),
-            ...(generation.trim() !== existing?.generation ? { generation: generation.trim() } : {}),
+            ...(generation.trim() !== existing?.generation
+              ? { generation: generation.trim() }
+              : {}),
             ...(marketVariant.trim() !== existing?.marketVariant
               ? { marketVariant: marketVariant.trim() }
               : {}),
@@ -120,7 +118,11 @@ export function VehicleActionDialog({
       if (!reason.trim()) next.reason = 'A governance reason is required';
       if (make.trim().length === 0) next.make = 'Make is required';
       if (model.trim().length === 0) next.model = 'Model is required';
-      if (!Number.isInteger(Number(yearStart)) || Number(yearStart) < 1900 || Number(yearStart) > 2100) {
+      if (
+        !Number.isInteger(Number(yearStart)) ||
+        Number(yearStart) < 1900 ||
+        Number(yearStart) > 2100
+      ) {
         next.yearStart = 'Enter a year between 1900 and 2100';
       }
       if (!Number.isInteger(Number(yearEnd)) || Number(yearEnd) < 1900 || Number(yearEnd) > 2100) {
@@ -167,7 +169,10 @@ export function VehicleActionDialog({
         inputMode={options.inputMode}
         aria-invalid={Boolean(errors[name])}
         aria-describedby={
-          [options.help ? `${id}-${name}-help` : undefined, errors[name] ? `${id}-${name}-error` : undefined]
+          [
+            options.help ? `${id}-${name}-help` : undefined,
+            errors[name] ? `${id}-${name}-error` : undefined,
+          ]
             .filter(Boolean)
             .join(' ') || undefined
         }

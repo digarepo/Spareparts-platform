@@ -51,7 +51,9 @@ export function TaxonomyActionDialog({
   const editing = action.kind === 'edit' ? action.node : undefined;
   const [label, setLabel] = useState(editing?.label ?? '');
   const [sortOrder, setSortOrder] = useState(
-    editing?.sortOrder !== null && editing?.sortOrder !== undefined ? String(editing.sortOrder) : '',
+    editing?.sortOrder !== null && editing?.sortOrder !== undefined
+      ? String(editing.sortOrder)
+      : '',
   );
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -172,9 +174,19 @@ export function TaxonomyActionDialog({
             : 'Deactivation is soft: the category stops accepting new classifications but historical meaning is preserved. Categories with active children cannot be deactivated.'
       }
       actionLabel={
-        action.kind === 'create' ? 'Create category' : action.kind === 'edit' ? 'Save changes' : 'Deactivate'
+        action.kind === 'create'
+          ? 'Create category'
+          : action.kind === 'edit'
+            ? 'Save changes'
+            : 'Deactivate'
       }
-      pendingLabel={action.kind === 'create' ? 'Creating…' : action.kind === 'edit' ? 'Saving…' : 'Deactivating…'}
+      pendingLabel={
+        action.kind === 'create'
+          ? 'Creating…'
+          : action.kind === 'edit'
+            ? 'Saving…'
+            : 'Deactivating…'
+      }
       destructive={isDeactivating}
       requiredPermission="act:catalog-reference"
       scopeItems={[

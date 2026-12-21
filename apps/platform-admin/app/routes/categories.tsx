@@ -38,7 +38,11 @@ import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 import { adminQueryKeys } from '../lib/query/keys';
 import { apiClient } from '../lib/api';
 import { AdminTaxonomyListResponseSchema } from '@spareparts/contracts/catalog';
-import { buildTaxonomyTree, useSharedTaxonomiesQuery, type TaxonomyTreeNode } from '../lib/catalog-reference';
+import {
+  buildTaxonomyTree,
+  useSharedTaxonomiesQuery,
+  type TaxonomyTreeNode,
+} from '../lib/catalog-reference';
 import {
   TaxonomyActionDialog,
   type TaxonomyAction,
@@ -106,7 +110,10 @@ export default function CategoriesRoute() {
               {query.isFetching ? 'Refreshing…' : 'Refresh'}
             </AdminButton>
             {mayAct ? (
-              <AdminButton type="button" onClick={() => setAction({ kind: 'create', parent: null })}>
+              <AdminButton
+                type="button"
+                onClick={() => setAction({ kind: 'create', parent: null })}
+              >
                 <Plus aria-hidden="true" />
                 New root category
               </AdminButton>
@@ -222,7 +229,9 @@ function TaxonomyTreeRow({
           style={{ paddingInlineStart: `${depth * 1.5}rem` }}
         >
           <FolderTree aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <span className={`min-w-0 truncate text-sm ${deactivated ? 'text-muted-foreground line-through' : 'font-medium'}`}>
+          <span
+            className={`min-w-0 truncate text-sm ${deactivated ? 'text-muted-foreground line-through' : 'font-medium'}`}
+          >
             {node.label}
           </span>
           {deactivated ? <Badge variant="secondary">Deactivated</Badge> : null}

@@ -45,7 +45,10 @@ import { can } from '../lib/auth/permissions';
 import { getAdminRouteMeta } from '../lib/navigation';
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 import { useVehiclesQuery, vehiclesQueryOptions } from '../lib/fitment';
-import { VehicleActionDialog, type VehicleAction } from '../components/fitment/vehicle-action-dialog';
+import {
+  VehicleActionDialog,
+  type VehicleAction,
+} from '../components/fitment/vehicle-action-dialog';
 
 export function meta(_: Route.MetaArgs) {
   return getAdminRouteMeta('fitment');
