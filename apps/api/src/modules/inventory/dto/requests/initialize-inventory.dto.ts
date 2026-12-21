@@ -29,9 +29,9 @@ class InitializeInventoryMetadataDto {
   @Length(1, 1000)
   notes?: string;
 
-  @ApiProperty({ enum: ['restock', 'correction', 'damage', 'shrinkage', 'return'] })
-  @IsIn(['restock', 'correction', 'damage', 'shrinkage', 'return'])
-  reasonCode!: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
+  @ApiProperty({ enum: ['opening', 'restock', 'correction', 'damage', 'shrinkage', 'return'] })
+  @IsIn(['opening', 'restock', 'correction', 'damage', 'shrinkage', 'return'])
+  reasonCode!: 'opening' | 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
 }
 
 /** DTO for explicit inventory initialization. */

@@ -88,14 +88,16 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     : [];
   const images = selected?.images ?? [];
   const activeImage = images[selectedImageIndex] ?? images[0];
-  const stockLimit =
-    selected?.quantity !== undefined && selected.quantity > 0
-      ? Math.min(selected.quantity, 99)
-      : 99;
+  const availability = selected?.availability;
+  const sellableQuantity =
+    availability?.tracked && availability.sellable ? (availability.quantity ?? 0) : 0;
+  const stockLimit = sellableQuantity > 0 ? Math.min(sellableQuantity, 99) : 99;
   const purchasable =
     Boolean(sellerTenantId) &&
     selected?.price !== undefined &&
-    (selected.quantity === undefined || selected.quantity > 0);
+    availability?.tracked === true &&
+    availability.sellable &&
+    sellableQuantity > 0;
 
   const changeQuantity = (next: number) => {
     setQuantity(Math.max(1, Math.min(stockLimit, next)));
@@ -242,11 +244,17 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               ) : (
                 <span className="text-sm text-muted-foreground">Price unavailable</span>
               )}
-              {selected?.quantity !== undefined && selected.quantity <= 5 && (
+              {availability?.tracked && availability.sellable && sellableQuantity <= 5 ? (
                 <span className="text-sm text-warning">
-                  {selected.quantity === 0 ? 'Out of stock' : `Only ${selected.quantity} left`}
+                  {sellableQuantity === 0 ? 'Out of stock' : `Only ${sellableQuantity} left`}
                 </span>
-              )}
+              ) : null}
+              {availability !== undefined && !availability.tracked ? (
+                <span className="text-sm text-muted-foreground">Currently unavailable</span>
+              ) : null}
+              {availability?.tracked && !availability.sellable ? (
+                <span className="text-sm text-muted-foreground">Currently unavailable</span>
+              ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
               Final price and availability are confirmed again before checkout.

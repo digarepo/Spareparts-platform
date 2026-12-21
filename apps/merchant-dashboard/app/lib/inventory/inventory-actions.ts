@@ -26,7 +26,7 @@ export type MerchantInventoryAdjustmentInput = {
   adjustmentType: 'increase' | 'decrease';
   quantity: number;
   reason: string;
-  reasonCode: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
+  reasonCode: 'opening' | 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
   notes?: string;
 };
 
@@ -75,7 +75,7 @@ export type MerchantInventoryInitializationInput = {
   isSellable: boolean;
   lowStockThreshold?: number;
   reason: string;
-  reasonCode: 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
+  reasonCode: 'opening' | 'restock' | 'correction' | 'damage' | 'shrinkage' | 'return';
   notes?: string;
 };
 

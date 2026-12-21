@@ -72,9 +72,11 @@ export class CatalogController {
     product: ProductResponse,
     ctx: RequestContext,
   ): CatalogProductMutationResponse {
-    const { auditReference, ...productPayload } = product as ProductResponse & {
-      auditReference?: string;
-    };
+    const { auditReference, inventoryInitialization, ...productPayload } =
+      product as ProductResponse & {
+        auditReference?: string;
+        inventoryInitialization?: CatalogProductMutationResponse['inventoryInitialization'];
+      };
     if (!auditReference) {
       throw new InternalServerErrorException('Catalog mutation audit reference is unavailable');
     }
@@ -82,6 +84,7 @@ export class CatalogController {
       product: productPayload as CatalogProductDetail,
       auditReference,
       correlationReference: ctx.correlationId,
+      ...(inventoryInitialization ? { inventoryInitialization } : {}),
     };
   }
 

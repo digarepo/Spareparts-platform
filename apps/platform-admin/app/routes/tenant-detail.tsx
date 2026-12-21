@@ -698,7 +698,9 @@ export default function TenantDetailRoute() {
                   />
                 </dl>
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Uploaded evidence</p>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Licensing evidence
+                  </p>
                   {documentsError ? (
                     <p className="text-xs text-muted-foreground">{documentsError}</p>
                   ) : documents.length ? (
@@ -725,8 +727,16 @@ export default function TenantDetailRoute() {
                             >
                               View evidence
                             </AdminButton>
+                          ) : document.status === 'pending_upload' ? (
+                            <div className="flex max-w-xs flex-col items-end gap-1">
+                              <Badge variant="warning">Incomplete upload</Badge>
+                              <p className="text-right text-xs text-muted-foreground">
+                                Metadata only. The file transfer never completed, so there is no
+                                evidence to review and this record is not verification eligible.
+                              </p>
+                            </div>
                           ) : (
-                            <Badge variant="warning">
+                            <Badge variant="neutral">
                               {formatTenantStatusLabel(document.status)}
                             </Badge>
                           )}

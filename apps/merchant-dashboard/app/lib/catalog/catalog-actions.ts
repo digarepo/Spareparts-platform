@@ -1,9 +1,10 @@
 /**
  * Merchant catalog mutation composition backed by canonical `/catalog` endpoints.
  *
- * @remarks Governed edits end in audit and correlation receipts. The merchant
- * presentation model uses `stock`; the canonical transport contract uses
- * `quantity` for the same interim projection.
+ * @remarks Governed edits end in audit and correlation receipts. Stock is never
+ * a catalog attribute: optional opening stock initializes operational inventory
+ * exactly once through the inventory domain, and later stock changes go through
+ * inventory adjustments only.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -32,6 +33,9 @@ function toMerchantMutationResponse(response: CanonicalMutationResponse) {
     product: toMerchantProductDetail(response.product),
     auditReference: response.auditReference,
     correlationReference: response.correlationReference,
+    ...(response.inventoryInitialization
+      ? { inventoryInitialization: response.inventoryInitialization }
+      : {}),
   };
 }
 
@@ -63,7 +67,7 @@ export function useMerchantProductCreateMutation() {
             name: input.initialVariant.name,
             sku: input.initialVariant.sku,
             price: input.initialVariant.price ?? undefined,
-            quantity: input.initialVariant.stock ?? undefined,
+            openingStock: input.initialVariant.openingStock ?? undefined,
           },
         },
         { schema: CanonicalProductMutationResponseSchema, auth: 'required' },
@@ -105,7 +109,6 @@ export function useMerchantProductUpdateMutation(productId: string) {
         const variantPayload: Record<string, unknown> = { reason: input.reason };
         if (variant.name !== undefined) variantPayload['name'] = variant.name;
         if (variant.price !== undefined) variantPayload['price'] = variant.price;
-        if (variant.stock !== undefined) variantPayload['quantity'] = variant.stock;
         response = await apiClient.patch(
           `/catalog/variants/${encodeURIComponent(variant.id)}`,
           variantPayload,
@@ -132,7 +135,7 @@ export function useMerchantVariantCreateMutation(productId: string) {
       sku: string;
       name: string;
       price: number | null;
-      stock: number | null;
+      openingStock: number | null;
       reason: string;
     }) => {
       const response = await apiClient.post(
@@ -142,7 +145,7 @@ export function useMerchantVariantCreateMutation(productId: string) {
           sku: input.sku,
           name: input.name,
           price: input.price ?? undefined,
-          quantity: input.stock ?? undefined,
+          openingStock: input.openingStock ?? undefined,
           reason: input.reason,
         },
         { schema: CanonicalProductMutationResponseSchema, auth: 'required' },

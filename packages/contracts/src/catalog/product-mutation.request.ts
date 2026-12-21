@@ -43,7 +43,13 @@ export const ProductCreateRequestSchema = z.object({
       name: z.string().trim().min(1).max(255),
       description: z.string().max(1000).optional(),
       price: z.number().nonnegative().nullable().optional(),
-      quantity: z.number().int().nonnegative().nullable().optional(),
+      /**
+       * Optional opening stock initialized exactly once through the inventory
+       * domain when the actor holds the inventory mutation permission. Absent
+       * or null leaves the variant untracked; an explicit zero initializes a
+       * tracked zero-stock row.
+       */
+      openingStock: z.number().int().nonnegative().nullable().optional(),
     })
     .optional(),
 });

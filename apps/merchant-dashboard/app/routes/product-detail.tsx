@@ -145,6 +145,8 @@ export default function ProductDetailRoute() {
   const mutationsSuppressed = degradation.mode !== 'none';
   const canEdit =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
+  const canInitializeInventory =
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
   const reasonValid = reason.trim().length >= 10;
   const taxonomies = taxonomyQuery.data?.taxonomies ?? [];
   const classifications = classificationsQuery.data?.assignments ?? [];
@@ -175,9 +177,6 @@ export default function ProductDetailRoute() {
       const variant = current.variants.find((entry) => entry.id === target.variantId);
       setPriceInput(
         variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '',
-      );
-      setStockInput(
-        variant?.stock !== null && variant?.stock !== undefined ? String(variant.stock) : '',
       );
     }
     if (target.kind === 'variant-create') {
@@ -223,13 +222,11 @@ export default function ProductDetailRoute() {
     }
     if (editTarget.kind === 'variant') {
       const price = priceInput.trim() === '' ? null : Number(priceInput);
-      const stock = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
-      if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return;
       updateMutation.mutate(
         {
           reason: reason.trim(),
-          variants: [{ id: editTarget.variantId, price, stock }],
+          variants: [{ id: editTarget.variantId, price }],
         },
         {
           onSuccess: (result) =>
@@ -246,16 +243,17 @@ export default function ProductDetailRoute() {
     }
     if (editTarget.kind === 'variant-create') {
       const price = priceInput.trim() === '' ? null : Number(priceInput);
-      const stock = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
+      const openingStock =
+        canInitializeInventory && stockInput.trim() !== '' ? Number.parseInt(stockInput, 10) : null;
       if (!skuInput.trim() || !variantNameInput.trim()) return;
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
-      if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return;
+      if (openingStock !== null && (!Number.isInteger(openingStock) || openingStock < 0)) return;
       createVariantMutation.mutate(
         {
           sku: skuInput.trim(),
           name: variantNameInput.trim(),
           price,
-          stock,
+          openingStock,
           reason: reason.trim(),
         },
         {
@@ -653,7 +651,13 @@ export default function ProductDetailRoute() {
                           : 'Not priced'}
                       </span>
                       <span className="text-muted-foreground tabular-nums">
-                        {variant.stock !== null ? `${variant.stock} in stock` : 'Stock not tracked'}
+                        {!variant.availability.tracked
+                          ? 'Stock not tracked'
+                          : !variant.availability.sellable
+                            ? 'Tracked, not sellable'
+                            : variant.availability.quantity === 0
+                              ? 'Out of stock'
+                              : `${variant.availability.quantity} in stock`}
                       </span>
                       {canEdit && !mutationsSuppressed ? (
                         <MerchantButton
@@ -798,21 +802,34 @@ export default function ProductDetailRoute() {
                     value={priceInput}
                   />
                 </Field>
-                <Field className="grid gap-2">
-                  <FieldLabel className="text-xs font-medium" htmlFor="variant-stock-input">
-                    Stock hint
-                  </FieldLabel>
-                  <Input
-                    className="min-h-11 sm:min-h-7"
-                    disabled={catalogMutationPending}
-                    id="variant-stock-input"
-                    inputMode="numeric"
-                    onChange={(event) => setStockInput(event.target.value)}
-                    placeholder="Leave empty if untracked"
-                    value={stockInput}
-                  />
-                </Field>
+                {editTarget.kind === 'variant-create' && canInitializeInventory ? (
+                  <Field className="grid gap-2">
+                    <FieldLabel className="text-xs font-medium" htmlFor="variant-stock-input">
+                      Opening stock
+                    </FieldLabel>
+                    <Input
+                      className="min-h-11 sm:min-h-7"
+                      disabled={catalogMutationPending}
+                      id="variant-stock-input"
+                      inputMode="numeric"
+                      onChange={(event) => setStockInput(event.target.value)}
+                      placeholder="Leave empty if untracked"
+                      value={stockInput}
+                      aria-describedby="variant-opening-stock-help"
+                    />
+                    <FieldDescription id="variant-opening-stock-help">
+                      Initializes operational inventory once with this quantity. Leave empty to keep
+                      the variant untracked. Later changes go through inventory management.
+                    </FieldDescription>
+                  </Field>
+                ) : null}
               </div>
+            ) : null}
+            {editTarget.kind === 'variant-create' && !canInitializeInventory ? (
+              <FieldDescription>
+                Your account cannot initialize inventory, so the variant will be created untracked.
+                An inventory manager can start tracking it from inventory management.
+              </FieldDescription>
             ) : null}
             {editTarget.kind === 'classification-add' ? (
               <Field className="grid gap-2">
