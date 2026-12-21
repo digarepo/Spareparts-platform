@@ -556,6 +556,58 @@ function isSystemModel(model?: string): boolean {
 }
 
 /**
+ * Binds the canonical RLS session variables transaction-locally inside an
+ * already-open transaction. Shared by the per-operation wrapper and by
+ * interactive transactions so both execution paths apply identical context.
+ */
+export async function applyRlsContextVars(
+  tx: PrismaTransactionContext,
+  authContext: PrismaAuthContext,
+): Promise<void> {
+  await internalRlsOpTracker.run(true, async () => {
+    if (isPreAuthContext(authContext)) {
+      // Pre-auth bootstrap maps to the 'anonymous' actor kind defined in
+      // packages/db/rls/000-context.sql. RLS bootstrap policies grant the
+      // minimum IAM access; everything else remains denied.
+      await tx.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+    } else if (isPublicReadContext(authContext)) {
+      // Storefront catalog reads map to the 'public' actor kind
+      // consumed by the public_read_* policies.
+      await tx.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+    } else {
+      // Map the authenticated context onto the canonical RLS session
+      // variables consumed by the policies in packages/db/rls/*.sql.
+      const tenantId = authContext.tenantId ?? '';
+      await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
+      if (authContext.scope === 'customer') {
+        // Cart/order RLS keys on app.current_customer_id. For a
+        // real customer this is the Account id; for a guest
+        // possession context it is the synthetic guest:<id>
+        // resolved from the cart session token.
+        await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
+      } else {
+        await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
+      }
+    }
+  });
+}
+
+/**
+ * Runs a callback marked as executing inside a transaction whose RLS context
+ * is already bound. Operations in scope take the direct execution path on
+ * their invoking client instead of opening per-operation wrapper
+ * transactions, which is what makes interactive transactions atomic.
+ */
+export function runWithBoundRlsTransaction<T>(callback: () => Promise<T>): Promise<T> {
+  const transactionId = `tx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  return transactionStateTracker.run({ hasRlsContext: true, transactionId }, callback);
+}
+
+/**
  * Executes operation with RLS context, recursion prevention, and transaction state tracking.
  *
  * @param client - Prisma client instance
@@ -590,36 +642,7 @@ async function executeQueryWithContext(
     return await transactionStateTracker.run({ hasRlsContext: true, transactionId }, async () => {
       // Use transaction to ensure context is set atomically
       return await client.$transaction(async (tx: PrismaTransactionContext) => {
-        await internalRlsOpTracker.run(true, async () => {
-          if (isPreAuthContext(authContext)) {
-            // Pre-auth bootstrap maps to the 'anonymous' actor kind defined in
-            // packages/db/rls/000-context.sql. RLS bootstrap policies grant the
-            // minimum IAM access; everything else remains denied.
-            await tx.$executeRaw`SELECT set_config('app.actor_kind', 'anonymous', true)`;
-            await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
-          } else if (isPublicReadContext(authContext)) {
-            // Storefront catalog reads map to the 'public' actor kind
-            // consumed by the public_read_* policies.
-            await tx.$executeRaw`SELECT set_config('app.actor_kind', 'public', true)`;
-            await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
-          } else {
-            // Map the authenticated context onto the canonical RLS session
-            // variables consumed by the policies in packages/db/rls/*.sql.
-            const tenantId = authContext.tenantId ?? '';
-            await tx.$executeRaw`SELECT set_config('app.actor_kind', ${authContext.scope}, true)`;
-            await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-            await tx.$executeRaw`SELECT set_config('app.account_id', ${authContext.accountId}, true)`;
-            if (authContext.scope === 'customer') {
-              // Cart/order RLS keys on app.current_customer_id. For a
-              // real customer this is the Account id; for a guest
-              // possession context it is the synthetic guest:<id>
-              // resolved from the cart session token.
-              await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${authContext.accountId}, true)`;
-            } else {
-              await tx.$executeRaw`SELECT set_config('app.current_customer_id', '', true)`;
-            }
-          }
-        });
+        await applyRlsContextVars(tx, authContext);
 
         // Execute the original operation ON the transaction client.
         // Calling the extension `query` continuation here would run

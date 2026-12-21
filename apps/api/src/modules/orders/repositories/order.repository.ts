@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { ulid } from 'ulid';
 import {
@@ -8,10 +14,14 @@ import {
   OrderItem,
   OrderStatusHistory,
   PaymentCoverageProjection,
-  Cart,
-  CartItem as PrismaCartItem,
 } from '@prisma/client';
+import { ORDER_RESERVATION_HOLD_MS } from '../../../policy/operational-policies';
 import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  cartQuoteFingerprint,
+  computeOrderTotals,
+  getCheckoutFinancialPolicy,
+} from '../services/order-totals';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 /**
@@ -28,9 +38,6 @@ import { AuthContextManager } from '../../../prisma/auth-context.extension';
 @Injectable()
 export class OrderRepository {
   private readonly logger = new Logger(OrderRepository.name);
-
-  // Ethiopia VAT rate (15%)
-  private readonly ETHIOPIA_VAT_RATE = 0.15;
 
   /**
    * Accesses the shared auth-context-extended Prisma client.
@@ -116,8 +123,35 @@ export class OrderRepository {
       throw new ConflictException(`Cannot create order from empty cart: ${data.cartId}`);
     }
 
-    // Calculate order totals with VAT logic
-    const orderTotals = this.calculateOrderTotals(cart.items, data.vatIncluded);
+    const financialPolicy = getCheckoutFinancialPolicy();
+    const quoteLines = cart.items.map((item) => ({
+      id: item.id,
+      variantId: item.catalogVariantId,
+      quantity: item.quantity,
+      unitPrice: item.observedUnitPrice,
+    }));
+
+    if (!data.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+    const actualFingerprint = cartQuoteFingerprint(
+      {
+        cartId: cart.id,
+        tenantId: cart.tenantId,
+        items: quoteLines,
+      },
+      financialPolicy,
+    );
+    if (actualFingerprint !== data.quoteFingerprint) {
+      throw new ConflictException(
+        'Checkout amounts changed. Review the updated quote and confirm it again.',
+      );
+    }
+
+    // Calculate order totals through the same authority used for customer review.
+    const orderTotals = computeOrderTotals(quoteLines, financialPolicy);
 
     // Create order with transaction safety
     const order = await client.order.create({
@@ -131,13 +165,16 @@ export class OrderRepository {
         taxAmount: orderTotals.taxAmount,
         shippingAmount: orderTotals.shippingAmount,
         totalAmount: orderTotals.totalAmount,
+        totalItems: orderTotals.totalItems,
         shippingAddress: data.shippingAddress as Prisma.InputJsonValue,
         billingAddress: data.billingAddress as Prisma.InputJsonValue,
         metadata: {
           ...(data.metadata || {}),
           sourceCartId: data.cartId,
-          vatIncluded: data.vatIncluded,
-          originalVatRate: this.ETHIOPIA_VAT_RATE,
+          vatIncluded: orderTotals.vatIncluded,
+          priceTaxTreatment: financialPolicy.priceTaxTreatment,
+          originalVatRate: financialPolicy.vatRate,
+          checkoutQuoteFingerprint: data.quoteFingerprint,
           conversionTimestamp: new Date().toISOString(),
         },
       },
@@ -185,6 +222,11 @@ export class OrderRepository {
           purpose: 'order',
           status: 'active',
           referenceId: orderItemId,
+          // Unconfirmed orders may hold stock only for the operational hold
+          // window; the expiry sweep cancels abandoned pending orders and
+          // releases this backing. Conversion at fulfillment creation or
+          // order confirmation takes the reservation out of the expiry path.
+          expiresAt: new Date(Date.now() + ORDER_RESERVATION_HOLD_MS),
         },
       });
 
@@ -219,7 +261,7 @@ export class OrderRepository {
             pricingMetadata: {
               originalCartItemId: cartItem.id,
               priceVerified: true,
-              vatIncluded: data.vatIncluded,
+              vatIncluded: orderTotals.vatIncluded,
               priceCapturedAt: cartItem.priceCapturedAt,
               lineTotal: cartItem.lineTotal,
             },
@@ -520,10 +562,18 @@ export class OrderRepository {
       throw new NotFoundException(`Order not found: ${data.orderId}`);
     }
 
+    if (data.requireStatus && order.status !== data.requireStatus) {
+      throw new ConflictException(
+        `Order ${data.orderId} is no longer in status ${data.requireStatus}; cancellation skipped`,
+      );
+    }
+
     this.validateStatusTransition(order.status, 'cancelled');
 
-    const updatedOrder = await client.order.update({
-      where: { id: data.orderId },
+    // Guarded write: cancellation commits only if the order is still in the
+    // validated state, so a concurrent confirmation cannot be overwritten.
+    const guarded = await client.order.updateMany({
+      where: { id: data.orderId, tenantId: data.tenantId, status: order.status },
       data: {
         status: 'cancelled',
         updatedAt: new Date(),
@@ -538,6 +588,15 @@ export class OrderRepository {
           },
         },
       },
+    });
+    if (guarded.count !== 1) {
+      throw new ConflictException(
+        `Order ${data.orderId} changed concurrently; cancellation not applied`,
+      );
+    }
+    const updatedOrder = Object.assign({}, order, {
+      status: 'cancelled',
+      updatedAt: new Date(),
     });
 
     await client.orderStatusHistory.create({
@@ -675,7 +734,10 @@ export class OrderRepository {
         items: { orderBy: { createdAt: 'asc' } },
         payments: { orderBy: { createdAt: 'desc' }, take: 1 },
         paymentCoverageProjection: true,
-        fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        fulfillments: {
+          orderBy: { createdAt: 'desc' },
+          include: { items: true },
+        },
         statusHistory: { orderBy: { changedAt: 'desc' } },
       },
     });
@@ -690,7 +752,7 @@ export class OrderRepository {
   async transitionTenantOrder(data: {
     orderId: string;
     tenantId: string;
-    targetStatus: 'confirmed' | 'cancelled';
+    targetStatus: 'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | 'failed';
     changedBy: string;
     reason: string;
     correlationId: string;
@@ -710,8 +772,11 @@ export class OrderRepository {
       this.validateStatusTransition(order.status, data.targetStatus);
 
       const statusHistoryId = this.generateULID();
-      const updatedOrder = await client.order.update({
-        where: { id: order.id },
+      // Guarded write: the transition commits only if the order is still in
+      // the state this transaction validated. Concurrent transitions fail
+      // closed instead of silently overwriting each other.
+      const guarded = await client.order.updateMany({
+        where: { id: order.id, tenantId: data.tenantId, status: order.status },
         data: {
           status: data.targetStatus,
           updatedAt: new Date(),
@@ -726,7 +791,15 @@ export class OrderRepository {
             },
           },
         },
-        include: { items: true },
+      });
+      if (guarded.count !== 1) {
+        throw new ConflictException(
+          `Order ${data.orderId} changed concurrently; retry the explicit transition`,
+        );
+      }
+      const updatedOrder = Object.assign({}, order, {
+        status: data.targetStatus,
+        updatedAt: new Date(),
       });
 
       await client.orderStatusHistory.create({
@@ -860,74 +933,6 @@ export class OrderRepository {
   }
 
   /**
-   * Calculates order totals with Ethiopia VAT logic and shipping costs.
-   *
-   * @param items - Order items for subtotal calculation
-   * @param vatIncluded - Whether item prices include VAT
-   * @returns OrderTotals Calculated totals with proper VAT handling
-   * @private
-   */
-  private calculateOrderTotals(items: PrismaCartItem[], vatIncluded: boolean): OrderTotals {
-    // Calculate subtotal from items (using Decimal for precision)
-    const subtotal = items.reduce((sum, item) => {
-      const itemTotal = new Decimal(item.observedUnitPrice).times(item.quantity);
-      return sum.plus(itemTotal);
-    }, new Decimal(0));
-
-    // Calculate VAT based on price context
-    let taxAmount: Decimal;
-    if (vatIncluded) {
-      // Prices include VAT - extract VAT amount
-      taxAmount = subtotal.div(1 + this.ETHIOPIA_VAT_RATE).times(this.ETHIOPIA_VAT_RATE);
-    } else {
-      // Prices exclude VAT - add VAT amount
-      taxAmount = subtotal.times(this.ETHIOPIA_VAT_RATE);
-    }
-
-    // Calculate shipping (flat rate for now - can be enhanced with provider integration)
-    const shippingAmount = this.calculateShippingCost(items, subtotal);
-
-    // Calculate total
-    const totalAmount = subtotal.plus(taxAmount).plus(shippingAmount);
-
-    return {
-      subtotalAmount: subtotal.toFixed(2),
-      taxAmount: taxAmount.toFixed(2),
-      shippingAmount: shippingAmount.toFixed(2),
-      totalAmount: totalAmount.toFixed(2),
-    };
-  }
-
-  /**
-   * Calculates shipping cost based on items and order value.
-   *
-   * @param items - Order items
-   * @param subtotal - Order subtotal
-   * @returns Decimal Shipping cost
-   * @private
-   */
-  private calculateShippingCost(items: PrismaCartItem[], subtotal: Decimal): Decimal {
-    // Ethiopia-specific shipping logic
-    // - Base rate: 50 ETB
-    // - Free shipping for orders over 2000 ETB
-    // - Additional cost for heavy items (> 5kg total)
-
-    const baseShippingRate = new Decimal('50.00');
-    const freeShippingThreshold = new Decimal('2000.00');
-
-    // Check for free shipping eligibility
-    if (subtotal.greaterThanOrEqualTo(freeShippingThreshold)) {
-      return new Decimal('0.00');
-    }
-
-    // Calculate total weight (assuming average 1kg per item for now)
-    const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
-    const heavyItemSurcharge = totalQuantity > 5 ? new Decimal('25.00') : new Decimal('0.00');
-
-    return baseShippingRate.plus(heavyItemSurcharge);
-  }
-
-  /**
    * Calculates item total with precision.
    *
    * @param quantity - Item quantity
@@ -988,7 +993,7 @@ interface CreateOrderFromCartData {
   tenantId: string;
   shippingAddress: Record<string, unknown>;
   billingAddress: Record<string, unknown>;
-  vatIncluded: boolean; // Whether cart prices include VAT
+  quoteFingerprint: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -1003,6 +1008,8 @@ interface UpdateOrderStatusData {
 
 interface CancelOrderData extends UpdateOrderStatusData {
   customerId: string;
+  /** When set, cancellation applies only while the order remains in this status. */
+  requireStatus?: string;
 }
 
 interface UpdateShippingData {
@@ -1014,13 +1021,6 @@ interface UpdateShippingData {
   shippedAt?: Date;
   deliveryNotes?: string;
   shippingAddress?: Record<string, unknown>;
-}
-
-interface OrderTotals {
-  subtotalAmount: string;
-  taxAmount: string;
-  shippingAmount: string;
-  totalAmount: string;
 }
 
 /**

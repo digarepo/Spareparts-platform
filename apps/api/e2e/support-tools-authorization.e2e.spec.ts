@@ -281,9 +281,9 @@ describe('Support-tools authorization hardening E2E', () => {
       await revokeSessions(accounts.support1, accounts.admin1.accountId).expect(403);
 
       expect(await activeSessionCount(accounts.admin1.accountId)).toBe(sessionsBefore);
-      expect(
-        await denialEvents('revoke_staff_sessions_denied', accounts.admin1.accountId),
-      ).toBe(denialsBefore + 1);
+      expect(await denialEvents('revoke_staff_sessions_denied', accounts.admin1.accountId)).toBe(
+        denialsBefore + 1,
+      );
     });
 
     it('denies support revoking sessions of a security administrator', async () => {
@@ -440,20 +440,14 @@ describe('Support-tools authorization hardening E2E', () => {
     });
 
     it('denies MFA reset with a wrong step-up password', async () => {
-      await resetMfa(accounts.admin1, accounts.operations, 'definitely-wrong-password').expect(
-        403,
-      );
+      await resetMfa(accounts.admin1, accounts.operations, 'definitely-wrong-password').expect(403);
       expect(
         await denialEvents('reset_staff_mfa_denied', accounts.operations.accountId),
       ).toBeGreaterThan(0);
     });
 
     it('denies support MFA reset of a security administrator with correct step-up', async () => {
-      await resetMfa(
-        accounts.support1,
-        accounts.secadmin,
-        accounts.support1.password,
-      ).expect(403);
+      await resetMfa(accounts.support1, accounts.secadmin, accounts.support1.password).expect(403);
     });
   });
 
@@ -469,9 +463,7 @@ describe('Support-tools authorization hardening E2E', () => {
           accounts.admin1.accountId,
           accounts.secadmin.password,
         ).expect(403);
-        await resetMfa(accounts.secadmin, accounts.admin1, accounts.secadmin.password).expect(
-          403,
-        );
+        await resetMfa(accounts.secadmin, accounts.admin1, accounts.secadmin.password).expect(403);
         expect(
           await denialEvents('revoke_staff_sessions_denied', accounts.admin1.accountId),
         ).toBeGreaterThan(0);
@@ -615,9 +607,9 @@ describe('Support-tools authorization hardening E2E', () => {
       await assignRole(accounts.secadmin, accounts.operations.accountId, 'platform_admin').expect(
         403,
       );
-      expect(
-        await denialEvents('assign_staff_role_denied', accounts.operations.accountId),
-      ).toBe(denialsBefore + 1);
+      expect(await denialEvents('assign_staff_role_denied', accounts.operations.accountId)).toBe(
+        denialsBefore + 1,
+      );
       const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
         SELECT count(*) AS count FROM "AccountRole"
          WHERE "accountId" = ${accounts.operations.accountId} AND "roleCode" = 'platform_admin'`;
@@ -810,7 +802,6 @@ describe('Support-tools authorization hardening E2E', () => {
   });
 
   describe('transactional authorization under concurrency', () => {
-
     it('serializes concurrent admin-role removals so the last administrator always remains', async () => {
       // admin1 and admin2 are the only active administrators. Concurrently
       // removing the admin role from both must succeed at most once.

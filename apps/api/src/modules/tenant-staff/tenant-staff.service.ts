@@ -191,7 +191,12 @@ export class TenantStaffService {
               _max: { timestamp: true },
             })
           : [];
-        return { rows: txRows, total: txTotal, roleOptions: txRoleOptions, lastLoginGroups: txLastLoginGroups };
+        return {
+          rows: txRows,
+          total: txTotal,
+          roleOptions: txRoleOptions,
+          lastLoginGroups: txLastLoginGroups,
+        };
       });
 
     const lastLoginByAccountId = new Map(

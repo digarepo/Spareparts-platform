@@ -110,16 +110,28 @@ describe('operational abuse lanes (SEC13-040/041/042)', () => {
 
   it('classifies staff credential recovery lanes only for their POST routes', () => {
     expect(
-      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset', 'POST'),
+      operationalAbuseRateLimitRouteForPath(
+        '/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset',
+        'POST',
+      ),
     ).toBe('staff_password_reset');
     expect(
-      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/mfa/reset', 'POST'),
+      operationalAbuseRateLimitRouteForPath(
+        '/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/mfa/reset',
+        'POST',
+      ),
     ).toBe('staff_mfa_reset');
     expect(
-      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/sessions/revoke', 'POST'),
+      operationalAbuseRateLimitRouteForPath(
+        '/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/sessions/revoke',
+        'POST',
+      ),
     ).toBe('staff_session_revoke');
     expect(
-      operationalAbuseRateLimitRouteForPath('/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset', 'GET'),
+      operationalAbuseRateLimitRouteForPath(
+        '/admin/staff/01J4Z3K8W0XNV4EZ2GQP8W0XNV/password/reset',
+        'GET',
+      ),
     ).toBeUndefined();
     expect(operationalAbuseRateLimitRouteForPath('/admin/staff', 'POST')).toBeUndefined();
     expect(
