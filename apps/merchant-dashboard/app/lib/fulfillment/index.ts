@@ -160,6 +160,7 @@ export function useMerchantFulfillmentTransitionMutation(fulfillmentId: string) 
 }
 
 export function useMerchantCreateFulfillmentMutation() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateFulfillment();
   return useMutation({
     mutationFn: async (input: CreateFulfillmentRequest) => {
@@ -171,7 +172,15 @@ export function useMerchantCreateFulfillmentMutation() {
       });
       return { view, correlationId: headers['x-correlation-id'] };
     },
-    onSuccess: invalidate,
+    // Creation commits order lines, so the tenant order projection (per-line
+    // fulfilled quantities and the order-scoped fulfillment list) invalidates
+    // alongside the fulfillment family.
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] }),
+      ]);
+    },
   });
 }
 
