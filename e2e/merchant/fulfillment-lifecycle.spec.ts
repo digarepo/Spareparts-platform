@@ -135,7 +135,7 @@ async function confirmDialogAction(
     await dialog.getByLabel(field.label).fill(field.value);
   }
   if (options?.reason) {
-    await dialog.getByLabel(/governance reason/i).fill(options.reason);
+    await dialog.getByLabel(/^reason/i).fill(options.reason);
   }
   await dialog.getByRole('button', { name: actionName }).click();
   await expect(dialog.getByRole('status')).toBeVisible({ timeout: 15_000 });

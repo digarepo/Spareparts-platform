@@ -119,7 +119,7 @@ export default function DashboardRoute() {
 
       <AdminSection
         title="Platform oversight"
-        description="Privacy-safe aggregate tenant and payment posture with explicit loading, permission, and error states."
+        description="Aggregate tenant and payment posture across the platform."
         contentClassName="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
       >
         <TenantStatusWidget />

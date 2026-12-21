@@ -72,6 +72,7 @@ export function CartPage() {
         <AppErrorState
           error={syncError}
           title="Cart synchronization unavailable"
+          description="Your items are still saved on this device and nothing has been removed. They will synchronize again when the connection recovers."
           onRetry={() => setRetryKey((key) => key + 1)}
         />
       )}

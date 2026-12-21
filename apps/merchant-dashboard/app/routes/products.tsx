@@ -415,7 +415,7 @@ export default function ProductsRoute() {
               </div>
               <Field className="grid gap-2">
                 <FieldLabel className="text-xs font-medium" htmlFor="create-product-reason">
-                  Governance reason
+                  Reason
                 </FieldLabel>
                 <Textarea
                   aria-describedby="create-product-reason-help"

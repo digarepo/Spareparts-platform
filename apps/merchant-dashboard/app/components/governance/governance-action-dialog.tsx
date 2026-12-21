@@ -139,8 +139,8 @@ export function GovernanceActionOutcomeNotice({
   const successful = outcome.status === 'success';
   const Icon = successful ? CircleCheck : AlertTriangle;
   const references = [
-    ['Audit reference', outcome.auditReference],
-    ['Correlation ID', outcome.correlationId],
+    ['Record reference', outcome.auditReference],
+    ['Reference', outcome.correlationId],
     ['Request ID', outcome.requestId],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]?.trim()));
 

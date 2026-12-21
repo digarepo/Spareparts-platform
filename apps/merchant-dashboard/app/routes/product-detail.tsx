@@ -869,9 +869,7 @@ export default function ProductDetailRoute() {
               </p>
             ) : null}
             <Field className="grid gap-2">
-              <FieldLabel className="text-xs font-medium" htmlFor="product-edit-reason">
-                Governance reason
-              </FieldLabel>
+              <FieldLabel className="text-xs font-medium" htmlFor="product-edit-reason">Reason</FieldLabel>
               <Textarea
                 aria-describedby="product-edit-reason-help"
                 className="min-h-24"

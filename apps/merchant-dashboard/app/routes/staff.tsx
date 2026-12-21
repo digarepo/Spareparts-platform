@@ -395,7 +395,7 @@ export default function StaffRoute() {
               </FieldSet>
               <Field className="grid gap-2">
                 <FieldLabel className="text-xs font-medium" htmlFor="staff-invite-reason">
-                  Governance reason
+                  Reason
                 </FieldLabel>
                 <Textarea
                   aria-describedby="staff-invite-reason-help"

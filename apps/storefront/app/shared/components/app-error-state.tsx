@@ -12,10 +12,12 @@ import { ApiError, ContractValidationError } from '../../lib/api';
 export function AppErrorState({
   error,
   title = 'Something went wrong',
+  description,
   onRetry,
 }: {
   error: unknown;
   title?: string;
+  description?: string;
   onRetry?: () => void;
 }) {
   const correlationId =
@@ -31,7 +33,7 @@ export function AppErrorState({
       className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-6 py-10 text-center"
     >
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-sm text-muted-foreground">{description ?? message}</p>
       {correlationId && (
         <p className="font-mono text-xs text-muted-foreground">Reference: {correlationId}</p>
       )}
