@@ -230,14 +230,26 @@ export class S3MediaStorage implements MediaStorage {
 /**
  * Selects the storage adapter from the environment.
  *
- * @remarks `MEDIA_S3_BUCKET` activates the S3 adapter; otherwise the
- * filesystem dev adapter is used. The upload secret is required outside
- * development — an ephemeral random secret would invalidate in-flight
- * upload URLs on restart, which is acceptable only locally.
+ * @remarks `MEDIA_STORAGE_PROVIDER` is the explicit selector and always
+ * wins: `s3` selects object storage, `filesystem` selects the volume-backed
+ * adapter. When the provider is unset, `MEDIA_S3_BUCKET` presence remains
+ * the legacy detector so existing S3 deployments are unaffected. Outside
+ * development the runtime-config contract requires an explicit provider
+ * choice, so the legacy fallback is a development convenience only. The
+ * upload secret is required outside development — an ephemeral random
+ * secret would invalidate in-flight upload URLs on restart, which is
+ * acceptable only locally.
  */
 export function createMediaStorage(): MediaStorage {
+  const provider = (process.env.MEDIA_STORAGE_PROVIDER ?? '').trim().toLowerCase();
   const bucket = process.env.MEDIA_S3_BUCKET;
-  if (bucket) {
+  const useS3 = provider ? provider === 's3' : Boolean(bucket);
+  if (useS3) {
+    if (!bucket) {
+      // Fail closed at startup: an S3 deployment without a bucket is
+      // misconfigured, not a filesystem deployment in disguise.
+      throw new Error('MEDIA_S3_BUCKET is required when the s3 media storage provider is active');
+    }
     return new S3MediaStorage(
       bucket,
       (process.env.MEDIA_PUBLIC_BASE_URL ?? '').replace(/\/+$/, ''),
