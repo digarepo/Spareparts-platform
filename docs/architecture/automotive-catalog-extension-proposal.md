@@ -18,7 +18,7 @@ of most catalog corruption in aftermarket parts systems:
 - **Structural** — essential product identity, uniform across all variants,
   required for comprehension. Stable over time.
 - **Variant-defining** — distinguishes one sellable option from another;
-  evaluated at customer selection time; affects *which item is bought*.
+  evaluated at customer selection time; affects _which item is bought_.
 - **Descriptive** — informational, optional, must not influence downstream logic.
 
 The single most important finding of this assessment: **most of the requested
@@ -54,7 +54,7 @@ Rationale: aftermarket purchasing in Ethiopia is heavily brand-driven
 (genuine Toyota vs. Bosch vs. unbranded), buyers filter by brand constantly,
 and free text fragments into spelling variants within weeks. A reference entity
 gives merchants a governed picklist with an "add brand" escape hatch that stays
-tenant-local. Platform-curated global brands are explicitly *not* required for
+tenant-local. Platform-curated global brands are explicitly _not_ required for
 correctness and should not be built speculatively; the acquisition-strategy
 document already establishes that reference data must be acquired, never invented.
 
@@ -78,16 +78,16 @@ simply brandless until merchants enrich them.
 ### 2.2 Genuine / OEM / aftermarket classification
 
 **Classification:** structural, product-level — but with a critical precision:
-this is a claim about the *product's provenance class*, which is categorically
+this is a claim about the _product's provenance class_, which is categorically
 different from `PartNumber.kind` assertions. Confusing the two is the most
 dangerous modeling error available here, so they are separated deliberately:
 
 - **Product provenance class** (this capability): what the merchant claims the
-  product *is* — genuine (sold as manufacturer genuine), OEM (original
+  product _is_ — genuine (sold as manufacturer genuine), OEM (original
   equipment supplier production, not necessarily dealer-channel), aftermarket
   (third-party production), or unclassified.
 - **PartNumber assertions** (existing, Domain AO): cross-reference identifiers
-  a merchant asserts the product *corresponds to*. An aftermarket filter can
+  a merchant asserts the product _corresponds to_. An aftermarket filter can
   carry an OEM part number as an interchange reference without being a genuine
   part.
 
@@ -152,7 +152,7 @@ implication — those are separate attributes.
 variant-level** because warranty terms vary by condition and provenance
 (new genuine parts carry different terms than used ones).
 
-**Important boundary:** warranty is currently a *representation-only*
+**Important boundary:** warranty is currently a _representation-only_
 capability. It must not be modeled as a fulfillment or returns obligation
 until Domains AI–AL (returns/refunds) gain warranty-aware workflows. Storing
 it as structured data now while no process consumes it invites the exact
@@ -175,7 +175,7 @@ merchants without standardization).
 
 **Classification:** variant-defining with pricing consequences — this is the
 most architecturally entangled capability in the set because selling units
-determine what a quantity of 1 *means* in inventory, cart, and pricing.
+determine what a quantity of 1 _means_ in inventory, cart, and pricing.
 
 **Ownership:** this is fundamentally a **pricing/inventory concern (Domains
 J–M)**, not a display attribute. A merchant who sells brake pads per-piece or
@@ -209,7 +209,7 @@ together — price-per-unit meaning is a pricing-domain statement.
 
 **Classification:** descriptive — with one operationally honest exception.
 
-**Ownership:** catalog display data *until* fulfillment shipping becomes
+**Ownership:** catalog display data _until_ fulfillment shipping becomes
 carrier-integrated. Today nothing computes shipping cost or feasibility from
 weight/dimensions; storing them as structured columns now is defensible only
 because buyers genuinely use size information for fitment-adjacent judgments
