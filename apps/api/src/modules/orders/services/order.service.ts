@@ -510,7 +510,7 @@ export class OrderService {
   async transitionTenantOrder(
     orderId: string,
     tenantId: string,
-    targetStatus: 'confirmed' | 'cancelled',
+    targetStatus: 'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | 'failed',
     reason: string,
     actorAccountId: string,
     correlationReference: string,

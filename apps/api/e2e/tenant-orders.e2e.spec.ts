@@ -27,6 +27,8 @@ describe('Tenant orders API boundary E2E', () => {
   const financeAccount = ulid();
   const pendingOrder = ulid();
   const cancellingOrder = ulid();
+  const lifecycleOrder = ulid();
+  const lifecycleItem = ulid();
   const tenantBOrder = ulid();
   const pendingItem = ulid();
   const cancellingItem = ulid();
@@ -150,12 +152,14 @@ describe('Tenant orders API boundary E2E', () => {
       INSERT INTO orders (id, customer_id, tenant_id, status, currency, subtotal_amount, tax_amount, shipping_amount, total_amount, shipping_address, billing_address, total_items, created_at, updated_at) VALUES
         (${pendingOrder}, ${customerA}, ${tenantA}, 'pending', 'ETB', '100.00', '15.00', '10.00', '125.00', ${address}::jsonb, ${address}::jsonb, 1, now(), now()),
         (${cancellingOrder}, ${customerA}, ${tenantA}, 'confirmed', 'ETB', '200.00', '30.00', '0.00', '230.00', ${address}::jsonb, ${address}::jsonb, 2, now(), now()),
-        (${tenantBOrder}, ${customerB}, ${tenantB}, 'pending', 'ETB', '50.00', '7.50', '5.00', '62.50', ${address}::jsonb, ${address}::jsonb, 1, now(), now())`;
+        (${tenantBOrder}, ${customerB}, ${tenantB}, 'pending', 'ETB', '50.00', '7.50', '5.00', '62.50', ${address}::jsonb, ${address}::jsonb, 1, now(), now()),
+        (${lifecycleOrder}, ${customerA}, ${tenantA}, 'confirmed', 'ETB', '300.00', '45.00', '0.00', '345.00', ${address}::jsonb, ${address}::jsonb, 1, now(), now())`;
     await db.$executeRaw`
       INSERT INTO order_items (id, order_id, customer_id, tenant_id, catalog_variant_id, quantity, unit_price, total_price, product_name, variant_name, created_at) VALUES
         (${pendingItem}, ${pendingOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '100.00', '100.00', 'Boundary Brake Kit', 'Standard', now()),
         (${cancellingItem}, ${cancellingOrder}, ${customerA}, ${tenantA}, ${variantA}, 2, '100.00', '200.00', 'Boundary Brake Kit', 'Standard', now()),
-        (${tenantBItem}, ${tenantBOrder}, ${customerB}, ${tenantB}, ${ulid()}, 1, '50.00', '50.00', 'Tenant B Part', 'Standard', now())`;
+        (${tenantBItem}, ${tenantBOrder}, ${customerB}, ${tenantB}, ${ulid()}, 1, '50.00', '50.00', 'Tenant B Part', 'Standard', now()),
+        (${lifecycleItem}, ${lifecycleOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '300.00', '300.00', 'Boundary Brake Kit', 'Standard', now())`;
     await db.$executeRaw`
       INSERT INTO inventory_items (id, tenant_id, catalog_variant_id, on_hand_quantity, reserved_quantity, allocated_quantity, is_active, is_sellable, created_at, updated_at) VALUES
         (${inventoryA}, ${tenantA}, ${variantA}, 5, 2, 0, true, true, now(), now())`;
@@ -339,6 +343,73 @@ describe('Tenant orders API boundary E2E', () => {
     expect(reservation?.status).toBe('released');
     expect(inventory?.reservedQuantity).toBe(0);
     expect(movement).toMatchObject({ tenantId: tenantA, quantity: 2, initiatedBy: managerAccount });
+  });
+
+
+  it('drives the explicit forward lifecycle to completion with audit evidence at every step', async () => {
+    // confirmed -> completed directly must be rejected: the state machine
+    // requires the explicit intermediate governed transitions.
+    await request(server)
+      .patch(`/orders/tenant/orders/${lifecycleOrder}/status`)
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ targetStatus: 'completed', reason: 'Skipping preparation must not be possible' })
+      .expect(409);
+    // Backwards and terminal-inconsistent transitions must be rejected.
+    await request(server)
+      .patch(`/orders/tenant/orders/${lifecycleOrder}/status`)
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ targetStatus: 'shipped', reason: 'Cannot ship before preparation starts' })
+      .expect(409);
+
+    for (const [targetStatus, previousStatus] of [
+      ['in_progress', 'confirmed'],
+      ['shipped', 'in_progress'],
+      ['completed', 'shipped'],
+    ] as const) {
+      const reason = `Explicit merchant transition to ${targetStatus}`;
+      const response = await request(server)
+        .patch(`/orders/tenant/orders/${lifecycleOrder}/status`)
+        .set('authorization', `Bearer ${managerToken}`)
+        .send({ targetStatus, reason })
+        .expect(200);
+      expect(response.body).toMatchObject({
+        success: true,
+        orderId: lifecycleOrder,
+        previousStatus,
+        newStatus: targetStatus,
+      });
+      const audit = await privileged.orderTransitionAudit.findUnique({
+        where: { id: response.body.auditReference },
+      });
+      expect(audit).toMatchObject({
+        orderId: lifecycleOrder,
+        targetStatus,
+        previousStatus,
+        newStatus: targetStatus,
+        outcome: 'success',
+        actorAccountId: managerAccount,
+        reason,
+      });
+    }
+
+    const order = await privileged.order.findUnique({ where: { id: lifecycleOrder } });
+    expect(order?.status).toBe('completed');
+    const history = await privileged.orderStatusHistory.findMany({
+      where: { orderId: lifecycleOrder },
+      orderBy: { changedAt: 'asc' },
+    });
+    expect(history.map((entry) => entry.newStatus)).toEqual([
+      'in_progress',
+      'shipped',
+      'completed',
+    ]);
+
+    // completed is terminal: no further mutation is possible.
+    await request(server)
+      .patch(`/orders/tenant/orders/${lifecycleOrder}/status`)
+      .set('authorization', `Bearer ${managerToken}`)
+      .send({ targetStatus: 'cancelled', reason: 'Terminal orders cannot be mutated' })
+      .expect(409);
   });
 
   it('rejects cross-tenant transition attempts without mutation', async () => {

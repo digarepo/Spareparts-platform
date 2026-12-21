@@ -774,9 +774,31 @@ async function main() {
     );
     assert(afterRepeat === '14/0/0', 'no double consumption after repeated completion attempt');
 
-    // Order reached a completion-shaped state through the domain workflow.
+    // Explicit order lifecycle completion: order status never changes as a
+    // fulfillment side effect (blueprint Domain P), so the merchant drives the
+    // governed forward transitions through the tenant transition endpoint.
+    for (const target of ['in_progress', 'shipped', 'completed']) {
+      const transition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+        token: merchantToken,
+        body: {
+          targetStatus: target,
+          reason: `acceptance lifecycle progression to ${target}`,
+        },
+      });
+      assert(
+        transition.status === 200 && transition.body?.newStatus === target,
+        `order transition to ${target} (got ${transition.status}: ${JSON.stringify(transition.body)?.slice(0, 200)})`,
+      );
+    }
+    const terminalTransition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+      token: merchantToken,
+      body: { targetStatus: 'cancelled', reason: 'terminal orders must not be mutable' },
+    });
+    assert(terminalTransition.status === 409, 'completed orders are terminal');
+
     const orderStatus = await psqlScalar(`SELECT status FROM orders WHERE id = '${order.id}'`);
-    console.log(`final order status: ${orderStatus}`);
+    assert(orderStatus === 'completed', `order reached terminal completion (got ${orderStatus})`);
+    console.log('order lifecycle completed: confirmed -> in_progress -> shipped -> completed, terminal');
 
     console.log('');
     console.log('PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED');
@@ -787,6 +809,7 @@ async function main() {
     console.log('- persisted item count correct');
     console.log('- fulfillment creation path operational end to end');
     console.log('- inventory: 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0, exactly-once consumption');
+    console.log('- explicit order lifecycle to terminal completion with audit evidence');
   } catch (error) {
     // Failure diagnostics: surface the API's error-level log lines so
     // assertion failures are diagnosable without a live stack. The

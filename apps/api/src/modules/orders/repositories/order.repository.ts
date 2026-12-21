@@ -716,7 +716,7 @@ export class OrderRepository {
   async transitionTenantOrder(data: {
     orderId: string;
     tenantId: string;
-    targetStatus: 'confirmed' | 'cancelled';
+    targetStatus: 'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | 'failed';
     changedBy: string;
     reason: string;
     correlationId: string;
