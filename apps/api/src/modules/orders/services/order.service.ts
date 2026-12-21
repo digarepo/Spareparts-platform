@@ -479,6 +479,20 @@ export class OrderService {
     const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
     if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
     const metadata = (order.metadata as Record<string, unknown> | null) ?? {};
+    // Remaining fulfillable quantity is authoritative here: quantities
+    // committed to non-cancelled fulfillments mirror the composition invariant
+    // enforced by fulfillment creation. Cancelled fulfillments release their
+    // lines back into the fulfillable remainder.
+    const committedByLine = new Map<string, number>();
+    for (const fulfillment of order.fulfillments ?? []) {
+      if (fulfillment.status === 'cancelled') continue;
+      for (const fulfillmentItem of fulfillment.items ?? []) {
+        committedByLine.set(
+          fulfillmentItem.orderItemId,
+          (committedByLine.get(fulfillmentItem.orderItemId) ?? 0) + fulfillmentItem.quantity,
+        );
+      }
+    }
     return TenantOrderDetailResponseSchema.parse({
       ...this.mapTenantOrderSummary(order),
       currency: order.currency ?? 'ETB',
@@ -494,6 +508,15 @@ export class OrderService {
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         totalPrice: item.totalPrice,
+        fulfilledQuantity: committedByLine.get(item.id) ?? 0,
+      })),
+      fulfillments: (order.fulfillments ?? []).map((fulfillment: any) => ({
+        id: fulfillment.id,
+        method: fulfillment.fulfillmentMethod,
+        status: fulfillment.status,
+        itemCount: (fulfillment.items ?? []).length,
+        createdAt: fulfillment.createdAt.toISOString(),
+        updatedAt: fulfillment.updatedAt.toISOString(),
       })),
       timeline: (order.statusHistory ?? []).map((entry: any) => ({
         id: entry.id,

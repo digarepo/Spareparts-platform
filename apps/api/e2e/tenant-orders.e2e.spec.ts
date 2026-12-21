@@ -226,7 +226,9 @@ describe('Tenant orders API boundary E2E', () => {
     expect(response.body.items[0]).toMatchObject({
       productName: 'Boundary Brake Kit',
       quantity: 1,
+      fulfilledQuantity: 0,
     });
+    expect(response.body.fulfillments).toEqual([]);
     expect(response.body.timeline.length).toBeGreaterThan(0);
     expect(response.body).not.toHaveProperty('customerId');
     expect(response.body).not.toHaveProperty('addresses');
