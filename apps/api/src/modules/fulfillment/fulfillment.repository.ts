@@ -12,6 +12,7 @@ import type {
   CreateFulfillmentRequest,
   CreateShipmentRequest,
   RecordDeliveryConfirmationRequest,
+  RecordShipmentReturnRequest,
 } from '@spareparts/contracts/fulfillment-delivery';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
@@ -24,7 +25,10 @@ const fulfillmentInclude = {
 };
 
 const shipmentInclude = {
-  items: { orderBy: { createdAt: 'asc' as const } },
+  items: {
+    orderBy: { createdAt: 'asc' as const },
+    include: { returns: { orderBy: { createdAt: 'asc' as const } } },
+  },
   statusHistory: { orderBy: { occurredAt: 'asc' as const } },
 };
 
@@ -40,8 +44,10 @@ export type StoredShipment = Prisma.ShipmentGetPayload<{ include: typeof shipmen
  * one transaction. Inventory allocations move reserved quantity to allocated
  * quantity at fulfillment creation. Permanent on-hand outflow is keyed on
  * custody transfer events: carrier quantities consume at shipment handoff
- * (quantity-precise, with failure restoration), pickup quantities consume at
- * collection completion.
+ * (quantity-precise), pickup quantities consume at collection completion. A
+ * failed shipment changes transport status only — consumed stock stays
+ * consumed while goods remain in carrier custody, and comes back solely
+ * through explicit per-item return recording.
  */
 @Injectable()
 export class FulfillmentRepository {
@@ -404,13 +410,12 @@ export class FulfillmentRepository {
         await this.consumeShippedInventory(tx, input.id, input.actorId);
       }
 
-      // Compensating restoration: a shipment that fails after handoff returns
-      // its goods to merchant custody, so the consumed quantities move back
-      // into allocated state and can be re-shipped. Failure directly from
-      // creation never consumed anything and restores nothing.
-      if (input.status === 'failed' && shipment.status !== 'created') {
-        await this.restoreFailedShipmentInventory(tx, input.id, input.actorId);
-      }
+      // Transport failure changes custody intent only, not physical custody:
+      // the goods remain with the carrier (lost, damaged, or in return
+      // transit), so consumed quantities stay consumed. Stock comes back
+      // solely through explicit per-item return recording once goods are
+      // physically received and inspected — see recordShipmentReturn.
+      // Failure directly from creation never consumed anything.
 
       const updated = await tx.shipment.updateMany({
         where: { id: input.id, status: shipment.status },
@@ -564,40 +569,129 @@ export class FulfillmentRepository {
   }
 
   /**
-   * Restores the consumed quantities of a failed shipment back into allocated
-   * state. The goods physically return to merchant custody, so on-hand and
-   * allocated increase together and the allocation's consumed quantity
-   * unwinds, making the units eligible for a replacement shipment. Failure is
-   * terminal and single-entry per shipment, so restoration is exactly-once.
+   * Records the physical outcome of goods on a failed shipment. Returns are
+   * the only path that brings consumed shipment quantities back: `restocked`
+   * units were physically received and inspected, so on-hand and allocated
+   * increase together and the allocation's consumed quantity unwinds, making
+   * the units eligible for a replacement shipment. `damaged` and `lost`
+   * dispositions are writeoffs — the units stay consumed permanently and the
+   * return row is the audit record. Cumulative recorded quantity per shipment
+   * item is capped at the shipped quantity inside an advisory lock, so
+   * concurrent recordings cannot over-return.
    */
-  private async restoreFailedShipmentInventory(
+  async recordShipmentReturn(input: {
+    tenantId: string;
+    actorId: string;
+    shipmentId: string;
+    request: RecordShipmentReturnRequest;
+  }): Promise<StoredShipment | null> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const shipment = await tx.shipment.findFirst({
+        where: { id: input.shipmentId, tenantId: input.tenantId },
+        select: { id: true, status: true, tenantId: true, fulfillmentId: true },
+      });
+      if (!shipment) return;
+      if (shipment.status !== 'failed') throw new Error('SHIPMENT_NOT_RETURNABLE');
+
+      const reachedCarrier = await tx.shipmentStatusHistory.findFirst({
+        where: { shipmentId: shipment.id, toStatus: 'handed_to_carrier' },
+        select: { id: true },
+      });
+      if (!reachedCarrier) throw new Error('SHIPMENT_NEVER_DISPATCHED');
+
+      const shipmentItems = await tx.shipmentItem.findMany({
+        where: { shipmentId: shipment.id },
+        select: { id: true, fulfillmentItemId: true, quantity: true },
+      });
+      const itemsById = new Map(shipmentItems.map((item) => [item.id, item]));
+
+      const fulfillment = await tx.fulfillment.findUniqueOrThrow({
+        where: { id: shipment.fulfillmentId },
+        select: { status: true },
+      });
+      const obligationActive = !['cancelled', 'completed'].includes(fulfillment.status);
+
+      for (const item of input.request.items) {
+        const shipmentItem = itemsById.get(item.shipmentItemId);
+        if (!shipmentItem) throw new Error('SHIPMENT_RETURN_ITEM_NOT_FOUND');
+
+        // Serialize cumulative return recordings for this shipment item so
+        // concurrent receipts cannot overshoot the shipped quantity.
+        await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtextextended(${shipmentItem.id}, 0))) AS acquisition`;
+        const prior = await tx.shipmentItemReturn.aggregate({
+          where: { shipmentItemId: shipmentItem.id },
+          _sum: { quantity: true },
+        });
+        const alreadyReturned = prior._sum.quantity ?? 0;
+        if (alreadyReturned + item.quantity > shipmentItem.quantity) {
+          throw new Error('SHIPMENT_RETURN_EXCEEDS_SHIPPED');
+        }
+
+        await tx.shipmentItemReturn.create({
+          data: {
+            id: ulid(),
+            tenantId: shipment.tenantId,
+            shipmentItemId: shipmentItem.id,
+            quantity: item.quantity,
+            disposition: item.disposition,
+            actorId: input.actorId,
+            actorType: 'tenant',
+            reason: input.request.reason,
+          },
+        });
+
+        if (item.disposition === 'restocked') {
+          await this.restockReturnedQuantity(tx, {
+            tenantId: shipment.tenantId,
+            fulfillmentItemId: shipmentItem.fulfillmentItemId,
+            quantity: item.quantity,
+            obligationActive,
+            actorId: input.actorId,
+          });
+        }
+      }
+    });
+    return this.findShipment(input.shipmentId);
+  }
+
+  /**
+   * Brings physically returned and inspected units back into stock. While the
+   * parent fulfillment obligation is still active the units return to
+   * allocated state (on-hand and allocated increase together, consumed
+   * quantity unwinds) so a replacement shipment can carry them. Once the
+   * obligation is dead — the fulfillment was cancelled or completed — the
+   * units return to plain on-hand stock only.
+   */
+  private async restockReturnedQuantity(
     tx: Tx,
-    shipmentId: string,
-    actorId: string,
+    input: {
+      tenantId: string;
+      fulfillmentItemId: string;
+      quantity: number;
+      obligationActive: boolean;
+      actorId: string;
+    },
   ): Promise<void> {
-    const shipment = await tx.shipment.findUniqueOrThrow({
-      where: { id: shipmentId },
-      select: { tenantId: true, items: { select: { fulfillmentItemId: true, quantity: true } } },
+    const allocation = await tx.inventoryAllocation.findFirst({
+      where: { referenceId: input.fulfillmentItemId },
+    });
+    if (!allocation) throw new Error('INVENTORY_RESTORATION_FAILED');
+
+    const returnToAllocation = input.obligationActive && allocation.reversedAt === null;
+    if (returnToAllocation && input.quantity > allocation.consumedQuantity) {
+      throw new Error('INVENTORY_RESTORATION_FAILED');
+    }
+
+    await tx.inventoryItem.updateMany({
+      where: { id: allocation.inventoryId, tenantId: input.tenantId },
+      data: {
+        onHandQuantity: { increment: input.quantity },
+        allocatedQuantity: returnToAllocation ? { increment: input.quantity } : undefined,
+      },
     });
 
-    for (const item of shipment.items) {
-      const allocation = await tx.inventoryAllocation.findFirst({
-        where: { referenceId: item.fulfillmentItemId, reversedAt: null },
-      });
-      if (!allocation) throw new Error('INVENTORY_RESTORATION_FAILED');
-      if (item.quantity > allocation.consumedQuantity) {
-        throw new Error('INVENTORY_RESTORATION_FAILED');
-      }
-
-      await tx.inventoryItem.updateMany({
-        where: { id: allocation.inventoryId, tenantId: shipment.tenantId },
-        data: {
-          allocatedQuantity: { increment: item.quantity },
-          onHandQuantity: { increment: item.quantity },
-        },
-      });
-
-      const consumedQuantity = allocation.consumedQuantity - item.quantity;
+    if (returnToAllocation) {
+      const consumedQuantity = allocation.consumedQuantity - input.quantity;
       await tx.inventoryAllocation.update({
         where: { id: allocation.id },
         data: {
@@ -605,20 +699,21 @@ export class FulfillmentRepository {
           consumedAt: consumedQuantity === allocation.quantity ? allocation.consumedAt : null,
         },
       });
-
-      await tx.stockMovement.create({
-        data: {
-          id: ulid(),
-          tenantId: shipment.tenantId,
-          inventoryId: allocation.inventoryId,
-          movementType: 'increase',
-          quantity: item.quantity,
-          reason: 'Shipment failed, stock restored to allocation',
-          referenceId: allocation.id,
-          initiatedBy: actorId,
-        },
-      });
     }
+
+    await tx.stockMovement.create({
+      data: {
+        id: ulid(),
+        tenantId: input.tenantId,
+        inventoryId: allocation.inventoryId,
+        movementType: 'increase',
+        quantity: input.quantity,
+        reason: 'Failed shipment goods returned and restocked',
+        reasonCode: 'return',
+        referenceId: allocation.id,
+        initiatedBy: input.actorId,
+      },
+    });
   }
 
   /**

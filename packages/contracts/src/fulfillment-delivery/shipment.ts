@@ -80,11 +80,70 @@ export const TransitionShipmentRequestSchema = z.object({
 });
 export type TransitionShipmentRequest = z.infer<typeof TransitionShipmentRequestSchema>;
 
+/**
+ * Physical disposition recorded when goods from a failed shipment come back
+ * to merchant custody, or are confirmed never to return.
+ *
+ * @remarks `restocked` means the goods were physically received and inspected,
+ * so they return to allocated stock and can be re-shipped. `damaged` and
+ * `lost` are writeoffs: the units stay consumed and never re-enter sellable
+ * or allocated inventory.
+ */
+export const ShipmentReturnDispositionSchema = z.enum(['restocked', 'damaged', 'lost']);
+export type ShipmentReturnDisposition = z.infer<typeof ShipmentReturnDispositionSchema>;
+
+/** One shipment item's returned quantity and its physical disposition. */
+export const ShipmentReturnItemInputSchema = z.object({
+  shipmentItemId: ShipmentItemIdSchema,
+  quantity: FulfillmentQuantitySchema,
+  disposition: ShipmentReturnDispositionSchema,
+});
+export type ShipmentReturnItemInput = z.infer<typeof ShipmentReturnItemInputSchema>;
+
+/**
+ * Tenant command recording the physical outcome of goods on a failed
+ * shipment. Cumulative recorded quantities per shipment item may never exceed
+ * the shipped quantity.
+ */
+export const RecordShipmentReturnRequestSchema = z
+  .object({
+    items: z.array(ShipmentReturnItemInputSchema).min(1).max(100),
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .superRefine((value, context) => {
+    const seen = new Set<string>();
+    for (const item of value.items) {
+      if (seen.has(item.shipmentItemId)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Duplicate shipment item in return recording',
+          path: ['items'],
+        });
+      }
+      seen.add(item.shipmentItemId);
+    }
+  });
+export type RecordShipmentReturnRequest = z.infer<typeof RecordShipmentReturnRequestSchema>;
+
+/** Append-only physical return receipt for one shipment item. */
+export const ShipmentItemReturnViewSchema = z.object({
+  id: z.ulid(),
+  shipmentItemId: ShipmentItemIdSchema,
+  quantity: FulfillmentQuantitySchema,
+  disposition: ShipmentReturnDispositionSchema,
+  actorId: z.string().min(1).max(128).optional(),
+  actorType: z.string().min(1).max(64),
+  reason: z.string().max(500).optional(),
+  createdAt: z.iso.datetime(),
+});
+export type ShipmentItemReturnView = z.infer<typeof ShipmentItemReturnViewSchema>;
+
 /** Tenant/platform-safe shipment item view. */
 export const ShipmentItemViewSchema = z.object({
   id: ShipmentItemIdSchema,
   fulfillmentItemId: FulfillmentItemIdSchema,
   quantity: FulfillmentQuantitySchema,
+  returns: z.array(ShipmentItemReturnViewSchema),
   createdAt: z.iso.datetime(),
 });
 export type ShipmentItemView = z.infer<typeof ShipmentItemViewSchema>;

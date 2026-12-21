@@ -448,3 +448,42 @@ never rely on Vitest file ordering for shared fixture state.
 `carts.integration.spec.ts` failed once under concurrent suite load post-fix
 and passes deterministically in isolation; treat recurrence as a real
 serialization signal worth investigating rather than a fixture artifact.
+
+## ACC-016 — Failed shipment restored stock while goods remained in carrier custody — RESOLVED on `fix/shipment-failed-custody`
+
+**Severity:** high for inventory truth — phantom physical stock and premature
+reshipment authority after a failed delivery.
+
+**Evidence:** `transitionShipment` ran `restoreFailedShipmentInventory` on every
+`failed` transition after carrier handoff, immediately returning consumed units
+to on-hand and allocated stock. At that point the goods are still in carrier
+custody — in return transit, damaged, or permanently lost — so the row claimed
+units were physically back and reshippable when they were not. Since
+`reserved + allocated <= on_hand` is a hard invariant, "with the carrier" cannot
+be represented as allocated: the only honest state is consumed (absent from all
+buckets), identical to delivered goods. There was also no model for physical
+return receipt, inspection outcome, damage writeoff, or loss declaration; a
+single status collapse conflated all of them.
+
+**Correction:** `failed` now records the transport outcome only and never
+mutates inventory. Physical outcomes are recorded explicitly through
+`POST /shipments/:id/returns` (tenant `act:fulfillment`) writing append-only
+`shipment_item_returns` rows with per-item dispositions: `restocked` units
+(physically received and inspected) return to on-hand plus allocated stock and
+unwind `consumedQuantity`, making them reshippable through the existing
+replacement-shipment path; `damaged` and `lost` are writeoffs that keep the
+units consumed permanently. Cumulative recorded quantity per shipment item is
+capped at the shipped quantity under an advisory lock, and returns on shipments
+that never reached `handed_to_carrier` are rejected both in the service and in
+a database insert guard. When the parent fulfillment obligation is already dead
+(cancelled/completed or allocation reversed), restocked units return to plain
+on-hand stock only. Fulfillment completion still requires every allocation to
+be fully consumed, so restocked units must genuinely leave again via a
+replacement shipment; written-off units count as permanently out of the
+building.
+
+**Coverage:** `fulfillment-delivery.e2e.spec.ts` proves failure alone restores
+nothing, premature dispatch of a replacement shipment fails closed, partial
+restock plus damage/loss dispositions with cumulative caps, rejection on
+non-failed and never-dispatched shipments, cross-tenant denial, post-cancel
+restock to plain on-hand, and the full reship-and-complete lifecycle.

@@ -132,6 +132,23 @@ export class FulfillmentController {
     return this.fulfillment.transitionShipment({ id, actorId: request.user.sub, body });
   }
 
+  @Post('shipments/:id/returns')
+  @RequiresPermission('act:fulfillment')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  recordShipmentReturn(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    return this.fulfillment.recordShipmentReturn({
+      tenantId: this.tenantId(request),
+      shipmentId: id,
+      actorId: request.user.sub,
+      body,
+    });
+  }
+
   @Post('shipments/:id/tracking-events')
   @RequiresPermission('act:fulfillment')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
