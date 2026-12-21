@@ -37,7 +37,11 @@ import {
   useMerchantRecordCollectionMutation,
   useMerchantReverseCollectionMutation,
 } from '../lib/orders';
+import { ActionPermissionNote } from '../components/states/action-permission-note';
 import { AppErrorState } from '../components/states/app-error-state';
+import { DegradedDataBanner } from '../components/states/degraded-data-banner';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
+import { SectionQueryError } from '../components/states/section-query-error';
 import { useMerchantCreateFulfillmentMutation } from '../lib/fulfillment';
 import type { TenantOrderDetailResponse, TenantOrderItem } from '@spareparts/contracts/checkout';
 import { Input } from '@spareparts/ui/components/ui/input';
@@ -156,6 +160,7 @@ export default function OrderDetailRoute() {
     canCollect,
   );
   const collectionLookup = useMerchantOrderCollectionQuery(orderId, canViewCollections);
+  const detailDegradation = evaluateAdminDataDegradation(query.error, Boolean(order));
   const collectionHistory = collectionLookup.data?.history ?? [];
   const canFulfill =
     state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
@@ -390,7 +395,7 @@ export default function OrderDetailRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Order detail"
-        description="Tenant-scoped order lines, operational state, payment outcome, and timeline."
+        description="Order lines, progress, payment, and history for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
         actions={
           order ? (
@@ -443,12 +448,15 @@ export default function OrderDetailRoute() {
           ) : undefined
         }
       />
+      {state.status === 'authenticated' && !canAct && order ? (
+        <ActionPermissionNote area="order actions" />
+      ) : null}
       {query.isPending && !order ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
           Loading order detail.
         </div>
       ) : null}
-      {query.isError ? (
+      {query.isError && detailDegradation.mode !== 'stale' ? (
         <AppErrorState
           error={query.error}
           onRetry={() => void query.refetch()}
@@ -456,7 +464,21 @@ export default function OrderDetailRoute() {
           description="Unverified information is not shown."
         />
       ) : null}
-      {order ? (
+      {detailDegradation.mode === 'stale' ? (
+        <DegradedDataBanner
+          kind="stale"
+          description="The latest refresh failed. The information below was verified earlier and remains visible only with this warning."
+          correlationId={detailDegradation.view.correlationId}
+          staleAt={query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined}
+          staleLabel={query.dataUpdatedAt ? formatDateTime(query.dataUpdatedAt) : undefined}
+          action={
+            <MerchantButton type="button" onClick={() => void query.refetch()}>
+              Try again
+            </MerchantButton>
+          }
+        />
+      ) : null}
+      {order && detailDegradation.mode !== 'hidden' ? (
         <>
           <MerchantSection title="Order summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -617,7 +639,16 @@ export default function OrderDetailRoute() {
                     : 'No cash collection is expected for this order.'}
                 </p>
               ) : null}
-              {collectionHistory.length > 1 ? (
+              {collectionLookup.isError ? (
+                <div className="mt-4">
+                  <SectionQueryError
+                    section="Cash collection history"
+                    error={collectionLookup.error}
+                    onRetry={() => void collectionLookup.refetch()}
+                  />
+                </div>
+              ) : null}
+              {!collectionLookup.isError && collectionHistory.length > 1 ? (
                 <div className="mt-4">
                   <p className="mb-2 text-xs font-medium">Collection history</p>
                   <div className="overflow-hidden rounded-xl border bg-card">
@@ -818,7 +849,7 @@ export default function OrderDetailRoute() {
         ) : null}
         <Field>
           <FieldLabel className="text-xs font-medium" htmlFor="order-action-reason">
-            Governance reason
+            Reason (shown in the order history)
           </FieldLabel>
           <Textarea
             id="order-action-reason"
@@ -837,7 +868,7 @@ export default function OrderDetailRoute() {
           if (!open) setFulfillmentDialogOpen(false);
         }}
         title="Prepare fulfillment"
-        description="Creating a fulfillment converts the selected stock backing from reserved to allocated. Composition cannot exceed ordered quantities and is validated again server-side."
+        description="Creating a fulfillment sets aside the stock for this order. You cannot prepare more than was ordered, and entries are checked again before they are saved."
         actionLabel="Create fulfillment"
         requiredPermission="act:fulfillment"
         scopeItems={[

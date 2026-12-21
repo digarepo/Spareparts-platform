@@ -19,11 +19,14 @@ import {
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
+  MerchantButton,
 } from '../components/page';
 import { formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import { AppErrorState } from '../components/states/app-error-state';
+import { DegradedDataBanner } from '../components/states/degraded-data-banner';
+import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { useMerchantPaymentQuery } from '../lib/payments';
 
 export function meta() {
@@ -33,13 +36,14 @@ export function meta() {
 export default function PaymentDetailRoute() {
   const { paymentId = '' } = useParams();
   const query = useMerchantPaymentQuery(paymentId);
+  const detailDegradation = evaluateAdminDataDegradation(query.error, Boolean(query.data));
   const payment = query.data;
 
   return (
     <MerchantPage>
       <MerchantPageHeader
         title="Payment detail"
-        description="Privacy-safe payment outcome and attempt history. Payment method details and customer information are never shown."
+        description="Payment outcome and attempt history. Payment method details and customer information are never shown."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !payment ? (
@@ -47,7 +51,7 @@ export default function PaymentDetailRoute() {
           Loading payment detail.
         </div>
       ) : null}
-      {query.isError ? (
+      {query.isError && detailDegradation.mode !== 'stale' ? (
         <AppErrorState
           error={query.error}
           onRetry={() => void query.refetch()}
@@ -55,7 +59,21 @@ export default function PaymentDetailRoute() {
           description="Unverified information is not shown."
         />
       ) : null}
-      {payment ? (
+      {detailDegradation.mode === 'stale' ? (
+        <DegradedDataBanner
+          kind="stale"
+          description="The latest refresh failed. The information below was verified earlier and remains visible only with this warning."
+          correlationId={detailDegradation.view.correlationId}
+          staleAt={query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined}
+          staleLabel={query.dataUpdatedAt ? formatDateTime(query.dataUpdatedAt) : undefined}
+          action={
+            <MerchantButton type="button" onClick={() => void query.refetch()}>
+              Try again
+            </MerchantButton>
+          }
+        />
+      ) : null}
+      {payment && detailDegradation.mode !== 'hidden' ? (
         <>
           <MerchantSection title="Payment summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
