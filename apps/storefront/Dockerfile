@@ -61,4 +61,11 @@ ENV PORT=3001
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "node_modules/@react-router/serve/bin.js", "apps/storefront/build/server/index.js"]
+# The server build exports a RELATIVE assetsBuildDirectory ("build/client"),
+# and react-router-serve resolves it — plus the "public" static mount —
+# against the process working directory. Running from the monorepo root /app
+# silently falls through to SSR for every asset request (404 HTML bodies,
+# unstyled pages, dead hydration). The application directory must be the
+# runtime cwd.
+WORKDIR /app/apps/storefront
+CMD ["node", "../../node_modules/@react-router/serve/bin.js", "build/server/index.js"]

@@ -49,6 +49,14 @@ export default tseslint.config(
     },
   },
   {
+    // Browser-smoke tooling: runs on Node but page.evaluate callbacks execute
+    // DOM globals inside the browser.
+    files: ['tooling/verify-storefront-browser.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
+  {
     files: typescriptFiles,
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
