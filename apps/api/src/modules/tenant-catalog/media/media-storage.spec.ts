@@ -1,9 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import {
-  createMediaStorage,
-  FilesystemMediaStorage,
-  S3MediaStorage,
-} from './media-storage';
+import { createMediaStorage, FilesystemMediaStorage, S3MediaStorage } from './media-storage';
 
 const ENV_KEYS = [
   'MEDIA_STORAGE_PROVIDER',

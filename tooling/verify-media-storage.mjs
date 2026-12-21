@@ -110,7 +110,11 @@ check(
 
 // 4. Free space signal (informational failure only when unmeasurable).
 const space = tryExec(`df -k ${MEDIA_ROOT} | awk 'NR==2 {print $4}'`);
-check('storage free space measurable', space.ok && /^\\d+$/.test(space.out), space.out ? `${Math.floor(Number(space.out) / 1048576)} GiB free` : 'unmeasurable');
+check(
+  'storage free space measurable',
+  space.ok && /^\\d+$/.test(space.out),
+  space.out ? `${Math.floor(Number(space.out) / 1048576)} GiB free` : 'unmeasurable',
+);
 
 // 5. Optional persistence proof across api container recreation.
 if (recreateTest) {
@@ -126,7 +130,9 @@ if (recreateTest) {
   const deadline = Date.now() + 90_000;
   let ready = false;
   while (Date.now() < deadline) {
-    const probe = tryExec('node -e "fetch(\'http://127.0.0.1:3000/health/ready\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && echo READY');
+    const probe = tryExec(
+      'node -e "fetch(\'http://127.0.0.1:3000/health/ready\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && echo READY',
+    );
     if (probe.ok && probe.out.includes('READY')) {
       ready = true;
       break;
@@ -134,7 +140,9 @@ if (recreateTest) {
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
   check('api ready after recreation', ready, ready ? 'ready' : 'not ready within 90s');
-  const persisted = tryExec(`cat ${MEDIA_ROOT}/.preflight-persist/probe.bin 2>/dev/null || echo MISSING`);
+  const persisted = tryExec(
+    `cat ${MEDIA_ROOT}/.preflight-persist/probe.bin 2>/dev/null || echo MISSING`,
+  );
   check(
     'probe object persists across container recreation',
     persisted.ok && persisted.out === 'persistence',
