@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { buildProductSearchDocument, type ProductProjectionFact } from '@spareparts/domains/search';
 import type { ProductSearchAdapter } from '@spareparts/search-infrastructure';
-import { SEARCH_ADAPTER } from '../search/search.tokens';
+import { SEARCH_ADAPTER, SEARCH_PROVIDER } from '../search/search.tokens';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -19,7 +19,7 @@ export interface SearchProjectionSyncResult {
   claimed: number;
   indexed: number;
   deleted: number;
-  skipped: 'no_active_index' | null;
+  skipped: 'no_active_index' | 'postgres_provider' | null;
 }
 
 interface QueueRow {
@@ -67,10 +67,19 @@ export class SearchProjectionSyncService {
     private readonly prisma: PrismaService,
     @Inject(SEARCH_ADAPTER) private readonly adapter: ProductSearchAdapter,
     @Inject(SEARCH_INFRASTRUCTURE_CONFIG) private readonly config: SearchInfraConfig,
+    @Inject(SEARCH_PROVIDER)
+    private readonly searchProvider: 'postgres' | 'elasticsearch' = 'postgres',
   ) {}
 
   /** Runs one bounded drain. Returns a summary for tests and observability. */
   async runPass(): Promise<SearchProjectionSyncResult> {
+    // Defense in depth under the PostgreSQL provider: rows are never drained
+    // because indexing is a no-op and draining would falsely mark them
+    // complete. They are preserved for a separately reviewed reconciliation
+    // procedure; activation relies on the governed full reindex.
+    if (this.searchProvider === 'postgres') {
+      return { claimed: 0, indexed: 0, deleted: 0, skipped: 'postgres_provider' };
+    }
     return await AuthContextManager.withContext(SYSTEM_CONTEXT, async () => {
       const active = await this.prisma.db.searchIndexMetadata.findFirst({
         where: { indexName: this.config.productAlias, entityType: 'product', active: true },

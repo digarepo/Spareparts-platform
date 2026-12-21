@@ -1086,13 +1086,14 @@ export class StaffAdminService {
           data: { revokedAt: new Date(), revokedReasonCode: 'mfa_reset' },
         });
         if (enrollment) {
-          await tx.$transaction([
-            tx.mfaEnrollment.update({
-              where: { id: enrollment.id },
-              data: { status: 'disabled', disabledAt: new Date() },
-            }),
-            tx.mfaRecoveryCode.deleteMany({ where: { identityId: account.identityId } }),
-          ]);
+          // Sequential writes on the interactive transaction client: nested
+          // $transaction calls are not permitted and the batch form cannot
+          // bind RLS context (ACC-013).
+          await tx.mfaEnrollment.update({
+            where: { id: enrollment.id },
+            data: { status: 'disabled', disabledAt: new Date() },
+          });
+          await tx.mfaRecoveryCode.deleteMany({ where: { identityId: account.identityId } });
         }
         const event = await tx.staffGovernanceEvent.create({
           data: {
