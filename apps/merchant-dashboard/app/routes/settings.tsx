@@ -1,7 +1,9 @@
 /** Tenant settings route: Ethiopian merchant compliance profile governance. */
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Route } from './+types/settings';
+
+import { useQueryClient } from '@tanstack/react-query';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Calendar } from '@spareparts/ui/components/ui/calendar';
@@ -22,7 +24,11 @@ import {
   SelectValue,
 } from '@spareparts/ui/components/ui/select';
 import { Textarea } from '@spareparts/ui/components/ui/textarea';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, RotateCcw, X } from 'lucide-react';
+
+import { UploadDropzone } from '@spareparts/ui/components/ui/upload-dropzone';
+import { useUploadQueue } from '@spareparts/ui/hooks/use-upload-queue';
+import type { UploadQueueItem, UploadPipelineCallbacks } from '@spareparts/ui/lib/upload-queue';
 
 import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance';
 import { MerchantButton } from '../components/page/merchant-button';
@@ -45,10 +51,12 @@ import {
   useMerchantComplianceDocumentsQuery,
   useMerchantComplianceResumeMutation,
   useMerchantComplianceUploadMutation,
+  runMerchantComplianceUploadPipeline,
   useMerchantSettingsQuery,
   useMerchantUpdateSettingsMutation,
 } from '../lib/settings';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
+import { merchantQueryKeys } from '../lib/query/keys';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 
 export function meta(_: Route.MetaArgs) {
@@ -97,6 +105,19 @@ export default function SettingsRoute() {
   const uploadMutation = useMerchantComplianceUploadMutation();
   const resumeMutation = useMerchantComplianceResumeMutation();
   const deleteMutation = useMerchantComplianceDeleteMutation();
+
+  const queryClient = useQueryClient();
+  const executeComplianceUpload = useCallback(
+    async (item: UploadQueueItem<File>, callbacks: UploadPipelineCallbacks) => {
+      await runMerchantComplianceUploadPipeline({ item, callbacks });
+      void queryClient.invalidateQueries({
+        queryKey: [...merchantQueryKeys.settings(), 'compliance-documents'],
+      });
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
+    },
+    [queryClient],
+  );
+  const uploadQueue = useUploadQueue<File>(executeComplianceUpload, { concurrency: 2 });
 
   async function viewDocument(documentId: string) {
     const { getStoredAccessToken } = await import('../lib/auth/session-storage');
@@ -337,38 +358,9 @@ export default function SettingsRoute() {
             description="Scanned licensing evidence uploaded for platform verification review. Documents are private and never shown to customers."
           >
             {canAct ? (
-              <form
-                className="mb-4 flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-end"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setUploadError(null);
-                  const input = event.currentTarget.elements.namedItem(
-                    'document-file',
-                  ) as HTMLInputElement;
-                  const file = input.files?.[0];
-                  if (!file) {
-                    setUploadError('Choose a document file first.');
-                    return;
-                  }
-                  setUploadProgress(0);
-                  uploadMutation.mutate(
-                    {
-                      documentType,
-                      file,
-                      onProgress: (fraction) => setUploadProgress(fraction),
-                    },
-                    {
-                      onError: (error) => setUploadError(describeUploadFailure(error)),
-                      onSuccess: () => {
-                        input.value = '';
-                      },
-                      onSettled: () => setUploadProgress(null),
-                    },
-                  );
-                }}
-              >
-                <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <Field>
+              <div className="mb-4 rounded-lg border bg-muted/30 p-3">
+                <FieldGroup className="flex flex-col gap-3">
+                  <Field className="sm:max-w-xs">
                     <FieldLabel htmlFor="document-type">Document type</FieldLabel>
                     <Select
                       value={documentType}
@@ -385,45 +377,152 @@ export default function SettingsRoute() {
                         <SelectItem value="tin_certificate">TIN certificate</SelectItem>
                       </SelectContent>
                     </Select>
+                    <FieldDescription>
+                      Every file dropped below uploads as this document type.
+                    </FieldDescription>
                   </Field>
-                  <Field>
-                    <FieldLabel htmlFor="document-file">File</FieldLabel>
-                    <Input
-                      id="document-file"
-                      name="document-file"
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      className="min-h-11 sm:min-h-7"
-                    />
-                  </Field>
-                  <MerchantButton type="submit" disabled={uploadMutation.isPending}>
-                    {uploadMutation.isPending ? 'Uploading…' : 'Upload document'}
-                  </MerchantButton>
+                  <UploadDropzone
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    multiple
+                    onFiles={(files) => {
+                      setUploadError(null);
+                      const accepted: File[] = [];
+                      const rejected: string[] = [];
+                      for (const file of files) {
+                        if (
+                          ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(
+                            file.type,
+                          )
+                        ) {
+                          accepted.push(file);
+                        } else {
+                          rejected.push(`${file.name} is not a PDF or image file.`);
+                        }
+                      }
+                      if (rejected.length > 0) {
+                        setUploadError(rejected.join(' '));
+                      }
+                      if (accepted.length > 0) {
+                        uploadQueue.enqueue(accepted, { documentType });
+                      }
+                    }}
+                    label="Drop documents here, or browse"
+                    hint="PDF, JPEG, PNG, or WebP. You can upload several documents at once."
+                  />
                 </FieldGroup>
-                {uploadMutation.isPending ? (
-                  <div aria-live="polite" className="mt-3" role="status">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary transition-[width]"
-                        style={{
-                          width: `${Math.round(((uploadProgress ?? 0) * 100) / 1)}%`,
-                        }}
-                      />
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {uploadProgress !== null && uploadProgress < 1
-                        ? `Transferring file bytes, ${Math.round(uploadProgress * 100)}%. The document is only recorded after the transfer completes and is verified.`
-                        : 'Verifying and recording the document.'}
-                    </p>
-                  </div>
+                {uploadQueue.items.filter((item) => item.phase !== 'cancelled').length > 0 ? (
+                  <ul className="mt-3 space-y-2" aria-label="Document upload queue">
+                    {uploadQueue.items
+                      .filter((item) => item.phase !== 'cancelled')
+                      .map((item) => (
+                        <li key={item.id} className="text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate font-medium">{item.fileName}</span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {item.phase === 'uploading' ? (
+                                <span className="text-muted-foreground">
+                                  {Math.round(item.progress * 100)}%
+                                </span>
+                              ) : (
+                                <span
+                                  className={
+                                    item.phase === 'failed'
+                                      ? 'text-destructive'
+                                      : item.phase === 'completed'
+                                        ? 'text-green-700 dark:text-green-400'
+                                        : 'text-muted-foreground'
+                                  }
+                                >
+                                  {item.phase === 'queued'
+                                    ? 'Waiting'
+                                    : item.phase === 'preparing'
+                                      ? 'Preparing'
+                                      : item.phase === 'confirming' || item.phase === 'finalizing'
+                                        ? 'Verifying'
+                                        : item.phase === 'completed'
+                                          ? 'Uploaded'
+                                          : item.phase === 'failed'
+                                            ? 'Failed'
+                                            : 'Cancelled'}
+                                </span>
+                              )}
+                              {item.phase === 'failed' ? (
+                                <>
+                                  <MerchantButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={`Retry ${item.fileName}`}
+                                    onClick={() => uploadQueue.retry(item.id)}
+                                  >
+                                    <RotateCcw aria-hidden="true" className="size-3" />
+                                  </MerchantButton>
+                                  <MerchantButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={`Dismiss ${item.fileName}`}
+                                    onClick={() => uploadQueue.remove(item.id)}
+                                  >
+                                    <X aria-hidden="true" className="size-3" />
+                                  </MerchantButton>
+                                </>
+                              ) : null}
+                              {item.phase === 'queued' ||
+                              item.phase === 'preparing' ||
+                              item.phase === 'uploading' ? (
+                                <MerchantButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  aria-label={`Cancel ${item.fileName}`}
+                                  onClick={() => uploadQueue.cancel(item.id)}
+                                >
+                                  <X aria-hidden="true" className="size-3" />
+                                </MerchantButton>
+                              ) : null}
+                            </span>
+                          </div>
+                          {item.phase === 'uploading' ? (
+                            <div
+                              className="mt-1 h-1 overflow-hidden rounded-full bg-muted"
+                              role="progressbar"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={Math.round(item.progress * 100)}
+                              aria-label={`Upload progress for ${item.fileName}`}
+                            >
+                              <div
+                                className="h-full bg-primary transition-[width]"
+                                style={{ width: `${Math.round(item.progress * 100)}%` }}
+                              />
+                            </div>
+                          ) : null}
+                          {item.phase === 'failed' ? (
+                            <p className="mt-0.5 text-destructive" role="alert">
+                              {item.error}
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                  </ul>
                 ) : null}
-              </form>
+                {uploadQueue.items.some((item) => item.phase === 'completed') ? (
+                  <button
+                    type="button"
+                    className="mt-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    onClick={() => uploadQueue.clearFinished()}
+                  >
+                    Clear finished uploads
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {uploadError ? (
               <FieldError className="mb-3 text-xs text-destructive">{uploadError}</FieldError>
             ) : null}
             {documentsQuery.data?.documents.length ? (
-              <ul className="space-y-2">
+              <ul className="space-y-2" aria-label="Compliance documents">
                 {documentsQuery.data.documents.map((document) => (
                   <li
                     key={document.id}

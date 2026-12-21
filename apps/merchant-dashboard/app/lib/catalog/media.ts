@@ -14,7 +14,11 @@ import {
   TenantMediaMutationResponseSchema,
   TENANT_MEDIA_IMAGE_MAX_BYTES,
   TENANT_MEDIA_VIDEO_MAX_BYTES,
+  TENANT_MEDIA_MAX_IMAGES_PER_PRODUCT,
+  TENANT_MEDIA_MAX_VIDEOS_PER_PRODUCT,
 } from '@spareparts/contracts/tenant';
+import { uploadFileWithProgress } from '@spareparts/ui/lib/upload-transfer';
+import type { UploadPipelineCallbacks, UploadQueueItem } from '@spareparts/ui/lib/upload-queue';
 
 import { z } from 'zod';
 
@@ -33,61 +37,94 @@ export const MERCHANT_MEDIA_LIMITS = {
   videoMaxBytes: TENANT_MEDIA_VIDEO_MAX_BYTES,
 } as const;
 
-/** Outcome steps of the upload pipeline, surfaced for progress display. */
-export type MerchantMediaUploadPhase = 'preparing' | 'uploading' | 'confirming' | 'attaching';
-
-export interface MerchantMediaUploadInput {
-  file: File;
+/** Per-file metadata carried through the upload queue. */
+export interface MerchantMediaUploadMeta {
   altText: string;
   reason: string;
-  onPhaseChange?: (phase: MerchantMediaUploadPhase) => void;
+}
+
+export interface MerchantMediaUploadReceipt {
+  auditReference?: string;
+  correlationReference?: string;
 }
 
 /**
- * Runs the full media upload pipeline for one file:
- * intent → direct upload → confirm → attach to product.
+ * Validates one picked file against the media kind allowlists and caps.
+ *
+ * @returns a human-readable rejection reason, or null when acceptable.
  */
-export function useMerchantMediaUploadMutation(productId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ file, altText, reason, onPhaseChange }: MerchantMediaUploadInput) => {
-      const kind = file.type.startsWith('video/') ? 'video' : 'image';
+export function describeMerchantMediaFileRejection(file: File): string | null {
+  const isVideo = file.type.startsWith('video/');
+  const isImage = file.type.startsWith('image/');
+  if (!isVideo && !isImage) {
+    return `${file.name} is not an image or video file.`;
+  }
+  const allowed = isVideo ? MERCHANT_MEDIA_LIMITS.videoTypes : MERCHANT_MEDIA_LIMITS.imageTypes;
+  if (!(allowed as readonly string[]).includes(file.type)) {
+    return isVideo
+      ? `${file.name} is not an MP4 video.`
+      : `${file.name} is not a JPEG, PNG, or WebP image.`;
+  }
+  const cap = isVideo ? MERCHANT_MEDIA_LIMITS.videoMaxBytes : MERCHANT_MEDIA_LIMITS.imageMaxBytes;
+  if (file.size > cap) {
+    const mb = Math.round(cap / (1024 * 1024));
+    return `${file.name} is larger than ${mb} MB.`;
+  }
+  return null;
+}
 
-      onPhaseChange?.('preparing');
-      const intent = await apiClient.post(
-        '/catalog/media/upload-intents',
-        { kind, contentType: file.type, byteSize: file.size },
-        { schema: TenantMediaUploadIntentResponseSchema, auth: 'required' },
-      );
+/**
+ * Runs the direct-to-storage pipeline for one queued file:
+ * intent → byte transfer with progress → confirm → attach to product.
+ *
+ * @remarks This is the queue `execute` surface: the queue owns ordering,
+ * concurrency and cancellation while this function owns the media contract.
+ * Alt text and the governance reason travel in the item metadata because
+ * every file carries its own accessible label into the batch.
+ */
+export async function runMerchantMediaUploadPipeline(input: {
+  productId: string;
+  item: UploadQueueItem<File>;
+  callbacks: UploadPipelineCallbacks;
+}): Promise<MerchantMediaUploadReceipt> {
+  const { item, callbacks, productId } = input;
+  const meta = item.meta as MerchantMediaUploadMeta;
+  const file = item.file;
+  const kind = file.type.startsWith('video/') ? 'video' : 'image';
 
-      onPhaseChange?.('uploading');
-      const uploadResponse = await fetch(intent.uploadUrl, {
-        method: intent.uploadMethod,
-        headers: intent.uploadHeaders,
-        body: file,
-      });
-      if (!uploadResponse.ok) {
-        throw new Error('The file upload to storage failed');
-      }
+  callbacks.setPhase('preparing');
+  const intent = await apiClient.post(
+    '/catalog/media/upload-intents',
+    { kind, contentType: file.type, byteSize: file.size },
+    { schema: TenantMediaUploadIntentResponseSchema, auth: 'required' },
+  );
+  if (intent.correlationReference) {
+    callbacks.setCorrelationReference(intent.correlationReference);
+  }
 
-      onPhaseChange?.('confirming');
-      await apiClient.post(
-        `/catalog/media/${encodeURIComponent(intent.assetId)}/complete`,
-        { altText: altText || undefined },
-        { auth: 'required', schema: z.object({ assetId: z.string() }) },
-      );
-
-      onPhaseChange?.('attaching');
-      return await apiClient.post(
-        `/catalog/products/${encodeURIComponent(productId)}/media`,
-        { mediaAssetId: intent.assetId, altText: altText || undefined, reason },
-        { schema: TenantMediaMutationResponseSchema, auth: 'required' },
-      );
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: merchantQueryKeys.product(productId) });
-    },
+  callbacks.setPhase('uploading');
+  await uploadFileWithProgress({
+    uploadUrl: intent.uploadUrl,
+    uploadMethod: intent.uploadMethod,
+    uploadHeaders: intent.uploadHeaders,
+    file,
+    onProgress: callbacks.setProgress,
+    signal: callbacks.signal,
   });
+
+  callbacks.setPhase('confirming');
+  await apiClient.post(
+    `/catalog/media/${encodeURIComponent(intent.assetId)}/complete`,
+    { altText: meta.altText || undefined },
+    { auth: 'required', schema: z.object({ assetId: z.string() }) },
+  );
+
+  callbacks.setPhase('finalizing');
+  return await apiClient.post(
+    `/catalog/products/${encodeURIComponent(productId)}/media`,
+    { mediaAssetId: intent.assetId, altText: meta.altText || undefined, reason: meta.reason },
+    { schema: TenantMediaMutationResponseSchema, auth: 'required' },
+  );
 }
 
 /** Reorder or re-label one media association. */

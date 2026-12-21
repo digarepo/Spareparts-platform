@@ -38,30 +38,42 @@ test.describe('merchant compliance document upload', () => {
     await page.goto('/settings');
     await expect(page).toHaveURL(/settings/);
 
-    const fileName = `e2e-license-${Date.now()}.pdf`;
+    const stamp = Date.now();
+    const fileName = `e2e-license-${stamp}.pdf`;
+    const secondFileName = `e2e-license-${stamp}-b.pdf`;
     const section = page.getByText(/license documents/i).first();
     await expect(section).toBeVisible({ timeout: 15_000 });
 
-    // Select the document type and file through the real upload form.
-    const fileInput = page.locator('form input[type="file"]').first();
-    await fileInput.setInputFiles({
-      name: fileName,
-      mimeType: 'application/pdf',
-      buffer: syntheticPdf('browser e2e upload'),
-    });
+    // The dropzone input accepts several files at once; selection enqueues
+    // the batch immediately through the upload queue.
+    const fileInput = page.locator('[data-slot="upload-dropzone"] input[type="file"]').first();
+    await fileInput.setInputFiles([
+      {
+        name: fileName,
+        mimeType: 'application/pdf',
+        buffer: syntheticPdf('browser e2e upload'),
+      },
+      {
+        name: secondFileName,
+        mimeType: 'application/pdf',
+        buffer: syntheticPdf('browser e2e upload second'),
+      },
+    ]);
 
-    await page.getByRole('button', { name: /upload document/i }).click();
-
-    // The document must reach the active posture — success is only reported
-    // after byte persistence and server-side completion verification.
-    const row = page.locator('li', { hasText: fileName }).first();
-    await expect(row).toBeVisible({ timeout: 30_000 });
-    await expect(row.getByText(/^active$/i)).toBeVisible({ timeout: 30_000 });
-    // Incomplete-upload labeling must not apply to finished evidence.
-    await expect(row.getByText(/incomplete upload/i)).not.toBeVisible();
-
-    // A repeated identical submission converges: no duplicate rows appear.
-    const rowsBefore = await page.locator('li', { hasText: fileName }).count();
-    expect(rowsBefore).toBe(1);
+    // Both documents must reach the active posture — success is only
+    // reported after byte persistence and server-side completion verification.
+    const documentList = page.getByRole('list', { name: /compliance documents/i });
+    for (const name of [fileName, secondFileName]) {
+      const row = documentList.locator('li', { hasText: name }).first();
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await expect(row.getByText(/^active$/i)).toBeVisible({ timeout: 30_000 });
+      // Incomplete-upload labeling must not apply to finished evidence.
+      await expect(row.getByText(/incomplete upload/i)).not.toBeVisible();
+      const rows = await documentList.locator('li', { hasText: name }).count();
+      expect(rows).toBe(1);
+    }
+    // The upload queue reported honest completion for both files.
+    const queue = page.getByRole('list', { name: /document upload queue/i });
+    await expect(queue.getByText(/^uploaded$/i)).toHaveCount(2);
   });
 });
