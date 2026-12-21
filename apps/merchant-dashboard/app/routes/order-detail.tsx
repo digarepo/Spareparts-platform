@@ -51,7 +51,9 @@ export default function OrderDetailRoute() {
   const query = useMerchantOrderQuery(orderId);
   const mutation = useMerchantOrderTransitionMutation(orderId);
   const { state } = useMerchantAuth();
-  const [action, setAction] = useState<'confirmed' | 'cancelled' | null>(null);
+  const [action, setAction] = useState<
+    'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | null
+  >(null);
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
   const [fulfillmentDialogOpen, setFulfillmentDialogOpen] = useState(false);
@@ -75,6 +77,48 @@ export default function OrderDetailRoute() {
   const canPrepareFulfillment = Boolean(
     order && ['confirmed', 'in_progress'].includes(order.status) && canFulfill,
   );
+  // Explicit forward lifecycle: order status never changes as a fulfillment
+  // or payment side effect. Each step is a governed merchant action with a
+  // reason, mirroring the server-side state machine exactly.
+  const lifecycleActions: Array<{
+    target: 'in_progress' | 'shipped' | 'completed';
+    from: string;
+    label: string;
+  }> = [
+    { target: 'in_progress', from: 'confirmed', label: 'Start preparation' },
+    { target: 'shipped', from: 'in_progress', label: 'Mark as shipped' },
+    { target: 'completed', from: 'shipped', label: 'Mark as completed' },
+  ];
+  const actionCopy: Record<string, { title: string; description: string; successTitle: string }> = {
+    confirmed: {
+      title: 'Confirm order',
+      description: 'Confirming accepts this order for operational handling.',
+      successTitle: 'Order confirmed',
+    },
+    cancelled: {
+      title: 'Cancel order',
+      description:
+        'Cancellation is bounded, releases active inventory reservations, and cannot be assumed reversible.',
+      successTitle: 'Order cancelled',
+    },
+    in_progress: {
+      title: 'Start preparation',
+      description: 'Starting preparation marks this order as actively being picked and packed.',
+      successTitle: 'Preparation started',
+    },
+    shipped: {
+      title: 'Mark as shipped',
+      description:
+        'Marking as shipped records that the goods have left for delivery. Cancellation is no longer possible afterwards.',
+      successTitle: 'Order marked as shipped',
+    },
+    completed: {
+      title: 'Mark as completed',
+      description:
+        'Completion is terminal: it records that delivery and collection are finished. No further status changes are possible afterwards.',
+      successTitle: 'Order completed',
+    },
+  };
 
   function openFulfillmentDialog() {
     if (!order) return;
@@ -135,7 +179,7 @@ export default function OrderDetailRoute() {
         onSuccess: (result) =>
           setOutcome({
             status: 'success',
-            title: action === 'confirmed' ? 'Order confirmed' : 'Order cancelled',
+            title: actionCopy[action]?.successTitle ?? 'Order updated',
             description: `Order status changed from ${result.previousStatus} to ${result.newStatus}.`,
             auditReference: result.auditReference,
             correlationId: result.correlationReference,
@@ -180,6 +224,22 @@ export default function OrderDetailRoute() {
               >
                 Prepare fulfillment
               </MerchantButton>
+              {lifecycleActions
+                .filter((step) => order.status === step.from)
+                .map((step) => (
+                  <MerchantButton
+                    key={step.target}
+                    variant="outline"
+                    disabled={!canAct}
+                    onClick={() => {
+                      setAction(step.target);
+                      setOutcome(null);
+                      mutation.reset();
+                    }}
+                  >
+                    {step.label}
+                  </MerchantButton>
+                ))}
               <MerchantButton
                 variant="destructive"
                 disabled={!canAct || !canCancel}
@@ -341,13 +401,9 @@ export default function OrderDetailRoute() {
         onOpenChange={(open) => {
           if (!open) setAction(null);
         }}
-        title={action === 'confirmed' ? 'Confirm order' : 'Cancel order'}
-        description={
-          action === 'confirmed'
-            ? 'Confirming accepts this order for operational handling.'
-            : 'Cancellation is bounded, releases active inventory reservations, and cannot be assumed reversible.'
-        }
-        actionLabel={action === 'confirmed' ? 'Confirm order' : 'Cancel order'}
+        title={action ? (actionCopy[action]?.title ?? 'Order action') : 'Order action'}
+        description={action ? (actionCopy[action]?.description ?? '') : ''}
+        actionLabel={action ? (actionCopy[action]?.title ?? 'Apply') : 'Apply'}
         destructive={action === 'cancelled'}
         requiredPermission="act:orders"
         scopeItems={[

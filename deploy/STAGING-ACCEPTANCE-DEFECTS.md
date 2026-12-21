@@ -272,3 +272,28 @@ Open defects remaining after this release:
 Deployment status: DIGA Docker daemon access is blocked (no docker group, sudo requires
 password not available to the automation). Recorded as blocked pending operator action;
 images publish to ghcr.io for manual or credentialed deployment.
+
+## ACC-012 — Order lifecycle completion unreachable (corrected)
+
+**Severity:** critical — orders could never progress beyond `confirmed` through any surface.
+
+**Evidence:** The tenant transition endpoint (`PATCH /orders/tenant/orders/:id/status`)
+was deliberately bounded to `confirmed` and `cancelled` targets only. The repository
+state machine (`pending -> confirmed -> in_progress -> shipped -> completed`) existed
+with guarded writes, audit evidence, and terminal states, but no API surface, UI action,
+or automation could reach `in_progress`, `shipped`, or `completed`. After harness-verified
+fulfillment completion the order remained `confirmed` forever. Blueprint Domain P forbids
+order mutation as a side effect, so fulfillment completion correctly does not roll up
+order status; the missing piece was the explicit governed transition path.
+
+**Correction:** Extended the tenant transition contract, endpoint, service, and repository
+typing to the full forward lifecycle (`in_progress`, `shipped`, `completed`, `failed` in
+addition to `confirmed`/`cancelled`). The server-side state machine remains the sole
+legality enforcement; illegal skips and terminal mutations fail closed with 409 and
+failure-audit evidence. Merchant dashboard order detail now surfaces contextual forward
+actions (Start preparation, Mark as shipped, Mark as completed) as governed dialog actions
+with mandatory reasons, consistent with the confirm/cancel pattern. The acceptance harness
+drives the complete lifecycle to terminal completion and verifies terminal immutability.
+
+**Regression coverage:** `tenant-orders.e2e.spec.ts` lifecycle progression test —
+skip rejection, per-step audit evidence, terminal enforcement.

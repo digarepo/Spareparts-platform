@@ -66,9 +66,15 @@ export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 
-/** Bounded tenant order action. Broader lifecycle writes remain outside this surface. */
+/**
+ * Governed tenant order transition. The target set covers the explicit forward
+ * lifecycle (confirmation, preparation, shipment, completion) plus cancellation
+ * and failure marking; the server-side state machine rejects illegal or backward
+ * transitions. Order status never changes as a side effect of fulfillment or
+ * payment operations: every mutation is an explicit attributable action here.
+ */
 export const TenantOrderTransitionRequestSchema = z.object({
-  targetStatus: z.enum(['confirmed', 'cancelled']),
+  targetStatus: z.enum(['confirmed', 'cancelled', 'in_progress', 'shipped', 'completed', 'failed']),
   reason: z.string().min(10).max(500),
 });
 export type TenantOrderTransitionRequest = z.infer<typeof TenantOrderTransitionRequestSchema>;
