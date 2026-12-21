@@ -141,6 +141,13 @@ visudo -f /etc/sudoers.d/diga-deploy
 # Contents (exactly one line):
 # diga ALL=(root) NOPASSWD: /opt/marketplace/deploy/diga-deploy
 chmod 440 /etc/sudoers.d/diga-deploy
+
+# 6. Authenticate ROOT's docker client to GHCR. The script pulls as root and
+#    docker credentials are per-user — the diga user's existing ghcr login
+#    does not apply. One-time interactive step:
+docker login ghcr.io -u «github-user»
+# Paste a read:packages token at the hidden prompt. Verify:
+docker pull ghcr.io/digarepo/spareparts-api@sha256:1e7bd5ea7dd9fa76bbedbe847d18287d9d48fd7ea1c100daa3be24760179df73
 ```
 
 ## Required operator action before the first run
