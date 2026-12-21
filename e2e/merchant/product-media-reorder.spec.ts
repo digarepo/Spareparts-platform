@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadE2ECredentials } from '../helpers/e2e-env';
+import { merchantApiTokens, seedMerchantSession } from '../helpers/merchant-session';
 
 /**
  * Media ordering governance evidence: primary selection, reordering and
@@ -40,15 +41,7 @@ async function apiFetch(
 }
 
 async function merchantToken(): Promise<string> {
-  const { body } = await apiFetch('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({
-      email: credentials!.merchantEmail,
-      password: credentials!.password,
-      scopeCode: 'tenant',
-    }),
-  });
-  return body.accessToken;
+  return (await merchantApiTokens()).accessToken;
 }
 
 /** Attaches one image through the real intent/transfer/complete/attach chain. */
@@ -135,12 +128,8 @@ test.describe('merchant media ordering governance', () => {
       token,
     );
 
-    // Sign in and confirm the initial ordering: alpha is primary.
-    await page.goto('/sign-in');
-    await page.getByLabel(/work email/i).fill(credentials!.merchantEmail);
-    await page.getByLabel(/^password/i).fill(credentials!.password);
-    await page.getByRole('button', { name: /sign in/i }).click();
-    await expect(page).not.toHaveURL(/sign-in/, { timeout: 15_000 });
+    // Sign in (seeded session) and confirm the initial ordering: alpha is primary.
+    await seedMerchantSession(page);
     await page.goto(`/products/${productId}`);
     const gallery = page.getByLabel(/product media gallery/i);
     await expect(gallery).toBeVisible({ timeout: 15_000 });

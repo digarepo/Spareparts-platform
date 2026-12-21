@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadE2ECredentials } from '../helpers/e2e-env';
+import { merchantApiTokens, seedMerchantSession } from '../helpers/merchant-session';
 
 /**
  * Merchant product media batch acceptance evidence.
@@ -49,15 +50,7 @@ async function apiFetch(
 }
 
 async function merchantToken(): Promise<string> {
-  const { body } = await apiFetch('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({
-      email: credentials!.merchantEmail,
-      password: credentials!.password,
-      scopeCode: 'tenant',
-    }),
-  });
-  return body.accessToken;
+  return (await merchantApiTokens()).accessToken;
 }
 
 async function arrangeProduct(token: string, label: string): Promise<string> {
@@ -86,11 +79,10 @@ async function arrangeProduct(token: string, label: string): Promise<string> {
 }
 
 async function signIn(page: Page) {
-  await page.goto('/sign-in');
-  await page.getByLabel(/work email/i).fill(credentials!.merchantEmail);
-  await page.getByLabel(/^password/i).fill(credentials!.password);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).not.toHaveURL(/sign-in/, { timeout: 15_000 });
+  // Session seeding instead of a UI sign-in per test: the authentication
+  // abuse lane bounds logins per minute, and these tests verify upload
+  // behavior, not the sign-in form.
+  await seedMerchantSession(page);
 }
 
 async function openMediaSection(page: Page, productId: string) {
@@ -108,9 +100,7 @@ async function confirmBatchDialog(page: Page, count: number, altPrefix: string) 
   }
   await dialog.locator('#batch-reason-input').fill('e2e batch acceptance evidence');
   const noun = count === 1 ? 'file' : 'files';
-  await dialog
-    .getByRole('button', { name: new RegExp(`^add ${count} ${noun}$`, 'i') })
-    .click();
+  await dialog.getByRole('button', { name: new RegExp(`^add ${count} ${noun}$`, 'i') }).click();
 }
 
 test.describe('merchant product media batch acceptance', () => {

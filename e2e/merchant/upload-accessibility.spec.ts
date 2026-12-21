@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadE2ECredentials } from '../helpers/e2e-env';
+import { seedMerchantSession } from '../helpers/merchant-session';
 
 /**
  * Multi-file upload usability evidence: mobile viewport and keyboard.
@@ -21,11 +22,7 @@ const PNG = Buffer.from(
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n% a11y\n%%EOF\n');
 
 async function signIn(page: Page) {
-  await page.goto('/sign-in');
-  await page.getByLabel(/work email/i).fill(credentials!.merchantEmail);
-  await page.getByLabel(/^password/i).fill(credentials!.password);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).not.toHaveURL(/sign-in/, { timeout: 15_000 });
+  await seedMerchantSession(page);
 }
 
 async function apiFetch(
