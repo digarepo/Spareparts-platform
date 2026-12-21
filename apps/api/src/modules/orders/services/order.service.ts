@@ -25,6 +25,7 @@ import {
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
+import { extractOrderFinancialTreatment, getCheckoutFinancialPolicy } from './order-totals';
 import {
   Order,
   OrderItem,
@@ -49,9 +50,6 @@ import { Cart, CartItem as RepositoryCartItem } from '../repositories/cart.repos
 @Injectable()
 export class OrderService {
   private readonly logger = new Logger(OrderService.name);
-
-  // Ethiopia VAT rate (15%)
-  private readonly ETHIOPIA_VAT_RATE = 0.15;
 
   constructor(
     private readonly orderRepository: OrderRepository,
@@ -81,11 +79,14 @@ export class OrderService {
       command.tenantId,
     );
 
-    // Validate all products are still available and get current pricing
-    const validatedItems = await this.validateCartItems(cart.items, command.tenantId);
-
-    // Determine VAT context from cart metadata or business rules
-    const vatIncluded = this.determineVatContext(cart, validatedItems);
+    // Validate all products are still available at the exact reviewed prices.
+    await this.validateCartItems(cart.items, command.tenantId);
+    if (!command.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+    const financialPolicy = getCheckoutFinancialPolicy();
 
     // Convert addresses to proper format
     const shippingAddress = this.convertAddress(command.shippingAddress);
@@ -98,14 +99,16 @@ export class OrderService {
       tenantId: command.tenantId,
       shippingAddress,
       billingAddress,
-      vatIncluded,
+      quoteFingerprint: command.quoteFingerprint,
       metadata: {
         ...command.metadata,
         ipAddress: command.ipAddress,
         paymentMethodId: command.paymentMethodId,
         vatContext: {
-          included: vatIncluded,
-          rate: this.ETHIOPIA_VAT_RATE,
+          included: financialPolicy.priceTaxTreatment === 'inclusive',
+          treatment: financialPolicy.priceTaxTreatment,
+          rate: financialPolicy.vatRate,
+          source: 'deployment_policy',
           determinedAt: new Date().toISOString(),
         },
       },
@@ -369,21 +372,21 @@ export class OrderService {
         );
       }
 
-      // Verify price tolerance (5% default)
+      // The quote the customer reviewed is based on the server cart's captured
+      // price. Any catalog drift requires an explicit cart re-synchronization
+      // and a newly confirmed quote; silent tolerance would break quote/order agreement.
       const observedPrice = new Decimal(item.observedUnitPrice);
       const currentPrice = new Decimal(productInfo.price);
-      const priceDifference = observedPrice.minus(currentPrice).abs();
-      const toleranceAmount = currentPrice.mul(0.05); // 5% tolerance
 
-      if (priceDifference.greaterThan(toleranceAmount)) {
+      if (!observedPrice.equals(currentPrice)) {
         this.logger.warn(
           `Price verification failed for variant ${item.catalogVariantId}: ` +
             `observed=${item.observedUnitPrice}, current=${productInfo.price}`,
         );
 
         throw new ConflictException(
-          `Product price has changed significantly for ${productInfo.name}. ` +
-            `Please refresh your cart and try again.`,
+          `Product price has changed for ${productInfo.name}. ` +
+            `Please refresh your cart and review the updated checkout quote.`,
         );
       }
 
@@ -396,24 +399,6 @@ export class OrderService {
     }
 
     return validatedItems;
-  }
-
-  /**
-   * Determines VAT context based on cart metadata and business rules.
-   *
-   * @param cart - Cart entity
-   * @param validatedItems - Validated cart items
-   * @returns boolean Whether prices include VAT
-   * @private
-   */
-  private determineVatContext(_cart: Cart, _validatedItems: ValidatedItem[]): boolean {
-    // Platform posture: customer-facing catalog prices are VAT-inclusive.
-    // There is no business-registration signal anywhere in checkout or
-    // customer identity, so an inclusive/exclusive split cannot be derived
-    // honestly; the previous identifier substring heuristic was pseudo-random
-    // (ULIDs can accidentally contain the probed substrings). Until a real
-    // B2B pricing authority exists, every order is priced VAT-inclusive.
-    return true;
   }
 
   /**
@@ -479,6 +464,7 @@ export class OrderService {
     const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
     if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
     const metadata = (order.metadata as Record<string, unknown> | null) ?? {};
+    const { vatIncluded, priceTaxTreatment } = extractOrderFinancialTreatment(metadata);
     // Remaining fulfillable quantity is authoritative here: quantities
     // committed to non-cancelled fulfillments mirror the composition invariant
     // enforced by fulfillment creation. Cancelled fulfillments release their
@@ -496,10 +482,6 @@ export class OrderService {
     return TenantOrderDetailResponseSchema.parse({
       ...this.mapTenantOrderSummary(order),
       currency: order.currency ?? 'ETB',
-      subtotalAmount: order.subtotalAmount,
-      taxAmount: order.taxAmount,
-      shippingAmount: order.shippingAmount,
-      vatIncluded: metadata['vatIncluded'] !== false,
       items: order.items.map((item: any) => ({
         id: item.id,
         catalogVariantId: item.catalogVariantId,
@@ -518,6 +500,11 @@ export class OrderService {
         createdAt: fulfillment.createdAt.toISOString(),
         updatedAt: fulfillment.updatedAt.toISOString(),
       })),
+      subtotalAmount: order.subtotalAmount,
+      taxAmount: order.taxAmount,
+      shippingAmount: order.shippingAmount,
+      ...(vatIncluded !== undefined ? { vatIncluded } : {}),
+      ...(priceTaxTreatment ? { priceTaxTreatment } : {}),
       timeline: (order.statusHistory ?? []).map((entry: any) => ({
         id: entry.id,
         previousStatus: entry.previousStatus ?? null,
@@ -673,6 +660,7 @@ export class OrderService {
       history.find((entry) => entry.newStatus === status)?.changedAt;
 
     const projection = order.paymentCoverageProjection;
+    const { vatIncluded, priceTaxTreatment } = extractOrderFinancialTreatment(metadata);
 
     return {
       id: order.id,
@@ -699,6 +687,8 @@ export class OrderService {
         taxAmount: order.taxAmount,
         shippingAmount: order.shippingAmount,
         totalAmount: order.totalAmount,
+        ...(vatIncluded !== undefined ? { vatIncluded } : {}),
+        ...(priceTaxTreatment ? { priceTaxTreatment } : {}),
       },
       addresses: {
         shipping: order.shippingAddress as any,

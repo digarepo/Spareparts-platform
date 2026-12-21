@@ -94,12 +94,45 @@ async function ensureDatabase() {
   });
 }
 
+function sleepMs(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
 function prisma(args) {
   execFileSync('npx', ['prisma', ...args, '--config', 'packages/db/prisma.config.ts'], {
     cwd: root,
     stdio: 'inherit',
     env: { ...process.env, DATABASE_URL: dbUrl() },
   });
+}
+
+function prismaWithCatalogRetry(args) {
+  // Concurrent developers or worktrees may apply the same idempotent RLS
+  // catalog changes. Postgres can report "tuple concurrently updated" for
+  // those overlapping catalog writes even though both writers agree. Retry
+  // the committed/no-op outcome instead of making local provisioning flaky.
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      prisma(args);
+      return;
+    } catch (error) {
+      if (attempt === 5) throw error;
+      console.log(`retrying ${args.join(' ')} after concurrent catalog update`);
+      sleepMs(500 * attempt);
+    }
+  }
+}
+
+async function queryWithCatalogRetry(client, sql, values = []) {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      return await client.query(sql, values);
+    } catch (error) {
+      if (!/tuple concurrently updated/.test(error?.message ?? '') || attempt === 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+  throw new Error('unreachable catalog retry state');
 }
 
 function applyMigrations() {
@@ -114,7 +147,7 @@ function applyRls() {
     .sort();
   console.log(`applying ${files.length} RLS files in lexical order`);
   for (const file of files) {
-    prisma(['db', 'execute', '--file', resolve(rlsDir, file)]);
+    prismaWithCatalogRetry(['db', 'execute', '--file', resolve(rlsDir, file)]);
   }
 }
 
@@ -151,13 +184,14 @@ async function ensureRestrictedRole() {
       );
     } else {
       console.log(`role ${roleName} exists; ensuring posture`);
-      await client.query(
+      await queryWithCatalogRetry(
+        client,
         `ALTER ROLE ${ident(roleName)} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`,
       );
     }
     // Membership grants are idempotent in Postgres (duplicate grant is a no-op).
-    await client.query(`GRANT spareparts_app TO ${ident(roleName)}`);
-    await client.query(`GRANT USAGE ON SCHEMA public TO ${ident(roleName)}`);
+    await queryWithCatalogRetry(client, `GRANT spareparts_app TO ${ident(roleName)}`);
+    await queryWithCatalogRetry(client, `GRANT USAGE ON SCHEMA public TO ${ident(roleName)}`);
     // Ordinary DML + sequence usage on fixture tables, excluding the prisma
     // migration ledger (docs/engineering/TESTING-PRINCIPLES.md). DELETE is
     // deliberately narrower than the other privileges: tables whose RLS files
@@ -173,7 +207,8 @@ async function ensureRestrictedRole() {
       const privileges = restrictedTables.has(row.tablename)
         ? 'SELECT, INSERT, UPDATE'
         : 'SELECT, INSERT, UPDATE, DELETE';
-      await client.query(
+      await queryWithCatalogRetry(
+        client,
         `GRANT ${privileges} ON TABLE ${ident(row.tablename)} TO ${ident(roleName)}`,
       );
     }
@@ -181,7 +216,8 @@ async function ensureRestrictedRole() {
       `SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'`,
     );
     for (const row of sequences.rows) {
-      await client.query(
+      await queryWithCatalogRetry(
+        client,
         `GRANT USAGE ON SEQUENCE ${ident(row.sequencename)} TO ${ident(roleName)}`,
       );
     }

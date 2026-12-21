@@ -1,153 +1,246 @@
+import { createHash } from 'node:crypto';
 import { Decimal } from 'decimal.js';
+import {
+  getCheckoutFinancialPolicy,
+  type CheckoutFinancialPolicy,
+} from '../../../policy/operational-policies';
+
+export { getCheckoutFinancialPolicy };
+export type {
+  CheckoutFinancialPolicy,
+  PriceTaxTreatment,
+} from '../../../policy/operational-policies';
 
 /**
- * Shared order-totals computation — the single authority for the financial
- * decomposition the customer is charged.
+ * Checkout financial calculation authority.
  *
- * Ethiopia VAT model (15%):
- * - **VAT-inclusive pricing** (the platform posture for customer-facing
- *   catalog prices): `subtotal` is the VAT-inclusive merchandise amount the
- *   customer saw at checkout. `taxAmount` is the informational VAT component
- *   extracted from that inclusive subtotal (subtotal / 1.15 × 0.15); it is
- *   part of the subtotal, never added on top of it. The chargeable total is
- *   `subtotal + shipping`.
- * - **VAT-exclusive pricing**: `taxAmount = subtotal × 0.15` and the total is
- *   `subtotal + tax + shipping`.
- *
- * The flat delivery fee is a customer-facing final amount in either model.
+ * @remarks
+ * Product unit prices are the customer-visible merchandise prices. Their tax
+ * treatment is an explicit deployment policy, never an inference from a
+ * customer identifier. In inclusive mode the extracted tax component is
+ * informational and is not added to the payable total again. Shipping is the
+ * final configured charge for one seller order; no hidden weight or quantity
+ * surcharge is applied. Production tax, shipping-tax, commission and
+ * settlement treatment remain business-policy decisions outside this module.
  */
-export const ETHIOPIA_VAT_RATE = 0.15;
-
-export interface OrderTotalsInputItem {
-  unitPrice: string | number;
+export interface QuoteLineInput {
+  id: string;
+  variantId: string;
   quantity: number;
+  unitPrice: string;
 }
 
-export interface OrderTotals {
+export interface QuoteCartInput {
+  id: string;
+  tenantId: string;
+  tenantName?: string;
+  items: QuoteLineInput[];
+}
+
+export interface OrderTotalsResult {
   subtotalAmount: string;
   taxAmount: string;
   shippingAmount: string;
   totalAmount: string;
   totalItems: number;
+  vatIncluded: boolean;
+}
+
+function decimalAmount(value: string): Decimal {
+  const decimal = new Decimal(value);
+  if (!decimal.isFinite()) throw new Error('Invalid monetary amount in checkout calculation');
+  return decimal;
+}
+
+function money(value: Decimal): string {
+  return value.toFixed(2);
 }
 
 /**
- * Delivery fee schedule. Flat ETB 50.00 per order, waived at or above the
- * ETB 2,000 merchandise threshold, plus a weight surcharge placeholder when
- * more than five units ship in one order (1kg per unit assumed).
+ * Computes authoritative order-level totals for one seller order.
  */
-export function computeOrderShipping(
-  items: readonly OrderTotalsInputItem[],
-  subtotal: Decimal,
-): Decimal {
-  const baseShippingRate = new Decimal('50.00');
-  const freeShippingThreshold = new Decimal('2000.00');
-
-  if (subtotal.greaterThanOrEqualTo(freeShippingThreshold)) {
-    return new Decimal('0.00');
-  }
-
-  const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
-  const heavyItemSurcharge = totalQuantity > 5 ? new Decimal('25.00') : new Decimal('0.00');
-
-  return baseShippingRate.plus(heavyItemSurcharge);
-}
-
-/** Computes the complete order financial decomposition with exact decimal arithmetic. */
 export function computeOrderTotals(
-  items: readonly OrderTotalsInputItem[],
-  vatIncluded: boolean,
-): OrderTotals {
-  const subtotal = items.reduce((sum, item) => {
-    const itemTotal = new Decimal(item.unitPrice).times(item.quantity);
-    return sum.plus(itemTotal);
-  }, new Decimal(0));
-
-  let taxAmount: Decimal;
-  let merchandiseAndTax: Decimal;
-  if (vatIncluded) {
-    // Inclusive: VAT is extracted from the subtotal for reporting; it is
-    // already inside the customer-facing price and must not be charged twice.
-    taxAmount = subtotal.div(1 + ETHIOPIA_VAT_RATE).times(ETHIOPIA_VAT_RATE);
-    merchandiseAndTax = subtotal;
-  } else {
-    taxAmount = subtotal.times(ETHIOPIA_VAT_RATE);
-    merchandiseAndTax = subtotal.plus(taxAmount);
-  }
-
-  const shippingAmount = computeOrderShipping(items, subtotal);
-  const totalAmount = merchandiseAndTax.plus(shippingAmount);
+  items: Array<Pick<QuoteLineInput, 'unitPrice' | 'quantity'>>,
+  policy: CheckoutFinancialPolicy = getCheckoutFinancialPolicy(),
+): OrderTotalsResult {
+  const vatRate = new Decimal(policy.vatRate);
+  const subtotal = items.reduce(
+    (sum, item) => sum.plus(decimalAmount(item.unitPrice).times(item.quantity)),
+    new Decimal(0),
+  );
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
+  const vatIncluded = policy.priceTaxTreatment === 'inclusive';
+  const tax = vatIncluded
+    ? vatRate.equals(0)
+      ? new Decimal(0)
+      : subtotal.div(new Decimal(1).plus(vatRate)).times(vatRate)
+    : subtotal.times(vatRate);
+
+  const threshold = policy.shippingFreeSubtotalThreshold
+    ? new Decimal(policy.shippingFreeSubtotalThreshold)
+    : null;
+  const shipping =
+    threshold && subtotal.greaterThanOrEqualTo(threshold)
+      ? new Decimal(0)
+      : new Decimal(policy.shippingFlatAmount);
+  const payable = subtotal.plus(shipping).plus(vatIncluded ? new Decimal(0) : tax);
 
   return {
-    subtotalAmount: subtotal.toFixed(2),
-    taxAmount: taxAmount.toFixed(2),
-    shippingAmount: shippingAmount.toFixed(2),
-    totalAmount: totalAmount.toFixed(2),
+    subtotalAmount: money(subtotal),
+    taxAmount: money(tax),
+    shippingAmount: money(shipping),
+    totalAmount: money(payable),
     totalItems,
+    vatIncluded,
   };
 }
 
 /**
- * Builds the server-computed checkout quote for the customer's active carts
- * from the authoritative carts view. Uses the same totals computation as
- * order conversion, so the displayed quote is exactly what checkout charges.
+ * Reads the tax-treatment snapshot stored with an immutable order.
+ *
+ * @remarks New orders carry explicit top-level treatment fields. Orders
+ * written before that snapshot carry the legacy `vatContext.included` flag;
+ * reading that stored fact is not retrospective recalculation. Unknown or
+ * malformed history remains unknown rather than being reinterpreted.
+ */
+export function extractOrderFinancialTreatment(metadata: unknown): {
+  vatIncluded?: boolean;
+  priceTaxTreatment?: 'inclusive' | 'exclusive';
+} {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+  const record = metadata as Record<string, unknown>;
+  const legacyContext =
+    record['vatContext'] && typeof record['vatContext'] === 'object'
+      ? (record['vatContext'] as Record<string, unknown>)
+      : undefined;
+  const vatIncluded =
+    typeof record['vatIncluded'] === 'boolean'
+      ? record['vatIncluded']
+      : typeof legacyContext?.['included'] === 'boolean'
+        ? legacyContext['included']
+        : undefined;
+  const explicitTreatment = record['priceTaxTreatment'];
+  const priceTaxTreatment =
+    explicitTreatment === 'inclusive' || explicitTreatment === 'exclusive'
+      ? explicitTreatment
+      : vatIncluded === undefined
+        ? undefined
+        : vatIncluded
+          ? 'inclusive'
+          : 'exclusive';
+  return {
+    ...(vatIncluded !== undefined ? { vatIncluded } : {}),
+    ...(priceTaxTreatment ? { priceTaxTreatment } : {}),
+  };
+}
+
+function canonicalPolicy(policy: CheckoutFinancialPolicy) {
+  return {
+    currency: policy.currency,
+    priceTaxTreatment: policy.priceTaxTreatment,
+    shippingFlatAmount: money(new Decimal(policy.shippingFlatAmount)),
+    shippingFreeSubtotalThreshold: policy.shippingFreeSubtotalThreshold
+      ? money(new Decimal(policy.shippingFreeSubtotalThreshold))
+      : null,
+    vatRate: new Decimal(policy.vatRate).toString(),
+  };
+}
+
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export interface CartQuoteFingerprintInput {
+  cartId: string;
+  tenantId: string;
+  items: QuoteLineInput[];
+}
+
+function canonicalCart(cart: CartQuoteFingerprintInput, policy: CheckoutFinancialPolicy) {
+  return {
+    cartId: cart.cartId,
+    items: cart.items
+      .map((item) => ({
+        quantity: item.quantity,
+        unitPrice: money(decimalAmount(item.unitPrice)),
+        variantId: item.variantId,
+      }))
+      .sort((left, right) => left.variantId.localeCompare(right.variantId)),
+    policy: canonicalPolicy(policy),
+    tenantId: cart.tenantId,
+    version: 1,
+  };
+}
+
+/**
+ * Creates an opaque confirmation fingerprint for the financial cart state.
+ *
+ * @remarks
+ * This is an optimistic-agreement digest, not a bearer credential. The server
+ * always recomputes it from authoritative cart rows before conversion.
+ */
+export function cartQuoteFingerprint(
+  cart: CartQuoteFingerprintInput,
+  policy: CheckoutFinancialPolicy = getCheckoutFinancialPolicy(),
+): string {
+  return digest(canonicalCart(cart, policy));
+}
+
+/**
+ * Builds the customer-reviewable quote across all non-empty active carts.
  */
 export function buildCheckoutQuote(
-  carts: ReadonlyArray<{
-    id: string;
-    tenantId: string;
-    tenantName: string | null;
-    items: ReadonlyArray<{ unitPrice: string; quantity: number }>;
-  }>,
-): {
-  carts: Array<{
-    cartId: string;
-    tenantId: string;
-    tenantName: string | null;
-    itemCount: number;
-    currency: 'ETB';
-    subtotalAmount: string;
-    taxAmount: string;
-    shippingAmount: string;
-    totalAmount: string;
-  }>;
-  totals: {
-    itemCount: number;
-    currency: 'ETB';
-    subtotalAmount: string;
-    shippingAmount: string;
-    totalAmount: string;
-  };
-} {
-  const quoted = carts
-    .filter((cart) => cart.items.length > 0)
-    .map((cart) => {
-      const totals = computeOrderTotals(cart.items, true);
-      return {
-        cartId: cart.id,
-        tenantId: cart.tenantId,
-        tenantName: cart.tenantName,
-        itemCount: totals.totalItems,
-        currency: 'ETB' as const,
-        subtotalAmount: totals.subtotalAmount,
-        taxAmount: totals.taxAmount,
-        shippingAmount: totals.shippingAmount,
-        totalAmount: totals.totalAmount,
-      };
-    });
+  carts: QuoteCartInput[],
+  policy: CheckoutFinancialPolicy = getCheckoutFinancialPolicy(),
+) {
+  const quotableCarts = carts.filter((cart) => cart.items.length > 0);
+  const cartQuotes = quotableCarts.map((cart) => {
+    const totals = computeOrderTotals(cart.items, policy);
+    return {
+      cartId: cart.id,
+      tenantId: cart.tenantId,
+      tenantName: cart.tenantName ?? cart.tenantId,
+      lineCount: cart.items.length,
+      totalUnits: totals.totalItems,
+      currency: policy.currency,
+      merchandiseSubtotalAmount: totals.subtotalAmount,
+      taxAmount: totals.taxAmount,
+      shippingAmount: totals.shippingAmount,
+      totalAmount: totals.totalAmount,
+      vatIncluded: totals.vatIncluded,
+      quoteFingerprint: cartQuoteFingerprint(
+        { cartId: cart.id, tenantId: cart.tenantId, items: cart.items },
+        policy,
+      ),
+    };
+  });
 
-  const sum = (field: 'subtotalAmount' | 'shippingAmount' | 'totalAmount') =>
-    quoted.reduce((acc, cart) => acc.plus(cart[field]), new Decimal(0)).toFixed(2);
+  const sum = (selector: (cart: (typeof cartQuotes)[number]) => string) =>
+    money(cartQuotes.reduce((total, cart) => total.plus(selector(cart)), new Decimal(0)));
+
+  const cartFingerprints = cartQuotes
+    .map((cart) => ({ cartId: cart.cartId, quoteFingerprint: cart.quoteFingerprint }))
+    .sort((left, right) => left.cartId.localeCompare(right.cartId));
 
   return {
-    carts: quoted,
+    quoteFingerprint: digest({
+      carts: cartFingerprints,
+      policy: canonicalPolicy(policy),
+      version: 1,
+    }),
+    generatedAt: new Date().toISOString(),
+    currency: policy.currency,
+    priceTaxTreatment: policy.priceTaxTreatment,
+    vatRate: policy.vatRate,
+    carts: cartQuotes,
     totals: {
-      itemCount: quoted.reduce((acc, cart) => acc + cart.itemCount, 0),
-      currency: 'ETB',
-      subtotalAmount: sum('subtotalAmount'),
-      shippingAmount: sum('shippingAmount'),
-      totalAmount: sum('totalAmount'),
+      lineCount: cartQuotes.reduce((total, cart) => total + cart.lineCount, 0),
+      totalUnits: cartQuotes.reduce((total, cart) => total + cart.totalUnits, 0),
+      currency: policy.currency,
+      merchandiseSubtotalAmount: sum((cart) => cart.merchandiseSubtotalAmount),
+      taxAmount: sum((cart) => cart.taxAmount),
+      shippingAmount: sum((cart) => cart.shippingAmount),
+      totalAmount: sum((cart) => cart.totalAmount),
     },
   };
 }

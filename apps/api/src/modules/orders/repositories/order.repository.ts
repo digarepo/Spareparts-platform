@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { ulid } from 'ulid';
 import {
@@ -9,9 +15,13 @@ import {
   OrderStatusHistory,
   PaymentCoverageProjection,
 } from '@prisma/client';
-import { computeOrderTotals } from '../services/order-totals';
 import { ORDER_RESERVATION_HOLD_MS } from '../../../policy/operational-policies';
 import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  cartQuoteFingerprint,
+  computeOrderTotals,
+  getCheckoutFinancialPolicy,
+} from '../services/order-totals';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 
 /**
@@ -28,9 +38,6 @@ import { AuthContextManager } from '../../../prisma/auth-context.extension';
 @Injectable()
 export class OrderRepository {
   private readonly logger = new Logger(OrderRepository.name);
-
-  // Ethiopia VAT rate (15%)
-  private readonly ETHIOPIA_VAT_RATE = 0.15;
 
   /**
    * Accesses the shared auth-context-extended Prisma client.
@@ -116,11 +123,35 @@ export class OrderRepository {
       throw new ConflictException(`Cannot create order from empty cart: ${data.cartId}`);
     }
 
-    // Calculate order totals with VAT logic through the single shared authority.
-    const orderTotals = computeOrderTotals(
-      cart.items.map((item) => ({ unitPrice: item.observedUnitPrice, quantity: item.quantity })),
-      data.vatIncluded,
+    const financialPolicy = getCheckoutFinancialPolicy();
+    const quoteLines = cart.items.map((item) => ({
+      id: item.id,
+      variantId: item.catalogVariantId,
+      quantity: item.quantity,
+      unitPrice: item.observedUnitPrice,
+    }));
+
+    if (!data.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+    const actualFingerprint = cartQuoteFingerprint(
+      {
+        cartId: cart.id,
+        tenantId: cart.tenantId,
+        items: quoteLines,
+      },
+      financialPolicy,
     );
+    if (actualFingerprint !== data.quoteFingerprint) {
+      throw new ConflictException(
+        'Checkout amounts changed. Review the updated quote and confirm it again.',
+      );
+    }
+
+    // Calculate order totals through the same authority used for customer review.
+    const orderTotals = computeOrderTotals(quoteLines, financialPolicy);
 
     // Create order with transaction safety
     const order = await client.order.create({
@@ -140,8 +171,10 @@ export class OrderRepository {
         metadata: {
           ...(data.metadata || {}),
           sourceCartId: data.cartId,
-          vatIncluded: data.vatIncluded,
-          originalVatRate: this.ETHIOPIA_VAT_RATE,
+          vatIncluded: orderTotals.vatIncluded,
+          priceTaxTreatment: financialPolicy.priceTaxTreatment,
+          originalVatRate: financialPolicy.vatRate,
+          checkoutQuoteFingerprint: data.quoteFingerprint,
           conversionTimestamp: new Date().toISOString(),
         },
       },
@@ -228,7 +261,7 @@ export class OrderRepository {
             pricingMetadata: {
               originalCartItemId: cartItem.id,
               priceVerified: true,
-              vatIncluded: data.vatIncluded,
+              vatIncluded: orderTotals.vatIncluded,
               priceCapturedAt: cartItem.priceCapturedAt,
               lineTotal: cartItem.lineTotal,
             },
@@ -960,7 +993,7 @@ interface CreateOrderFromCartData {
   tenantId: string;
   shippingAddress: Record<string, unknown>;
   billingAddress: Record<string, unknown>;
-  vatIncluded: boolean; // Whether cart prices include VAT
+  quoteFingerprint: string;
   metadata?: Record<string, unknown>;
 }
 

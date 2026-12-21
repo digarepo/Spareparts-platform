@@ -5,11 +5,46 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+const quoteFingerprint = 'a'.repeat(64);
+const checkoutQuote = {
+  quoteFingerprint,
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  currency: 'ETB',
+  priceTaxTreatment: 'inclusive',
+  vatRate: '0.15',
+  carts: [
+    {
+      cartId: 'cart-1',
+      tenantId: 'tenant-1',
+      tenantName: 'Seller',
+      lineCount: 1,
+      totalUnits: 1,
+      currency: 'ETB',
+      merchandiseSubtotalAmount: '750.00',
+      taxAmount: '97.83',
+      shippingAmount: '50.00',
+      totalAmount: '800.00',
+      vatIncluded: true,
+      quoteFingerprint,
+    },
+  ],
+  totals: {
+    lineCount: 1,
+    totalUnits: 1,
+    currency: 'ETB',
+    merchandiseSubtotalAmount: '750.00',
+    taxAmount: '97.83',
+    shippingAmount: '50.00',
+    totalAmount: '800.00',
+  },
+};
+
 const mocks = vi.hoisted(() => ({
   placeOrder: vi.fn(),
   initiatePaymentSession: vi.fn(),
+  fetchCheckoutQuote: vi.fn(),
 }));
-const { placeOrder, initiatePaymentSession } = mocks;
+const { placeOrder, initiatePaymentSession, fetchCheckoutQuote } = mocks;
 
 vi.mock('../../lib/cart', () => ({
   groupLinesByTenant: (lines: any[]) => [
@@ -22,6 +57,7 @@ vi.mock('../../lib/cart', () => ({
     },
   ],
   placeOrder: mocks.placeOrder,
+  fetchCheckoutQuote: mocks.fetchCheckoutQuote,
   useCart: () => ({
     lines: [
       {
@@ -50,28 +86,6 @@ vi.mock('../../lib/cart', () => ({
     checking: false,
     hasDiffs: false,
     serverReady: true,
-  }),
-  fetchCheckoutQuote: vi.fn().mockResolvedValue({
-    carts: [
-      {
-        cartId: 'cart-1',
-        tenantId: 'tenant-1',
-        tenantName: 'Seller',
-        itemCount: 1,
-        currency: 'ETB',
-        subtotalAmount: '750.00',
-        taxAmount: '97.83',
-        shippingAmount: '50.00',
-        totalAmount: '800.00',
-      },
-    ],
-    totals: {
-      itemCount: 1,
-      currency: 'ETB',
-      subtotalAmount: '750.00',
-      shippingAmount: '50.00',
-      totalAmount: '800.00',
-    },
   }),
   validateServerCart: vi.fn().mockResolvedValue({ checkoutReady: true }),
 }));
@@ -104,6 +118,12 @@ function input(container: HTMLElement, id: string, value: string) {
   element!.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+async function flushAsyncWork() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 async function click(container: HTMLElement, text: string) {
   const button = [...container.querySelectorAll('button')].find((candidate) =>
     candidate.textContent?.includes(text),
@@ -120,6 +140,7 @@ describe('STOREUI12-201 guest checkout smoke', () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     placeOrder.mockResolvedValue({ orders: [{ id: 'order-1' }] });
     initiatePaymentSession.mockResolvedValue({});
+    fetchCheckoutQuote.mockResolvedValue(checkoutQuote);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -154,15 +175,20 @@ describe('STOREUI12-201 guest checkout smoke', () => {
     input(container, 'city', 'Addis Ababa');
     input(container, 'state', 'Addis Ababa');
     await click(container, 'Review order');
+    await flushAsyncWork();
 
+    expect(container.textContent).toContain('Total payable');
+    expect(container.textContent).toContain('ETB 800.00');
+    expect(container.textContent).toContain('VAT included in item prices');
     expect(container.textContent).not.toContain('Save this information for next time');
     const mobileMoney = container.querySelector<HTMLInputElement>('input[value="mobile_money"]');
     expect(mobileMoney).toBeTruthy();
     await act(async () => mobileMoney!.click());
     await click(container, 'Place order and start payment');
-    await act(async () => Promise.resolve());
+    await flushAsyncWork();
 
     expect(placeOrder).toHaveBeenCalledOnce();
+    expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ quoteFingerprint }));
     expect(initiatePaymentSession).toHaveBeenCalledWith(
       expect.objectContaining({ orderIds: ['order-1'], method: 'mobile_money' }),
     );
@@ -188,8 +214,9 @@ describe('STOREUI12-201 guest checkout smoke', () => {
     input(container, 'city', 'Addis Ababa');
     input(container, 'state', 'Addis Ababa');
     await click(container, 'Review order');
+    await flushAsyncWork();
     await click(container, 'Place order');
-    await act(async () => Promise.resolve());
+    await flushAsyncWork();
 
     const raw = window.sessionStorage.getItem('sf.guestCheckoutContact');
     expect(raw).toBeTruthy();

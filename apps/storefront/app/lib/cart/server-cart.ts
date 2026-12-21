@@ -11,10 +11,10 @@ import {
   type ValidationLine,
 } from '../contracts/cart.views';
 import {
-  CheckoutQuoteResponseSchema,
+  CheckoutQuoteViewSchema,
   OrderViewSchema,
   type AddressView,
-  type CheckoutQuoteResponse,
+  type CheckoutQuoteView,
   type OrderView,
 } from '../contracts/checkout.views';
 import { z } from 'zod';
@@ -145,12 +145,6 @@ export async function fetchServerCart(): Promise<ServerCartView> {
   return api.get('/carts', { headers }, ServerCartViewSchema);
 }
 
-/** Server-computed checkout quote — exactly what order conversion will charge. */
-export async function fetchCheckoutQuote(): Promise<CheckoutQuoteResponse> {
-  const headers = await sessionHeaders();
-  return api.get('/checkout/quote', { headers }, CheckoutQuoteResponseSchema);
-}
-
 /** Validates the server cart against current catalog truth (never mutates). */
 export async function validateServerCart(): Promise<CartValidationReport> {
   const headers = await sessionHeaders();
@@ -158,6 +152,12 @@ export async function validateServerCart(): Promise<CartValidationReport> {
 }
 
 const OrdersResponseSchema = z.object({ orders: z.array(OrderViewSchema) });
+
+/** Server-computed checkout quote — exactly what order conversion will charge. */
+export async function fetchCheckoutQuote(signal?: AbortSignal): Promise<CheckoutQuoteView> {
+  const headers = await sessionHeaders();
+  return api.get('/checkout/quote', { headers, signal }, CheckoutQuoteViewSchema);
+}
 
 /**
  * Places one order per tenant from the server cart.
@@ -170,6 +170,7 @@ export async function placeOrder(input: {
   billingAddress: AddressView;
   metadata?: Record<string, unknown>;
   idempotencyKey?: string;
+  quoteFingerprint: string;
 }): Promise<{ orders: OrderView[] }> {
   const headers = await sessionHeaders();
   if (input.idempotencyKey) headers['idempotency-key'] = input.idempotencyKey;
@@ -178,6 +179,7 @@ export async function placeOrder(input: {
     {
       shippingAddress: input.shippingAddress,
       billingAddress: input.billingAddress,
+      quoteFingerprint: input.quoteFingerprint,
       ...(input.metadata ? { metadata: input.metadata } : {}),
     },
     { headers },
