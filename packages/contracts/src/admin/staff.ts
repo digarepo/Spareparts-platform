@@ -255,7 +255,10 @@ export type AdminStaffAccessEventsResponse = z.infer<typeof AdminStaffAccessEven
 export const AdminStaffPasswordResetRequestSchema = z.object({
   reason: z.string().trim().min(8).max(500),
   stepUpPassword: z.string().min(1).max(128),
-  stepUpMfaCode: z.string().trim().regex(/^\d{6}$/),
+  stepUpMfaCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
 });
 export type AdminStaffPasswordResetRequest = z.infer<typeof AdminStaffPasswordResetRequestSchema>;
 
@@ -292,7 +295,10 @@ export const AdminStaffMfaResetRequestSchema = z.object({
   confirmEmail: z.email(),
   reason: z.string().trim().min(8).max(500),
   stepUpPassword: z.string().min(1).max(128),
-  stepUpMfaCode: z.string().trim().regex(/^\d{6}$/),
+  stepUpMfaCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
 });
 export type AdminStaffMfaResetRequest = z.infer<typeof AdminStaffMfaResetRequestSchema>;
 

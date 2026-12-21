@@ -76,17 +76,75 @@ export async function seedDatabase(
         })),
         skipDuplicates: true,
       });
+      // Mirrors ops/reference-data.sql exactly: the blueprint Domain N
+      // vocabulary (in_progress, completed, failed) coexists with the inert
+      // legacy processing/delivered rows nothing references.
       const orderStatuses = await tx.orderStatus.createMany({
-        data: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].map(
-          (code, sortOrder) => ({
-            code,
-            label: code,
-            sortOrder,
-            isModifiable: ['pending', 'confirmed'].includes(code),
-            isTerminal: ['delivered', 'cancelled'].includes(code),
-            allowsAddressUpdates: ['pending', 'confirmed'].includes(code),
-          }),
-        ),
+        data: [
+          {
+            code: 'pending',
+            sortOrder: 0,
+            isModifiable: true,
+            isTerminal: false,
+            allowsAddressUpdates: true,
+          },
+          {
+            code: 'confirmed',
+            sortOrder: 1,
+            isModifiable: true,
+            isTerminal: false,
+            allowsAddressUpdates: true,
+          },
+          {
+            code: 'processing',
+            sortOrder: 2,
+            isModifiable: false,
+            isTerminal: false,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'in_progress',
+            sortOrder: 2,
+            isModifiable: true,
+            isTerminal: false,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'shipped',
+            sortOrder: 3,
+            isModifiable: false,
+            isTerminal: false,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'delivered',
+            sortOrder: 4,
+            isModifiable: false,
+            isTerminal: true,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'completed',
+            sortOrder: 4,
+            isModifiable: false,
+            isTerminal: true,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'cancelled',
+            sortOrder: 5,
+            isModifiable: false,
+            isTerminal: true,
+            allowsAddressUpdates: false,
+          },
+          {
+            code: 'failed',
+            sortOrder: 6,
+            isModifiable: true,
+            isTerminal: false,
+            allowsAddressUpdates: false,
+          },
+        ].map((row) => ({ ...row, label: row.code })),
         skipDuplicates: true,
       });
       const created: Record<string, number> = {

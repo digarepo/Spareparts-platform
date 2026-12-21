@@ -18,7 +18,26 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('view:fitment-reference', 'platform', 'view',
    'View shared vehicle reference definitions (Domain AO)', now(), now()),
   ('act:fitment-reference', 'platform', 'act',
-   'Create and refine shared vehicle reference definitions (Domain AO)', now(), now())
+   'Create and refine shared vehicle reference definitions (Domain AO)', now(), now()),
+  ('view:dashboard', 'platform', 'view', 'Platform dashboard aggregate observability', now(), now()),
+  ('view:tenants', 'platform', 'view', 'Tenant list and detail observability', now(), now()),
+  ('act:tenants', 'platform', 'act',
+   'Tenant lifecycle governance: approval, suspension, and status transitions', now(), now()),
+  ('view:staff', 'platform', 'view', 'Staff account list and detail observability', now(), now()),
+  ('act:staff', 'platform', 'act',
+   'Staff lifecycle and access governance: invites, roles, status, credential resets', now(), now()),
+  ('view:roles', 'platform', 'view', 'Role taxonomy observability', now(), now()),
+  ('view:audit', 'platform', 'view', 'Audit explorer reads across normalized audit sources', now(), now()),
+  ('act:audit', 'platform', 'act', 'Audit saved views and bounded exports', now(), now()),
+  ('view:policies', 'platform', 'view', 'Operational policy catalog reads', now(), now()),
+  ('view:payments', 'platform', 'view', 'Payment aggregate observability', now(), now()),
+  ('view:payment-events', 'platform', 'view', 'Payment event list observability', now(), now()),
+  ('view:payment-event-detail', 'platform', 'view',
+   'Payment event drilldown observability', now(), now()),
+  ('view:search-governance', 'platform', 'view', 'Search governance reads', now(), now()),
+  ('act:search-governance', 'platform', 'act',
+   'Search relevance configuration and reindex governance', now(), now()),
+  ('view:system-health', 'platform', 'view', 'System health and dependency observability', now(), now())
 ON CONFLICT (code, "scopeCode") DO NOTHING;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES

@@ -174,6 +174,17 @@ export class CreateOrderCommand {
   paymentMethodId?: string;
 
   @ApiPropertyOptional({
+    description: 'Server-computed checkout quote fingerprint confirmed by the customer',
+    example: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  })
+  @IsOptional()
+  @IsString({ message: 'Quote fingerprint must be a string' })
+  @Matches(/^[a-f0-9]{64}$/, {
+    message: 'Quote fingerprint must be a lowercase SHA-256 hex digest',
+  })
+  quoteFingerprint?: string;
+
+  @ApiPropertyOptional({
     description: 'User IP address for fraud detection',
     example: '192.168.1.1',
   })

@@ -9,8 +9,8 @@ import {
   HttpStatus,
   Logger,
   Header,
-  UsePipes,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiHeader } from '@nestjs/swagger';
 import { CustomerContextGuard } from '../carts/customer-context.guard';
@@ -25,6 +25,8 @@ import { OrderResponseDto } from '../orders/dto/responses/order-response.dto';
 import { AddressValidationPipe } from '../../shared/pipes/address-validation.pipe';
 import { EthiopiaAddressDto } from '../../shared/dto/ethiopia-address.dto';
 import type { AuthenticatedRequest, CheckoutRequestBody } from '../../types/request.types';
+import { CheckoutQuoteResponseSchema } from '@spareparts/contracts/checkout';
+import { buildCheckoutQuote, getCheckoutFinancialPolicy } from '../orders/services/order-totals';
 
 /**
  * Checkout controller with idempotent cart-to-order conversion.
@@ -52,6 +54,25 @@ export class CheckoutController {
   ) {}
 
   /**
+   * Returns the server-authoritative payable quote for every non-empty active cart.
+   *
+   * @remarks
+   * The quote is state-based rather than a bearer artifact. Its fingerprint
+   * covers cart ownership, variants, quantities, captured prices and the
+   * effective financial policy. Order placement re-computes it server-side;
+   * a drifted fingerprint requires explicit customer reconfirmation.
+   */
+  @Get('quote')
+  @Scopes('customer')
+  @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  async getQuote(@Request() request: AuthenticatedRequest) {
+    const customerId = request.user.sub;
+    const view = await this.cartsService.getCarts(customerId);
+    const quote = buildCheckoutQuote(view.carts, getCheckoutFinancialPolicy());
+    return CheckoutQuoteResponseSchema.parse(quote);
+  }
+
+  /**
    * Checkout all of the customer's active carts — one order per tenant.
    *
    * @remarks
@@ -65,10 +86,10 @@ export class CheckoutController {
    */
   @Post()
   @Scopes('customer')
-  @UsePipes(new AddressValidationPipe())
   @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
   async checkoutAll(
-    @Body() checkoutData: Omit<CreateOrderCommand, 'cartId' | 'customerId' | 'tenantId'>,
+    @Body(new AddressValidationPipe())
+    checkoutData: Omit<CreateOrderCommand, 'cartId' | 'customerId' | 'tenantId'>,
     @Request() request: AuthenticatedRequest,
   ): Promise<{ orders: OrderResponseDto[] }> {
     const customerId = request.user.sub;
@@ -103,6 +124,35 @@ export class CheckoutController {
         // did convert, converging instead of duplicating.
         await this.idempotencyService.deleteKey(bulkKey);
       }
+    }
+
+    const view = await this.cartsService.getCarts(customerId);
+    const cartsWithItems = view.carts.filter((c) => c.items.length > 0);
+
+    if (cartsWithItems.length === 0) {
+      throw new BadRequestException('Cart is empty');
+    }
+
+    const quote = buildCheckoutQuote(view.carts, getCheckoutFinancialPolicy());
+    if (!checkoutData.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+    if (checkoutData.quoteFingerprint !== quote.quoteFingerprint) {
+      throw new ConflictException(
+        'Checkout amounts changed. Review the updated quote and confirm it again.',
+      );
+    }
+    const cartQuoteFingerprints = new Map(
+      quote.carts.map((cartQuote) => [cartQuote.cartId, cartQuote.quoteFingerprint]),
+    );
+
+    // Mark the bulk operation only after request validation succeeds. Quote
+    // rejection, an empty cart, or malformed input must not poison the
+    // client's retry key as permanently PROCESSING. The mark remains atomic,
+    // so concurrent validated requests still fail closed here.
+    if (bulkKey) {
       const marked = await this.idempotencyService.checkAndMarkProcessing(bulkKey);
       if (!marked.isNew) {
         if (marked.result?.state === IdempotencyState.SUCCESS && marked.result.data) {
@@ -112,13 +162,6 @@ export class CheckoutController {
           'Checkout is currently being processed. Please wait a moment and try again.',
         );
       }
-    }
-
-    const view = await this.cartsService.getCarts(customerId);
-    const cartsWithItems = view.carts.filter((c) => c.items.length > 0);
-
-    if (cartsWithItems.length === 0) {
-      throw new BadRequestException('Cart is empty');
     }
 
     this.logger.log(`Processing multi-cart checkout for customer: ${customerId}`, {
@@ -134,6 +177,7 @@ export class CheckoutController {
           cartId: cart.id,
           customerId,
           tenantId: cart.tenantId,
+          quoteFingerprint: cartQuoteFingerprints.get(cart.id),
         } as CreateOrderCommand;
 
         orders.push(
@@ -172,7 +216,6 @@ export class CheckoutController {
    */
   @Post(':cartId')
   @Scopes('customer')
-  @UsePipes(new AddressValidationPipe())
   @ApiOperation({
     summary: 'Process checkout',
     description: 'Convert cart to order with idempotency guarantees',
@@ -212,7 +255,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
   async processCheckout(
     @Param('cartId') cartId: string,
-    @Body() checkoutData: CreateOrderCommand,
+    @Body(new AddressValidationPipe()) checkoutData: CreateOrderCommand,
     @Request() request: AuthenticatedRequest,
   ): Promise<OrderResponseDto> {
     this.logger.log(`Processing checkout for cart: ${cartId}`, {
@@ -223,10 +266,37 @@ export class CheckoutController {
     // Extract idempotency key from headers
     const idempotencyKey = request.headers['idempotency-key'] as string;
 
+    if (!checkoutData.quoteFingerprint) {
+      throw new BadRequestException(
+        'Review and confirm the checkout quote before placing the order.',
+      );
+    }
+
     // Set cart ID in checkout data — tenant is derived from the cart row
     // inside the service, never from the request.
     checkoutData.cartId = cartId;
     checkoutData.customerId = request.user.sub;
+
+    // The review endpoint exposes both the aggregate fingerprint and one
+    // fingerprint per seller cart. A single-cart checkout may confirm either
+    // the cart fingerprint or, when it is the only quotable cart, the same
+    // aggregate the customer reviewed. Either way conversion receives the
+    // authoritative per-cart fingerprint recomputed on the server.
+    const view = await this.cartsService.getCarts(request.user.sub);
+    const quote = buildCheckoutQuote(view.carts, getCheckoutFinancialPolicy());
+    const cartQuote = quote.carts.find((candidate) => candidate.cartId === cartId);
+    if (!cartQuote) {
+      throw new BadRequestException('Cart is empty');
+    }
+    const confirmedReviewedQuote =
+      checkoutData.quoteFingerprint === cartQuote.quoteFingerprint ||
+      (quote.carts.length === 1 && checkoutData.quoteFingerprint === quote.quoteFingerprint);
+    if (!confirmedReviewedQuote) {
+      throw new ConflictException(
+        'Checkout amounts changed. Review the updated quote and confirm it again.',
+      );
+    }
+    checkoutData.quoteFingerprint = cartQuote.quoteFingerprint;
 
     const order = await this.checkoutService.processCheckout(
       cartId,

@@ -5,8 +5,42 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const checkoutQuote = {
+  quoteFingerprint: 'a'.repeat(64),
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  currency: 'ETB',
+  priceTaxTreatment: 'inclusive',
+  vatRate: '0.15',
+  carts: [
+    {
+      cartId: 'cart-1',
+      tenantId: 'tenant-1',
+      tenantName: 'Seller',
+      lineCount: 1,
+      totalUnits: 1,
+      currency: 'ETB',
+      merchandiseSubtotalAmount: '750.00',
+      taxAmount: '97.83',
+      shippingAmount: '50.00',
+      totalAmount: '800.00',
+      vatIncluded: true,
+      quoteFingerprint: 'a'.repeat(64),
+    },
+  ],
+  totals: {
+    lineCount: 1,
+    totalUnits: 1,
+    currency: 'ETB',
+    merchandiseSubtotalAmount: '750.00',
+    taxAmount: '97.83',
+    shippingAmount: '50.00',
+    totalAmount: '800.00',
+  },
+};
+
 const mocks = vi.hoisted(() => ({
   placeOrder: vi.fn(),
+  fetchCheckoutQuote: vi.fn(),
   initiatePaymentSession: vi.fn(),
   navigate: vi.fn(),
   fetchCustomerProfile: vi.fn(),
@@ -52,6 +86,7 @@ vi.mock('../../lib/cart', () => ({
     },
   ],
   placeOrder: mocks.placeOrder,
+  fetchCheckoutQuote: mocks.fetchCheckoutQuote,
   useCart: () => ({
     lines: [
       {
@@ -203,6 +238,7 @@ describe('authenticated checkout continuity', () => {
     input(container, 'city', 'Addis Ababa');
     input(container, 'state', 'Addis Ababa');
     await click(container, 'Review order');
+    await flush(3);
   }
 
   async function enableSaveAndLabel(label = 'Office') {
@@ -228,6 +264,7 @@ describe('authenticated checkout continuity', () => {
       isResolving: false,
     };
     mocks.placeOrder.mockResolvedValue({ orders: [{ id: 'order-1' }] });
+    mocks.fetchCheckoutQuote.mockResolvedValue(checkoutQuote);
     mocks.initiatePaymentSession.mockResolvedValue({});
     mocks.fetchCustomerProfile.mockResolvedValue({ profile: null });
     mocks.fetchCustomerAddresses.mockResolvedValue({ addresses: [] });

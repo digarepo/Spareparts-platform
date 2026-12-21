@@ -1,5 +1,7 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthContextManager } from '../../prisma/auth-context.extension';
 import { generateULID } from '@spareparts/contracts';
 import { Decimal } from 'decimal.js';
 import {
@@ -24,6 +26,14 @@ import {
  *   prices on read. `syncLines` is the explicit write path and records a
  *   fresh price snapshot; `validateCart` reports drift without mutating.
  */
+interface ResolvedLineForSync {
+  variantId: string;
+  quantity: number;
+  unitPrice: string;
+  productName: string;
+  variantName: string;
+}
+
 @Injectable()
 export class CartsService {
   private readonly logger = new Logger(CartsService.name);
@@ -109,14 +119,7 @@ export class CartsService {
 
     // Group accepted lines by the product's tenant — cross-tenant
     // attribution is server-derived, never client-supplied.
-    interface ResolvedLine {
-      variantId: string;
-      quantity: number;
-      unitPrice: string;
-      productName: string;
-      variantName: string;
-    }
-    const byTenant = new Map<string, ResolvedLine[]>();
+    const byTenant = new Map<string, ResolvedLineForSync[]>();
 
     for (const [variantId, quantity] of merged) {
       const variant = byVariant.get(variantId);
@@ -145,68 +148,118 @@ export class CartsService {
 
     const expiresAt = new Date(Date.now() + CartsService.CART_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-    // Sequential ops (no interactive transaction): the Prisma extension
-    // wraps each operation in its own context-bound transaction, so nested
-    // interactive transactions would run without RLS context. Carts are
-    // mutable intent — per-op atomicity is sufficient.
-    const activeCarts = await this.prisma.db.cart.findMany({
-      where: { customerId, status: 'active' },
-    });
-    for (const cart of activeCarts) {
-      await this.prisma.db.cartItem.deleteMany({ where: { cartId: cart.id } });
-    }
-
-    const updatedCarts = [];
-    for (const [tenantId, tenantLines] of byTenant) {
-      const existing = activeCarts.find((c) => c.tenantId === tenantId);
-      const cart =
-        existing ??
-        (await this.prisma.db.cart.create({
-          data: {
-            id: `cart_${generateULID()}`,
-            customerId,
-            tenantId,
-            status: 'active',
-            expiresAt,
-          },
-        }));
-
-      for (const line of tenantLines) {
-        const lineTotal = new Decimal(line.unitPrice).times(line.quantity).toFixed(2);
-        await this.prisma.db.cartItem.create({
-          data: {
-            id: `cartitem_${generateULID()}`,
-            cartId: cart.id,
-            customerId,
-            tenantId,
-            catalogVariantId: line.variantId,
-            quantity: line.quantity,
-            observedUnitPrice: line.unitPrice,
-            lineTotal,
-            productName: line.productName,
-            variantName: line.variantName,
-            priceCapturedAt: new Date(),
-          },
-        });
-      }
-
-      const refreshed = await this.prisma.db.cart.findFirst({
-        where: { id: cart.id },
-        include: { items: true },
-      });
-      updatedCarts.push(refreshed!);
-    }
-
-    // Empty carts (tenant removed entirely) stay active but itemless.
-    const represented = new Set(updatedCarts.map((c) => c.id));
-    for (const cart of activeCarts) {
-      if (!represented.has(cart.id)) {
-        updatedCarts.push({ ...cart, items: [] });
-      }
-    }
+    // The write phase is one RLS transaction: full-sync semantics require
+    // the delete/replace of the line set to be atomic with cart creation.
+    // Concurrent first-time syncs race the partial unique index on active
+    // carts — exactly one transaction wins, the loser's insert raises
+    // P2002 once the winner commits, and the bounded retry then adopts
+    // the winner's row and replaces its lines. Serialization is therefore
+    // last-writer-wins per sync with no duplicate lines and no 500s.
+    const updatedCarts = await this.writeSyncWithAdoption(customerId, byTenant, expiresAt);
 
     const view = await this.buildView(customerId, updatedCarts as never);
     return { cart: view, outcomes };
+  }
+
+  /**
+   * Applies the cart replacement inside a single RLS transaction,
+   * retrying once when a concurrent sync wins the active-cart slot.
+   *
+   * @param customerId - Customer context id
+   * @param byTenant - Accepted lines grouped by tenant
+   * @param expiresAt - Fresh expiry for the mutable intent window
+   * @returns Updated cart rows including their items
+   */
+  private async writeSyncWithAdoption(
+    customerId: string,
+    byTenant: Map<string, ResolvedLineForSync[]>,
+    expiresAt: Date,
+  ) {
+    const maxAttempts = 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+          const tx = txUnknown as Prisma.TransactionClient;
+          // Serialize concurrent syncs for this customer: existing active
+          // cart rows are locked in a stable order before any mutation,
+          // so the delete/replace of one sync cannot interleave with
+          // another into phantom item conflicts. The first-time creation
+          // race (no row to lock yet) is resolved by the outer P2002
+          // retry — after the winner commits, its row exists and this
+          // lock serializes every subsequent sync.
+          await tx.$queryRaw`
+            SELECT id FROM carts
+            WHERE customer_id = ${customerId} AND status = 'active'
+            ORDER BY id
+            FOR UPDATE
+          `;
+          const activeCarts = await tx.cart.findMany({
+            where: { customerId, status: 'active' },
+          });
+          for (const cart of activeCarts) {
+            await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+          }
+
+          const updatedCarts = [];
+          for (const [tenantId, tenantLines] of byTenant) {
+            const existing = activeCarts.find((c) => c.tenantId === tenantId);
+            const cart =
+              existing ??
+              (await tx.cart.create({
+                data: {
+                  id: `cart_${generateULID()}`,
+                  customerId,
+                  tenantId,
+                  status: 'active',
+                  expiresAt,
+                },
+              }));
+
+            for (const line of tenantLines) {
+              const lineTotal = new Decimal(line.unitPrice).times(line.quantity).toFixed(2);
+              await tx.cartItem.create({
+                data: {
+                  id: `cartitem_${generateULID()}`,
+                  cartId: cart.id,
+                  customerId,
+                  tenantId,
+                  catalogVariantId: line.variantId,
+                  quantity: line.quantity,
+                  observedUnitPrice: line.unitPrice,
+                  lineTotal,
+                  productName: line.productName,
+                  variantName: line.variantName,
+                  priceCapturedAt: new Date(),
+                },
+              });
+            }
+
+            const refreshed = await tx.cart.findFirst({
+              where: { id: cart.id },
+              include: { items: true },
+            });
+            updatedCarts.push(refreshed!);
+          }
+
+          // Empty carts (tenant removed entirely) stay active but itemless.
+          const represented = new Set(updatedCarts.map((c) => c.id));
+          for (const cart of activeCarts) {
+            if (!represented.has(cart.id)) {
+              updatedCarts.push({ ...cart, items: [] });
+            }
+          }
+          return updatedCarts;
+        });
+      } catch (error) {
+        const code = (error as { code?: unknown })?.code;
+        // The only unique violation this unit of work can hit is the
+        // active-cart slot when a concurrent first-time sync wins the
+        // race. The retry then reads the winner's committed row.
+        if (code === 'P2002' && attempt < maxAttempts) continue;
+        throw error;
+      }
+    }
+    throw new Error('unreachable: cart synchronization retry loop exhausted');
   }
 
   /**

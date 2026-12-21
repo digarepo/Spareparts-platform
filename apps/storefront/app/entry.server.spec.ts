@@ -52,7 +52,8 @@ describe('contentSecurityPolicy', () => {
 
   it('appends explicitly configured trusted media origins to image and media sources', () => {
     process.env.NODE_ENV = 'production';
-    process.env.MEDIA_TRUSTED_ORIGINS = 'https://cdn-media.example.com, https://img.example.net:8443';
+    process.env.MEDIA_TRUSTED_ORIGINS =
+      'https://cdn-media.example.com, https://img.example.net:8443';
     const policy = contentSecurityPolicy('test-nonce');
     expect(policy).toContain(
       "img-src 'self' data: blob: https://cdn-media.example.com https://img.example.net:8443",
