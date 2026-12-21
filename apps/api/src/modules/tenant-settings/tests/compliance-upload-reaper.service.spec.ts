@@ -48,9 +48,11 @@ describe('ComplianceUploadReaperService', () => {
   });
 
   it('reaps abandoned rows whose object never arrived and deletes the orphan object', async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+      ]);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     txQueue.push({ findMany, updateMany });
     mockStorage.verifyObject.mockResolvedValue({ exists: false, byteSize: 0 });
@@ -67,9 +69,11 @@ describe('ComplianceUploadReaperService', () => {
   });
 
   it('never reaps rows whose bytes fully arrived because they remain completable', async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+      ]);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     txQueue.push({ findMany, updateMany });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 1000 });
@@ -82,9 +86,11 @@ describe('ComplianceUploadReaperService', () => {
   });
 
   it('reaps rows with truncated interrupted transfers and removes partial objects', async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+      ]);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     txQueue.push({ findMany, updateMany });
     mockStorage.verifyObject.mockResolvedValue({ exists: true, byteSize: 412 });
@@ -96,9 +102,11 @@ describe('ComplianceUploadReaperService', () => {
   });
 
   it('skips candidates when storage verification fails instead of reaping on error', async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+      ]);
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     txQueue.push({ findMany, updateMany });
     // A filesystem outage is not evidence of absence: the sweep must skip
@@ -113,9 +121,11 @@ describe('ComplianceUploadReaperService', () => {
   });
 
   it('leaves rows untouched when a concurrent completion wins the race', async () => {
-    const findMany = vi.fn().mockResolvedValue([
-      { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
-    ]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'doc-1', objectKey: 'tenant/t/compliance/doc-1', byteSize: BigInt(1000) },
+      ]);
     const updateMany = vi.fn().mockResolvedValue({ count: 0 });
     txQueue.push({ findMany, updateMany });
     mockStorage.verifyObject.mockResolvedValue({ exists: false, byteSize: 0 });
