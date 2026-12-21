@@ -722,7 +722,7 @@ async function main() {
       `fulfillment creation converts reserved to allocated (got ${afterAllocation})`,
     );
 
-    for (const status of ['processing', 'packed', 'dispatched']) {
+    for (const status of ['processing', 'packed']) {
       const transition = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
         token: merchantToken,
         body: { status, reason: `move to ${status}` },
@@ -741,26 +741,10 @@ async function main() {
     );
 
     console.log('completing delivery and consuming stock');
-    // Canonical logistics progression: the fulfillment is packed, a shipment
-    // carries every quantity to the carrier, delivery is confirmed, and only
-    // then can the fulfillment complete (fully-dispatched enforcement).
-    for (const status of ['processing', 'packed']) {
-      const step = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
-        token: merchantToken,
-        body: { status, reason: `acceptance progression to ${status}` },
-      });
-      assert(
-        step.status === 200 && step.body?.status === status,
-        `fulfillment transition to ${status} (got ${step.status}: ${JSON.stringify(step.body)?.slice(0, 200)})`,
-      );
-    }
-    const fulfillmentDetail = await edge('GET', `/fulfillments/${fulfillmentId}`, {
-      token: merchantToken,
-    });
-    assert(
-      fulfillmentDetail.status === 200 && fulfillmentDetail.body?.items?.[0]?.id,
-      `fulfillment detail exposes item ids (got ${fulfillmentDetail.status})`,
-    );
+    // Canonical logistics progression: the packed fulfillment's quantities
+    // are handed to the carrier through a shipment, delivery is confirmed,
+    // the fulfillment is dispatched, and only then can it complete
+    // (fully-dispatched enforcement).
     const shipment = await edge('POST', '/shipments', {
       token: merchantToken,
       body: {
@@ -768,7 +752,7 @@ async function main() {
         carrier: 'acceptance-carrier',
         trackingNumber: `TRK-${ulid()}`,
         shippingService: 'standard',
-        items: [{ fulfillmentItemId: fulfillmentDetail.body.items[0].id, quantity: 1 }],
+        items: [{ fulfillmentItemId: created.body.items[0].id, quantity: 1 }],
       },
     });
     assert(
@@ -796,6 +780,15 @@ async function main() {
     assert(
       deliveryConfirmation.status === 201,
       `delivery confirmed (got ${deliveryConfirmation.status}: ${JSON.stringify(deliveryConfirmation.body)?.slice(0, 200)})`,
+    );
+
+    const dispatched = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
+      token: merchantToken,
+      body: { status: 'dispatched', reason: 'carrier shipment delivered' },
+    });
+    assert(
+      dispatched.status === 200 && dispatched.body?.status === 'dispatched',
+      `fulfillment dispatched (got ${dispatched.status}: ${JSON.stringify(dispatched.body)?.slice(0, 200)})`,
     );
 
     const completed = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
