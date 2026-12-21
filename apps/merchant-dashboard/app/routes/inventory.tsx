@@ -56,6 +56,9 @@ const reasonCodes = [
 ] as const;
 type ReasonCode = (typeof reasonCodes)[number][0];
 
+const initializationReasonCodes = [['opening', 'Opening stock'], ...reasonCodes] as const;
+type InitializationReasonCode = (typeof initializationReasonCodes)[number][0];
+
 export function meta(_: Route.MetaArgs) {
   return getMerchantRouteMeta('inventory');
 }
@@ -122,7 +125,8 @@ export default function InventoryRoute() {
   const [openingQuantityInput, setOpeningQuantityInput] = useState('0');
   const [initialSellable, setInitialSellable] = useState<'yes' | 'no'>('no');
   const [lowStockThresholdInput, setLowStockThresholdInput] = useState('');
-  const [initializationReasonCode, setInitializationReasonCode] = useState<ReasonCode>('restock');
+  const [initializationReasonCode, setInitializationReasonCode] =
+    useState<InitializationReasonCode>('opening');
   const [initializationReasonInput, setInitializationReasonInput] = useState('');
   const [initializationNotesInput, setInitializationNotesInput] = useState('');
   const [sellabilityReasonInput, setSellabilityReasonInput] = useState('');
@@ -194,7 +198,7 @@ export default function InventoryRoute() {
     setOpeningQuantityInput('0');
     setInitialSellable('no');
     setLowStockThresholdInput('');
-    setInitializationReasonCode('restock');
+    setInitializationReasonCode('opening');
     setInitializationReasonInput('');
     setInitializationNotesInput('');
     setInitializationOutcome(null);
@@ -664,7 +668,9 @@ export default function InventoryRoute() {
               </FieldLabel>
               <Select
                 value={initializationReasonCode}
-                onValueChange={(value) => setInitializationReasonCode(value as ReasonCode)}
+                onValueChange={(value) =>
+                  setInitializationReasonCode(value as InitializationReasonCode)
+                }
               >
                 <SelectTrigger
                   className="min-h-11 w-full sm:min-h-7"
@@ -673,7 +679,7 @@ export default function InventoryRoute() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {reasonCodes.map(([value, label]) => (
+                  {initializationReasonCodes.map(([value, label]) => (
                     <SelectItem key={value} value={value}>
                       {label}
                     </SelectItem>

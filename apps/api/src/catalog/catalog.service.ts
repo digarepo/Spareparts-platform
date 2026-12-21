@@ -60,8 +60,12 @@ interface TaxonomyEntity {
   updatedAt: Date;
 }
 
+import { PrismaService } from '../prisma/prisma.service';
+import { AuthContextManager } from '../prisma/auth-context.extension';
 import { CatalogRepository } from './catalog.repository';
 import { TenantMediaService } from '../modules/tenant-catalog/media/tenant-media.service';
+import { InventoryLifecycleService } from '../modules/inventory/services/commands/inventory-lifecycle.service';
+import type { InventoryInitializationOutcome } from '@spareparts/contracts';
 import {
   applyCatalogFilters,
   validateCatalogFilters,
@@ -84,8 +88,178 @@ export class CatalogService {
 
   constructor(
     private readonly catalogRepository: CatalogRepository,
+    private readonly prisma: PrismaService,
+    private readonly inventoryLifecycle: InventoryLifecycleService,
     private readonly mediaService?: TenantMediaService,
   ) {}
+
+  /** Extracts variant ids from a loosely typed product entity with optional variants. */
+  private variantIdsOf(product: unknown): string[] {
+    const variants = (product as { variants?: Array<{ id: string }> }).variants ?? [];
+    return variants.map((variant) => variant.id);
+  }
+
+  /**
+   * Evaluates a durable tenant permission grant for the current actor.
+   *
+   * @remarks
+   * Mirrors the PermissionsGuard evaluation exactly: live role assignments
+   * on every call, deny-by-default, scope-composite permission codes. This
+   * service-level evaluation exists because opening-stock initialization
+   * composes two domain permissions behind one endpoint.
+   */
+  private async hasTenantPermission(ctx: RequestContext, permission: string): Promise<boolean> {
+    if (ctx.actor.kind !== 'tenant') return false;
+    const grant = await this.prisma.db.accountRole.findFirst({
+      where: {
+        accountId: ctx.actor.userId,
+        role: {
+          scopeCode: 'tenant',
+          rolePermissions: {
+            some: {
+              permission: { code: permission, scopeCode: 'tenant' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return grant !== null;
+  }
+
+  /**
+   * Batch-loads the inventory-authoritative sellable availability projection
+   * through the mediated security-definer function.
+   *
+   * @remarks
+   * The projection is the only cross-actor inventory read path: it exposes
+   * tracked/active/sellable state and the available quantity, never on-hand,
+   * reserved, cost, or movement detail. Grouped per tenant because inventory
+   * scope is tenant-explicit; callers pass variants of exactly one tenant.
+   */
+  private async loadAvailabilityMap(
+    tenantId: string,
+    variantIds: string[],
+  ): Promise<Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>> {
+    const map = new Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>();
+    if (variantIds.length === 0) return map;
+    // Raw reads must execute inside a single RLS-context transaction: the
+    // fail-closed Prisma extension admits raw operations only there. The
+    // projection function is security-definer, so the session variables are
+    // irrelevant to the read itself but required by the plumbing.
+    const execute = async () =>
+      await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+        const tx = txUnknown as {
+          $queryRawUnsafe: <T>(query: string, ...values: unknown[]) => Promise<T>;
+        };
+        // $queryRawUnsafe is the only raw operation admitted inside the public
+        // read boundary; parameters stay bound, never interpolated.
+        return await tx.$queryRawUnsafe<
+          Array<{
+            catalog_variant_id: string;
+            is_active: boolean;
+            is_sellable: boolean;
+            available_quantity: number;
+          }>
+        >('SELECT * FROM app.variant_sellable_availability($1, $2::text[])', tenantId, variantIds);
+      });
+    // Authenticated requests carry an interceptor-bound ALS context; anonymous
+    // storefront reads establish the bounded public read boundary instead.
+    const rows = AuthContextManager.getContext()
+      ? await execute()
+      : await AuthContextManager.withPublicReadContext(execute, {
+          allowTransactionalRawReads: true,
+        });
+    for (const row of rows) {
+      map.set(row.catalog_variant_id, {
+        isActive: row.is_active,
+        isSellable: row.is_sellable,
+        quantity: row.available_quantity,
+      });
+    }
+    return map;
+  }
+
+  /**
+   * Resolves availability for a mixed-tenant variant set, grouping by the
+   * owning tenant. Loads run sequentially: each raw query participates in
+   * the lazy Prisma execution boundary of its surrounding ALS context.
+   */
+  private async loadAvailabilityByVariant(
+    variantTenantPairs: Array<{ variantId: string; tenantId: string }>,
+  ): Promise<Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>> {
+    const byTenant = new Map<string, string[]>();
+    for (const pair of variantTenantPairs) {
+      const list = byTenant.get(pair.tenantId) ?? [];
+      list.push(pair.variantId);
+      byTenant.set(pair.tenantId, list);
+    }
+    const combined = new Map<
+      string,
+      { isActive: boolean; isSellable: boolean; quantity: number }
+    >();
+    for (const [tenantId, variantIds] of byTenant) {
+      const partial = await this.loadAvailabilityMap(tenantId, variantIds);
+      for (const [variantId, entry] of partial) combined.set(variantId, entry);
+    }
+    return combined;
+  }
+
+  /**
+   * Initializes operational inventory for a freshly created variant exactly
+   * once through the inventory domain.
+   *
+   * @remarks
+   * Composition is sequential rather than transaction-atomic by design: the
+   * only failure-interleaving end state is a valid untracked draft variant,
+   * which is recoverable through the inventory initialization surface, and
+   * exactly-once semantics are enforced by the inventory domain's unique
+   * constraint and conflict behavior. Initialization failures never hide:
+   * the outcome is reported on the mutation response.
+   */
+  private async initializeOpeningStock(
+    tenantId: string,
+    variantId: string,
+    openingStock: number,
+    reason: string | undefined,
+    ctx: RequestContext,
+  ): Promise<InventoryInitializationOutcome> {
+    try {
+      const result = await this.inventoryLifecycle.initializeInventory(
+        {
+          tenantId,
+          catalogVariantId: variantId,
+          openingQuantity: openingStock,
+          isSellable: true,
+          reason: reason
+            ? `Opening stock at catalog creation: ${reason}`
+            : 'Opening stock at catalog creation',
+          referenceId: variantId,
+          metadata: {
+            initiatedBy: ctx.actor.kind === 'tenant' ? ctx.actor.userId : 'system',
+            reasonCode: 'opening',
+          },
+        },
+        ctx,
+      );
+      return {
+        initialized: true,
+        inventoryId: result.inventoryId,
+        auditReference: result.auditReference,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Opening stock initialization failed for variant=${variantId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return {
+        initialized: false,
+        message:
+          'The product was created, but opening stock could not be initialized. Initialize inventory from the inventory management surface.',
+      };
+    }
+  }
 
   /**
    * Validates that tenant context is available and returns the tenant ID.
@@ -151,6 +325,15 @@ export class CatalogService {
       }
     }
 
+    const openingStock = request.initialVariant?.openingStock;
+    const wantsOpeningStock = openingStock !== undefined && openingStock !== null;
+    if (wantsOpeningStock && !(await this.hasTenantPermission(ctx, 'act:inventory'))) {
+      throw new ForbiddenException(
+        'Opening stock initialization requires the act:inventory permission. ' +
+          'Create the product without opening stock and have an inventory manager initialize it.',
+      );
+    }
+
     const productData = {
       ...request,
       slug,
@@ -162,7 +345,29 @@ export class CatalogService {
 
     this.logger.debug(`Product created: ${product.id} for tenant: ${ctx.tenantId!}`);
 
-    return this.attachAuditReference(this.mapToProductDetail(product, []), product);
+    let inventoryInitialization: InventoryInitializationOutcome | undefined;
+    const createdVariantId = this.variantIdsOf(product)[0];
+    if (wantsOpeningStock && createdVariantId) {
+      inventoryInitialization = await this.initializeOpeningStock(
+        tenantId,
+        createdVariantId,
+        openingStock,
+        request.reason,
+        ctx,
+      );
+    }
+
+    const availability = await this.loadAvailabilityMap(tenantId, this.variantIdsOf(product));
+    const detail = this.attachAuditReference(
+      this.mapToProductDetail(product, [], availability),
+      product,
+    );
+    if (inventoryInitialization) {
+      (
+        detail as { inventoryInitialization?: InventoryInitializationOutcome }
+      ).inventoryInitialization = inventoryInitialization;
+    }
+    return detail;
   }
 
   /**
@@ -215,8 +420,12 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, tenantId)
       : [];
+    const availability = await this.loadAvailabilityMap(
+      tenantId,
+      this.variantIdsOf(updatedProduct),
+    );
     return this.attachAuditReference(
-      this.mapToProductDetail(updatedProduct, media),
+      this.mapToProductDetail(updatedProduct, media, availability),
       updatedProduct,
     );
   }
@@ -287,6 +496,13 @@ export class CatalogService {
     const mediaByProduct = await this.loadMediaByProduct(
       products.map((product: ProductEntity) => product.id),
     );
+    const variantTenantPairs: Array<{ variantId: string; tenantId: string }> = [];
+    for (const product of products as Array<ProductEntity & { variants?: Array<{ id: string }> }>) {
+      for (const variant of product.variants ?? []) {
+        variantTenantPairs.push({ variantId: variant.id, tenantId: product.tenantId });
+      }
+    }
+    const availabilityByVariant = await this.loadAvailabilityByVariant(variantTenantPairs);
     return {
       products: products.map((product: ProductEntity & { variants?: unknown[] }) => ({
         ...this.mapToProductResponse(product),
@@ -297,6 +513,7 @@ export class CatalogService {
               mediaByProduct.get(product.id),
               (variant as { id: string }).id,
             ),
+            availabilityByVariant.get((variant as { id: string }).id) ?? null,
           ),
         ),
       })),
@@ -356,8 +573,12 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(productId, ctx.tenantId!)
       : [];
+    const availability = await this.loadAvailabilityMap(
+      ctx.tenantId!,
+      this.variantIdsOf(updatedProduct),
+    );
     return this.attachAuditReference(
-      this.mapToProductDetail(updatedProduct, media),
+      this.mapToProductDetail(updatedProduct, media, availability),
       updatedProduct,
     );
   }
@@ -392,7 +613,14 @@ export class CatalogService {
         : await this.mediaService.listPublicForProduct(product.id)
       : [];
     const mediaByProduct = await this.loadMediaByProduct([product.id]);
-    const detail = this.mapToProductDetail(product, media);
+    // Availability is scoped by the product's own tenant regardless of who
+    // reads it, mirroring the media posture: public marketplace visitors see
+    // the same inventory truth as the merchant.
+    const availability = await this.loadAvailabilityMap(
+      product.tenantId,
+      this.variantIdsOf(product),
+    );
+    const detail = this.mapToProductDetail(product, media, availability);
     detail.variants = detail.variants.map((variant) => ({
       ...variant,
       ...(this.projectVariantImages(mediaByProduct.get(product.id), variant.id)
@@ -418,12 +646,17 @@ export class CatalogService {
   private mapToProductDetail(
     product: ProductEntity & { variants?: unknown[] },
     media: CatalogProductDetail['media'],
+    availability?: Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>,
   ): CatalogProductDetail {
     return {
       ...this.mapToProductResponse(product),
       publishedAt: product.publishedAt ? product.publishedAt.toISOString() : null,
       variants: (product.variants ?? []).map((variant) =>
-        this.mapToVariantResponse(variant as Parameters<CatalogService['mapToVariantResponse']>[0]),
+        this.mapToVariantResponse(
+          variant as Parameters<CatalogService['mapToVariantResponse']>[0],
+          undefined,
+          availability?.get((variant as { id: string }).id) ?? null,
+        ),
       ),
       media,
     };
@@ -564,13 +797,12 @@ export class CatalogService {
       name: string;
       attributes?: Record<string, unknown> | null;
       price?: unknown;
-      quantity?: unknown;
     },
     images?: { url: string; alt: string; sortOrder: number }[],
+    availability?: { isActive: boolean; isSellable: boolean; quantity: number } | null,
   ): VariantListResponse['data'][number] {
     const attrs = (variant.attributes ?? {}) as Record<string, string>;
     const attrPrice = attrs['price'];
-    const attrStock = attrs['stock'];
     const num = (v: unknown): number | undefined =>
       v !== undefined && v !== null && !Number.isNaN(Number(v)) ? Number(v) : undefined;
     return {
@@ -580,7 +812,16 @@ export class CatalogService {
       name: variant.name,
       attributes: attrs,
       price: num(variant.price) ?? num(attrPrice),
-      quantity: num(variant.quantity) ?? num(attrStock),
+      // Availability is inventory-authoritative: tracked means an operational
+      // inventory row exists; sellable requires active and sellable; untracked
+      // variants expose a null quantity and are never purchasable. Legacy
+      // attribute stock hints are never read.
+      availability: {
+        tracked: availability !== null && availability !== undefined,
+        sellable: Boolean(availability?.isActive && availability?.isSellable),
+        quantity:
+          availability !== null && availability !== undefined ? availability.quantity : null,
+      },
       ...(images ? { images } : {}),
     };
   }
@@ -621,18 +862,50 @@ export class CatalogService {
       throw new ConflictException(`Variant with SKU '${request.sku}' already exists in tenant`);
     }
 
+    const wantsOpeningStock = request.openingStock !== undefined && request.openingStock !== null;
+    if (wantsOpeningStock && !(await this.hasTenantPermission(ctx, 'act:inventory'))) {
+      throw new ForbiddenException(
+        'Opening stock initialization requires the act:inventory permission. ' +
+          'Create the variant without opening stock and have an inventory manager initialize it.',
+      );
+    }
+
     const variant = await this.catalogRepository.createVariant(request, ctx);
 
     this.logger.debug(
       `Variant created: ${variant.id} for product: ${request.productId} in tenant: ${ctx.tenantId!}`,
     );
 
+    let inventoryInitialization: InventoryInitializationOutcome | undefined;
+    if (wantsOpeningStock) {
+      inventoryInitialization = await this.initializeOpeningStock(
+        ctx.tenantId!,
+        variant.id,
+        request.openingStock!,
+        request.reason,
+        ctx,
+      );
+    }
+
     // Return updated product with variants
     const updatedProduct = await this.catalogRepository.findById(request.productId, ctx.tenantId!);
     const media = this.mediaService
       ? await this.mediaService.listForProduct(request.productId, ctx.tenantId!)
       : [];
-    return this.attachAuditReference(this.mapToProductDetail(updatedProduct, media), variant);
+    const availability = await this.loadAvailabilityMap(
+      ctx.tenantId!,
+      this.variantIdsOf(updatedProduct),
+    );
+    const detail = this.attachAuditReference(
+      this.mapToProductDetail(updatedProduct, media, availability),
+      variant,
+    );
+    if (inventoryInitialization) {
+      (
+        detail as { inventoryInitialization?: InventoryInitializationOutcome }
+      ).inventoryInitialization = inventoryInitialization;
+    }
+    return detail;
   }
 
   /**
@@ -681,7 +954,11 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(existingVariant.productId, ctx.tenantId!)
       : [];
-    return this.attachAuditReference(this.mapToProductDetail(product, media), updatedVariant);
+    const availability = await this.loadAvailabilityMap(ctx.tenantId!, this.variantIdsOf(product));
+    return this.attachAuditReference(
+      this.mapToProductDetail(product, media, availability),
+      updatedVariant,
+    );
   }
 
   /**
@@ -708,7 +985,8 @@ export class CatalogService {
       throw new NotFoundException(`Variant with ID '${variantId}' not found`);
     }
 
-    return this.mapToVariantResponse(variant);
+    const availability = await this.loadAvailabilityMap(variant.tenantId, [variant.id]);
+    return this.mapToVariantResponse(variant, undefined, availability.get(variant.id) ?? null);
   }
 
   /**
@@ -734,10 +1012,15 @@ export class CatalogService {
     }
 
     const mediaByProduct = await this.loadMediaByProduct([product.id]);
+    const availability = await this.loadAvailabilityMap(
+      product.tenantId,
+      this.variantIdsOf(product),
+    );
     const variants = (product.variants ?? []).map((variant: unknown) =>
       this.mapToVariantResponse(
         variant as Parameters<CatalogService['mapToVariantResponse']>[0],
         this.projectVariantImages(mediaByProduct.get(product.id), (variant as { id: string }).id),
+        availability.get((variant as { id: string }).id) ?? null,
       ),
     );
 

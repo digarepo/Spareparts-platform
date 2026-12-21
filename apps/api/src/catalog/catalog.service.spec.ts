@@ -1,4 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('../prisma/auth-context.extension', () => ({
+  AuthContextManager: {
+    getContext: vi.fn().mockReturnValue({ accountId: 'test', scope: 'tenant' }),
+    withRlsTransaction: vi.fn(
+      async (_client: unknown, operation: (tx: unknown) => Promise<unknown>) =>
+        await operation({ $queryRaw: vi.fn().mockResolvedValue([]) }),
+    ),
+    withPublicReadContext: vi.fn(async (operation: () => Promise<unknown>) => await operation()),
+  },
+}));
+
 import { CatalogService } from './catalog.service';
 import { CatalogRepository } from './catalog.repository';
 import {
@@ -54,7 +66,14 @@ describe('CatalogService', () => {
       hardDeleteVariant: vi.fn(),
     } as any;
 
-    service = new CatalogService(repository);
+    const prisma = {
+      db: {
+        accountRole: { findFirst: vi.fn().mockResolvedValue(null) },
+        $queryRaw: vi.fn().mockResolvedValue([]),
+      },
+    } as any;
+    const inventoryLifecycle = { initializeInventory: vi.fn() } as any;
+    service = new CatalogService(repository, prisma, inventoryLifecycle);
 
     // Mock context
     mockContext = {

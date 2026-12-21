@@ -172,9 +172,9 @@ export class CatalogRepository {
         if (initialVariant.price !== undefined && initialVariant.price !== null) {
           attributes['price'] = initialVariant.price;
         }
-        if (initialVariant.quantity !== undefined && initialVariant.quantity !== null) {
-          attributes['stock'] = initialVariant.quantity;
-        }
+        // Stock is never a catalog attribute: opening stock initializes
+        // operational inventory through the inventory domain at the service
+        // layer, and later changes go through inventory adjustments only.
         initialVariantId = generateULID();
         await tx.variant.create({
           data: {
@@ -952,10 +952,17 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const { price, quantity, reason, attributes, ...variantFields } = variantData;
+    const {
+      price,
+      openingStock: _openingStock,
+      reason,
+      attributes,
+      ...variantFields
+    } = variantData;
     const mergedAttributes: Record<string, unknown> = { ...(attributes ?? {}) };
     if (price !== undefined && price !== null) mergedAttributes['price'] = price;
-    if (quantity !== undefined && quantity !== null) mergedAttributes['stock'] = quantity;
+    // Stock is never a catalog attribute: opening stock initializes operational
+    // inventory through the inventory domain at the service layer.
 
     const variant = await (prisma as any).$transaction(async (tx: any) => {
       const created = await tx.variant.create({
@@ -1039,7 +1046,7 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
 
     const existing = await (prisma as any).variant.findUnique({ where: { id: variantId } });
-    const { price, quantity, reason, attributes, ...variantFields } = updateData;
+    const { price, reason, attributes, ...variantFields } = updateData;
     const mergedAttributes: Record<string, unknown> = {
       ...((existing?.attributes as Record<string, unknown> | null) ?? {}),
       ...(attributes ?? {}),
@@ -1048,10 +1055,8 @@ export class CatalogRepository {
       if (price === null) delete mergedAttributes['price'];
       else mergedAttributes['price'] = price;
     }
-    if (quantity !== undefined) {
-      if (quantity === null) delete mergedAttributes['stock'];
-      else mergedAttributes['stock'] = quantity;
-    }
+    // Stock is never mutated through catalog updates: operational inventory
+    // quantities change only through inventory-domain adjustments.
 
     const variant = await (prisma as any).$transaction(async (tx: any) => {
       const updated = await tx.variant.update({
@@ -1511,7 +1516,6 @@ export class CatalogRepository {
   private mapToVariantResponse(variant: VariantEntity): VariantResponse {
     const attrs = variant.attributes as Record<string, unknown> | undefined;
     const attrPrice = attrs?.['price'];
-    const attrStock = attrs?.['stock'];
     return {
       id: variant.id,
       productId: variant.productId,
@@ -1522,11 +1526,6 @@ export class CatalogRepository {
         variant.price ??
         (attrPrice !== undefined && attrPrice !== null && !Number.isNaN(Number(attrPrice))
           ? Number(attrPrice)
-          : undefined),
-      quantity:
-        variant.quantity ??
-        (attrStock !== undefined && attrStock !== null && !Number.isNaN(Number(attrStock))
-          ? Number(attrStock)
           : undefined),
     };
   }

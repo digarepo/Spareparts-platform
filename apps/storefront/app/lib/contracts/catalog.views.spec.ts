@@ -49,15 +49,27 @@ describe('ProductListViewSchema', () => {
 });
 
 describe('VariantViewSchema', () => {
-  it('accepts price/quantity surfaced from variant attributes', () => {
+  it('accepts the inventory-authoritative availability projection', () => {
     const parsed = VariantViewSchema.safeParse({
       id: 'v1',
       productId: 'p1',
       sku: 'BP-1',
       name: 'Front',
-      attributes: { price: '2850', stock: '12' },
+      attributes: { price: '2850' },
       price: 2850,
-      quantity: 12,
+      availability: { tracked: true, sellable: true, quantity: 12 },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('accepts the untracked availability state with a null quantity', () => {
+    const parsed = VariantViewSchema.safeParse({
+      id: 'v1',
+      productId: 'p1',
+      sku: 'BP-1',
+      name: 'Front',
+      price: 2850,
+      availability: { tracked: false, sellable: false, quantity: null },
     });
     expect(parsed.success).toBe(true);
   });
