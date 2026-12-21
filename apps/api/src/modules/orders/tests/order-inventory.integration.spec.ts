@@ -224,12 +224,8 @@ describe('Order inventory integration', () => {
     });
 
     const results = await Promise.allSettled([
-      repository.createOrderFromCart(
-        await checkoutData(first.cartId, first.customerId, tenantId),
-      ),
-      repository.createOrderFromCart(
-        await checkoutData(secondCartId, secondCustomerId, tenantId),
-      ),
+      repository.createOrderFromCart(await checkoutData(first.cartId, first.customerId, tenantId)),
+      repository.createOrderFromCart(await checkoutData(secondCartId, secondCustomerId, tenantId)),
     ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);

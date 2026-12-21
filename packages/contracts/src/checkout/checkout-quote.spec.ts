@@ -48,7 +48,9 @@ describe('checkout quote contracts', () => {
     expect(CheckoutQuoteConfirmationSchema.parse({ quoteFingerprint: fingerprint })).toEqual({
       quoteFingerprint: fingerprint,
     });
-    expect(() => CheckoutQuoteConfirmationSchema.parse({ quoteFingerprint: 'not-a-proof' })).toThrow();
+    expect(() =>
+      CheckoutQuoteConfirmationSchema.parse({ quoteFingerprint: 'not-a-proof' }),
+    ).toThrow();
   });
 
   it('rejects malformed decimal amounts', () => {
