@@ -27,6 +27,12 @@ export type {
   TenantProductDetailResponse as MerchantProductDetail,
 } from '@spareparts/contracts/tenant';
 
+const CanonicalVariantAvailabilitySchema = z.object({
+  tracked: z.boolean(),
+  sellable: z.boolean(),
+  quantity: z.number().int().nonnegative().nullable(),
+});
+
 const CanonicalVariantSchema = z.object({
   id: z.string().min(1),
   productId: z.string().min(1),
@@ -34,7 +40,7 @@ const CanonicalVariantSchema = z.object({
   name: z.string().min(1),
   description: z.string().nullish(),
   price: z.number().nonnegative().nullish(),
-  quantity: z.number().int().nonnegative().nullish(),
+  availability: CanonicalVariantAvailabilitySchema.nullish(),
 });
 
 const CanonicalProductSchema = z.object({
@@ -71,6 +77,14 @@ export const CanonicalProductMutationResponseSchema = z.object({
   product: CanonicalProductDetailSchema,
   auditReference: z.string().min(1),
   correlationReference: z.string().min(1),
+  inventoryInitialization: z
+    .object({
+      initialized: z.boolean(),
+      inventoryId: z.string().min(1).optional(),
+      auditReference: z.string().min(1).optional(),
+      message: z.string().min(1).optional(),
+    })
+    .optional(),
 });
 
 type CanonicalProduct = z.infer<typeof CanonicalProductSchema>;
@@ -93,7 +107,7 @@ export function toMerchantProductDetail(product: CanonicalDetail): TenantProduct
       name: variant.name,
       description: variant.description ?? null,
       price: variant.price ?? null,
-      stock: variant.quantity ?? null,
+      availability: variant.availability ?? { tracked: false, sellable: false, quantity: null },
     })),
     media: product.media,
   });

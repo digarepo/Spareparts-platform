@@ -31,12 +31,20 @@ VALUES
   ('deleted', 'deleted', false, false, true, 4, now(), now())
 ON CONFLICT (code) DO NOTHING;
 
+-- Blueprint Domain N section 6 authoritative vocabulary: in_progress,
+-- completed and failed are the canonical execution and terminal states.
+-- The legacy processing/delivered rows predate the blueprint alignment and
+-- remain as inert reference rows in already-provisioned databases; nothing
+-- references them and the order state machine never targets them.
 INSERT INTO "OrderStatus" (code, label, "isModifiable", "isTerminal", "allowsAddressUpdates", "sortOrder", "createdAt", "updatedAt")
 VALUES
   ('pending', 'pending', true, false, true, 0, now(), now()),
   ('confirmed', 'confirmed', true, false, true, 1, now(), now()),
   ('processing', 'processing', false, false, false, 2, now(), now()),
+  ('in_progress', 'in_progress', true, false, false, 2, now(), now()),
   ('shipped', 'shipped', false, false, false, 3, now(), now()),
   ('delivered', 'delivered', false, true, false, 4, now(), now()),
-  ('cancelled', 'cancelled', false, true, false, 5, now(), now())
+  ('completed', 'completed', false, true, false, 4, now(), now()),
+  ('cancelled', 'cancelled', false, true, false, 5, now(), now()),
+  ('failed', 'failed', true, false, false, 6, now(), now())
 ON CONFLICT (code) DO NOTHING;

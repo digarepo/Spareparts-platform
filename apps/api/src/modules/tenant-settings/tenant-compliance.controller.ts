@@ -33,6 +33,8 @@ import type { AuthContext } from '../../prisma/auth-context.extension';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
 import { PrismaService } from '../../prisma/prisma.service';
 import { createMediaStorage } from '../tenant-catalog/media/media-storage';
+import { matchesDeclaredContentType } from './compliance-content-validation';
+import { abandonedUploadRetentionMs } from './compliance-upload-retention';
 
 const UPLOAD_INTENT_TTL_SECONDS = 15 * 60;
 
@@ -82,24 +84,71 @@ export class TenantComplianceController {
       throw new ForbiddenException('Documents must be 10 MB or smaller');
     }
 
-    const documentId = generateULID();
-    const objectKey = `tenant/${auth.tenantId}/compliance/${documentId}`;
-
     return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as typeof this.prisma.db;
-      await tx.tenantComplianceDocument.create({
-        data: {
-          id: documentId,
+
+      // Repeated submission of the same file converges on the existing
+      // incomplete row instead of accumulating duplicate intents: an
+      // identical declaration inside the retention window IS the same
+      // upload. The merchant receives a freshly signed target for the
+      // original document, which doubles as the resume mechanism.
+      const dedupeCutoff = new Date(Date.now() - abandonedUploadRetentionMs());
+      const existing = await tx.tenantComplianceDocument.findFirst({
+        where: {
           tenantId: auth.tenantId,
           documentType: input.documentType,
-          status: 'pending_upload',
           fileName: input.fileName,
           contentType: input.contentType,
           byteSize: BigInt(input.byteSize),
-          objectKey,
-          uploadedBy: auth.accountId,
+          status: 'pending_upload',
+          deletedAt: null,
+          createdAt: { gt: dedupeCutoff },
         },
+        orderBy: { createdAt: 'desc' },
       });
+
+      let documentId = existing?.id ?? generateULID();
+      let objectKey = existing?.objectKey ?? `tenant/${auth.tenantId}/compliance/${documentId}`;
+
+      if (!existing) {
+        // Atomic insert-or-converge: the partial unique index admits exactly
+        // one incomplete row per declaration. ON CONFLICT DO NOTHING never
+        // aborts the transaction (unlike a caught unique violation, which
+        // poisons it in PostgreSQL), so concurrent duplicate intents always
+        // converge on one row — the winner's insert or the existing row.
+        const inserted = await tx.$executeRaw`
+          INSERT INTO tenant_compliance_documents
+            (id, tenant_id, document_type, status, file_name, content_type, byte_size, object_key, uploaded_by, created_at, updated_at)
+          VALUES (
+            ${documentId}, ${auth.tenantId}, ${input.documentType}, 'pending_upload',
+            ${input.fileName}, ${input.contentType}, ${BigInt(input.byteSize)},
+            ${objectKey}, ${auth.accountId}, now(), now()
+          )
+          ON CONFLICT (tenant_id, document_type, file_name, content_type, byte_size)
+            WHERE status = 'pending_upload' AND deleted_at IS NULL
+          DO NOTHING`;
+        if (Number(inserted) === 0) {
+          const winner = await tx.tenantComplianceDocument.findFirst({
+            where: {
+              tenantId: auth.tenantId,
+              documentType: input.documentType,
+              fileName: input.fileName,
+              contentType: input.contentType,
+              byteSize: BigInt(input.byteSize),
+              status: 'pending_upload',
+              deletedAt: null,
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (!winner) {
+            throw new ForbiddenException(
+              'The upload declaration conflicts with an existing document. Retry the upload.',
+            );
+          }
+          documentId = winner.id;
+          objectKey = winner.objectKey;
+        }
+      }
 
       const prepared = await this.storage.prepareUpload({
         key: objectKey,
@@ -110,6 +159,54 @@ export class TenantComplianceController {
 
       return TenantComplianceUploadIntentResponseSchema.parse({
         documentId,
+        uploadUrl: prepared.uploadUrl,
+        uploadMethod: prepared.uploadMethod,
+        uploadHeaders: prepared.uploadHeaders,
+        expiresAt: prepared.expiresAt.toISOString(),
+        correlationReference: context.correlationId,
+      });
+    });
+  }
+
+  /**
+   * Re-signs the upload target for one existing incomplete document.
+   *
+   * @remarks Resume never creates rows and never duplicates evidence: the
+   * merchant finishes the original upload against the original object key,
+   * then completes it through the normal completion boundary. Only
+   * `pending_upload` rows are resumable; expired signed URLs are refreshed
+   * without any document-state change.
+   */
+  @Post(':documentId/resume')
+  @Scopes('tenant')
+  @RequiresPermission('act:settings')
+  async resumeUpload(
+    @Param('documentId') documentId: string,
+    @Req() request: Request & { auth?: AuthContext },
+    @CurrentRequest() context: RequestContext,
+  ) {
+    this.requireTenant(request.auth);
+    const auth = request.auth;
+
+    return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const tx = txUnknown as typeof this.prisma.db;
+      const document = await tx.tenantComplianceDocument.findFirst({
+        where: { id: documentId, tenantId: auth.tenantId, deletedAt: null },
+      });
+      if (!document) throw new NotFoundException('Document not found');
+      if (document.status !== 'pending_upload') {
+        throw new ForbiddenException('Only incomplete uploads can be resumed');
+      }
+
+      const prepared = await this.storage.prepareUpload({
+        key: document.objectKey,
+        contentType: document.contentType,
+        byteSize: Number(document.byteSize),
+        expiresInSeconds: UPLOAD_INTENT_TTL_SECONDS,
+      });
+
+      return TenantComplianceUploadIntentResponseSchema.parse({
+        documentId: document.id,
         uploadUrl: prepared.uploadUrl,
         uploadMethod: prepared.uploadMethod,
         uploadHeaders: prepared.uploadHeaders,
@@ -143,10 +240,45 @@ export class TenantComplianceController {
       });
       if (!document) throw new NotFoundException('Document not found');
 
+      // Completion is retry-safe: repeating it against already-active
+      // evidence returns the document unchanged instead of failing, because
+      // the activation transaction either committed or did not — there is
+      // no intermediate state to protect.
+      if (document.status === 'active') {
+        return {
+          document: {
+            id: document.id,
+            documentType: document.documentType,
+            status: document.status,
+            fileName: document.fileName,
+            contentType: document.contentType,
+            byteSize: Number(document.byteSize),
+            uploadedBy: document.uploadedBy,
+            createdAt: document.createdAt.toISOString(),
+          },
+          correlationReference: context.correlationId,
+        };
+      }
+      if (document.status !== 'pending_upload') {
+        throw new ForbiddenException('This document can no longer be completed');
+      }
+
       const stored = await this.storage.verifyObject(document.objectKey);
-      if (!stored.exists || stored.byteSize !== Number(document.byteSize)) {
+      if (!stored.exists) {
         throw new ForbiddenException(
-          'The stored object does not match the declared upload. Restart the upload.',
+          'The file has not reached storage yet. Finish the upload, then confirm.',
+        );
+      }
+      if (stored.byteSize !== Number(document.byteSize)) {
+        throw new ForbiddenException(
+          'The uploaded file is incomplete or does not match the declared upload. Restart the upload.',
+        );
+      }
+      if (
+        !(await matchesDeclaredContentType(this.storage, document.objectKey, document.contentType))
+      ) {
+        throw new ForbiddenException(
+          'The uploaded file content does not match its declared format. Upload a valid document.',
         );
       }
 

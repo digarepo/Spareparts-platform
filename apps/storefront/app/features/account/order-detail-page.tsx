@@ -197,7 +197,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">VAT</dt>
+            <dt className="text-muted-foreground">
+              {order.totals.vatIncluded ? 'Included VAT' : 'VAT'}
+            </dt>
             <dd>
               <PriceDisplay amount={order.totals.taxAmount} muted />
             </dd>

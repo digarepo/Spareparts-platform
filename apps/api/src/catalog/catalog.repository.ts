@@ -172,9 +172,9 @@ export class CatalogRepository {
         if (initialVariant.price !== undefined && initialVariant.price !== null) {
           attributes['price'] = initialVariant.price;
         }
-        if (initialVariant.quantity !== undefined && initialVariant.quantity !== null) {
-          attributes['stock'] = initialVariant.quantity;
-        }
+        // Stock is never a catalog attribute: opening stock initializes
+        // operational inventory through the inventory domain at the service
+        // layer, and later changes go through inventory adjustments only.
         initialVariantId = generateULID();
         await tx.variant.create({
           data: {
@@ -635,15 +635,18 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
     const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const [assignment, history] = await (prisma as any).$transaction([
-      (prisma as any).productTaxonomy.create({
+    // Interactive form is required: batch-form transactions cannot bind the
+    // RLS context and each element is re-dispatched into its own transaction
+    // by the auth-context extension, losing atomicity (ACC-013).
+    const [assignment, history] = await (prisma as any).$transaction(async (tx: any) => {
+      const created = await tx.productTaxonomy.create({
         data: {
           productId: assignmentData.productId,
           taxonomyId: assignmentData.taxonomyId,
           tenantId: ctx.tenantId,
         },
-      }),
-      (prisma as any).productTaxonomyHistory.create({
+      });
+      const historyRow = await tx.productTaxonomyHistory.create({
         data: {
           id: generateULID(),
           productId: assignmentData.productId,
@@ -654,8 +657,8 @@ export class CatalogRepository {
           actorType: ctx.actor.kind,
           reason: assignmentData.reason ?? null,
         },
-      }),
-      (prisma as any).searchProjectionQueue.upsert({
+      });
+      await tx.searchProjectionQueue.upsert({
         where: { productId: assignmentData.productId },
         create: {
           id: generateULID(),
@@ -669,8 +672,9 @@ export class CatalogRepository {
           lastError: null,
           enqueuedAt: new Date(),
         },
-      }),
-    ]);
+      });
+      return [created, historyRow];
+    });
 
     return {
       productId: assignment.productId,
@@ -741,16 +745,16 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
     const changedBy = 'userId' in ctx.actor ? ctx.actor.userId : null;
 
-    const [, history] = await (prisma as any).$transaction([
-      (prisma as any).productTaxonomy.delete({
+    const [, history] = await (prisma as any).$transaction(async (tx: any) => {
+      await tx.productTaxonomy.delete({
         where: {
           productId_taxonomyId: {
             productId,
             taxonomyId,
           },
         },
-      }),
-      (prisma as any).productTaxonomyHistory.create({
+      });
+      const historyRow = await tx.productTaxonomyHistory.create({
         data: {
           id: generateULID(),
           productId,
@@ -761,8 +765,8 @@ export class CatalogRepository {
           actorType: ctx.actor.kind,
           reason: reason ?? null,
         },
-      }),
-      (prisma as any).searchProjectionQueue.upsert({
+      });
+      await tx.searchProjectionQueue.upsert({
         where: { productId },
         create: {
           id: generateULID(),
@@ -776,8 +780,9 @@ export class CatalogRepository {
           lastError: null,
           enqueuedAt: new Date(),
         },
-      }),
-    ]);
+      });
+      return [undefined, historyRow];
+    });
     return history.id;
   }
 
@@ -947,10 +952,17 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const { price, quantity, reason, attributes, ...variantFields } = variantData;
+    const {
+      price,
+      openingStock: _openingStock,
+      reason,
+      attributes,
+      ...variantFields
+    } = variantData;
     const mergedAttributes: Record<string, unknown> = { ...(attributes ?? {}) };
     if (price !== undefined && price !== null) mergedAttributes['price'] = price;
-    if (quantity !== undefined && quantity !== null) mergedAttributes['stock'] = quantity;
+    // Stock is never a catalog attribute: opening stock initializes operational
+    // inventory through the inventory domain at the service layer.
 
     const variant = await (prisma as any).$transaction(async (tx: any) => {
       const created = await tx.variant.create({
@@ -1034,7 +1046,7 @@ export class CatalogRepository {
     const prisma = this.prisma.db;
 
     const existing = await (prisma as any).variant.findUnique({ where: { id: variantId } });
-    const { price, quantity, reason, attributes, ...variantFields } = updateData;
+    const { price, reason, attributes, ...variantFields } = updateData;
     const mergedAttributes: Record<string, unknown> = {
       ...((existing?.attributes as Record<string, unknown> | null) ?? {}),
       ...(attributes ?? {}),
@@ -1043,10 +1055,8 @@ export class CatalogRepository {
       if (price === null) delete mergedAttributes['price'];
       else mergedAttributes['price'] = price;
     }
-    if (quantity !== undefined) {
-      if (quantity === null) delete mergedAttributes['stock'];
-      else mergedAttributes['stock'] = quantity;
-    }
+    // Stock is never mutated through catalog updates: operational inventory
+    // quantities change only through inventory-domain adjustments.
 
     const variant = await (prisma as any).$transaction(async (tx: any) => {
       const updated = await tx.variant.update({
@@ -1368,9 +1378,7 @@ export class CatalogRepository {
     // count carries actor context exactly like findMany since the RLS
     // aggregation-context fix, so the database can answer directly instead
     // of shipping every matching id into memory for a length check.
-    return await this.readScoped(ctx.tenantId, (db) =>
-      (db as any).product.count({ where }),
-    );
+    return await this.readScoped(ctx.tenantId, (db) => (db as any).product.count({ where }));
   }
   /**
    * Maps database entities to product response format.
@@ -1508,7 +1516,6 @@ export class CatalogRepository {
   private mapToVariantResponse(variant: VariantEntity): VariantResponse {
     const attrs = variant.attributes as Record<string, unknown> | undefined;
     const attrPrice = attrs?.['price'];
-    const attrStock = attrs?.['stock'];
     return {
       id: variant.id,
       productId: variant.productId,
@@ -1519,11 +1526,6 @@ export class CatalogRepository {
         variant.price ??
         (attrPrice !== undefined && attrPrice !== null && !Number.isNaN(Number(attrPrice))
           ? Number(attrPrice)
-          : undefined),
-      quantity:
-        variant.quantity ??
-        (attrStock !== undefined && attrStock !== null && !Number.isNaN(Number(attrStock))
-          ? Number(attrStock)
           : undefined),
     };
   }

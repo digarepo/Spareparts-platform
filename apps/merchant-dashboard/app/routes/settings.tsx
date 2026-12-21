@@ -36,12 +36,14 @@ import {
 import { can } from '../lib/auth';
 import { useMerchantAuth } from '../lib/auth';
 import { describeAdminError } from '../lib/errors/error-view';
+import { ApiError } from '../lib/api/errors';
 import { formatDate, formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import {
   merchantSettingsQueryOptions,
   useMerchantComplianceDeleteMutation,
   useMerchantComplianceDocumentsQuery,
+  useMerchantComplianceResumeMutation,
   useMerchantComplianceUploadMutation,
   useMerchantSettingsQuery,
   useMerchantUpdateSettingsMutation,
@@ -93,6 +95,7 @@ export default function SettingsRoute() {
   const mutation = useMerchantUpdateSettingsMutation();
   const documentsQuery = useMerchantComplianceDocumentsQuery();
   const uploadMutation = useMerchantComplianceUploadMutation();
+  const resumeMutation = useMerchantComplianceResumeMutation();
   const deleteMutation = useMerchantComplianceDeleteMutation();
 
   async function viewDocument(documentId: string) {
@@ -120,6 +123,9 @@ export default function SettingsRoute() {
     documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
   } | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const [resumeTarget, setResumeTarget] = useState<string | null>(null);
+  const resumeInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const [form, setForm] = useState<FormState>({});
   const [reason, setReason] = useState('');
@@ -127,6 +133,15 @@ export default function SettingsRoute() {
 
   const settings = query.data;
   const canAct = state.status === 'authenticated' && can(state.user.permissions, 'act', 'settings');
+
+  function describeUploadFailure(error: unknown): string {
+    // Transfer failures carry an operations correlation reference in their
+    // own message; api errors render through the safe error vocabulary.
+    if (error instanceof Error && !(error instanceof ApiError) && error.message) {
+      return error.message;
+    }
+    return describeAdminError(error).description;
+  }
   const reasonValid = reason.trim().length >= 10;
 
   function openDialog(section: SectionKey) {
@@ -335,13 +350,19 @@ export default function SettingsRoute() {
                     setUploadError('Choose a document file first.');
                     return;
                   }
+                  setUploadProgress(0);
                   uploadMutation.mutate(
-                    { documentType, file },
                     {
-                      onError: (error) => setUploadError(describeAdminError(error).description),
+                      documentType,
+                      file,
+                      onProgress: (fraction) => setUploadProgress(fraction),
+                    },
+                    {
+                      onError: (error) => setUploadError(describeUploadFailure(error)),
                       onSuccess: () => {
                         input.value = '';
                       },
+                      onSettled: () => setUploadProgress(null),
                     },
                   );
                 }}
@@ -379,6 +400,23 @@ export default function SettingsRoute() {
                     {uploadMutation.isPending ? 'Uploading…' : 'Upload document'}
                   </MerchantButton>
                 </FieldGroup>
+                {uploadMutation.isPending ? (
+                  <div aria-live="polite" className="mt-3" role="status">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary transition-[width]"
+                        style={{
+                          width: `${Math.round(((uploadProgress ?? 0) * 100) / 1)}%`,
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {uploadProgress !== null && uploadProgress < 1
+                        ? `Transferring file bytes, ${Math.round(uploadProgress * 100)}%. The document is only recorded after the transfer completes and is verified.`
+                        : 'Verifying and recording the document.'}
+                    </p>
+                  </div>
+                ) : null}
               </form>
             ) : null}
             {uploadError ? (
@@ -397,6 +435,13 @@ export default function SettingsRoute() {
                         {formatStatusLabel(document.documentType)} ·{' '}
                         {formatDate(document.createdAt)}
                       </p>
+                      {document.status === 'pending_upload' ? (
+                        <p className="mt-1 text-xs text-warning">
+                          Incomplete upload. The file transfer did not finish, so this record is not
+                          submitted evidence. Use finish upload with the same file to complete it,
+                          or remove it.
+                        </p>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge
@@ -408,7 +453,9 @@ export default function SettingsRoute() {
                               : 'warning'
                         }
                       >
-                        {formatStatusLabel(document.status)}
+                        {document.status === 'pending_upload'
+                          ? 'Incomplete upload'
+                          : formatStatusLabel(document.status)}
                       </Badge>
                       {document.status === 'active' ? (
                         <MerchantButton
@@ -419,6 +466,22 @@ export default function SettingsRoute() {
                           variant="link"
                         >
                           View
+                        </MerchantButton>
+                      ) : null}
+                      {document.status === 'pending_upload' && canAct ? (
+                        <MerchantButton
+                          disabled={resumeMutation.isPending || uploadMutation.isPending}
+                          onClick={() => {
+                            setResumeTarget(document.id);
+                            resumeInputRef.current?.click();
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          {resumeMutation.isPending && resumeTarget === document.id
+                            ? 'Finishing…'
+                            : 'Finish upload'}
                         </MerchantButton>
                       ) : null}
                       {document.status === 'active' && canAct ? (
@@ -468,22 +531,53 @@ export default function SettingsRoute() {
                 event.target.value = '';
                 if (!file || !replaceTarget) return;
                 setUploadError(null);
+                setUploadProgress(0);
                 uploadMutation.mutate(
                   {
                     documentType: replaceTarget.documentType,
                     file,
                     replacesDocumentId: replaceTarget.id,
+                    onProgress: (fraction) => setUploadProgress(fraction),
                   },
                   {
-                    onError: (error) =>
-                      setUploadError(
-                        error instanceof Error ? error.message : 'The replacement upload failed.',
-                      ),
-                    onSettled: () => setReplaceTarget(null),
+                    onError: (error) => setUploadError(describeUploadFailure(error)),
+                    onSettled: () => {
+                      setReplaceTarget(null);
+                      setUploadProgress(null);
+                    },
                   },
                 );
               }}
               ref={replaceInputRef}
+              tabIndex={-1}
+              type="file"
+            />
+            <input
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              aria-hidden="true"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file || !resumeTarget) return;
+                setUploadError(null);
+                setUploadProgress(0);
+                resumeMutation.mutate(
+                  {
+                    documentId: resumeTarget,
+                    file,
+                    onProgress: (fraction) => setUploadProgress(fraction),
+                  },
+                  {
+                    onError: (error) => setUploadError(describeUploadFailure(error)),
+                    onSettled: () => {
+                      setResumeTarget(null);
+                      setUploadProgress(null);
+                    },
+                  },
+                );
+              }}
+              ref={resumeInputRef}
               tabIndex={-1}
               type="file"
             />

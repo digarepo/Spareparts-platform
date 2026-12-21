@@ -117,6 +117,8 @@ export const OrderResponseSchema = z.object({
     taxAmount: CurrencyAmountSchema,
     shippingAmount: CurrencyAmountSchema,
     totalAmount: CurrencyAmountSchema,
+    vatIncluded: z.boolean().optional(),
+    priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
   }),
   addresses: z.object({
     shipping: z.object({

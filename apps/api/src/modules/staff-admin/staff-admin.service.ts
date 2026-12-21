@@ -166,7 +166,12 @@ export class StaffAdminService {
               _max: { timestamp: true },
             })
           : [];
-        return { rows: txRows, total: txTotal, roleOptions: txRoleOptions, lastLoginGroups: txLastLoginGroups };
+        return {
+          rows: txRows,
+          total: txTotal,
+          roleOptions: txRoleOptions,
+          lastLoginGroups: txLastLoginGroups,
+        };
       });
     const lastLoginByAccountId = new Map(
       lastLoginGroups.map((group) => [group.accountId, group._max.timestamp ?? null]),
@@ -401,102 +406,105 @@ export class StaffAdminService {
     const request = AdminStaffRoleUpdateRequestSchema.parse(input);
     await this.requireStaffActionPermission(auth.accountId);
 
-    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      await this.lockStaffGovernance(tx);
-      const account = await tx.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true },
-      });
-      if (!account) throw new NotFoundException('Staff account not found');
-
-      const role = await tx.role.findFirst({
-        where: { code: request.roleCode, scopeCode: 'platform' },
-        select: { code: true },
-      });
-      if (!role) throw new NotFoundException('Platform role not found');
-
-      const denialCause = await this.evaluateRoleAssignmentInTx(tx, {
-        actorAccountId: auth.accountId,
-        targetAccountId: safeStaffId,
-        roleCode: request.roleCode,
-        direction: request.action,
-      });
-      if (denialCause) return { denied: denialCause, ok: null } as const;
-
-      const existing = await tx.accountRole.findUnique({
-        where: {
-          accountId_roleCode: { accountId: safeStaffId, roleCode: request.roleCode },
-        },
-        select: { id: true },
-      });
-      if (request.action === 'add' && existing) {
-        throw new ConflictException('The role is already assigned to this staff account');
-      }
-      if (request.action === 'remove' && !existing) {
-        throw new ConflictException('The role is not assigned to this staff account');
-      }
-
-      if (request.action === 'add') {
-        await tx.accountRole.create({
-          data: {
-            id: generateULID(),
-            accountId: safeStaffId,
-            roleCode: request.roleCode,
-            assignedBy: auth.accountId,
-            reason: request.reason,
-          },
+    const outcome = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await this.lockStaffGovernance(tx);
+        const account = await tx.account.findFirst({
+          where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+          select: { id: true },
         });
-      } else {
-        await tx.accountRole.delete({
+        if (!account) throw new NotFoundException('Staff account not found');
+
+        const role = await tx.role.findFirst({
+          where: { code: request.roleCode, scopeCode: 'platform' },
+          select: { code: true },
+        });
+        if (!role) throw new NotFoundException('Platform role not found');
+
+        const denialCause = await this.evaluateRoleAssignmentInTx(tx, {
+          actorAccountId: auth.accountId,
+          targetAccountId: safeStaffId,
+          roleCode: request.roleCode,
+          direction: request.action,
+        });
+        if (denialCause) return { denied: denialCause, ok: null } as const;
+
+        const existing = await tx.accountRole.findUnique({
           where: {
             accountId_roleCode: { accountId: safeStaffId, roleCode: request.roleCode },
           },
+          select: { id: true },
         });
-      }
+        if (request.action === 'add' && existing) {
+          throw new ConflictException('The role is already assigned to this staff account');
+        }
+        if (request.action === 'remove' && !existing) {
+          throw new ConflictException('The role is not assigned to this staff account');
+        }
 
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: safeStaffId,
-          actorAccountId: auth.accountId,
-          action: request.action === 'add' ? 'assign_staff_role' : 'revoke_staff_role',
-          roleCode: request.roleCode,
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-      const roles = await tx.accountRole.findMany({
-        where: { accountId: safeStaffId },
-        orderBy: { assignedAt: 'asc' },
-        select: {
-          assignedAt: true,
-          assignedBy: true,
-          reason: true,
-          role: { select: { code: true, name: true } },
-        },
-      });
+        if (request.action === 'add') {
+          await tx.accountRole.create({
+            data: {
+              id: generateULID(),
+              accountId: safeStaffId,
+              roleCode: request.roleCode,
+              assignedBy: auth.accountId,
+              reason: request.reason,
+            },
+          });
+        } else {
+          await tx.accountRole.delete({
+            where: {
+              accountId_roleCode: { accountId: safeStaffId, roleCode: request.roleCode },
+            },
+          });
+        }
 
-      return {
-        denied: null,
-        ok: AdminStaffRoleUpdateResponseSchema.parse({
-          roles: roles.map((assignment) => ({
-            role: { code: assignment.role.code, name: assignment.role.name },
-            assignedAt: assignment.assignedAt.toISOString(),
-            assignedBy: assignment.assignedBy,
-            reason: assignment.reason,
-          })),
-          audit: {
-            id: event.id,
-            action: event.action,
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            actorAccountId: auth.accountId,
+            action: request.action === 'add' ? 'assign_staff_role' : 'revoke_staff_role',
             roleCode: request.roleCode,
+            reason: request.reason,
             correlationId: requestContext.correlationId,
-            occurredAt: event.createdAt.toISOString(),
           },
-        }),
-      } as const;
-    });
+          select: { id: true, action: true, createdAt: true },
+        });
+        const roles = await tx.accountRole.findMany({
+          where: { accountId: safeStaffId },
+          orderBy: { assignedAt: 'asc' },
+          select: {
+            assignedAt: true,
+            assignedBy: true,
+            reason: true,
+            role: { select: { code: true, name: true } },
+          },
+        });
+
+        return {
+          denied: null,
+          ok: AdminStaffRoleUpdateResponseSchema.parse({
+            roles: roles.map((assignment) => ({
+              role: { code: assignment.role.code, name: assignment.role.name },
+              assignedAt: assignment.assignedAt.toISOString(),
+              assignedBy: assignment.assignedBy,
+              reason: assignment.reason,
+            })),
+            audit: {
+              id: event.id,
+              action: event.action,
+              roleCode: request.roleCode,
+              correlationId: requestContext.correlationId,
+              occurredAt: event.createdAt.toISOString(),
+            },
+          }),
+        } as const;
+      },
+    );
 
     if (outcome.denied !== null) {
       return await this.rejectAssistDenial({
@@ -532,88 +540,91 @@ export class StaffAdminService {
     if (request.status === 'suspended' && safeStaffId === auth.accountId) {
       throw new ConflictException('Staff accounts cannot suspend their own account');
     }
-    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      await this.lockStaffGovernance(tx);
-      const account = await tx.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: {
-          id: true,
-          accountStatusCode: true,
-          createdAt: true,
-          identity: { select: { email: true } },
-          staffProfile: {
-            select: { firstName: true, middleName: true, lastName: true },
+    const outcome = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await this.lockStaffGovernance(tx);
+        const account = await tx.account.findFirst({
+          where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+          select: {
+            id: true,
+            accountStatusCode: true,
+            createdAt: true,
+            identity: { select: { email: true } },
+            staffProfile: {
+              select: { firstName: true, middleName: true, lastName: true },
+            },
           },
-        },
-      });
-      if (!account) throw new NotFoundException('Staff account not found');
-      if (account.accountStatusCode === request.status) {
-        throw new ConflictException(`Staff account is already ${request.status}`);
-      }
-      if (
-        request.status === 'suspended' &&
-        (await this.isLastActivePlatformAdminInTx(tx, account.id, account.accountStatusCode))
-      ) {
-        return { denied: 'target is the last active platform administrator', ok: null } as const;
-      }
+        });
+        if (!account) throw new NotFoundException('Staff account not found');
+        if (account.accountStatusCode === request.status) {
+          throw new ConflictException(`Staff account is already ${request.status}`);
+        }
+        if (
+          request.status === 'suspended' &&
+          (await this.isLastActivePlatformAdminInTx(tx, account.id, account.accountStatusCode))
+        ) {
+          return { denied: 'target is the last active platform administrator', ok: null } as const;
+        }
 
-      const updated = await tx.account.update({
-        where: { id: safeStaffId },
-        data: { accountStatusCode: request.status },
-        select: { id: true, accountStatusCode: true },
-      });
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: safeStaffId,
-          actorAccountId: auth.accountId,
-          action:
-            request.status === 'suspended' ? 'suspend_staff_account' : 'reactivate_staff_account',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-      const roles = await tx.accountRole.findMany({
-        where: { accountId: safeStaffId },
-        orderBy: { assignedAt: 'asc' },
-        select: { role: { select: { code: true, name: true } } },
-      });
-      const lastLoginGroup = await tx.authEvent.groupBy({
-        by: ['accountId'],
-        where: {
-          accountId: safeStaffId,
-          eventType: 'login_success',
-          scope: 'platform',
-          success: true,
-        },
-        _max: { timestamp: true },
-      });
-
-      return {
-        denied: null,
-        ok: AdminStaffStatusUpdateResponseSchema.parse({
-          staff: {
-            id: account.id,
-            email: account.identity.email,
-            displayName: joinStaffName(account.staffProfile),
-            roles: roles
-              .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
-              .sort((left, right) => left.name.localeCompare(right.name)),
-            status: updated.accountStatusCode,
-            createdAt: account.createdAt.toISOString(),
-            lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
-          },
-          audit: {
-            id: event.id,
-            action: event.action,
+        const updated = await tx.account.update({
+          where: { id: safeStaffId },
+          data: { accountStatusCode: request.status },
+          select: { id: true, accountStatusCode: true },
+        });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            actorAccountId: auth.accountId,
+            action:
+              request.status === 'suspended' ? 'suspend_staff_account' : 'reactivate_staff_account',
+            reason: request.reason,
             correlationId: requestContext.correlationId,
-            occurredAt: event.createdAt.toISOString(),
           },
-        }),
-      } as const;
-    });
+          select: { id: true, action: true, createdAt: true },
+        });
+        const roles = await tx.accountRole.findMany({
+          where: { accountId: safeStaffId },
+          orderBy: { assignedAt: 'asc' },
+          select: { role: { select: { code: true, name: true } } },
+        });
+        const lastLoginGroup = await tx.authEvent.groupBy({
+          by: ['accountId'],
+          where: {
+            accountId: safeStaffId,
+            eventType: 'login_success',
+            scope: 'platform',
+            success: true,
+          },
+          _max: { timestamp: true },
+        });
+
+        return {
+          denied: null,
+          ok: AdminStaffStatusUpdateResponseSchema.parse({
+            staff: {
+              id: account.id,
+              email: account.identity.email,
+              displayName: joinStaffName(account.staffProfile),
+              roles: roles
+                .map((assignment) => ({ code: assignment.role.code, name: assignment.role.name }))
+                .sort((left, right) => left.name.localeCompare(right.name)),
+              status: updated.accountStatusCode,
+              createdAt: account.createdAt.toISOString(),
+              lastLoginAt: lastLoginGroup[0]?._max.timestamp?.toISOString() ?? null,
+            },
+            audit: {
+              id: event.id,
+              action: event.action,
+              correlationId: requestContext.correlationId,
+              occurredAt: event.createdAt.toISOString(),
+            },
+          }),
+        } as const;
+      },
+    );
 
     if (outcome.denied !== null) {
       return await this.rejectAssistDenial({
@@ -647,50 +658,53 @@ export class StaffAdminService {
     const request = AdminStaffSessionsRevokeRequestSchema.parse(input);
     await this.requireStaffAssistPermission(auth.accountId);
 
-    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      await this.lockStaffGovernance(tx);
-      const denialCause = await this.evaluateAssistTargetInTx(tx, {
-        actorAccountId: auth.accountId,
-        targetAccountId: safeStaffId,
-        action: 'revoke_staff_sessions',
-      });
-      if (denialCause) return { denied: denialCause, ok: null } as const;
-
-      const revoked = await tx.session.updateMany({
-        where: {
-          accountId: safeStaffId,
-          scopeCode: 'platform',
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        data: { revokedAt: new Date(), revokedReasonCode: 'platform_governance' },
-      });
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: safeStaffId,
+    const outcome = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await this.lockStaffGovernance(tx);
+        const denialCause = await this.evaluateAssistTargetInTx(tx, {
           actorAccountId: auth.accountId,
+          targetAccountId: safeStaffId,
           action: 'revoke_staff_sessions',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
+        });
+        if (denialCause) return { denied: denialCause, ok: null } as const;
 
-      return {
-        denied: null,
-        ok: AdminStaffSessionsRevokeResponseSchema.parse({
-          revokedSessionCount: revoked.count,
-          audit: {
-            id: event.id,
-            action: event.action,
-            correlationId: requestContext.correlationId,
-            occurredAt: event.createdAt.toISOString(),
+        const revoked = await tx.session.updateMany({
+          where: {
+            accountId: safeStaffId,
+            scopeCode: 'platform',
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
           },
-        }),
-      } as const;
-    });
+          data: { revokedAt: new Date(), revokedReasonCode: 'platform_governance' },
+        });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            actorAccountId: auth.accountId,
+            action: 'revoke_staff_sessions',
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
+
+        return {
+          denied: null,
+          ok: AdminStaffSessionsRevokeResponseSchema.parse({
+            revokedSessionCount: revoked.count,
+            audit: {
+              id: event.id,
+              action: event.action,
+              correlationId: requestContext.correlationId,
+              occurredAt: event.createdAt.toISOString(),
+            },
+          }),
+        } as const;
+      },
+    );
 
     if (outcome.denied !== null) {
       return await this.rejectAssistDenial({
@@ -911,86 +925,89 @@ export class StaffAdminService {
     const temporaryPassword = randomBytes(18).toString('base64url');
     const credential = await this.passwordService.hashPassword(temporaryPassword);
 
-    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      await this.lockStaffGovernance(tx);
-      const denialCause = await this.evaluateAssistTargetInTx(tx, {
-        actorAccountId: auth.accountId,
-        targetAccountId: safeStaffId,
-        action: 'reset_staff_password',
-      });
-      if (denialCause) return { denied: denialCause, ok: null } as const;
+    const outcome = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await this.lockStaffGovernance(tx);
+        const denialCause = await this.evaluateAssistTargetInTx(tx, {
+          actorAccountId: auth.accountId,
+          targetAccountId: safeStaffId,
+          action: 'reset_staff_password',
+        });
+        if (denialCause) return { denied: denialCause, ok: null } as const;
 
-      const account = await tx.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true, identityId: true },
-      });
-      if (!account) throw new NotFoundException('Staff account not found');
+        const account = await tx.account.findFirst({
+          where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+          select: { id: true, identityId: true },
+        });
+        if (!account) throw new NotFoundException('Staff account not found');
 
-      const existing = await tx.passwordCredential.findUnique({
-        where: { identityId: account.identityId },
-        select: { passwordHash: true },
-      });
-      await tx.passwordCredential.upsert({
-        where: { identityId: account.identityId },
-        create: {
-          identityId: account.identityId,
-          passwordHash: credential.hash,
-          algorithm: 'argon2id',
-          mustChange: true,
-        },
-        update: {
-          passwordHash: credential.hash,
-          algorithm: 'argon2id',
-          mustChange: true,
-          lastChangedAt: new Date(),
-        },
-      });
-      if (existing) {
-        await tx.passwordHistory.create({
-          data: {
-            id: generateULID(),
+        const existing = await tx.passwordCredential.findUnique({
+          where: { identityId: account.identityId },
+          select: { passwordHash: true },
+        });
+        await tx.passwordCredential.upsert({
+          where: { identityId: account.identityId },
+          create: {
             identityId: account.identityId,
-            passwordHash: existing.passwordHash,
+            passwordHash: credential.hash,
+            algorithm: 'argon2id',
+            mustChange: true,
+          },
+          update: {
+            passwordHash: credential.hash,
+            algorithm: 'argon2id',
+            mustChange: true,
+            lastChangedAt: new Date(),
           },
         });
-      }
+        if (existing) {
+          await tx.passwordHistory.create({
+            data: {
+              id: generateULID(),
+              identityId: account.identityId,
+              passwordHash: existing.passwordHash,
+            },
+          });
+        }
 
-      const revoked = await tx.session.updateMany({
-        where: {
-          accountId: safeStaffId,
-          scopeCode: 'platform',
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        data: { revokedAt: new Date(), revokedReasonCode: 'password_reset' },
-      });
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: safeStaffId,
-          actorAccountId: auth.accountId,
-          action: 'reset_staff_password',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-
-      return {
-        denied: null,
-        ok: AdminStaffPasswordResetResponseSchema.parse({
-          temporaryPassword,
-          revokedSessionCount: revoked.count,
-          audit: {
-            id: event.id,
-            action: event.action,
-            correlationId: requestContext.correlationId,
-            occurredAt: event.createdAt.toISOString(),
+        const revoked = await tx.session.updateMany({
+          where: {
+            accountId: safeStaffId,
+            scopeCode: 'platform',
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
           },
-        }),
-      } as const;
-    });
+          data: { revokedAt: new Date(), revokedReasonCode: 'password_reset' },
+        });
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            actorAccountId: auth.accountId,
+            action: 'reset_staff_password',
+            reason: request.reason,
+            correlationId: requestContext.correlationId,
+          },
+          select: { id: true, action: true, createdAt: true },
+        });
+
+        return {
+          denied: null,
+          ok: AdminStaffPasswordResetResponseSchema.parse({
+            temporaryPassword,
+            revokedSessionCount: revoked.count,
+            audit: {
+              id: event.id,
+              action: event.action,
+              correlationId: requestContext.correlationId,
+              occurredAt: event.createdAt.toISOString(),
+            },
+          }),
+        } as const;
+      },
+    );
 
     if (outcome.denied !== null) {
       return await this.rejectAssistDenial({
@@ -1033,74 +1050,78 @@ export class StaffAdminService {
       correlationId: requestContext.correlationId,
     });
 
-    const outcome = await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
-      const tx = txUnknown as Prisma.TransactionClient;
-      await this.lockStaffGovernance(tx);
-      const denialCause = await this.evaluateAssistTargetInTx(tx, {
-        actorAccountId: auth.accountId,
-        targetAccountId: safeStaffId,
-        action: 'reset_staff_mfa',
-      });
-      if (denialCause) return { denied: denialCause, ok: null } as const;
+    const outcome = await AuthContextManager.withRlsTransaction(
+      this.prisma.db,
+      async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await this.lockStaffGovernance(tx);
+        const denialCause = await this.evaluateAssistTargetInTx(tx, {
+          actorAccountId: auth.accountId,
+          targetAccountId: safeStaffId,
+          action: 'reset_staff_mfa',
+        });
+        if (denialCause) return { denied: denialCause, ok: null } as const;
 
-      const account = await tx.account.findFirst({
-        where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
-        select: { id: true, identityId: true, identity: { select: { email: true } } },
-      });
-      if (!account) throw new NotFoundException('Staff account not found');
-      if (account.identity.email !== request.confirmEmail) {
-        throw new BadRequestException('Confirmation email does not match');
-      }
+        const account = await tx.account.findFirst({
+          where: { id: safeStaffId, scopeCode: 'platform', tenantId: null },
+          select: { id: true, identityId: true, identity: { select: { email: true } } },
+        });
+        if (!account) throw new NotFoundException('Staff account not found');
+        if (account.identity.email !== request.confirmEmail) {
+          throw new BadRequestException('Confirmation email does not match');
+        }
 
-      const enrollment = await tx.mfaEnrollment.findFirst({
-        where: { identityId: account.identityId, status: 'enabled' },
-        select: { id: true },
-      });
+        const enrollment = await tx.mfaEnrollment.findFirst({
+          where: { identityId: account.identityId, status: 'enabled' },
+          select: { id: true },
+        });
 
-      const revoked = await tx.session.updateMany({
-        where: {
-          accountId: safeStaffId,
-          scopeCode: 'platform',
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        data: { revokedAt: new Date(), revokedReasonCode: 'mfa_reset' },
-      });
-      if (enrollment) {
-        await tx.$transaction([
-          tx.mfaEnrollment.update({
+        const revoked = await tx.session.updateMany({
+          where: {
+            accountId: safeStaffId,
+            scopeCode: 'platform',
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: { revokedAt: new Date(), revokedReasonCode: 'mfa_reset' },
+        });
+        if (enrollment) {
+          // Sequential writes on the interactive transaction client: nested
+          // $transaction calls are not permitted and the batch form cannot
+          // bind RLS context (ACC-013).
+          await tx.mfaEnrollment.update({
             where: { id: enrollment.id },
             data: { status: 'disabled', disabledAt: new Date() },
-          }),
-          tx.mfaRecoveryCode.deleteMany({ where: { identityId: account.identityId } }),
-        ]);
-      }
-      const event = await tx.staffGovernanceEvent.create({
-        data: {
-          id: generateULID(),
-          accountId: safeStaffId,
-          actorAccountId: auth.accountId,
-          action: 'reset_staff_mfa',
-          reason: request.reason,
-          correlationId: requestContext.correlationId,
-        },
-        select: { id: true, action: true, createdAt: true },
-      });
-
-      return {
-        denied: null,
-        ok: AdminStaffMfaResetResponseSchema.parse({
-          mfaWasEnabled: enrollment !== null,
-          revokedSessionCount: revoked.count,
-          audit: {
-            id: event.id,
-            action: event.action,
+          });
+          await tx.mfaRecoveryCode.deleteMany({ where: { identityId: account.identityId } });
+        }
+        const event = await tx.staffGovernanceEvent.create({
+          data: {
+            id: generateULID(),
+            accountId: safeStaffId,
+            actorAccountId: auth.accountId,
+            action: 'reset_staff_mfa',
+            reason: request.reason,
             correlationId: requestContext.correlationId,
-            occurredAt: event.createdAt.toISOString(),
           },
-        }),
-      } as const;
-    });
+          select: { id: true, action: true, createdAt: true },
+        });
+
+        return {
+          denied: null,
+          ok: AdminStaffMfaResetResponseSchema.parse({
+            mfaWasEnabled: enrollment !== null,
+            revokedSessionCount: revoked.count,
+            audit: {
+              id: event.id,
+              action: event.action,
+              correlationId: requestContext.correlationId,
+              occurredAt: event.createdAt.toISOString(),
+            },
+          }),
+        } as const;
+      },
+    );
 
     if (outcome.denied !== null) {
       return await this.rejectAssistDenial({
@@ -1364,7 +1385,11 @@ export class StaffAdminService {
       });
       if (
         target &&
-        (await this.isLastActivePlatformAdminInTx(tx, params.targetAccountId, target.accountStatusCode))
+        (await this.isLastActivePlatformAdminInTx(
+          tx,
+          params.targetAccountId,
+          target.accountStatusCode,
+        ))
       ) {
         return 'target is the last active platform administrator';
       }

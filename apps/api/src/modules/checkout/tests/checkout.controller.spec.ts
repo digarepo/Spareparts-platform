@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { buildCheckoutQuote } from '../../orders/services/order-totals';
 import { CheckoutController } from '../checkout.controller';
 import type { CheckoutService } from '../checkout.service';
 
@@ -19,6 +20,20 @@ describe('CheckoutController bulk checkout', () => {
     phoneNumber: '+251911234567',
   };
 
+  const fixtureCarts = [
+    {
+      id: 'cart-a',
+      tenantId: 'tenant-a',
+      items: [{ id: 'item-a', variantId: 'variant-a', quantity: 1, unitPrice: '100.00' }],
+    },
+    {
+      id: 'cart-b',
+      tenantId: 'tenant-b',
+      items: [{ id: 'item-b', variantId: 'variant-b', quantity: 2, unitPrice: '50.00' }],
+    },
+  ];
+  const confirmedFingerprint = () => buildCheckoutQuote(fixtureCarts).quoteFingerprint;
+
   it('creates one checkout command per active cart with server-derived identity', async () => {
     const checkoutService = {
       processCheckout: vi
@@ -28,10 +43,7 @@ describe('CheckoutController bulk checkout', () => {
     } as unknown as CheckoutService;
     const cartsService = {
       getCarts: vi.fn().mockResolvedValue({
-        carts: [
-          { id: 'cart-a', tenantId: 'tenant-a', items: [{ id: 'item-a' }] },
-          { id: 'cart-b', tenantId: 'tenant-b', items: [{ id: 'item-b' }] },
-        ],
+        carts: fixtureCarts,
       }),
     };
     const idempotencyService = {
@@ -49,7 +61,11 @@ describe('CheckoutController bulk checkout', () => {
     const request = { user: { sub: 'guest:test-customer' }, headers: {} } as never;
 
     const result = await controller.checkoutAll(
-      { shippingAddress: address, billingAddress: address },
+      {
+        shippingAddress: address,
+        billingAddress: address,
+        quoteFingerprint: confirmedFingerprint(),
+      },
       request,
     );
 
@@ -83,10 +99,7 @@ describe('CheckoutController bulk checkout', () => {
     } as unknown as CheckoutService;
     const cartsService = {
       getCarts: vi.fn().mockResolvedValue({
-        carts: [
-          { id: 'cart-a', tenantId: 'tenant-a', items: [{ id: 'item-a' }] },
-          { id: 'cart-b', tenantId: 'tenant-b', items: [{ id: 'item-b' }] },
-        ],
+        carts: fixtureCarts,
       }),
     };
     const idempotencyService = {
@@ -104,7 +117,14 @@ describe('CheckoutController bulk checkout', () => {
     const request = { user: { sub: 'customer-1' }, headers: {} } as never;
 
     await expect(
-      controller.checkoutAll({ shippingAddress: address, billingAddress: address }, request),
+      controller.checkoutAll(
+        {
+          shippingAddress: address,
+          billingAddress: address,
+          quoteFingerprint: confirmedFingerprint(),
+        },
+        request,
+      ),
     ).rejects.toThrow('price changed');
   });
 });

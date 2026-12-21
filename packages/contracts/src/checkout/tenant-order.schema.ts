@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  FulfillmentMethodSchema,
+  FulfillmentStatusSchema,
+} from '../fulfillment-delivery/fulfillment';
 
 const decimalAmount = z.string().regex(/^\d+(\.\d{1,2})?$/);
 const isoDateTime = z.string().datetime();
@@ -38,6 +42,11 @@ export const TenantOrderItemSchema = z.object({
   quantity: z.number().int().positive(),
   unitPrice: decimalAmount,
   totalPrice: decimalAmount,
+  /**
+   * Quantity already committed to non-cancelled fulfillments.
+   * The remaining fulfillable quantity is quantity minus fulfilledQuantity.
+   */
+  fulfilledQuantity: z.number().int().nonnegative(),
 });
 export type TenantOrderItem = z.infer<typeof TenantOrderItemSchema>;
 
@@ -51,16 +60,49 @@ export const TenantOrderTimelineEntrySchema = z.object({
 });
 export type TenantOrderTimelineEntry = z.infer<typeof TenantOrderTimelineEntrySchema>;
 
+/** Privacy-safe order-scoped fulfillment row for merchant navigation and remainder computation. */
+export const TenantOrderFulfillmentSchema = z.object({
+  id: ulidLike,
+  method: FulfillmentMethodSchema,
+  status: FulfillmentStatusSchema,
+  itemCount: z.number().int().nonnegative(),
+  createdAt: isoDateTime,
+  updatedAt: isoDateTime,
+});
+export type TenantOrderFulfillment = z.infer<typeof TenantOrderFulfillmentSchema>;
+
 /** Tenant order detail restricted to tenant-operational facts. */
 export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
   items: z.array(TenantOrderItemSchema),
+  fulfillments: z.array(TenantOrderFulfillmentSchema),
   timeline: z.array(TenantOrderTimelineEntrySchema),
+  currency: z.string().min(3).max(3),
+  subtotalAmount: decimalAmount,
+  taxAmount: decimalAmount,
+  shippingAmount: decimalAmount,
+  /**
+   * Whether the persisted subtotal is VAT-inclusive. When true, `taxAmount`
+   * is the informational VAT component already contained in the subtotal and
+   * the total decomposes as subtotal + shipping. When false the total
+   * decomposes as subtotal + tax + shipping. Optional because historical
+   * order snapshots predate explicit treatment persistence and are never
+   * retrospectively recalculated.
+   */
+  vatIncluded: z.boolean().optional(),
+  /** Explicit tax treatment recorded at order placement, when known. */
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 
-/** Bounded tenant order action. Broader lifecycle writes remain outside this surface. */
+/**
+ * Governed tenant order transition. The target set covers the explicit forward
+ * lifecycle (confirmation, preparation, shipment, completion) plus cancellation
+ * and failure marking; the server-side state machine rejects illegal or backward
+ * transitions. Order status never changes as a side effect of fulfillment or
+ * payment operations: every mutation is an explicit attributable action here.
+ */
 export const TenantOrderTransitionRequestSchema = z.object({
-  targetStatus: z.enum(['confirmed', 'cancelled']),
+  targetStatus: z.enum(['confirmed', 'cancelled', 'in_progress', 'shipped', 'completed', 'failed']),
   reason: z.string().min(10).max(500),
 });
 export type TenantOrderTransitionRequest = z.infer<typeof TenantOrderTransitionRequestSchema>;

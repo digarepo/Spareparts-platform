@@ -77,7 +77,12 @@ services:
     volumes:
       # Filesystem media adapter persistence — required when
       # MEDIA_STORAGE_PROVIDER=filesystem. Without this volume uploads
-      # vanish on container recreation.
+      # vanish on container recreation. Fresh named volumes inherit the
+      # image mountpoint ownership (uid/gid 999, the stable runtime
+      # contract), so no chown is ever needed on new deployments. Volumes
+      # initialized by release images BEFORE the ownership fix are
+      # root-owned — repair them once with the documented legacy-volume
+      # procedure in DIGA-RUNBOOK.md; never run recursive chown per deploy.
       - mediadata:/var/lib/spareparts/media
     networks:
       - edge

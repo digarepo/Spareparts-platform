@@ -35,6 +35,25 @@ export const ProductSchema = z.object({
 });
 export type Product = z.infer<typeof ProductSchema>;
 
+/**
+ * Inventory-authoritative sellable availability projection for a variant.
+ *
+ * @remarks
+ * Operational InventoryItem rows are the only source of sellable stock.
+ * `tracked` distinguishes variants with an inventory record from untracked
+ * variants; untracked variants are never purchasable and expose a null
+ * quantity rather than a misleading zero or positive number.
+ */
+export const VariantAvailabilitySchema = z.object({
+  /** Whether an operational inventory row exists for this variant. */
+  tracked: z.boolean(),
+  /** Whether the inventory row is active and marked sellable. */
+  sellable: z.boolean(),
+  /** Sellable available quantity (on-hand minus reserved minus allocated); null when untracked. */
+  quantity: z.number().int().nonnegative().nullable(),
+});
+export type VariantAvailability = z.infer<typeof VariantAvailabilitySchema>;
+
 export const VariantSchema = z.object({
   id: VariantIdSchema,
   productId: ProductIdSchema,
@@ -45,8 +64,8 @@ export const VariantSchema = z.object({
   attributes: z.record(z.string(), z.string()).optional(),
   /** Unit price in the tenant's currency (major units). */
   price: z.number().nonnegative().optional(),
-  /** Available quantity when the backend exposes it. */
-  quantity: z.number().int().nonnegative().optional(),
+  /** Inventory-authoritative sellable availability; absent on surfaces that do not project stock. */
+  availability: VariantAvailabilitySchema.optional(),
   // TODO: Add product images with alt text and sorting
   images: z
     .array(
@@ -93,11 +112,26 @@ export const CatalogProductDetailSchema = ProductSchema.extend({
 });
 export type CatalogProductDetail = z.infer<typeof CatalogProductDetailSchema>;
 
+/** Outcome of an opening-stock initialization attempted during a catalog mutation. */
+export const InventoryInitializationOutcomeSchema = z.object({
+  /** Whether operational inventory was initialized for the new variant. */
+  initialized: z.boolean(),
+  /** Inventory row id when initialization succeeded. */
+  inventoryId: z.string().min(1).optional(),
+  /** Inventory audit reference when initialization succeeded. */
+  auditReference: z.string().min(1).optional(),
+  /** Human-readable explanation when initialization was skipped or failed. */
+  message: z.string().min(1).optional(),
+});
+export type InventoryInitializationOutcome = z.infer<typeof InventoryInitializationOutcomeSchema>;
+
 /** Governed catalog mutation outcome with support/audit references. */
 export const CatalogProductMutationResponseSchema = z.object({
   product: CatalogProductDetailSchema,
   auditReference: z.string().min(1),
   correlationReference: z.string().min(1),
+  /** Present when the mutation requested opening stock initialization. */
+  inventoryInitialization: InventoryInitializationOutcomeSchema.optional(),
 });
 export type CatalogProductMutationResponse = z.infer<typeof CatalogProductMutationResponseSchema>;
 

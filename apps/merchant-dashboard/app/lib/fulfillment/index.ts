@@ -6,6 +6,7 @@ import {
   ShipmentViewSchema,
   TenantFulfillmentListResponseSchema,
   type AppendTrackingEventRequest,
+  type CreateFulfillmentRequest,
   type CreateShipmentRequest,
   type RecordDeliveryConfirmationRequest,
   type TransitionFulfillmentRequest,
@@ -155,6 +156,31 @@ export function useMerchantFulfillmentTransitionMutation(fulfillmentId: string) 
       return { view, correlationId: headers['x-correlation-id'] };
     },
     onSuccess: invalidate,
+  });
+}
+
+export function useMerchantCreateFulfillmentMutation() {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateFulfillment();
+  return useMutation({
+    mutationFn: async (input: CreateFulfillmentRequest) => {
+      const headers = correlationHeaders();
+      const view = await apiClient.post(`/fulfillments`, input, {
+        schema: FulfillmentViewSchema,
+        auth: 'required',
+        headers,
+      });
+      return { view, correlationId: headers['x-correlation-id'] };
+    },
+    // Creation commits order lines, so the tenant order projection (per-line
+    // fulfilled quantities and the order-scoped fulfillment list) invalidates
+    // alongside the fulfillment family.
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] }),
+      ]);
+    },
   });
 }
 

@@ -14,6 +14,8 @@ import { AccountFactory } from '../../../../test/factories/account.factory';
 import { CreateOrderCommand } from '../../orders/dto/commands/create-order.command';
 import { EthiopiaAddressCommand } from '../../orders/dto/commands/create-order.command';
 
+const confirmedQuoteFingerprint = '0'.repeat(64);
+
 // IAM fixture/verification writes run as the privileged migration role —
 // Account is RLS-protected, so the restricted application role cannot
 // seed or read it without an actor context. Same pattern as test/setup.ts.
@@ -136,8 +138,9 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
             .toFixed(2);
         }
 
-        const taxAmount = (parseFloat(subtotalAmount) * 0.15).toFixed(2); // 15% VAT
-        const totalAmount = (parseFloat(subtotalAmount) + parseFloat(taxAmount)).toFixed(2);
+        const subtotal = parseFloat(subtotalAmount);
+        const taxAmount = ((subtotal / 1.15) * 0.15).toFixed(2); // VAT included in merchandise prices
+        const totalAmount = (subtotal + 50).toFixed(2);
 
         // Create order with Ethiopian VAT calculation
         const order = await prisma.order.create({
@@ -149,7 +152,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
             currency: 'ETB',
             subtotalAmount,
             taxAmount,
-            shippingAmount: '0.00',
+            shippingAmount: '50.00',
             totalAmount,
             shippingAddress: command.shippingAddress as any, // Cast to JSON for Prisma
             billingAddress: command.billingAddress as any, // Cast to JSON for Prisma
@@ -425,6 +428,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       // Process checkout
@@ -452,9 +456,9 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         phoneNumber: '+251911234567',
       });
 
-      // Verify Ethiopian VAT calculation (15%)
+      // Verify VAT extraction from VAT-inclusive merchandise prices.
       if (createdOrder?.taxAmount) {
-        expect(parseFloat(createdOrder.taxAmount)).toBeCloseTo(135.0, 2); // 15% of 900.00 (450.00 × 2)
+        expect(parseFloat(createdOrder.taxAmount)).toBeCloseTo(117.39, 2); // included in 900.00 gross
       }
 
       // Verify financial totals in OrderResponseDto structure
@@ -520,6 +524,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const idempotencyKey = `checkout_${cart.id}_${Date.now()}`;
@@ -578,6 +583,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: { ...ethiopianAddress, phoneNumber: 'invalid' },
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       await expect(
@@ -622,6 +628,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const idempotencyKey = `checkout_${cart.id}_${Date.now()}`;
@@ -741,6 +748,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const checkoutCommand2: CreateOrderCommand = {
@@ -749,6 +757,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant2.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       await checkoutService.processCheckout(
@@ -813,6 +822,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       await checkoutService.processCheckout(
@@ -870,6 +880,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const result = await checkoutService.processCheckout(
@@ -945,6 +956,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const order = await checkoutService.processCheckout(
@@ -1021,6 +1033,7 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         tenantId: tenant1.id,
         shippingAddress: ethiopianAddress,
         billingAddress: ethiopianAddress,
+        quoteFingerprint: confirmedQuoteFingerprint,
       };
 
       const order = await checkoutService.processCheckout(
@@ -1038,12 +1051,14 @@ describe('Checkout Integration - Revenue Chain with Ethiopian Context', () => {
         // Expected calculations:
         // Coffee: 450.00 * 2 = 900.00
         // Honey: 280.00 * 1 = 280.00
-        // Subtotal: 1180.00
-        // VAT (15%): 177.00
-        // Total: 1357.00
+        // Merchandise gross subtotal: 1180.00
+        // Included VAT component: 153.91
+        // Configured delivery: 50.00
+        // Total: 1230.00
         expect(parseFloat(order.totals.subtotalAmount)).toBeCloseTo(1180.0, 2);
-        expect(parseFloat(order.totals.taxAmount)).toBeCloseTo(177.0, 2); // 15% VAT
-        expect(parseFloat(order.totals.totalAmount)).toBeCloseTo(1357.0, 2);
+        expect(parseFloat(order.totals.taxAmount)).toBeCloseTo(153.91, 2);
+        expect(parseFloat(order.totals.shippingAmount)).toBeCloseTo(50.0, 2);
+        expect(parseFloat(order.totals.totalAmount)).toBeCloseTo(1230.0, 2);
       }
 
       console.log('✅ Ethiopian VAT and financial calculations verified');

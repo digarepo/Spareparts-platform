@@ -5,6 +5,7 @@ import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
 import { OrderService } from '../services/order.service';
+import { cartQuoteFingerprint } from '../services/order-totals';
 
 const TEST_DB_PATH = new URL(
   process.env.TEST_DATABASE_URL ||
@@ -115,14 +116,26 @@ describe('Order inventory integration', () => {
     return { tenantId, customerId, variantId, cartId };
   }
 
-  function checkoutData(cartId: string, customerId: string, tenantId: string) {
+  async function checkoutData(cartId: string, customerId: string, tenantId: string) {
+    // The fingerprint is computed from the same persisted cart rows the
+    // conversion will read, so the confirmation always agrees with the quote.
+    const items = await prisma.cartItem.findMany({ where: { cartId } });
     return {
       cartId,
       customerId,
       tenantId,
       shippingAddress: address,
       billingAddress: address,
-      vatIncluded: false,
+      quoteFingerprint: cartQuoteFingerprint({
+        cartId,
+        tenantId,
+        items: items.map((item) => ({
+          id: item.id,
+          variantId: item.catalogVariantId,
+          quantity: item.quantity,
+          unitPrice: item.observedUnitPrice,
+        })),
+      }),
     };
   }
 
@@ -130,7 +143,7 @@ describe('Order inventory integration', () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
 
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     expect(order.items).toHaveLength(1);
@@ -268,7 +281,7 @@ describe('Order inventory integration', () => {
 
     await expect(
       repository.createOrderFromCart(
-        checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+        await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
       ),
     ).rejects.toBeInstanceOf(ConflictException);
 
@@ -320,8 +333,8 @@ describe('Order inventory integration', () => {
     });
 
     const results = await Promise.allSettled([
-      repository.createOrderFromCart(checkoutData(first.cartId, first.customerId, tenantId)),
-      repository.createOrderFromCart(checkoutData(secondCartId, secondCustomerId, tenantId)),
+      repository.createOrderFromCart(await checkoutData(first.cartId, first.customerId, tenantId)),
+      repository.createOrderFromCart(await checkoutData(secondCartId, secondCustomerId, tenantId)),
     ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -336,7 +349,7 @@ describe('Order inventory integration', () => {
   it('releases active reservations atomically when the order is cancelled', async () => {
     const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
     const order = await repository.createOrderFromCart(
-      checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
     );
 
     const cancelled = await repository.cancelOrderAndReleaseReservations({
@@ -365,5 +378,113 @@ describe('Order inventory integration', () => {
       where: { referenceId: order.items[0]?.id, movementType: 'release' },
     });
     expect(movement.quantity).toBe(2);
+  });
+
+  it('persists totalItems as the sum of line quantities', async () => {
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 3 });
+
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+
+    expect(order.totalItems).toBe(3);
+    const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(persisted.totalItems).toBe(3);
+  });
+
+  it('never charges VAT twice under inclusive pricing', async () => {
+    // DIGA acceptance decomposition: 1250 unit price must total 1300.00
+    // (subtotal 1250 + 50 delivery), not 1463.04.
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 1 });
+    await prisma.cartItem.updateMany({
+      where: { cartId: fixture.cartId },
+      data: { observedUnitPrice: '1250.00', lineTotal: '1250.00' },
+    });
+
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+
+    expect(order.subtotalAmount).toBe('1250.00');
+    expect(order.taxAmount).toBe('163.04');
+    expect(order.shippingAmount).toBe('50.00');
+    expect(order.totalAmount).toBe('1300.00');
+  });
+
+  it('adds VAT on top only under exclusive pricing', async () => {
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 1 });
+    await prisma.cartItem.updateMany({
+      where: { cartId: fixture.cartId },
+      data: { observedUnitPrice: '1250.00', lineTotal: '1250.00' },
+    });
+
+    const previousTreatment = process.env.CHECKOUT_PRICE_TAX_TREATMENT;
+    process.env.CHECKOUT_PRICE_TAX_TREATMENT = 'exclusive';
+    let order;
+    try {
+      order = await repository.createOrderFromCart(
+        await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+      );
+    } finally {
+      if (previousTreatment === undefined) {
+        delete process.env.CHECKOUT_PRICE_TAX_TREATMENT;
+      } else {
+        process.env.CHECKOUT_PRICE_TAX_TREATMENT = previousTreatment;
+      }
+    }
+
+    expect(order.subtotalAmount).toBe('1250.00');
+    expect(order.taxAmount).toBe('187.50');
+    expect(order.totalAmount).toBe('1487.50');
+  });
+
+  it('writes an expiry on checkout reservations', async () => {
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 1 });
+
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+
+    const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
+      where: { id: order.items[0]?.inventoryReservationId ?? '' },
+    });
+    expect(reservation.expiresAt).not.toBeNull();
+    expect((reservation.expiresAt ?? new Date(0)).getTime()).toBeGreaterThan(
+      Date.now() + 23 * 60 * 60 * 1000,
+    );
+  });
+
+  it('refuses cancellation when the requireStatus guard no longer matches', async () => {
+    const fixture = await seedInventoryCart({ stock: 5, quantity: 2 });
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+    // Simulate a confirmed order: the sweep-style requireStatus guard must
+    // skip cancellation and release nothing.
+    await prisma.order.update({ where: { id: order.id }, data: { status: 'confirmed' } });
+
+    await expect(
+      repository.cancelOrderAndReleaseReservations({
+        orderId: order.id,
+        tenantId: fixture.tenantId,
+        customerId: fixture.customerId,
+        newStatus: 'cancelled',
+        changedBy: 'order-reservation-expiry-scheduler',
+        actorType: 'system',
+        reason: 'Checkout reservation expired before merchant confirmation',
+        requireStatus: 'pending',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(persisted.status).toBe('confirmed');
+    const inventory = await prisma.inventoryItem.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId, catalogVariantId: fixture.variantId },
+    });
+    expect(inventory.reservedQuantity).toBe(2);
+    const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
+      where: { id: order.items[0]?.inventoryReservationId ?? '' },
+    });
+    expect(reservation.status).toBe('active');
   });
 });
