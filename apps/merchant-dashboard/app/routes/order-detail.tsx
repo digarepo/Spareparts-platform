@@ -392,9 +392,11 @@ export default function OrderDetailRoute() {
               <div className="rounded-xl border border-dashed bg-card p-6">
                 <p className="text-sm font-medium">No fulfillments yet.</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {canFulfill
-                    ? 'Create the first fulfillment to begin preparation. Fulfillment is never created implicitly.'
-                    : 'Your role can view fulfillments but cannot create them.'}
+                  {!canFulfill
+                    ? 'Your role can view fulfillments but cannot create them.'
+                    : ['confirmed', 'in_progress'].includes(order.status)
+                      ? 'Create the first fulfillment to begin preparation. Fulfillment is never created implicitly.'
+                      : 'This order state does not permit fulfillment creation.'}
                 </p>
                 {canPrepareFulfillment ? (
                   <MerchantButton className="mt-3" onClick={openFulfillmentDialog} type="button">
