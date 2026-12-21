@@ -61,7 +61,7 @@
     {
       "id": "merchant-e2e",
       "tier": "e2e",
-      "command": "npx playwright test --config playwright.config.ts --project=merchant-dashboard",
+      "command": "npx playwright test --config playwright.config.ts --project=merchant",
       "releaseBlocking": true,
       "covers": ["merchant dashboard ops e2e (TEST14-061)"],
       "requires": ["api:3000", "merchant-dashboard:3002"]
@@ -69,7 +69,7 @@
     {
       "id": "admin-e2e",
       "tier": "e2e",
-      "command": "npx playwright test --config playwright.config.ts --project=platform-admin",
+      "command": "npx playwright test --config playwright.config.ts --project=admin",
       "releaseBlocking": true,
       "covers": ["platform admin governance e2e (TEST14-062)"],
       "requires": ["api:3000", "platform-admin:3003"]
