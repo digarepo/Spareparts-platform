@@ -393,7 +393,7 @@ export class OrdersController {
   @Post('tenant/orders/:id/collection/reverse')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
-  @RequiresPermission('act:collections')
+  @RequiresPermission('act:reverse-collections')
   @ApiOperation({
     summary: 'Reverse COD collection',
     description:
@@ -424,7 +424,7 @@ export class OrdersController {
   @Get('tenant/orders/:id/collection')
   @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
   @Scopes('tenant')
-  @RequiresPermission('view:orders')
+  @RequiresPermission('view:collections')
   @ApiOperation({
     summary: 'Get COD collection state',
     description: 'Retrieve the latest cash collection record for an order',
@@ -434,7 +434,7 @@ export class OrdersController {
     @Request() request: AuthenticatedRequest,
   ) {
     const tenantId = request.user.tenantId as string;
-    const collection = await this.orderService.getTenantOrderCollection(id, tenantId);
-    return OrderCollectionLookupResponseSchema.parse({ collection });
+    const { collection, history } = await this.orderService.getTenantOrderCollection(id, tenantId);
+    return OrderCollectionLookupResponseSchema.parse({ collection, history });
   }
 }

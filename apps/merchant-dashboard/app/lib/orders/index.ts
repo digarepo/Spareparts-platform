@@ -3,6 +3,10 @@ import {
   TenantOrderDetailResponseSchema,
   TenantOrderListResponseSchema,
   TenantOrderTransitionResponseSchema,
+  OrderCollectionLookupResponseSchema,
+  OrderCollectionResponseSchema,
+  type RecordOrderCollectionRequest,
+  type ReverseOrderCollectionRequest,
   type TenantOrderTransitionRequest,
 } from '@spareparts/contracts/checkout';
 import { apiClient } from '../api';
@@ -57,6 +61,53 @@ export function useMerchantOrderTransitionMutation(orderId: string) {
     mutationFn: (input: TenantOrderTransitionRequest) =>
       apiClient.patch(`/orders/tenant/orders/${orderId}/status`, input, {
         schema: TenantOrderTransitionResponseSchema,
+        auth: 'required',
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] });
+    },
+  });
+}
+
+/** Reads the latest collection plus bounded history (view:collections). */
+export function useMerchantOrderCollectionQuery(orderId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...merchantQueryKeys.order(orderId), 'collection'],
+    queryFn: () =>
+      apiClient.get(`/orders/tenant/orders/${orderId}/collection`, {
+        schema: OrderCollectionLookupResponseSchema,
+        auth: 'required',
+      }),
+    enabled,
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
+}
+
+/** Records a full cash collection for a COD order (act:collections). */
+export function useMerchantRecordCollectionMutation(orderId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RecordOrderCollectionRequest) =>
+      apiClient.post(`/orders/tenant/orders/${orderId}/collection`, input, {
+        schema: OrderCollectionResponseSchema,
+        auth: 'required',
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] });
+    },
+  });
+}
+
+/**
+ * Reverses an active collection as a governed record correction
+ * (act:reverse-collections + step-up authentication). Never a refund.
+ */
+export function useMerchantReverseCollectionMutation(orderId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ReverseOrderCollectionRequest) =>
+      apiClient.post(`/orders/tenant/orders/${orderId}/collection/reverse`, input, {
+        schema: OrderCollectionResponseSchema,
         auth: 'required',
       }),
     onSuccess: async () => {

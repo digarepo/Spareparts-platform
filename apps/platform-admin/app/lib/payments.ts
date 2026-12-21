@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
+  AdminOrderCollectionsResponseSchema,
   AdminPaymentEventDetailResponseSchema,
   AdminPaymentEventsResponseSchema,
   AdminPaymentMetricsResponseSchema,
@@ -38,6 +39,22 @@ export function useAdminPaymentEventsQuery(enabled: boolean) {
       apiClient.get(
         `/admin/payments/events${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
         { schema: AdminPaymentEventsResponseSchema, auth: 'required' },
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled,
+    staleTime: ADMIN_QUERY_STALE_TIME.payments,
+  });
+}
+
+/** COD collection records; same tier as event listing (view:payment-events). */
+export function useAdminOrderCollectionsQuery(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...adminQueryKeys.payments(), 'collections'],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      apiClient.get(
+        `/admin/payments/collections${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        { schema: AdminOrderCollectionsResponseSchema, auth: 'required' },
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,

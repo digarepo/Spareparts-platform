@@ -242,6 +242,7 @@ describe('Order inventory integration', () => {
       {} as ConstructorParameters<typeof OrderService>[1],
       {} as ConstructorParameters<typeof OrderService>[2],
       {} as ConstructorParameters<typeof OrderService>[3],
+      {} as ConstructorParameters<typeof OrderService>[4],
     );
 
     const confirmed = await service.updateOrderStatus(

@@ -30,7 +30,13 @@ import { can, useMerchantAuth } from '../lib/auth';
 import { formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
-import { useMerchantOrderQuery, useMerchantOrderTransitionMutation } from '../lib/orders';
+import {
+  useMerchantOrderCollectionQuery,
+  useMerchantOrderQuery,
+  useMerchantOrderTransitionMutation,
+  useMerchantRecordCollectionMutation,
+  useMerchantReverseCollectionMutation,
+} from '../lib/orders';
 import { useMerchantCreateFulfillmentMutation } from '../lib/fulfillment';
 import type { TenantOrderDetailResponse, TenantOrderItem } from '@spareparts/contracts/checkout';
 import { Input } from '@spareparts/ui/components/ui/input';
@@ -117,8 +123,39 @@ export default function OrderDetailRoute() {
   );
   const [createdFulfillmentId, setCreatedFulfillmentId] = useState<string | null>(null);
   const createFulfillment = useMerchantCreateFulfillmentMutation();
+  const [collectDialogOpen, setCollectDialogOpen] = useState(false);
+  const [collectAmount, setCollectAmount] = useState('');
+  const [collectReceipt, setCollectReceipt] = useState('');
+  const [collectOutcome, setCollectOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const recordCollection = useMerchantRecordCollectionMutation(orderId);
+  const [reverseDialogOpen, setReverseDialogOpen] = useState(false);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reversePassword, setReversePassword] = useState('');
+  const [reverseMfa, setReverseMfa] = useState('');
+  const [reverseOutcome, setReverseOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const reverseCollection = useMerchantReverseCollectionMutation(orderId);
   const order = query.data;
   const canAct = state.status === 'authenticated' && can(state.user.permissions, 'act', 'orders');
+  const canViewCollections =
+    state.status === 'authenticated' && can(state.user.permissions, 'view', 'collections');
+  const canCollect =
+    state.status === 'authenticated' && can(state.user.permissions, 'act', 'collections');
+  const canReverse =
+    state.status === 'authenticated' && can(state.user.permissions, 'act', 'reverse-collections');
+  const collection = order?.collection ?? null;
+  const activeCollection = collection?.status === 'recorded' ? collection : null;
+  const isCashObligation =
+    order?.paymentMethodId === 'cash_on_delivery' ||
+    (order?.paymentMethodId == null && (order?.collection ?? null) !== null);
+  const collectionEligible = Boolean(
+    order &&
+    isCashObligation &&
+    ['shipped', 'completed'].includes(order.status) &&
+    !activeCollection &&
+    canCollect,
+  );
+  const collectionLookup = useMerchantOrderCollectionQuery(orderId, canViewCollections);
+  const collectionHistory = collectionLookup.data?.history ?? [];
   const canFulfill =
     state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const canConfirm = order?.status === 'pending';
@@ -233,6 +270,88 @@ export default function OrderDetailRoute() {
               error instanceof ApiError && error.status === 409
                 ? 'The composition is invalid for the current order state. Refresh and review fulfilled quantities before trying again.'
                 : 'The fulfillment could not be created. No change should be assumed.',
+            correlationId: error instanceof ApiError ? error.correlationId : undefined,
+          }),
+      },
+    );
+  }
+
+  function openCollectDialog() {
+    if (!order) return;
+    setCollectAmount(order.totalAmount);
+    setCollectReceipt('');
+    setCollectOutcome(null);
+    recordCollection.reset();
+    setCollectDialogOpen(true);
+  }
+
+  function submitCollection() {
+    if (!order || !collectAmount.trim()) return;
+    recordCollection.mutate(
+      {
+        collectedAmount: collectAmount.trim(),
+        ...(collectReceipt.trim() ? { receiptReference: collectReceipt.trim() } : {}),
+      },
+      {
+        onSuccess: (result) =>
+          setCollectOutcome({
+            status: 'success',
+            title: result.alreadyRecorded ? 'Collection already recorded' : 'Collection recorded',
+            description: result.alreadyRecorded
+              ? 'An identical collection was already active for this order. No duplicate was created.'
+              : `Full cash collection of ${formatMoney(result.collection.collectedAmount, result.collection.currency)} is recorded. The order can now be completed.`,
+            correlationId: result.correlationReference,
+          }),
+        onError: (error) =>
+          setCollectOutcome({
+            status: 'error',
+            title: 'Collection recording failed',
+            description:
+              error instanceof ApiError && error.status === 409
+                ? 'This order cannot accept a collection in its current state: the amount must equal the full order total, the order must be fully shipped, and the order must be a cash-on-delivery obligation.'
+                : 'The collection could not be recorded. No change should be assumed.',
+            correlationId: error instanceof ApiError ? error.correlationId : undefined,
+          }),
+      },
+    );
+  }
+
+  function openReverseDialog() {
+    setReverseReason('');
+    setReversePassword('');
+    setReverseMfa('');
+    setReverseOutcome(null);
+    reverseCollection.reset();
+    setReverseDialogOpen(true);
+  }
+
+  function submitReversal() {
+    if (!order || reverseReason.trim().length < 10 || !reversePassword) return;
+    reverseCollection.mutate(
+      {
+        reason: reverseReason.trim(),
+        stepUpPassword: reversePassword,
+        ...(reverseMfa.trim() ? { stepUpMfaCode: reverseMfa.trim() } : {}),
+      },
+      {
+        onSuccess: (result) =>
+          setReverseOutcome({
+            status: 'success',
+            title: 'Collection reversed',
+            description:
+              'The collection record was corrected and the payment obligation is open again. Delivery history is preserved; this is not a refund.',
+            correlationId: result.correlationReference,
+          }),
+        onError: (error) =>
+          setReverseOutcome({
+            status: 'error',
+            title: 'Collection reversal failed',
+            description:
+              error instanceof ApiError && error.status === 403
+                ? 'Step-up authentication failed. Check your current password and, when MFA is enabled, the fresh authenticator code.'
+                : error instanceof ApiError && error.status === 409
+                  ? 'There is no active collection to reverse on this order.'
+                  : 'The reversal could not be completed. No change should be assumed.',
             correlationId: error instanceof ApiError ? error.correlationId : undefined,
           }),
       },
@@ -394,6 +513,114 @@ export default function OrderDetailRoute() {
                 : 'Prices are VAT-exclusive: the total is subtotal plus VAT plus delivery fee.'}
             </p>
           </MerchantSection>
+          {canViewCollections && (collection || isCashObligation) ? (
+            <MerchantSection
+              title="Cash collection"
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  {collectionEligible ? (
+                    <MerchantButton onClick={openCollectDialog} type="button">
+                      Record cash collection
+                    </MerchantButton>
+                  ) : null}
+                  {activeCollection && canReverse ? (
+                    <MerchantButton variant="destructive" onClick={openReverseDialog} type="button">
+                      Reverse collection
+                    </MerchantButton>
+                  ) : null}
+                </div>
+              }
+            >
+              {collection ? (
+                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <DetailItem
+                    label="Status"
+                    value={
+                      <Badge variant={activeCollection ? 'success' : 'warning'}>
+                        {activeCollection ? 'Collected' : 'Reversed, payment outstanding'}
+                      </Badge>
+                    }
+                  />
+                  <DetailItem
+                    label="Expected amount"
+                    value={formatMoney(collection.expectedAmount, collection.currency)}
+                  />
+                  <DetailItem
+                    label="Collected amount"
+                    value={formatMoney(collection.collectedAmount, collection.currency)}
+                  />
+                  <DetailItem label="Collected at" value={formatDateTime(collection.collectedAt)} />
+                  <DetailItem
+                    label="Receipt reference"
+                    value={collection.receiptReference ?? 'Not provided'}
+                  />
+                  <DetailItem label="Recorded at" value={formatDateTime(collection.recordedAt)} />
+                  {collection.status === 'reversed' && collection.reversedAt ? (
+                    <DetailItem label="Reversed at" value={formatDateTime(collection.reversedAt)} />
+                  ) : null}
+                </dl>
+              ) : null}
+              {collection?.status === 'reversed' ? (
+                <div className="mt-3 rounded-xl border border-dashed p-4">
+                  <p className="text-sm font-medium">Collection corrected</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {collection.reversalReason
+                      ? `Reason: ${collection.reversalReason}`
+                      : 'The record was corrected by an authorized staff member.'}{' '}
+                    This is a record correction, not a customer refund. The payment obligation is
+                    open again and a new collection can be recorded.
+                  </p>
+                </div>
+              ) : null}
+              {!collection ? (
+                <p className="text-sm text-muted-foreground">
+                  {isCashObligation
+                    ? 'Cash on delivery. Collect the full order total once the shipment is dispatched, then record it here before completing the order.'
+                    : 'No cash collection is expected for this order.'}
+                </p>
+              ) : null}
+              {collectionHistory.length > 1 ? (
+                <div className="mt-4">
+                  <p className="mb-2 text-xs font-medium">Collection history</p>
+                  <div className="overflow-hidden rounded-xl border bg-card">
+                    <Table className="text-xs">
+                      <TableCaption className="sr-only">
+                        Cash collection history for this order
+                      </TableCaption>
+                      <TableHeader className="bg-muted/45">
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Amount</TableHead>
+                          <TableHead>Collected at</TableHead>
+                          <TableHead>Receipt</TableHead>
+                          <TableHead>Recorded at</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {collectionHistory.map((entry) => (
+                          <TableRow key={entry.id}>
+                            <TableCell>
+                              <Badge variant={entry.status === 'recorded' ? 'success' : 'warning'}>
+                                {entry.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatMoney(entry.collectedAmount, entry.currency)}
+                            </TableCell>
+                            <TableCell>{formatDateTime(entry.collectedAt)}</TableCell>
+                            <TableCell className="font-mono">
+                              {entry.receiptReference ?? 'Not provided'}
+                            </TableCell>
+                            <TableCell>{formatDateTime(entry.recordedAt)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              ) : null}
+            </MerchantSection>
+          ) : null}
           <MerchantSection title="Items">
             <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
               <Table className="text-xs">
@@ -655,6 +882,138 @@ export default function OrderDetailRoute() {
             </div>
           </>
         )}
+      </GovernanceActionDialog>
+      <GovernanceActionDialog
+        open={collectDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setCollectDialogOpen(false);
+        }}
+        title="Record cash collection"
+        description="Confirm that the full order total was collected in cash. The amount must equal the order total exactly; partial and overpaid collections are rejected. Collection is a separate record from payment providers."
+        actionLabel="Record collection"
+        requiredPermission="act:collections"
+        scopeItems={[
+          { label: 'Order', value: order?.id ?? '', mono: true },
+          { label: 'Order status', value: order?.status ?? 'unknown' },
+          {
+            label: 'Expected amount',
+            value: order ? formatMoney(order.totalAmount, order.currency) : 'unknown',
+          },
+        ]}
+        outcome={collectOutcome ?? undefined}
+        isSubmitting={recordCollection.isPending}
+        onConfirm={submitCollection}
+        confirmDisabled={!collectAmount.trim() || collectOutcome?.status === 'success'}
+      >
+        {collectOutcome?.status !== 'success' ? (
+          <>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="collection-amount">
+                Collected amount
+              </FieldLabel>
+              <Input
+                id="collection-amount"
+                inputMode="decimal"
+                aria-describedby="collection-amount-hint"
+                value={collectAmount}
+                onChange={(event) => setCollectAmount(event.target.value)}
+              />
+              <FieldDescription id="collection-amount-hint">
+                Must equal the order total{' '}
+                {order ? formatMoney(order.totalAmount, order.currency) : ''} exactly.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="collection-receipt">
+                Receipt reference (optional)
+              </FieldLabel>
+              <Input
+                id="collection-receipt"
+                value={collectReceipt}
+                onChange={(event) => setCollectReceipt(event.target.value)}
+                placeholder="Paper receipt or delivery note number"
+              />
+            </Field>
+          </>
+        ) : null}
+      </GovernanceActionDialog>
+      <GovernanceActionDialog
+        open={reverseDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setReverseDialogOpen(false);
+        }}
+        title="Reverse cash collection"
+        description="Correct an erroneously recorded collection. The original record is preserved in the audit trail and the payment obligation becomes outstanding again. Reversal is not a customer refund and never restores inventory or erases delivery history."
+        actionLabel="Reverse collection"
+        requiredPermission="act:reverse-collections"
+        typedConfirmation={{
+          expectedText: 'REVERSE COLLECTION',
+          label: 'Type REVERSE COLLECTION',
+          description:
+            'Reversal reopens the payment obligation and is preserved in the immutable record.',
+        }}
+        scopeItems={[
+          { label: 'Order', value: order?.id ?? '', mono: true },
+          {
+            label: 'Collection',
+            value: collection
+              ? formatMoney(collection.collectedAmount, collection.currency)
+              : 'unknown',
+          },
+          { label: 'Receipt reference', value: collection?.receiptReference ?? 'not provided' },
+        ]}
+        outcome={reverseOutcome ?? undefined}
+        isSubmitting={reverseCollection.isPending}
+        onConfirm={submitReversal}
+        confirmDisabled={
+          reverseReason.trim().length < 10 ||
+          !reversePassword ||
+          reverseOutcome?.status === 'success'
+        }
+      >
+        {reverseOutcome?.status !== 'success' ? (
+          <>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="reversal-reason">
+                Reversal reason
+              </FieldLabel>
+              <Textarea
+                id="reversal-reason"
+                value={reverseReason}
+                onChange={(event) => setReverseReason(event.target.value)}
+                rows={4}
+              />
+              <FieldDescription>
+                Use at least 10 characters. This reason is preserved on the immutable record.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="reversal-password">
+                Confirm your password
+              </FieldLabel>
+              <Input
+                id="reversal-password"
+                type="password"
+                autoComplete="current-password"
+                value={reversePassword}
+                onChange={(event) => setReversePassword(event.target.value)}
+              />
+              <FieldDescription>Step-up authentication is required for reversal.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="reversal-mfa">
+                Authenticator code (required when MFA is enabled)
+              </FieldLabel>
+              <Input
+                id="reversal-mfa"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={reverseMfa}
+                onChange={(event) => setReverseMfa(event.target.value)}
+              />
+            </Field>
+          </>
+        ) : null}
       </GovernanceActionDialog>
     </MerchantPage>
   );

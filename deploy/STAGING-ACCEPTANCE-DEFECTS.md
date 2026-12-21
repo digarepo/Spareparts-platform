@@ -422,7 +422,20 @@ functionality rather than a defect in existing behavior, and the correct design
 (COD as a first-class payment instrument in Domain Q, collection evidence authority,
 escrow inapplicability) requires product review before implementation.
 
-**Status:** open — documented for product design decision; not corrected in this release.
+**Status:** resolved on `feat/cod-collection` — cash-on-delivery collection is now a
+first-class, tenant-scoped financial operation: append-only `order_payment_collections`
+evidence with server-authoritative expected amounts (integer minor units), full-collection
+only, idempotent recording, concurrency-safe single-active-collection enforcement, and a
+completion gate that blocks COD orders from financial completion without a recorded
+collection. Reversal is a governed, non-destructive correction requiring
+`act:reverse-collections`, a mandatory reason, and step-up authentication; it never erases
+delivery history, never restores inventory, and is distinct from a customer refund.
+Collection eligibility requires the order to be fully shipped (or completed, for
+post-delivery reconciliation after reversal); payment method integrity derives only from
+the persisted order contract, so non-COD orders never become cash-collectible, including
+when payment providers are disabled. Permissions `view:collections`, `act:collections`,
+and `act:reverse-collections` are provisioned per the approved role matrix. Merchant,
+customer, and platform observability interfaces are implemented and browser-verified.
 
 ## ACC-015 — E2E cross-spec fixture-ordering race — RESOLVED on `fix/test-provision-reference-data` (PR #153)
 

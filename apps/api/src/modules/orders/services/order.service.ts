@@ -4,9 +4,12 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { OrderRepository } from '../repositories/order.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { PasswordService } from '../../../infrastructure/password.service';
+import { verifyTotp } from '../../../infrastructure/totp';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import { ulid } from 'ulid';
 import { CartRepository } from '../repositories/cart.repository';
@@ -62,6 +65,7 @@ export class OrderService {
     private readonly cartRepository: CartRepository,
     private readonly productCatalogService: ProductCatalogService,
     private readonly prismaService: PrismaService,
+    private readonly passwordService: PasswordService,
   ) {}
 
   /**
@@ -511,6 +515,12 @@ export class OrderService {
       shippingAmount: order.shippingAmount,
       ...(vatIncluded !== undefined ? { vatIncluded } : {}),
       ...(priceTaxTreatment ? { priceTaxTreatment } : {}),
+      collection: order.paymentCollections?.[0]
+        ? this.toOrderCollectionView(order.paymentCollections[0])
+        : null,
+      ...(typeof metadata.paymentMethodId === 'string'
+        ? { paymentMethodId: metadata.paymentMethodId }
+        : {}),
       timeline: (order.statusHistory ?? []).map((entry: any) => ({
         id: entry.id,
         previousStatus: entry.previousStatus ?? null,
@@ -655,6 +665,11 @@ export class OrderService {
     actorAccountId: string,
     request: ReverseOrderCollectionRequest,
   ): Promise<OrderCollectionView> {
+    // Financial reversal requires fresh step-up proof of the actor's own
+    // credentials before any mutation: current password always, plus a TOTP
+    // code when the account holds an enabled MFA enrollment. The failure is
+    // deliberately uniform so the response cannot oracle which factor failed.
+    await this.assertCollectionStepUp(actorAccountId, request);
     const collection = await this.orderRepository.reverseOrderCollection({
       orderId,
       tenantId,
@@ -669,11 +684,45 @@ export class OrderService {
   async getTenantOrderCollection(
     orderId: string,
     tenantId: string,
-  ): Promise<OrderCollectionView | null> {
+  ): Promise<{ collection: OrderCollectionView | null; history: OrderCollectionView[] }> {
     const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
     if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
-    const collection = order.paymentCollections?.[0] ?? null;
-    return collection ? this.toOrderCollectionView(collection) : null;
+    const rows = await this.orderRepository.findOrderCollectionHistory(orderId, tenantId);
+    const history = rows.map((row) => this.toOrderCollectionView(row));
+    return { collection: history[0] ?? null, history };
+  }
+
+  /**
+   * Step-up authentication for collection reversal: the actor proves their
+   * own current password, and additionally a fresh TOTP code when an enabled
+   * enrollment exists. Secrets are compared in memory and never persisted or
+   * logged.
+   */
+  private async assertCollectionStepUp(
+    actorAccountId: string,
+    request: ReverseOrderCollectionRequest,
+  ): Promise<void> {
+    const account = await this.prismaService.db.account.findUnique({
+      where: { id: actorAccountId },
+      select: {
+        identity: {
+          select: {
+            passwordCredentials: { select: { passwordHash: true } },
+            mfaEnrollments: { where: { status: 'enabled' }, select: { secret: true } },
+          },
+        },
+      },
+    });
+    const hash = account?.identity?.passwordCredentials[0]?.passwordHash;
+    const passwordOk =
+      !!hash &&
+      (await this.passwordService.verifyPassword(request.stepUpPassword, hash).catch(() => false));
+    const mfaSecret = account?.identity?.mfaEnrollments[0]?.secret;
+    const mfaOk =
+      !mfaSecret || (!!request.stepUpMfaCode && verifyTotp(request.stepUpMfaCode, mfaSecret));
+    if (!passwordOk || !mfaOk) {
+      throw new ForbiddenException('Step-up authentication failed for collection reversal');
+    }
   }
 
   /** Converts integer minor units to an exact decimal major-unit string. */

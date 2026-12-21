@@ -24,16 +24,31 @@ Common threads adopted here:
 
 Provisioned by `packages/db/ops/tenant-staff-roles.sql` (idempotent):
 
-| Role                     | Powers                                                   |
-| ------------------------ | -------------------------------------------------------- |
-| tenant_owner             | everything; protected bootstrap identity                 |
-| tenant_admin             | same operational breadth; not protected                  |
-| tenant_catalog_manager   | act:catalog, view:inventory                              |
-| tenant_inventory_manager | act:inventory, view:catalog                              |
-| tenant_operations        | act:orders, act:fulfillment, read-only catalog/inventory |
-| tenant_finance           | view:payments, view:orders (read-only)                   |
+| Role                     | Powers                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| tenant_owner             | everything; protected bootstrap identity                                      |
+| tenant_admin             | same operational breadth; not protected                                       |
+| tenant_catalog_manager   | act:catalog, view:inventory; no collection permissions                        |
+| tenant_inventory_manager | act:inventory, view:catalog; no collection permissions                        |
+| tenant_operations        | act:orders, act:fulfillment, view:collections, act:collections; read-only catalog/inventory |
+| tenant_finance           | view:payments, view:collections, view:orders (read-only)                      |
 
 All roles carry the personal profile grants and view:dashboard.
+
+### Collection permissions (cash on delivery)
+
+Three explicit codes govern COD collection lifecycle — recording is kept
+separate from reversal because collecting cash and undoing financial
+evidence carry different risk profiles:
+
+- `view:collections` — read collection state on tenant orders.
+- `act:collections` — record full cash collection (owner, admin, operations).
+- `act:reverse-collections` — reverse a recorded collection as a governed
+  record correction (owner and admin only). Reversal additionally requires
+  step-up authentication: the actor's current password plus a fresh TOTP
+  code when the account has an enabled MFA enrollment. A reversal corrects
+  a wrongly-recorded record; it is never a customer refund, never erases
+  delivery history, and never restores inventory.
 
 ## Permission identity
 

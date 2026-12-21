@@ -3,6 +3,7 @@ import {
   FulfillmentMethodSchema,
   FulfillmentStatusSchema,
 } from '../fulfillment-delivery/fulfillment';
+import { OrderCollectionViewSchema } from './order-collection';
 
 const decimalAmount = z.string().regex(/^\d+(\.\d{1,2})?$/);
 const isoDateTime = z.string().datetime();
@@ -91,6 +92,19 @@ export const TenantOrderDetailResponseSchema = TenantOrderSummarySchema.extend({
   vatIncluded: z.boolean().optional(),
   /** Explicit tax treatment recorded at order placement, when known. */
   priceTaxTreatment: z.enum(['inclusive', 'exclusive']).optional(),
+  /**
+   * Latest cash-on-delivery collection record for the order, when any.
+   * A `reversed` collection means the obligation is open again: the order
+   * may keep `completed` status (delivery history is preserved) while its
+   * financial side is flagged outstanding until re-collected.
+   */
+  collection: OrderCollectionViewSchema.nullable().optional(),
+  /**
+   * Payment method recorded on the order contract at checkout
+   * (`cash_on_delivery`, `mobile_money`, ...). Drives whether cash
+   * collection recording is offered; absent on legacy orders.
+   */
+  paymentMethodId: z.string().optional(),
 });
 export type TenantOrderDetailResponse = z.infer<typeof TenantOrderDetailResponseSchema>;
 

@@ -33,6 +33,7 @@ import {
   PAYMENTS_EVENTS_PERMISSION,
   PAYMENTS_EVENT_DETAIL_PERMISSION,
   adminPaymentMetricsQueryOptions,
+  useAdminOrderCollectionsQuery,
   useAdminPaymentEventQuery,
   useAdminPaymentEventsQuery,
   useAdminPaymentMetricsQuery,
@@ -89,6 +90,7 @@ export default function PaymentsRoute() {
 
   const metrics = useAdminPaymentMetricsQuery(window);
   const events = useAdminPaymentEventsQuery(canListEvents);
+  const collections = useAdminOrderCollectionsQuery(canListEvents);
   const eventDetail = useAdminPaymentEventQuery(selectedEventId, canViewEvent);
 
   const degradation = evaluateAdminDataDegradation(
@@ -298,6 +300,85 @@ export default function PaymentsRoute() {
                 onClick={() => void events.fetchNextPage()}
               >
                 {events.isFetchingNextPage ? 'Loading…' : 'Load more events'}
+              </AdminButton>
+            ) : null}
+          </>
+        )}
+      </AdminSection>
+
+      <AdminSection title="Cash on delivery collections">
+        {!canListEvents ? (
+          <AdminCard title="Restricted">
+            <p className="text-xs text-muted-foreground">
+              Collection-level review requires additional permission.
+            </p>
+          </AdminCard>
+        ) : collections.isPending ? (
+          <div className="space-y-2" role="status">
+            <span className="sr-only">Loading cash collections</span>
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : collections.isError ? (
+          <AdminCard title="Collections unavailable">
+            {errorView(collections.error, () => void collections.refetch())}
+          </AdminCard>
+        ) : (
+          <>
+            {(collections.data?.pages.flatMap((page) => page.collections) ?? []).length === 0 ? (
+              <AdminCard title="No cash collections">
+                <p className="text-xs text-muted-foreground">
+                  No merchant cash collections have been recorded yet.
+                </p>
+              </AdminCard>
+            ) : (
+              <ul className="space-y-2" aria-label="Cash on delivery collections">
+                {collections
+                  .data!.pages.flatMap((page) => page.collections)
+                  .map((collection) => (
+                    <li
+                      key={collection.id}
+                      className="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-xs"
+                    >
+                      <Badge variant={collection.status === 'recorded' ? 'success' : 'warning'}>
+                        {collection.status === 'recorded' ? 'Recorded' : 'Reversed'}
+                      </Badge>
+                      <span className="font-semibold tabular-nums">
+                        {formatMoney(collection.collectedAmount, collection.currency)}
+                      </span>
+                      <span className="text-muted-foreground">of</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {formatMoney(collection.expectedAmount, collection.currency)} expected
+                      </span>
+                      <span className="text-muted-foreground">
+                        Order{' '}
+                        <CopyableId value={collection.orderReference} label="order reference" />
+                      </span>
+                      {collection.receiptReference ? (
+                        <span className="font-mono text-muted-foreground">
+                          {collection.receiptReference}
+                        </span>
+                      ) : null}
+                      <span className="ml-auto text-muted-foreground">
+                        <ActivityTimestamp value={collection.recordedAt} />
+                      </span>
+                      {collection.status === 'reversed' && collection.reversalReason ? (
+                        <p className="w-full text-muted-foreground">
+                          Reversed: {collection.reversalReason}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+              </ul>
+            )}
+            {collections.hasNextPage ? (
+              <AdminButton
+                className="mt-3"
+                variant="outline"
+                disabled={collections.isFetchingNextPage}
+                onClick={() => void collections.fetchNextPage()}
+              >
+                {collections.isFetchingNextPage ? 'Loading…' : 'Load more collections'}
               </AdminButton>
             ) : null}
           </>

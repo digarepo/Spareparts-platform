@@ -16,15 +16,20 @@ function fixture(permissions: string[] = []) {
     findMany: vi.fn().mockResolvedValue([]),
     findFirst: vi.fn(),
   };
+  const orderPaymentCollection = {
+    findMany: vi.fn().mockResolvedValue([]),
+    findFirst: vi.fn(),
+  };
   return {
     service: new PaymentsAdminService(
       { getAuthorizationContext } as unknown as AuthService,
       {
-        db: { payment, paymentProviderEvent },
+        db: { payment, paymentProviderEvent, orderPaymentCollection },
       } as unknown as PrismaService,
     ),
     payment,
     paymentProviderEvent,
+    orderPaymentCollection,
   };
 }
 
@@ -220,5 +225,57 @@ describe('PaymentsAdminService', () => {
     expect(result.events).toHaveLength(20);
     expect(result.hasMore).toBe(true);
     expect(result.nextCursor).toBe(result.events.at(-1)?.id);
+  });
+
+  it('lists collections without customer, tenant, or recorder identifiers', async () => {
+    const { service, orderPaymentCollection } = fixture(['view:payment-events']);
+    orderPaymentCollection.findMany.mockResolvedValue([
+      {
+        id: generateULID(),
+        orderId: generateULID(),
+        tenantId: 'tenant-secret',
+        customerId: 'customer-secret',
+        currency: 'ETB',
+        expectedAmountMinor: 24000n,
+        collectedAmountMinor: 24000n,
+        status: 'reversed',
+        collectedAt: new Date('2026-11-30T11:00:00.000Z'),
+        receiptReference: 'RCPT-1',
+        recordedByAccountId: 'recorder-secret',
+        actorType: 'tenant',
+        reason: null,
+        reversedAt: new Date('2026-11-30T12:00:00.000Z'),
+        reversedByAccountId: 'reverser-secret',
+        reversalReason: 'Customer paid by bank transfer instead',
+        correlationId: 'correlation-secret',
+        createdAt: new Date('2026-11-30T11:05:00.000Z'),
+        updatedAt: new Date('2026-11-30T12:00:00.000Z'),
+      },
+    ]);
+    const result = await service.listCollections({}, platform);
+    expect(result.collections).toHaveLength(1);
+    expect(result.collections[0]).toMatchObject({
+      status: 'reversed',
+      currency: 'ETB',
+      expectedAmount: '240.00',
+      collectedAmount: '240.00',
+      receiptReference: 'RCPT-1',
+    });
+    const serialized = JSON.stringify(result);
+    for (const forbidden of [
+      'tenant-secret',
+      'customer-secret',
+      'recorder-secret',
+      'reverser-secret',
+      'correlation-secret',
+    ]) {
+      expect(serialized).not.toContain(forbidden);
+    }
+  });
+
+  it('enforces the event-list tier for collections', async () => {
+    const { service, orderPaymentCollection } = fixture(['view:payments']);
+    await expect(service.listCollections({}, platform)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(orderPaymentCollection.findMany).not.toHaveBeenCalled();
   });
 });

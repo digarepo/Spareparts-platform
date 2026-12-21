@@ -765,6 +765,18 @@ export class OrderRepository {
     });
   }
 
+  /** Bounded newest-first collection history for merchant audit visibility. */
+  async findOrderCollectionHistory(
+    orderId: string,
+    tenantId: string,
+  ): Promise<OrderPaymentCollection[]> {
+    return this.prisma.orderPaymentCollection.findMany({
+      where: { orderId, tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+  }
+
   /**
    * Executes a bounded tenant order transition atomically.
    *
@@ -1039,8 +1051,20 @@ export class OrderRepository {
     paymentCoverageProjection?: { coverageStatus: string } | null;
   }): boolean {
     const metadata = order.metadata as Record<string, unknown> | null;
-    if (metadata?.paymentMethodId === 'cash_on_delivery') return true;
-    if (this.paymentsDisabled() && order.paymentCoverageProjection?.coverageStatus !== 'complete') {
+    const method = metadata?.paymentMethodId;
+    if (method === 'cash_on_delivery') return true;
+    // Legacy compatibility policy: orders persisted before paymentMethodId
+    // capture carry no method. When online providers are explicitly disabled
+    // for the deployment they cannot be settled online, so completion still
+    // requires a recorded collection — unless already covered by a complete
+    // online coverage projection. An order whose persisted contract names a
+    // non-COD method is NEVER cash-gated; disabling a provider can never
+    // redefine it as a cash obligation.
+    if (
+      method == null &&
+      this.paymentsDisabled() &&
+      order.paymentCoverageProjection?.coverageStatus !== 'complete'
+    ) {
       return true;
     }
     return false;
@@ -1099,21 +1123,42 @@ export class OrderRepository {
           currency: true,
           totalAmount: true,
           metadata: true,
+          paymentCoverageProjection: { select: { coverageStatus: true } },
         },
       });
       if (!order) throw new NotFoundException(`Order not found: ${data.orderId}`);
 
-      const collectibleStatuses = ['confirmed', 'in_progress', 'shipped'];
+      // Full-collection-only policy: cash is collected once the entire order
+      // obligation is physically out the door (`shipped`) or already
+      // `completed` (post-delivery cash reconciliation, e.g. re-recording
+      // after a governed reversal). Collecting earlier — including while a
+      // split shipment still has undispatched lines — would record cash
+      // against undelivered goods.
+      const collectibleStatuses = ['shipped', 'completed'];
       if (!collectibleStatuses.includes(order.status)) {
-        throw new ConflictException(`Order cannot accept collection in status: ${order.status}`);
+        throw new ConflictException(
+          `Order cannot accept collection in status: ${order.status}; collection is recorded once the order is fully shipped`,
+        );
+      }
+
+      // An obligation with any online payment coverage can never be cash
+      // collected: complete coverage is already settled, and partial coverage
+      // would make a full-amount cash collection an overpayment. Mixed
+      // payment is not part of the full-collection-only policy.
+      const coverage = order.paymentCoverageProjection?.coverageStatus;
+      if (coverage === 'complete' || coverage === 'partial') {
+        throw new ConflictException(
+          'Order obligation already has online payment coverage; cash collection is not applicable',
+        );
       }
 
       const metadata = order.metadata as Record<string, unknown> | null;
+      const method = metadata?.paymentMethodId;
       const isCashObligation =
-        metadata?.paymentMethodId === 'cash_on_delivery' || this.paymentsDisabled();
+        method === 'cash_on_delivery' || (method == null && this.paymentsDisabled());
       if (!isCashObligation) {
         throw new ConflictException(
-          'Order is not a cash-on-delivery obligation; online payment coverage governs it',
+          'Order is not a cash-on-delivery obligation; its persisted payment method governs it',
         );
       }
 

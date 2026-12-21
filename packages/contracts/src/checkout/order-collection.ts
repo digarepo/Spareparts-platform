@@ -29,9 +29,20 @@ export const RecordOrderCollectionRequestSchema = z.object({
 });
 export type RecordOrderCollectionRequest = z.infer<typeof RecordOrderCollectionRequestSchema>;
 
-/** Governed compensating reversal of a recorded collection; reason required. */
+/**
+ * Governed compensating reversal of a recorded collection.
+ *
+ * @remarks A reversal corrects a wrongly-recorded collection (cash never
+ * received, keyed on the wrong order or amount). It is a record correction,
+ * NOT a customer refund — reversing never returns money, erases delivery
+ * history, or restores inventory. Step-up authentication is mandatory: the
+ * actor proves their own current password, plus a fresh TOTP code when the
+ * account has an enabled MFA enrollment.
+ */
 export const ReverseOrderCollectionRequestSchema = z.object({
   reason: z.string().trim().min(10).max(500),
+  stepUpPassword: z.string().min(1).max(200),
+  stepUpMfaCode: z.string().trim().min(6).max(10).optional(),
 });
 export type ReverseOrderCollectionRequest = z.infer<typeof ReverseOrderCollectionRequestSchema>;
 
@@ -63,9 +74,14 @@ export const OrderCollectionResponseSchema = z.object({
 });
 export type OrderCollectionResponse = z.infer<typeof OrderCollectionResponseSchema>;
 
-/** Read response for the latest collection record; null when none exists. */
+/**
+ * Read response for the latest collection record plus bounded history
+ * (newest first, at most 20 rows). History is merchant-facing audit
+ * evidence: reversed records remain visible and never disappear.
+ */
 export const OrderCollectionLookupResponseSchema = z.object({
   collection: OrderCollectionViewSchema.nullable(),
+  history: z.array(OrderCollectionViewSchema).max(20),
 });
 export type OrderCollectionLookupResponse = z.infer<typeof OrderCollectionLookupResponseSchema>;
 
