@@ -239,3 +239,34 @@ trigger functions treating the empty state as absent (`NULLIF(..., '')`).
 Verified: the exact poisoned-session insert succeeds, live API on a
 poisoned pool returns 200, harness regression coverage added. Deployments
 must apply the new RLS file in order.
+
+## Release record — order lifecycle consolidation (2026-12-21)
+
+Merged to dev: 421cd09 (Merge branch 'fix/staging-acceptance-order-lifecycle' into dev).
+Release pipeline: deploy-images run 50719217696 against dev.
+
+Harness verdict: PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED against the release images
+on the disposable production-shaped stack (restricted runtime role, postgres search,
+filesystem media, disabled payments, canonical provisioning).
+
+Verified live in the harness:
+- Canonical bootstrap, merchant registration, approval, login (ACC-008 provisioning fix).
+- Quote and order totals exact: subtotal 1250.00 + delivery 50.00 = 1300.00,
+  VAT extracted informationally at 163.04 rather than added (ACC-004 corrected).
+- Persisted order item count correct (ACC-003 resolved).
+- Merchant financial breakdown visible on the order detail (subtotal, VAT-inclusive
+  portion, delivery, total).
+- Fulfillment creation operational end to end through the merchant endpoint and UI
+  (ACC-002 resolved).
+- Inventory trajectory 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0: reservation at checkout,
+  allocation at fulfillment creation, exactly-once consumption at completion,
+  no premature release, no double deduction (ACC-005 corrected).
+
+Open defects remaining after this release:
+- ACC-001 product media: fixed and merged separately (fix/product-media-same-origin,
+  same-origin media URLs + trusted-origin CSP); pending DIGA deployment.
+- Reservation expiry sweep now runs server-side (no permanent holds from abandoned orders).
+
+Deployment status: DIGA Docker daemon access is blocked (no docker group, sudo requires
+password not available to the automation). Recorded as blocked pending operator action;
+images publish to ghcr.io for manual or credentialed deployment.
