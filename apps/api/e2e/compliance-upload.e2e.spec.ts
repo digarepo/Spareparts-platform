@@ -6,7 +6,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
+import { signUploadToken } from '../src/modules/tenant-catalog/media/media-storage';
 import { ulid } from 'ulid';
+import { createHash } from 'crypto';
 import { AppModule } from '../src/app.module';
 import { ApiExceptionFilter } from '../src/http/api-exception.filter';
 import { TokenService } from '../src/infrastructure/token.service';
@@ -133,8 +135,17 @@ describe('Compliance document upload E2E', () => {
 
   function declareIntent(
     token: string,
-    input: { fileName: string; byteSize: number; contentType?: string; documentType?: string },
+    input: {
+      fileName: string;
+      byteSize: number;
+      contentType?: string;
+      documentType?: string;
+      content?: Buffer;
+    },
   ) {
+    const digest = createHash('sha256')
+      .update(input.content ?? Buffer.alloc(input.byteSize))
+      .digest('hex');
     return request(server)
       .post('/tenant/settings/documents/upload-intents')
       .set('authorization', `Bearer ${token}`)
@@ -143,6 +154,7 @@ describe('Compliance document upload E2E', () => {
         fileName: input.fileName,
         contentType: input.contentType ?? 'application/pdf',
         byteSize: input.byteSize,
+        contentSha256: digest,
       });
   }
 
@@ -245,6 +257,117 @@ describe('Compliance document upload E2E', () => {
       .expect(201);
   });
 
+  it('keeps same-name equal-size files with different content as independent documents', async () => {
+    // Regression: declaration dedupe used to converge on (name, type, size)
+    // alone, so two genuinely different documents sharing a file name and
+    // byte size collapsed onto one row and one object key — the second
+    // upload overwrote the first's bytes. Content digests now join the
+    // dedupe identity: only identical bytes converge.
+    const first = syntheticPdf('collision one');
+    // Equal length, different bytes.
+    const second = Buffer.from(first);
+    second[second.length - 3] = second[second.length - 3] === 65 ? 66 : 65;
+
+    const firstIntent = (
+      await declareIntent(ownerToken, {
+        fileName: 'license-collision.pdf',
+        byteSize: first.length,
+        content: first,
+      }).expect(201)
+    ).body;
+    const secondIntent = (
+      await declareIntent(ownerToken, {
+        fileName: 'license-collision.pdf',
+        byteSize: second.length,
+        content: second,
+      }).expect(201)
+    ).body;
+
+    expect(secondIntent.documentId).not.toBe(firstIntent.documentId);
+    expect(secondIntent.uploadUrl).not.toBe(firstIntent.uploadUrl);
+
+    // Both documents complete with their own bytes intact.
+    await transfer(firstIntent, first);
+    await transfer(secondIntent, second);
+    await request(server)
+      .post(`/tenant/settings/documents/${firstIntent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+    await request(server)
+      .post(`/tenant/settings/documents/${secondIntent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    const rows = await privileged.tenantComplianceDocument.findMany({
+      where: { tenantId: tenantA, fileName: 'license-collision.pdf', deletedAt: null },
+    });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.objectKey)).size).toBe(2);
+  });
+
+  it('atomically supersedes existing active evidence through replacement completion', async () => {
+    const original = syntheticPdf('replacement original');
+    const first = await declareIntent(ownerToken, {
+      fileName: 'license-replaced.pdf',
+      byteSize: original.length,
+    }).expect(201);
+    await transfer(first.body, original);
+    await request(server)
+      .post(`/tenant/settings/documents/${first.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    const successor = syntheticPdf('replacement successor');
+    const second = await declareIntent(ownerToken, {
+      fileName: 'license-successor.pdf',
+      byteSize: successor.length,
+    }).expect(201);
+    expect(second.body.documentId).not.toBe(first.body.documentId);
+    await transfer(second.body, successor);
+    const completion = await request(server)
+      .post(`/tenant/settings/documents/${second.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: first.body.documentId })
+      .expect(201);
+    expect(completion.body.document.status).toBe('active');
+
+    // Exactly one active business license row survives: the successor. The
+    // replaced evidence is preserved as superseded, never deleted.
+    const rows = await privileged.tenantComplianceDocument.findMany({
+      where: { id: { in: [first.body.documentId, second.body.documentId] } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row.status]));
+    expect(byId.get(first.body.documentId)).toBe('superseded');
+    expect(byId.get(second.body.documentId)).toBe('active');
+
+    // Replacement governance: self-replacement, cross-type replacement and
+    // replacement of non-active evidence are all rejected.
+    const third = syntheticPdf('replacement third');
+    const thirdIntent = await declareIntent(ownerToken, {
+      fileName: 'license-third.pdf',
+      byteSize: third.length,
+    }).expect(201);
+    await transfer(thirdIntent.body, third);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: thirdIntent.body.documentId })
+      .expect(403);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: first.body.documentId })
+      .expect(404);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: second.body.documentId })
+      .expect(201);
+  });
+
   it('re-signs the original object key through resume without creating rows', async () => {
     const pdf = syntheticPdf('resume flow');
     const intent = (
@@ -275,6 +398,53 @@ describe('Compliance document upload E2E', () => {
       where: { tenantId: tenantA, fileName: 'license-resume.pdf', deletedAt: null },
     });
     expect(rows).toHaveLength(1);
+  });
+
+  it('rejects expired upload targets and recovers through a fresh transfer', async () => {
+    const pdf = syntheticPdf('expired target');
+    const intentResponse = await declareIntent(ownerToken, {
+      fileName: 'license-expiry.pdf',
+      byteSize: pdf.length,
+    }).expect(201);
+    const intent = intentResponse.body;
+
+    // A correctly signed but expired target: the server rejects the transfer
+    // before any byte is accepted as evidence.
+    const row = await privileged.tenantComplianceDocument.findUnique({
+      where: { id: intent.documentId },
+    });
+    const expiredAt = Date.now() - 1000;
+    const expiredToken = signUploadToken(
+      process.env.MEDIA_UPLOAD_SECRET ?? 'dev-only-media-upload-secret',
+      row!.objectKey,
+      pdf.length,
+      expiredAt,
+    );
+    const directPath = `/catalog/media-upload/${row!.objectKey}?token=${encodeURIComponent(expiredToken)}&size=${pdf.length}&expires=${expiredAt}`;
+    const rejected = await request(server)
+      .put(directPath)
+      .set('content-type', 'application/pdf')
+      .send(pdf);
+    expect(rejected.status).toBe(400);
+    expect(rejected.text).toContain('expired');
+
+    // No bytes landed under the object key: expiry is rejection, not partial
+    // acceptance. Completion is impossible.
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(403);
+
+    // Recovery: transferring through the still-valid original signed target
+    // succeeds, exactly what a client retry with a fresh intent performs.
+    const recovered = await transfer(intent, pdf);
+    expect([200, 201, 204]).toContain(recovered.status);
+    await request(server)
+      .post(`/tenant/settings/documents/${intent.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
   });
 
   it('rejects completion when the transfer is interrupted and bytes are missing', async () => {

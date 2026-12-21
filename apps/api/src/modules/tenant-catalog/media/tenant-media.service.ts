@@ -172,6 +172,17 @@ export class TenantMediaService {
   ): Promise<void> {
     const tenantId = this.requireTenant(auth);
     await this.prisma.db.$transaction(async (tx) => {
+      // Serialize concurrent attaches for this product: positions are
+      // assigned from the rows visible inside the transaction, so two
+      // parallel attaches (multi-file batch upload) would otherwise read
+      // the same positions and collide on the (product, position) unique
+      // constraint. Locking the product row makes the second attach wait
+      // for the first to commit before positions are computed.
+      await tx.$queryRaw`
+        SELECT id FROM "Product"
+        WHERE id = ${productId} AND "tenantId" = ${tenantId}
+        FOR UPDATE
+      `;
       const product = await tx.product.findFirst({
         where: { id: productId, tenantId },
         select: { id: true },

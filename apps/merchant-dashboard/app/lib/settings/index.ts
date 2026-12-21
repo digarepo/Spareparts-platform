@@ -4,6 +4,8 @@ import {
   TenantSettingsSchema,
 } from '@spareparts/contracts/tenant';
 
+import { sha256Hex, uploadFileWithProgress } from '@spareparts/ui/lib/upload-transfer';
+
 import { apiClient } from '../api';
 import { merchantQueryKeys } from '../query/keys';
 import { MERCHANT_QUERY_STALE_TIME } from '../query/query-client';
@@ -52,42 +54,6 @@ export function useMerchantComplianceDocumentsQuery() {
       });
     },
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
-  });
-}
-
-/**
- * Uploads file bytes to a signed target with progress events.
- *
- * @remarks `fetch` cannot report upload progress in browsers; XHR is used
- * strictly for the byte transfer so merchants see honest progress on slow
- * links. The upload URL is itself the authorization (signed intent), so no
- * cookies or headers beyond the contract are attached.
- */
-function uploadFileWithProgress(input: {
-  uploadUrl: string;
-  uploadMethod: string;
-  uploadHeaders: Record<string, string>;
-  file: File;
-  onProgress?: (fraction: number) => void;
-}): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable && input.onProgress) {
-        input.onProgress(event.loaded / event.total);
-      }
-    });
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(`transfer-failed:${xhr.status}`));
-    });
-    xhr.addEventListener('error', () => reject(new Error('transfer-failed:network')));
-    xhr.addEventListener('abort', () => reject(new Error('transfer-failed:aborted')));
-    xhr.open(input.uploadMethod, input.uploadUrl);
-    for (const [name, value] of Object.entries(input.uploadHeaders)) {
-      xhr.setRequestHeader(name, value);
-    }
-    xhr.send(input.file);
   });
 }
 
@@ -159,6 +125,73 @@ function useInvalidateComplianceDocuments() {
   };
 }
 
+/** Per-file metadata carried through the compliance upload queue. */
+export interface MerchantComplianceUploadMeta {
+  documentType: 'business_license' | 'commercial_registration' | 'tin_certificate';
+}
+
+/**
+ * Runs the compliance pipeline for one queued file: intent, byte transfer
+ * with progress, then server-side verification at the completion boundary.
+ *
+ * @remarks Unlike media, compliance completion is the final step — there is
+ * no attach. Transfer failure keeps the server-side dedupe row in
+ * `pending_upload`, so a retry of the same file converges on the same
+ * document rather than duplicating evidence.
+ */
+export async function runMerchantComplianceUploadPipeline(input: {
+  item: { file: File; meta?: unknown };
+  callbacks: {
+    setPhase: (phase: 'preparing' | 'uploading' | 'finalizing') => void;
+    setProgress: (fraction: number) => void;
+    setCorrelationReference: (reference: string) => void;
+    signal: AbortSignal;
+  };
+}): Promise<void> {
+  const meta = input.item.meta as MerchantComplianceUploadMeta;
+  const file = input.item.file;
+
+  input.callbacks.setPhase('preparing');
+  const { TenantComplianceUploadIntentResponseSchema } =
+    await import('@spareparts/contracts/tenant');
+  const intent = await apiClient.post(
+    '/tenant/settings/documents/upload-intents',
+    {
+      documentType: meta.documentType,
+      fileName: file.name,
+      contentType: file.type,
+      byteSize: file.size,
+      contentSha256: await sha256Hex(file),
+    },
+    { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
+  );
+  input.callbacks.setCorrelationReference(intent.correlationReference);
+
+  input.callbacks.setPhase('uploading');
+  try {
+    await uploadFileWithProgress({
+      uploadUrl: intent.uploadUrl,
+      uploadMethod: intent.uploadMethod,
+      uploadHeaders: intent.uploadHeaders,
+      file,
+      onProgress: input.callbacks.setProgress,
+      signal: input.callbacks.signal,
+    });
+  } catch {
+    throw new Error(
+      `The file transfer did not finish. Nothing was submitted as evidence. Reference ${intent.correlationReference}.`,
+    );
+  }
+
+  input.callbacks.setPhase('finalizing');
+  const schema = await complianceCompleteSchema();
+  await apiClient.post(
+    `/tenant/settings/documents/${encodeURIComponent(intent.documentId)}/complete`,
+    {},
+    { schema, auth: 'required' },
+  );
+}
+
 export function useMerchantComplianceUploadMutation() {
   const invalidate = useInvalidateComplianceDocuments();
   return useMutation({
@@ -177,6 +210,7 @@ export function useMerchantComplianceUploadMutation() {
           fileName: input.file.name,
           contentType: input.file.type,
           byteSize: input.file.size,
+          contentSha256: await sha256Hex(input.file),
         },
         { schema: TenantComplianceUploadIntentResponseSchema, auth: 'required' },
       );

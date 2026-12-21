@@ -28,6 +28,8 @@ describe('Catalog product media HTTP boundary', () => {
   const assetAPending = ulid();
   const assetADeleted = ulid();
   const assetBActive = ulid();
+  const assetAConcurrent1 = ulid();
+  const assetAConcurrent2 = ulid();
   const managerAIdentity = ulid();
   const managerAAccount = ulid();
   const managerBIdentity = ulid();
@@ -121,7 +123,8 @@ describe('Catalog product media HTTP boundary', () => {
         (${managerBAccount}, ${managerBIdentity}, 'tenant', ${tenantB}, 'active', now(), now())`;
     await db.$executeRawUnsafe(`
       INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "updatedAt") VALUES
-        ('view:catalog', 'tenant', 'view', 'View tenant product catalog', now(), now())
+        ('view:catalog', 'tenant', 'view', 'View tenant product catalog', now(), now()),
+        ('act:catalog', 'tenant', 'act', 'Mutate tenant product catalog', now(), now())
       ON CONFLICT (code, "scopeCode") DO NOTHING
     `);
     await db.$executeRawUnsafe(`
@@ -131,7 +134,8 @@ describe('Catalog product media HTTP boundary', () => {
     `);
     await db.$executeRaw`
       INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode", reason) VALUES
-        (${ulid()}, 'tenant_catalog_manager', 'view:catalog', 'tenant', 'media boundary fixture')
+        (${ulid()}, 'tenant_catalog_manager', 'view:catalog', 'tenant', 'media boundary fixture'),
+        (${ulid()}, 'tenant_catalog_manager', 'act:catalog', 'tenant', 'media boundary fixture')
       ON CONFLICT ("roleCode", "permissionCode", "permissionScopeCode") DO NOTHING`;
     await db.$executeRaw`
       INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES
@@ -149,7 +153,9 @@ describe('Catalog product media HTTP boundary', () => {
         (${assetAActive}, ${tenantA}, 'image', 'active', 'image/png', 128, ${`tenant/${tenantA}/${assetAActive}`}, 'active alt', ${managerAAccount}, now(), now(), null),
         (${assetAPending}, ${tenantA}, 'image', 'pending_upload', 'image/png', 128, ${`tenant/${tenantA}/${assetAPending}`}, 'pending alt', ${managerAAccount}, now(), now(), null),
         (${assetADeleted}, ${tenantA}, 'image', 'deleted', 'image/png', 128, ${`tenant/${tenantA}/${assetADeleted}`}, 'deleted alt', ${managerAAccount}, now(), now(), now()),
-        (${assetBActive}, ${tenantB}, 'image', 'active', 'image/png', 128, ${`tenant/${tenantB}/${assetBActive}`}, 'tenant B alt', ${managerBAccount}, now(), now(), null)`;
+        (${assetBActive}, ${tenantB}, 'image', 'active', 'image/png', 128, ${`tenant/${tenantB}/${assetBActive}`}, 'tenant B alt', ${managerBAccount}, now(), now(), null),
+        (${assetAConcurrent1}, ${tenantA}, 'image', 'active', 'image/png', 128, ${`tenant/${tenantA}/${assetAConcurrent1}`}, 'concurrent one', ${managerAAccount}, now(), now(), null),
+        (${assetAConcurrent2}, ${tenantA}, 'image', 'active', 'image/png', 128, ${`tenant/${tenantA}/${assetAConcurrent2}`}, 'concurrent two', ${managerAAccount}, now(), now(), null)`;
 
     await db.$executeRaw`
       INSERT INTO "product_media" (id, tenant_id, product_id, media_asset_id, position, alt_text, created_at, updated_at) VALUES
@@ -241,6 +247,35 @@ describe('Catalog product media HTTP boundary', () => {
     await request(server)
       .get(`/catalog/media-files/tenant/${tenantA}/${assetADeleted}`)
       .expect(404);
+  });
+
+  it('serializes concurrent attaches so batch uploads cannot collide on position', async () => {
+    // Regression: two parallel attaches used to read the same taken
+    // positions, both pick the same free slot and one of them died on the
+    // (product_id, position) unique constraint with a 500. Multi-file batch
+    // uploads hit exactly this interleaving. The attach transaction now
+    // locks the product row, so both must succeed with distinct positions.
+    const attach = (mediaAssetId: string) =>
+      request(server)
+        .post(`/catalog/products/${productADraft}/media`)
+        .set('authorization', `Bearer ${managerAToken}`)
+        .send({ mediaAssetId, altText: 'batch image', reason: 'e2e concurrent attach regression' });
+
+    const [first, second] = await Promise.all([
+      attach(assetAConcurrent1),
+      attach(assetAConcurrent2),
+    ]);
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+
+    const rows = await privileged.$queryRaw<Array<{ media_asset_id: string; position: number }>>`
+      SELECT media_asset_id, position FROM product_media
+      WHERE product_id = ${productADraft}
+        AND media_asset_id IN (${assetAConcurrent1}, ${assetAConcurrent2})
+      ORDER BY position`;
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.position)).size).toBe(2);
   });
 
   it('keeps cross-tenant product media reads closed', async () => {

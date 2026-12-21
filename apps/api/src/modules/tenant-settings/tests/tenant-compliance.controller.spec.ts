@@ -71,6 +71,7 @@ describe('TenantComplianceController', () => {
           fileName: 'license.pdf',
           contentType: 'application/pdf',
           byteSize: 1000,
+          contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         },
         makeRequest(undefined),
         mockContext as never,
@@ -84,6 +85,7 @@ describe('TenantComplianceController', () => {
           fileName: 'license.pdf',
           contentType: 'application/pdf',
           byteSize: 1000,
+          contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         },
         makeRequest({ accountId: 'a', scope: 'platform' }),
         mockContext as never,
@@ -99,6 +101,7 @@ describe('TenantComplianceController', () => {
           fileName: 'license.pdf',
           contentType: 'application/pdf',
           byteSize: 1000,
+          contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         },
         makeRequest(tenantAuth),
         mockContext as never,
@@ -112,6 +115,7 @@ describe('TenantComplianceController', () => {
           fileName: 'license.html',
           contentType: 'text/html',
           byteSize: 1000,
+          contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         },
         makeRequest(tenantAuth),
         mockContext as never,
@@ -125,6 +129,7 @@ describe('TenantComplianceController', () => {
           fileName: 'license.pdf',
           contentType: 'application/pdf',
           byteSize: 11 * 1024 * 1024,
+          contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         },
         makeRequest(tenantAuth),
         mockContext as never,
@@ -151,6 +156,7 @@ describe('TenantComplianceController', () => {
         fileName: 'license.pdf',
         contentType: 'application/pdf',
         byteSize: 1000,
+        contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       },
       makeRequest(tenantAuth),
       mockContext as never,
@@ -171,6 +177,7 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       status: 'pending_upload',
       contentType: 'application/pdf',
     });
@@ -199,6 +206,7 @@ describe('TenantComplianceController', () => {
       fileName: 'license.pdf',
       contentType: 'application/pdf',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       uploadedBy: 'account-1',
       createdAt: new Date('2026-12-03T14:00:00.000Z'),
     });
@@ -206,6 +214,7 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       status: 'pending_upload',
       contentType: 'application/pdf',
     });
@@ -231,6 +240,7 @@ describe('TenantComplianceController', () => {
         id: 'doc-new',
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
+        contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         documentType: 'business_license',
         status: 'pending_upload',
         contentType: 'application/pdf',
@@ -246,6 +256,7 @@ describe('TenantComplianceController', () => {
       fileName: 'license-new.pdf',
       contentType: 'application/pdf',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       uploadedBy: 'account-1',
       createdAt: new Date('2026-12-03T14:00:00.000Z'),
     });
@@ -283,6 +294,7 @@ describe('TenantComplianceController', () => {
         id: 'doc-new',
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
+        contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         documentType: 'business_license',
         status: 'pending_upload',
         contentType: 'application/pdf',
@@ -313,6 +325,7 @@ describe('TenantComplianceController', () => {
         id: 'doc-new',
         objectKey: 'tenant/tenant-1/compliance/doc-new',
         byteSize: BigInt(1000),
+        contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         documentType: 'business_license',
         status: 'pending_upload',
         contentType: 'application/pdf',
@@ -399,6 +412,7 @@ describe('TenantComplianceController', () => {
         fileName: 'license.pdf',
         contentType: 'application/pdf',
         byteSize: 1000,
+        contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       },
       makeRequest(tenantAuth),
       mockContext as never,
@@ -415,6 +429,7 @@ describe('TenantComplianceController', () => {
       status: 'pending_upload',
       contentType: 'application/pdf',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     });
     rlsTxQueue.push({ tenantComplianceDocument: { findFirst } });
     mockStorage.prepareUpload.mockResolvedValue({
@@ -458,6 +473,7 @@ describe('TenantComplianceController', () => {
       fileName: 'license.pdf',
       contentType: 'application/pdf',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       uploadedBy: 'account-1',
       createdAt: new Date('2026-12-03T14:00:00.000Z'),
     });
@@ -481,6 +497,7 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       status: 'pending_upload',
       contentType: 'application/pdf',
     });
@@ -502,6 +519,7 @@ describe('TenantComplianceController', () => {
       id: 'doc-1',
       objectKey: 'tenant/tenant-1/compliance/doc-1',
       byteSize: BigInt(1000),
+      contentSha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       status: 'pending_upload',
       contentType: 'application/pdf',
     });
