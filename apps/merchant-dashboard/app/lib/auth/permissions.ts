@@ -16,6 +16,8 @@ export const TENANT_RESOURCES = [
   'settings',
   'audit',
   'profile',
+  'collections',
+  'reverse-collections',
 ] as const;
 
 export type MerchantResource = (typeof TENANT_RESOURCES)[number];

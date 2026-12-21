@@ -23,6 +23,7 @@ function setup(phoneNumber: string) {
       getVariantPrice: vi.fn().mockResolvedValue({ price: '100', name: 'Part' }),
     } as unknown as ProductCatalogService,
     {} as unknown as PrismaService,
+    {} as unknown as import('../../../infrastructure/password.service').PasswordService,
   );
   const address = {
     street: 'Bole',

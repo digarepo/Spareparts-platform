@@ -1317,6 +1317,7 @@ model Order {
   paymentCoverageProjection PaymentCoverageProjection?
   paymentSessionOrders      PaymentSessionOrder[]
   paymentSessionSplits      PaymentSessionSplit[]
+  paymentCollections        OrderPaymentCollection[]
   fulfillments              Fulfillment[]
   buyerReceiptConfirmation  BuyerReceiptConfirmation?
   statusHistory             OrderStatusHistory[]
@@ -1667,6 +1668,48 @@ model PaymentCoverageProjection {
   @@index([customerId])
   @@index([evaluatedAt])
   @@map("payment_coverage_projections")
+}
+
+/// *
+///  * Merchant cash collection record for one cash-on-delivery order
+///  * obligation.
+///  *
+///  * Notes:
+///  * - Money is stored as integer minor units; the expected amount is the
+///  *   server-authoritative order total snapshot converted exactly at the
+///  *   application boundary.
+///  * - At most one row may hold `status = 'recorded'` per order; reversal is
+///  *   a compensating transition, never a deletion.
+///  * - Collections are merchant financial evidence — no payment provider is
+///  *   involved and no provider identifiers exist here.
+model OrderPaymentCollection {
+  id                    String    @id
+  orderId               String    @map("order_id")
+  tenantId              String    @map("tenant_id")
+  customerId            String    @map("customer_id")
+  currency              String
+  expectedAmountMinor   BigInt    @map("expected_amount_minor")
+  collectedAmountMinor  BigInt    @map("collected_amount_minor")
+  status                String    @default("recorded")
+  collectedAt           DateTime  @map("collected_at")
+  receiptReference      String?   @map("receipt_reference")
+  recordedByAccountId   String?   @map("recorded_by_account_id")
+  actorType             String    @default("tenant") @map("actor_type")
+  reason                String?
+  reversedAt            DateTime? @map("reversed_at")
+  reversedByAccountId   String?   @map("reversed_by_account_id")
+  reversalReason        String?   @map("reversal_reason")
+  correlationId         String?   @map("correlation_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([tenantId, status])
+  @@index([tenantId, collectedAt])
+  @@index([customerId])
+  @@map("order_payment_collections")
 }
 
 /// *

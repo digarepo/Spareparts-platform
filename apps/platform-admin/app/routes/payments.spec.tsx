@@ -50,6 +50,39 @@ const eventsPage = {
   nextCursor: null,
 };
 
+const collectionsPage = {
+  collections: [
+    {
+      id: '01JB00000000000000000000EE',
+      orderReference: '01JB00000000000000000000FF',
+      status: 'recorded',
+      currency: 'ETB',
+      expectedAmount: '240.00',
+      collectedAmount: '240.00',
+      collectedAt: '2026-11-30T11:00:00.000Z',
+      receiptReference: 'RCPT-1',
+      recordedAt: '2026-11-30T11:05:00.000Z',
+      reversedAt: null,
+      reversalReason: null,
+    },
+    {
+      id: '01JB00000000000000000000EG',
+      orderReference: '01JB00000000000000000000FH',
+      status: 'reversed',
+      currency: 'ETB',
+      expectedAmount: '92.00',
+      collectedAmount: '92.00',
+      collectedAt: '2026-11-29T11:00:00.000Z',
+      receiptReference: null,
+      recordedAt: '2026-11-29T11:05:00.000Z',
+      reversedAt: '2026-11-29T12:00:00.000Z',
+      reversalReason: 'Customer paid by bank transfer instead',
+    },
+  ],
+  hasMore: false,
+  nextCursor: null,
+};
+
 const detail = {
   event: {
     ...eventsPage.events[0],
@@ -114,7 +147,9 @@ async function render(
       ? detail
       : target.includes('/events')
         ? eventsPage
-        : metrics;
+        : target.includes('/collections')
+          ? collectionsPage
+          : metrics;
     const status = target.includes('/events/')
       ? (options.detailStatus ?? 200)
       : target.includes('/events')
@@ -210,6 +245,20 @@ describe('PaymentsRoute', () => {
     const { container } = await render(['view:payments'], { metricsStatus: 403 });
     expect(container.textContent).toContain('Access not permitted');
     expect(container.textContent).not.toContain('succeeded: 3');
+  });
+
+  it('lists cash collections with recorded and reversed states', async () => {
+    const { container } = await render(['view:payments', 'view:payment-events']);
+    expect(container.textContent).toContain('Cash on delivery collections');
+    expect(container.textContent).toContain('ETB 240.00');
+    expect(container.textContent).toContain('RCPT-1');
+    expect(container.textContent).toContain('Reversed: Customer paid by bank transfer instead');
+  });
+
+  it('does not request collections without the event-list permission', async () => {
+    const { fetchMock } = await render(['view:payments']);
+    const requested = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(requested.some((url) => url.includes('/admin/payments/collections'))).toBe(false);
   });
 
   it('never renders sensitive payment fields', async () => {

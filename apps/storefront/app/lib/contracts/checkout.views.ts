@@ -68,6 +68,22 @@ export const OrderPaymentCoverageViewSchema = z.object({
 });
 export type OrderPaymentCoverageView = z.infer<typeof OrderPaymentCoverageViewSchema>;
 
+/**
+ * Customer-safe cash-on-delivery collection state: whether the seller
+ * recorded receiving the cash for this obligation. Actor internals are
+ * stripped server-side; a reversed record means the record was corrected
+ * and the obligation is open again — never a refund.
+ */
+export const OrderCollectionSummaryViewSchema = z.object({
+  status: z.enum(['recorded', 'reversed']),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  expectedAmount: z.string(),
+  collectedAmount: z.string(),
+  collectedAt: IsoDate,
+  receiptReference: z.string().nullable().optional(),
+});
+export type OrderCollectionSummaryView = z.infer<typeof OrderCollectionSummaryViewSchema>;
+
 export const OrderViewSchema = z.object({
   id: z.string().min(1),
   customerId: z.string().min(1),
@@ -100,6 +116,7 @@ export const OrderViewSchema = z.object({
   }),
   statusHistory: z.array(OrderStatusHistoryEntryViewSchema).optional(),
   paymentCoverage: OrderPaymentCoverageViewSchema.optional(),
+  collection: OrderCollectionSummaryViewSchema.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type OrderView = z.infer<typeof OrderViewSchema>;

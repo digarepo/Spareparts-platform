@@ -136,3 +136,34 @@ export const AdminPaymentEventDetailResponseSchema = z.object({
   payment: AdminPaymentSummarySchema.nullable(),
 });
 export type AdminPaymentEventDetailResponse = z.infer<typeof AdminPaymentEventDetailResponseSchema>;
+
+export const AdminOrderCollectionsQuerySchema = z
+  .object({ cursor: z.string().ulid().optional() })
+  .strict();
+
+/**
+ * Cash-on-delivery collection observability. Amounts are decimal strings in
+ * major units. No customer, tenant, or recorder identifiers are projected;
+ * internal ULID references only.
+ */
+export const AdminOrderCollectionListItemSchema = z.object({
+  id: z.string().ulid(),
+  orderReference: z.string().ulid(),
+  status: z.enum(['recorded', 'reversed']),
+  currency: CurrencyCodeSchema,
+  expectedAmount: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  collectedAmount: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  collectedAt: z.iso.datetime(),
+  receiptReference: z.string().max(120).nullable(),
+  recordedAt: z.iso.datetime(),
+  reversedAt: z.iso.datetime().nullable(),
+  reversalReason: z.string().max(240).nullable(),
+});
+export type AdminOrderCollectionListItem = z.infer<typeof AdminOrderCollectionListItemSchema>;
+
+export const AdminOrderCollectionsResponseSchema = z.object({
+  collections: z.array(AdminOrderCollectionListItemSchema).max(20),
+  hasMore: z.boolean(),
+  nextCursor: z.string().ulid().nullable(),
+});
+export type AdminOrderCollectionsResponse = z.infer<typeof AdminOrderCollectionsResponseSchema>;

@@ -17,6 +17,12 @@ export class PaymentsAdminController {
     return await this.service.metrics(query, requirePlatformAuth(request));
   }
 
+  @Get('collections')
+  @Scopes('platform')
+  async collections(@Query() query: unknown, @Req() request: Request & { auth?: AuthContext }) {
+    return await this.service.listCollections(query, requirePlatformAuth(request));
+  }
+
   @Get('events')
   @Scopes('platform')
   async events(@Query() query: unknown, @Req() request: Request & { auth?: AuthContext }) {

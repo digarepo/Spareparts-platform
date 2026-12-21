@@ -225,6 +225,28 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </h2>
         <div className="px-4 py-3">
           <PaymentOutcomeTimeline order={order} />
+          {order.collection ? (
+            <div className="mt-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
+              {order.collection.status === 'recorded' ? (
+                <p className="font-medium text-foreground">
+                  Cash payment collected by the seller on{' '}
+                  <time dateTime={order.collection.collectedAt}>
+                    {formatDate(order.collection.collectedAt)}
+                  </time>
+                  . Amount received:{' '}
+                  <PriceDisplay amount={order.collection.collectedAmount} muted />
+                  {order.collection.receiptReference
+                    ? `. Receipt reference ${order.collection.receiptReference}.`
+                    : '.'}
+                </p>
+              ) : (
+                <p className="font-medium text-foreground">
+                  A previously recorded cash collection was corrected by the seller. If you already
+                  paid, keep your receipt and contact the seller with the order reference above.
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
       </section>
 

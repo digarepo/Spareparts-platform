@@ -6,11 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AdminOrderCollectionsQuerySchema,
+  AdminOrderCollectionsResponseSchema,
   AdminPaymentEventDetailResponseSchema,
   AdminPaymentEventsQuerySchema,
   AdminPaymentEventsResponseSchema,
   AdminPaymentMetricsQuerySchema,
   AdminPaymentMetricsResponseSchema,
+  type AdminOrderCollectionsResponse,
   type AdminPaymentEventDetailResponse,
   type AdminPaymentEventsResponse,
   type AdminPaymentMetricsResponse,
@@ -165,6 +168,47 @@ export class PaymentsAdminService {
             attempts: row.payment.attempts.map(toAttemptSummary),
           }
         : null,
+    });
+  }
+
+  /**
+   * COD cash-collection observability (tier B): cursor-paginated recorded
+   * and reversed collections. RLS confines reads to platform context; the
+   * contract strips customer, tenant, and recorder identifiers.
+   */
+  async listCollections(input: unknown, auth: AuthContext): Promise<AdminOrderCollectionsResponse> {
+    await this.requirePermission(auth, 'view:payment-events');
+    const parsed = AdminOrderCollectionsQuerySchema.safeParse(input ?? {});
+    if (!parsed.success) throw new BadRequestException('Invalid collections query');
+    const cursor = parsed.data.cursor;
+    if (
+      cursor &&
+      !(await this.prisma.db.orderPaymentCollection.findFirst({ where: { id: cursor } }))
+    ) {
+      throw new NotFoundException('Collections page not found');
+    }
+    const rows = await this.prisma.db.orderPaymentCollection.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: EVENT_PAGE_SIZE + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const collections = rows.slice(0, EVENT_PAGE_SIZE).map((row) => ({
+      id: row.id,
+      orderReference: row.orderId,
+      status: row.status,
+      currency: row.currency,
+      expectedAmount: minorToDecimal(row.expectedAmountMinor, row.currency),
+      collectedAmount: minorToDecimal(row.collectedAmountMinor, row.currency),
+      collectedAt: row.collectedAt.toISOString(),
+      receiptReference: row.receiptReference,
+      recordedAt: row.createdAt.toISOString(),
+      reversedAt: row.reversedAt?.toISOString() ?? null,
+      reversalReason: row.reversalReason?.slice(0, 240) ?? null,
+    }));
+    return AdminOrderCollectionsResponseSchema.parse({
+      collections,
+      hasMore: rows.length > EVENT_PAGE_SIZE,
+      nextCursor: rows.length > EVENT_PAGE_SIZE ? collections.at(-1)!.id : null,
     });
   }
 

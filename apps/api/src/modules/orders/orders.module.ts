@@ -5,6 +5,7 @@ import { OrderRepository } from './repositories/order.repository';
 import { OrderReservationExpiryScheduler } from './order-reservation-expiry.scheduler';
 import { CartRepository } from './repositories/cart.repository';
 import { ProductCatalogService } from '../catalog/services/product-catalog.service';
+import { PasswordService } from '../../infrastructure/password.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../../auth/auth.module';
 import { CatalogModule } from '../../catalog/catalog.module';
@@ -35,6 +36,7 @@ import { CartsModule } from '../carts/carts.module';
     CartRepository,
     ProductCatalogService,
     OrderReservationExpiryScheduler,
+    PasswordService,
   ],
   exports: [OrderService, OrderRepository],
 })

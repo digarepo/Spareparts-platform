@@ -24,16 +24,58 @@ Common threads adopted here:
 
 Provisioned by `packages/db/ops/tenant-staff-roles.sql` (idempotent):
 
-| Role                     | Powers                                                   |
-| ------------------------ | -------------------------------------------------------- |
-| tenant_owner             | everything; protected bootstrap identity                 |
-| tenant_admin             | same operational breadth; not protected                  |
-| tenant_catalog_manager   | act:catalog, view:inventory                              |
-| tenant_inventory_manager | act:inventory, view:catalog                              |
-| tenant_operations        | act:orders, act:fulfillment, read-only catalog/inventory |
-| tenant_finance           | view:payments, view:orders (read-only)                   |
+| Role                     | Powers                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| tenant_owner             | everything; protected bootstrap identity                                                    |
+| tenant_admin             | same operational breadth; not protected                                                     |
+| tenant_catalog_manager   | act:catalog, view:inventory; no collection permissions                                      |
+| tenant_inventory_manager | act:inventory, view:catalog; no collection permissions                                      |
+| tenant_operations        | act:orders, act:fulfillment, view:collections, act:collections; read-only catalog/inventory |
+| tenant_finance           | view:payments, view:collections, view:orders (read-only)                                    |
 
 All roles carry the personal profile grants and view:dashboard.
+
+### Collection permissions (cash on delivery)
+
+Three explicit codes govern COD collection lifecycle — recording is kept
+separate from reversal because collecting cash and undoing financial
+evidence carry different risk profiles:
+
+- `view:collections` — read collection state on tenant orders.
+- `act:collections` — record full cash collection (owner, admin, operations).
+- `act:reverse-collections` — reverse a recorded collection as a governed
+  record correction (owner and admin only). Reversal additionally requires
+  step-up authentication: the actor's current password plus a fresh TOTP
+  code when the account has an enabled MFA enrollment. A reversal corrects
+  a wrongly-recorded record; it is never a customer refund, never erases
+  delivery history, and never restores inventory.
+
+#### Step-up authentication posture
+
+Actors without an enabled MFA enrollment authenticate reversal with their
+current password only. Password-only step-up is accepted for private
+staging testing. **Production-readiness requirement (pending final policy
+approval):** holding `act:reverse-collections` should require an enabled
+MFA enrollment, mirroring the platform-side mandatory-MFA rule for `act:*`
+permission holders. Until that policy is approved, the permission grant
+itself is the only barrier for unenrolled actors.
+
+#### Collection eligibility semantics
+
+Collection represents the merchant's attestation that cash was physically
+received; the system cannot observe the cash itself, so eligibility is a
+process control rather than physical proof. Recording opens once the order
+is fully `shipped`, which is the earliest point every ordered unit has left
+the merchant's custody — collecting earlier would attest cash against goods
+the customer cannot yet have received. Delivery confirmation, shipment
+delivery, and customer pickup evidence remain independent of collection:
+none of them records payment, and collection never unblocks or alters them.
+Order completion is the only gated consumer: a cash-obligation order cannot
+reach `completed` without an active recorded collection, and reversal after
+completion reopens the obligation without touching operational completion.
+There is no circular dependency — collection depends only on order status,
+completion depends on collection, and no delivery artifact depends on
+either.
 
 ## Permission identity
 

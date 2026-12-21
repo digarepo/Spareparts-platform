@@ -5,6 +5,7 @@ import {
   Query,
   Body,
   Patch,
+  Post,
   UseGuards,
   Request,
   HttpStatus,
@@ -28,6 +29,12 @@ import { GetTenantOrdersQuery } from './dto/queries/get-tenant-orders.query';
 import type { AuthenticatedRequest } from '../../types/request.types';
 import { TenantOrderTransitionDto } from './dto/requests/tenant-order-transition.dto';
 import { getRequestContext } from '../../infrastructure/request-context';
+import {
+  RecordOrderCollectionRequestSchema,
+  ReverseOrderCollectionRequestSchema,
+  OrderCollectionResponseSchema,
+  OrderCollectionLookupResponseSchema,
+} from '@spareparts/contracts/checkout';
 
 /**
  * Orders controller with customer and tenant-scoped order endpoints.
@@ -341,5 +348,93 @@ export class OrdersController {
       String(request.user.accountId),
       context.correlationId,
     );
+  }
+
+  /**
+   * Records an explicit full cash collection for a cash-on-delivery order.
+   * Merchant collection is distinct from online payment providers and from
+   * platform settlement; no provider transaction is created. Replays are
+   * idempotent and return the existing active collection.
+   */
+  @Post('tenant/orders/:id/collection')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:collections')
+  @ApiOperation({
+    summary: 'Record COD collection',
+    description: 'Record an explicit full cash collection for a cash-on-delivery order obligation',
+  })
+  async recordOrderCollection(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    const tenantId = request.user.tenantId as string;
+    const input = RecordOrderCollectionRequestSchema.parse(body ?? {});
+    const result = await this.orderService.recordOrderCollection(
+      id,
+      tenantId,
+      String(request.user.accountId),
+      input,
+    );
+    const context = getRequestContext();
+    return OrderCollectionResponseSchema.parse({
+      collection: result.collection,
+      alreadyRecorded: result.alreadyRecorded,
+      correlationReference: context.correlationId,
+    });
+  }
+
+  /**
+   * Reverses an active collection as a governed correction. The original
+   * record is preserved with reversal evidence; a mandatory reason is
+   * recorded. Reversal never deletes financial evidence (Domain S).
+   */
+  @Post('tenant/orders/:id/collection/reverse')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('act:reverse-collections')
+  @ApiOperation({
+    summary: 'Reverse COD collection',
+    description:
+      'Reverse the active collection on an order as a governed, non-destructive correction',
+  })
+  async reverseOrderCollection(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    const tenantId = request.user.tenantId as string;
+    const input = ReverseOrderCollectionRequestSchema.parse(body);
+    const collection = await this.orderService.reverseOrderCollection(
+      id,
+      tenantId,
+      String(request.user.accountId),
+      input,
+    );
+    const context = getRequestContext();
+    return OrderCollectionResponseSchema.parse({
+      collection,
+      alreadyRecorded: false,
+      correlationReference: context.correlationId,
+    });
+  }
+
+  /** Returns the latest collection state for a tenant-scoped order. */
+  @Get('tenant/orders/:id/collection')
+  @UseGuards(AuthGuard, ScopesGuard, PermissionsGuard, ActiveTenantGuard)
+  @Scopes('tenant')
+  @RequiresPermission('view:collections')
+  @ApiOperation({
+    summary: 'Get COD collection state',
+    description: 'Retrieve the latest cash collection record for an order',
+  })
+  async getTenantOrderCollection(
+    @Param('id') id: string,
+    @Request() request: AuthenticatedRequest,
+  ) {
+    const tenantId = request.user.tenantId as string;
+    const { collection, history } = await this.orderService.getTenantOrderCollection(id, tenantId);
+    return OrderCollectionLookupResponseSchema.parse({ collection, history });
   }
 }

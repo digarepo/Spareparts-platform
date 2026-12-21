@@ -4,9 +4,12 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { OrderRepository } from '../repositories/order.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { PasswordService } from '../../../infrastructure/password.service';
+import { verifyTotp } from '../../../infrastructure/totp';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import { ulid } from 'ulid';
 import { CartRepository } from '../repositories/cart.repository';
@@ -21,7 +24,12 @@ import {
   type TenantOrderDetailResponse,
   type TenantOrderListResponse,
   type TenantOrderTransitionResponse,
+  type OrderCollectionView,
+  type RecordOrderCollectionRequest,
+  type ReverseOrderCollectionRequest,
+  OrderCollectionViewSchema,
 } from '@spareparts/contracts/checkout';
+import { currencyMinorUnits } from '@spareparts/contracts/payments';
 import { ListOrdersResponseDto } from '../dto/responses/list-orders-response.dto';
 import { Decimal } from 'decimal.js';
 import { EthiopianPhoneSchema } from '@spareparts/contracts/checkout';
@@ -31,6 +39,7 @@ import {
   OrderItem,
   OrderStatusHistory,
   PaymentCoverageProjection,
+  OrderPaymentCollection,
   CartItem as PrismaCartItem,
 } from '@prisma/client';
 import { Cart, CartItem as RepositoryCartItem } from '../repositories/cart.repository';
@@ -56,6 +65,7 @@ export class OrderService {
     private readonly cartRepository: CartRepository,
     private readonly productCatalogService: ProductCatalogService,
     private readonly prismaService: PrismaService,
+    private readonly passwordService: PasswordService,
   ) {}
 
   /**
@@ -505,6 +515,12 @@ export class OrderService {
       shippingAmount: order.shippingAmount,
       ...(vatIncluded !== undefined ? { vatIncluded } : {}),
       ...(priceTaxTreatment ? { priceTaxTreatment } : {}),
+      collection: order.paymentCollections?.[0]
+        ? this.toOrderCollectionView(order.paymentCollections[0])
+        : null,
+      ...(typeof metadata.paymentMethodId === 'string'
+        ? { paymentMethodId: metadata.paymentMethodId }
+        : {}),
       timeline: (order.statusHistory ?? []).map((entry: any) => ({
         id: entry.id,
         previousStatus: entry.previousStatus ?? null,
@@ -613,6 +629,153 @@ export class OrderService {
     return 'internal_error';
   }
 
+  /**
+   * Records an explicit full cash collection for a cash-on-delivery order.
+   *
+   * @remarks Idempotent: replaying the recording returns the existing active
+   * collection unchanged. The expected amount is the server-authoritative
+   * order total; the request may only confirm the exact amount.
+   */
+  async recordOrderCollection(
+    orderId: string,
+    tenantId: string,
+    actorAccountId: string,
+    request: RecordOrderCollectionRequest,
+  ): Promise<{ collection: OrderCollectionView; alreadyRecorded: boolean }> {
+    const result = await this.orderRepository.recordOrderCollection({
+      orderId,
+      tenantId,
+      actorAccountId,
+      request,
+      correlationId: ulid(),
+    });
+    return {
+      collection: this.toOrderCollectionView(result.collection),
+      alreadyRecorded: result.alreadyRecorded,
+    };
+  }
+
+  /**
+   * Reverses an active collection with a mandatory recorded reason.
+   * Corrections are additive: the original record is preserved.
+   */
+  async reverseOrderCollection(
+    orderId: string,
+    tenantId: string,
+    actorAccountId: string,
+    request: ReverseOrderCollectionRequest,
+  ): Promise<OrderCollectionView> {
+    // Financial reversal requires fresh step-up proof of the actor's own
+    // credentials before any mutation: current password always, plus a TOTP
+    // code when the account holds an enabled MFA enrollment. The failure is
+    // deliberately uniform so the response cannot oracle which factor failed.
+    await this.assertCollectionStepUp(actorAccountId, request);
+    const collection = await this.orderRepository.reverseOrderCollection({
+      orderId,
+      tenantId,
+      actorAccountId,
+      reversalReason: request.reason,
+      correlationId: ulid(),
+    });
+    return this.toOrderCollectionView(collection);
+  }
+
+  /** Returns the latest collection state for a tenant-scoped order. */
+  async getTenantOrderCollection(
+    orderId: string,
+    tenantId: string,
+  ): Promise<{ collection: OrderCollectionView | null; history: OrderCollectionView[] }> {
+    const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
+    if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
+    const rows = await this.orderRepository.findOrderCollectionHistory(orderId, tenantId);
+    const history = rows.map((row) => this.toOrderCollectionView(row));
+    return { collection: history[0] ?? null, history };
+  }
+
+  /**
+   * Step-up authentication for collection reversal: the actor proves their
+   * own current password, and additionally a fresh TOTP code when an enabled
+   * enrollment exists. Secrets are compared in memory and never persisted or
+   * logged.
+   */
+  private async assertCollectionStepUp(
+    actorAccountId: string,
+    request: ReverseOrderCollectionRequest,
+  ): Promise<void> {
+    const account = await this.prismaService.db.account.findUnique({
+      where: { id: actorAccountId },
+      select: {
+        identity: {
+          select: {
+            passwordCredentials: { select: { passwordHash: true } },
+            mfaEnrollments: { where: { status: 'enabled' }, select: { secret: true } },
+          },
+        },
+      },
+    });
+    const hash = account?.identity?.passwordCredentials[0]?.passwordHash;
+    const passwordOk =
+      !!hash &&
+      (await this.passwordService.verifyPassword(request.stepUpPassword, hash).catch(() => false));
+    const mfaSecret = account?.identity?.mfaEnrollments[0]?.secret;
+    const mfaOk =
+      !mfaSecret || (!!request.stepUpMfaCode && verifyTotp(request.stepUpMfaCode, mfaSecret));
+    if (!passwordOk || !mfaOk) {
+      throw new ForbiddenException('Step-up authentication failed for collection reversal');
+    }
+  }
+
+  /** Converts integer minor units to an exact decimal major-unit string. */
+  private minorUnitsToDecimalString(minor: bigint | number, currency: string): string {
+    const exponent = currencyMinorUnits(currency);
+    const sign = BigInt(minor) < 0n ? '-' : '';
+    const digits = BigInt(minor)
+      .toString()
+      .replace('-', '')
+      .padStart(exponent + 1, '0');
+    if (exponent === 0) return `${sign}${digits}`;
+    return `${sign}${digits.slice(0, -exponent)}.${digits.slice(-exponent)}`;
+  }
+
+  /** Customer-safe collection summary: state and receipt, no actor internals. */
+  private toCollectionSummary(row: OrderPaymentCollection): {
+    status: string;
+    currency: string;
+    expectedAmount: string;
+    collectedAmount: string;
+    collectedAt: Date;
+    receiptReference: string | null;
+  } {
+    return {
+      status: row.status,
+      currency: row.currency,
+      expectedAmount: this.minorUnitsToDecimalString(row.expectedAmountMinor, row.currency),
+      collectedAmount: this.minorUnitsToDecimalString(row.collectedAmountMinor, row.currency),
+      collectedAt: row.collectedAt,
+      receiptReference: row.receiptReference,
+    };
+  }
+
+  /** Full collection view for authorized tenant/platform callers. */
+  private toOrderCollectionView(row: OrderPaymentCollection): OrderCollectionView {
+    return OrderCollectionViewSchema.parse({
+      id: row.id,
+      orderId: row.orderId,
+      status: row.status,
+      currency: row.currency,
+      expectedAmount: this.minorUnitsToDecimalString(row.expectedAmountMinor, row.currency),
+      collectedAmount: this.minorUnitsToDecimalString(row.collectedAmountMinor, row.currency),
+      collectedAt: row.collectedAt.toISOString(),
+      receiptReference: row.receiptReference ?? undefined,
+      recordedBy: row.recordedByAccountId ?? undefined,
+      recordedAt: row.createdAt.toISOString(),
+      reason: row.reason ?? undefined,
+      reversedAt: row.reversedAt?.toISOString(),
+      reversedBy: row.reversedByAccountId ?? undefined,
+      reversalReason: row.reversalReason ?? undefined,
+    });
+  }
+
   private mapTenantOrderSummary(order: any) {
     const authoritativeItems = order.items as { quantity: number }[];
     return {
@@ -625,7 +788,11 @@ export class OrderService {
       paymentStatus:
         order.paymentCoverageProjection?.coverageStatus ??
         order.payments?.[0]?.status ??
-        'not_recorded',
+        (order.paymentCollections?.[0]?.status === 'recorded'
+          ? 'collected'
+          : order.paymentCollections?.[0]?.status === 'reversed'
+            ? 'collection_reversed'
+            : 'not_recorded'),
       fulfillmentStatus: order.fulfillments?.[0]?.status ?? 'not_started',
     };
   }
@@ -647,6 +814,7 @@ export class OrderService {
       items: OrderItem[];
       statusHistory?: Pick<OrderStatusHistory, 'newStatus' | 'changedAt'>[];
       paymentCoverageProjection?: PaymentCoverageProjection | null;
+      paymentCollections?: OrderPaymentCollection[];
     },
   ): OrderResponseDto {
     const metadata = (order.metadata as Record<string, unknown>) || {};
@@ -729,6 +897,13 @@ export class OrderService {
               currency: projection.currency,
               evaluatedAt: projection.evaluatedAt,
             },
+          }
+        : {}),
+      // Collection state is customer-visible truth: whether the merchant has
+      // recorded receiving the cash for this obligation.
+      ...(order.paymentCollections?.[0]
+        ? {
+            collection: this.toCollectionSummary(order.paymentCollections[0]),
           }
         : {}),
       metadata,

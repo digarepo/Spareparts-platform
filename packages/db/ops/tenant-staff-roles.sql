@@ -26,12 +26,44 @@ INSERT INTO "Permission" (code, "scopeCode", action, description, "createdAt", "
   ('view:fulfillment', 'tenant', 'view', 'View tenant fulfillments and shipments', now(), now()),
   ('act:fulfillment', 'tenant', 'act', 'Create and update tenant fulfillments and shipments', now(), now()),
   ('view:payments', 'tenant', 'view', 'View tenant payment outcomes', now(), now()),
+  ('view:collections', 'tenant', 'view', 'View cash-on-delivery collection records', now(), now()),
+  ('act:collections', 'tenant', 'act', 'Record cash-on-delivery collections', now(), now()),
+  ('act:reverse-collections', 'tenant', 'act', 'Reverse cash-on-delivery collections as governed corrections', now(), now()),
   ('view:staff', 'tenant', 'view', 'View tenant staff directory', now(), now()),
   ('act:staff', 'tenant', 'act', 'Invite, role, and disable tenant staff', now(), now()),
   ('view:settings', 'tenant', 'view', 'View tenant settings', now(), now()),
   ('act:settings', 'tenant', 'act', 'Edit tenant settings', now(), now()),
   ('view:audit', 'tenant', 'view', 'View tenant audit log', now(), now())
 ON CONFLICT (code, "scopeCode") DO NOTHING;
+
+-- Fail-closed validation: every tenant permission this file relies on must
+-- exist with the canonical action class. A contradictory row aborts the
+-- provisioning transaction instead of silently granting the wrong meaning.
+CREATE TEMPORARY TABLE expected_tenant_catalog (code text PRIMARY KEY, expected_action text) ON COMMIT DROP;
+INSERT INTO expected_tenant_catalog (code, expected_action) VALUES
+  ('view:profile','view'),('act:profile','act'),('view:dashboard','view'),
+  ('view:catalog','view'),('act:catalog','act'),
+  ('view:inventory','view'),('act:inventory','act'),
+  ('view:orders','view'),('act:orders','act'),
+  ('view:fulfillment','view'),('act:fulfillment','act'),
+  ('view:payments','view'),
+  ('view:collections','view'),('act:collections','act'),('act:reverse-collections','act'),
+  ('view:staff','view'),('act:staff','act'),
+  ('view:settings','view'),('act:settings','act'),('view:audit','view');
+
+DO $$
+DECLARE bad record;
+BEGIN
+  SELECT p.code, p.action, c.expected_action INTO bad
+  FROM "Permission" p
+  JOIN expected_tenant_catalog c ON c.code = p.code
+  WHERE p."scopeCode" = 'tenant' AND p.action IS DISTINCT FROM c.expected_action
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'tenant permission % exists with action %, expected % — provisioning aborted',
+      bad.code, bad.action, bad.expected_action;
+  END IF;
+END $$;
 
 INSERT INTO "Role" (code, "scopeCode", name, description, "createdAt", "updatedAt") VALUES
   ('tenant_owner', 'tenant', 'Tenant Owner',
@@ -77,6 +109,9 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_owner', 'view:fulfillment'),
     ('tenant_owner', 'act:fulfillment'),
     ('tenant_owner', 'view:payments'),
+    ('tenant_owner', 'view:collections'),
+    ('tenant_owner', 'act:collections'),
+    ('tenant_owner', 'act:reverse-collections'),
     ('tenant_owner', 'view:staff'),
     ('tenant_owner', 'act:staff'),
     ('tenant_owner', 'view:settings'),
@@ -95,6 +130,9 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_admin', 'view:fulfillment'),
     ('tenant_admin', 'act:fulfillment'),
     ('tenant_admin', 'view:payments'),
+    ('tenant_admin', 'view:collections'),
+    ('tenant_admin', 'act:collections'),
+    ('tenant_admin', 'act:reverse-collections'),
     ('tenant_admin', 'view:staff'),
     ('tenant_admin', 'act:staff'),
     ('tenant_admin', 'view:settings'),
@@ -124,12 +162,15 @@ WITH grants(role_code, permission_code) AS (
     ('tenant_operations', 'act:orders'),
     ('tenant_operations', 'view:fulfillment'),
     ('tenant_operations', 'act:fulfillment'),
+    ('tenant_operations', 'view:collections'),
+    ('tenant_operations', 'act:collections'),
     ('tenant_operations', 'view:settings'),
 
-    -- Finance: read-only payment outcomes and order context.
+    -- Finance: read-only payment outcomes, collections and order context.
     ('tenant_finance', 'view:dashboard'),
     ('tenant_finance', 'view:orders'),
     ('tenant_finance', 'view:payments'),
+    ('tenant_finance', 'view:collections'),
     ('tenant_finance', 'view:settings')
 )
 INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode", reason)
