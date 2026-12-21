@@ -111,7 +111,7 @@ export default function OrderDetailRoute() {
               'Stock backing converted to allocation. Continue preparation on the fulfillment detail.',
             correlationId: result.correlationId,
           });
-          query.refetch();
+          void query.refetch();
         },
         onError: (error) =>
           setFulfillmentOutcome({
