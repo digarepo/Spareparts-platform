@@ -38,7 +38,10 @@ export type StoredShipment = Prisma.ShipmentGetPayload<{ include: typeof shipmen
  *
  * @remarks Every composition, transition, and inventory conversion occurs in
  * one transaction. Inventory allocations move reserved quantity to allocated
- * quantity; fulfillment never decrements on-hand inventory directly.
+ * quantity at fulfillment creation. Permanent on-hand outflow is keyed on
+ * custody transfer events: carrier quantities consume at shipment handoff
+ * (quantity-precise, with failure restoration), pickup quantities consume at
+ * collection completion.
  */
 @Injectable()
 export class FulfillmentRepository {
@@ -239,14 +242,15 @@ export class FulfillmentRepository {
       }
 
       if (input.status === 'completed') {
-        // Physical outflow: completion is the single irreversible custody
-        // transfer declaration for both methods (carrier goods are with the
-        // customer, pickup goods are collected). Stock consumption happens
-        // exactly here — allocated quantity converts to a permanent on-hand
-        // reduction. Quantities in transit stay allocated until this point,
-        // so a failed shipment never needs a compensating restoration and
-        // available supply is correct throughout.
-        await this.consumeFulfilledInventory(tx, input.id, input.actorId);
+        if (fulfillment.fulfillmentMethod === 'in_store_pickup') {
+          // Pickup custody transfer is the collection itself: completion is
+          // the single irreversible handover declaration, so consumption
+          // happens here. Carrier quantities consume at shipment handoff
+          // instead — see transitionShipment.
+          await this.consumeFulfilledInventory(tx, input.id, input.actorId);
+        } else {
+          await this.assertFullyDispatched(tx, input.id);
+        }
       }
 
       const updated = await tx.fulfillment.updateMany({
@@ -389,6 +393,25 @@ export class FulfillmentRepository {
       } catch (error) {
         throw new Error(`INVALID_TRANSITION:${(error as Error).message}`, { cause: error });
       }
+
+      // Physical outflow: carrier handoff is the custody transfer declaration.
+      // Stock consumption happens exactly here — the shipment's quantities
+      // convert from allocated to a permanent on-hand reduction. The handoff
+      // transition is single-entry, which makes consumption exactly-once by
+      // construction. Quantities not yet handed over stay allocated, so
+      // availability remains correct while goods wait for transport.
+      if (input.status === 'handed_to_carrier') {
+        await this.consumeShippedInventory(tx, input.id, input.actorId);
+      }
+
+      // Compensating restoration: a shipment that fails after handoff returns
+      // its goods to merchant custody, so the consumed quantities move back
+      // into allocated state and can be re-shipped. Failure directly from
+      // creation never consumed anything and restores nothing.
+      if (input.status === 'failed' && shipment.status !== 'created') {
+        await this.restoreFailedShipmentInventory(tx, input.id, input.actorId);
+      }
+
       const updated = await tx.shipment.updateMany({
         where: { id: input.id, status: shipment.status },
         data: { status: input.status },
@@ -477,8 +500,150 @@ export class FulfillmentRepository {
   }
 
   /**
-   * Consumes every unreversed allocation of a completing fulfillment as
-   * permanent stock outflow. Each decrement is guarded on sufficient
+   * Consumes the shipped quantities of one shipment as permanent stock
+   * outflow at carrier handoff. Each decrement is guarded on sufficient
+   * on-hand and allocated quantity, so corruption fails closed inside the
+   * transition transaction. Partial shipments consume partially; the
+   * allocation row tracks quantity-precise consumption and is marked
+   * consumedAt only once its full quantity has left the building.
+   */
+  private async consumeShippedInventory(tx: Tx, shipmentId: string, actorId: string): Promise<void> {
+    const shipment = await tx.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+      select: { tenantId: true, items: { select: { fulfillmentItemId: true, quantity: true } } },
+    });
+
+    for (const item of shipment.items) {
+      const allocation = await tx.inventoryAllocation.findFirst({
+        where: { referenceId: item.fulfillmentItemId, reversedAt: null },
+      });
+      if (!allocation) throw new Error('INVENTORY_CONSUMPTION_FAILED');
+      const remaining = allocation.quantity - allocation.consumedQuantity;
+      if (item.quantity > remaining) throw new Error('INVENTORY_CONSUMPTION_FAILED');
+
+      const consumed = await tx.inventoryItem.updateMany({
+        where: {
+          id: allocation.inventoryId,
+          tenantId: shipment.tenantId,
+          allocatedQuantity: { gte: item.quantity },
+          onHandQuantity: { gte: item.quantity },
+        },
+        data: {
+          allocatedQuantity: { decrement: item.quantity },
+          onHandQuantity: { decrement: item.quantity },
+        },
+      });
+      if (consumed.count !== 1) throw new Error('INVENTORY_CONSUMPTION_FAILED');
+
+      const consumedQuantity = allocation.consumedQuantity + item.quantity;
+      await tx.inventoryAllocation.update({
+        where: { id: allocation.id },
+        data: {
+          consumedQuantity,
+          consumedAt: consumedQuantity === allocation.quantity ? new Date() : null,
+        },
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          id: ulid(),
+          tenantId: shipment.tenantId,
+          inventoryId: allocation.inventoryId,
+          movementType: 'decrease',
+          quantity: item.quantity,
+          reason: 'Shipment handed to carrier, stock consumed',
+          referenceId: allocation.id,
+          initiatedBy: actorId,
+        },
+      });
+    }
+  }
+
+  /**
+   * Restores the consumed quantities of a failed shipment back into allocated
+   * state. The goods physically return to merchant custody, so on-hand and
+   * allocated increase together and the allocation's consumed quantity
+   * unwinds, making the units eligible for a replacement shipment. Failure is
+   * terminal and single-entry per shipment, so restoration is exactly-once.
+   */
+  private async restoreFailedShipmentInventory(
+    tx: Tx,
+    shipmentId: string,
+    actorId: string,
+  ): Promise<void> {
+    const shipment = await tx.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+      select: { tenantId: true, items: { select: { fulfillmentItemId: true, quantity: true } } },
+    });
+
+    for (const item of shipment.items) {
+      const allocation = await tx.inventoryAllocation.findFirst({
+        where: { referenceId: item.fulfillmentItemId, reversedAt: null },
+      });
+      if (!allocation) throw new Error('INVENTORY_RESTORATION_FAILED');
+      if (item.quantity > allocation.consumedQuantity) {
+        throw new Error('INVENTORY_RESTORATION_FAILED');
+      }
+
+      await tx.inventoryItem.updateMany({
+        where: { id: allocation.inventoryId, tenantId: shipment.tenantId },
+        data: {
+          allocatedQuantity: { increment: item.quantity },
+          onHandQuantity: { increment: item.quantity },
+        },
+      });
+
+      const consumedQuantity = allocation.consumedQuantity - item.quantity;
+      await tx.inventoryAllocation.update({
+        where: { id: allocation.id },
+        data: {
+          consumedQuantity,
+          consumedAt: consumedQuantity === allocation.quantity ? allocation.consumedAt : null,
+        },
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          id: ulid(),
+          tenantId: shipment.tenantId,
+          inventoryId: allocation.inventoryId,
+          movementType: 'increase',
+          quantity: item.quantity,
+          reason: 'Shipment failed, stock restored to allocation',
+          referenceId: allocation.id,
+          initiatedBy: actorId,
+        },
+      });
+    }
+  }
+
+  /**
+   * Guards carrier fulfillment completion: every unreversed allocation must
+   * be fully consumed, meaning all fulfillment quantities physically left
+   * through carrier handoff. Completion without full dispatch would strand
+   * allocated stock permanently, so the transition fails closed.
+   */
+  private async assertFullyDispatched(tx: Tx, fulfillmentId: string): Promise<void> {
+    const fulfillment = await tx.fulfillment.findUniqueOrThrow({
+      where: { id: fulfillmentId },
+      select: { items: { select: { id: true } } },
+    });
+    for (const item of fulfillment.items) {
+      const allocations = await tx.inventoryAllocation.findMany({
+        where: { referenceId: item.id, reversedAt: null },
+        select: { quantity: true, consumedQuantity: true },
+      });
+      for (const allocation of allocations) {
+        if (allocation.consumedQuantity !== allocation.quantity) {
+          throw new Error('FULFILLMENT_NOT_FULLY_DISPATCHED');
+        }
+      }
+    }
+  }
+
+  /**
+   * Consumes every unreversed allocation of a completing pickup fulfillment
+   * as permanent stock outflow. Each decrement is guarded on sufficient
    * allocated quantity, so corruption fails closed inside the transition
    * transaction rather than producing negative or drifting stock. The
    * completion transition is terminal and single-entry, which makes this
@@ -559,18 +724,24 @@ export class FulfillmentRepository {
         where: { referenceId: item.id, reversedAt: null, consumedAt: null },
       });
       for (const allocation of allocations) {
-        const inventoryReversal = await tx.inventoryItem.updateMany({
-          where: {
-            id: allocation.inventoryId,
-            tenantId: fulfillment.tenantId,
-            allocatedQuantity: { gte: allocation.quantity },
-          },
-          data: {
-            allocatedQuantity: { decrement: allocation.quantity },
-            reservedQuantity: keepReserved ? { increment: allocation.quantity } : undefined,
-          },
-        });
-        if (inventoryReversal.count !== 1) throw new Error('INVENTORY_ALLOCATION_REVERSAL_FAILED');
+        // Only the unconsumed remainder still sits in allocated state;
+        // consumed quantities either left permanently or were already
+        // restored by shipment failure compensation.
+        const remainder = allocation.quantity - allocation.consumedQuantity;
+        if (remainder > 0) {
+          const inventoryReversal = await tx.inventoryItem.updateMany({
+            where: {
+              id: allocation.inventoryId,
+              tenantId: fulfillment.tenantId,
+              allocatedQuantity: { gte: remainder },
+            },
+            data: {
+              allocatedQuantity: { decrement: remainder },
+              reservedQuantity: keepReserved ? { increment: remainder } : undefined,
+            },
+          });
+          if (inventoryReversal.count !== 1) throw new Error('INVENTORY_ALLOCATION_REVERSAL_FAILED');
+        }
         await tx.inventoryAllocation.update({
           where: { id: allocation.id },
           data: { reversedAt: new Date() },

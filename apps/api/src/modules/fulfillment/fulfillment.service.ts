@@ -301,6 +301,11 @@ export class FulfillmentService {
     if (message === 'FULFILLMENT_HAS_ACTIVE_SHIPMENTS') {
       throw new ConflictException('Fulfillment cannot be cancelled while active shipments exist');
     }
+    if (message === 'FULFILLMENT_NOT_FULLY_DISPATCHED') {
+      throw new ConflictException(
+        'All quantities must be handed to the carrier before the fulfillment can complete',
+      );
+    }
     if (message.startsWith('CONCURRENT_')) {
       throw new ConflictException(
         'Logistics state changed concurrently; retry the explicit transition',

@@ -13,10 +13,10 @@ datasource db {
 ///  * - Most tenant-scoped tables reference `tenantId`.
 ///  * - This model itself is platform-scoped (not filtered by tenant RLS).
 model Tenant {
-  id                     String                  @id
-  name                   String
+  id                           String                  @id
+  name                         String
   /// Tenant-owned storefront description shown in store profile settings.
-  description            String?
+  description                  String?
   /// Tenant-owned legal identity fields for Ethiopian merchant compliance.
   /// Editable by the tenant with audit evidence; verification state is
   /// platform-governed and resets when compliance fields change.
@@ -32,22 +32,22 @@ model Tenant {
   city                         String?
   subcity                      String?
   /// Platform-governed licensing verification state. Tenants never write it.
-  verificationStatus           String   @default("unverified")
+  verificationStatus           String                  @default("unverified")
   /// *
   ///    * Platform-governed tenant lifecycle status.
   ///    *
   ///    * Notes:
   ///    * - String codes remain explicit and additive.
   ///    * - Existing tenants are active unless platform governance suspends them.
-  status                 String                  @default("active")
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
-  products               Product[]
-  taxonomies             Taxonomy[]
-  memberships            TenantMembership[]
-  searchRelevanceConfigs SearchRelevanceConfig[]
-  governanceEvents       TenantGovernanceEvent[]
-  governanceFlags        TenantGovernanceFlag[]
+  status                       String                  @default("active")
+  createdAt                    DateTime                @default(now())
+  updatedAt                    DateTime                @updatedAt
+  products                     Product[]
+  taxonomies                   Taxonomy[]
+  memberships                  TenantMembership[]
+  searchRelevanceConfigs       SearchRelevanceConfig[]
+  governanceEvents             TenantGovernanceEvent[]
+  governanceFlags              TenantGovernanceFlag[]
 
   @@index([status, createdAt])
 }
@@ -123,14 +123,14 @@ model AdminAuditSavedView {
 ///  * - Phone is stored canonical E.164; normalization happens at the contract
 ///    boundary before persistence.
 model MfaEnrollment {
-  id            String   @id @db.VarChar(26)
-  identityId    String   @unique @map("identity_id") @db.VarChar(26)
-  secret        String   @db.VarChar(64)
-  status        String   @db.VarChar(16)
-  enrolledAt    DateTime @default(now()) @map("enrolled_at") @db.Timestamptz(6)
-  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(6)
-  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(6)
-  identity      Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  id          String    @id @db.VarChar(26)
+  identityId  String    @unique @map("identity_id") @db.VarChar(26)
+  secret      String    @db.VarChar(64)
+  status      String    @db.VarChar(16)
+  enrolledAt  DateTime  @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  disabledAt  DateTime? @map("disabled_at") @db.Timestamptz(6)
+  identity    Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@map("mfa_enrollments")
 }
@@ -161,7 +161,6 @@ model StaffInvitationToken {
   @@index([accountId])
   @@map("staff_invitation_tokens")
 }
-
 
 model PasswordResetToken {
   id         String    @id @db.VarChar(26)
@@ -389,8 +388,8 @@ model Product {
   partNumbers    PartNumber[]
   fitmentEdges   FitmentEdge[]
 
-  @@index([tenantId, status])
   @@unique([tenantId, slug])
+  @@index([tenantId, status])
   @@index([tenantId, slug])
   @@index([tenantId, publishedAt])
 }
@@ -402,7 +401,7 @@ model Product {
 ///  * - SKU is unique per tenant
 ///  * - Attributes stored as JSON for flexibility
 model Variant {
-  id          String   @id
+  id          String       @id
   productId   String
   tenantId    String
   /// *
@@ -427,14 +426,14 @@ model Variant {
   attributes  Json?
   /// *
   ///    * Standard audit timestamps.
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
   /// *
   ///    * Soft-delete marker. Deleted variants keep their SKU reservation
   ///    * and order history but are excluded from catalog discovery,
   ///    * storefront pricing, cart validation, and the search projection.
-  deletedAt   DateTime? @map("deleted_at")
-  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  deletedAt   DateTime?    @map("deleted_at")
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
   partNumbers PartNumber[]
 
   @@unique([tenantId, sku])
@@ -450,41 +449,41 @@ model Variant {
 ///  * - Platform-owned but tenant-participated
 ///  * - Descriptive-only, not authoritative for product identity
 model Taxonomy {
-  id        String            @id
+  id              String            @id
   /// *
   ///    * Parent node for hierarchical structure.
   ///    *
   ///    * Notes:
   ///    * - Null for root nodes
   ///    * - Enforces acyclic tree structure
-  parentId  String?
+  parentId        String?
   /// *
   ///    * Display label for the taxonomy node.
-  label     String
+  label           String
   /// *
   ///    * Ordering among siblings.
-  sortOrder Int?
+  sortOrder       Int?
   /// *
   ///    * Metadata for taxonomy node (config, rules, etc.).
-  metadata  Json?
+  metadata        Json?
   /// *
   ///    * Owning tenant for tenant-defined internal classifications.
   ///    * Null means platform-owned shared taxonomy.
-  tenantId  String?
+  tenantId        String?
   /// *
   ///    * Whether this node is governed as shared platform taxonomy.
-  isPlatformOwned Boolean       @default(true)
+  isPlatformOwned Boolean           @default(true)
   /// *
   ///    * Soft deletion preserves historical classification meaning.
-  deletedAt DateTime?
+  deletedAt       DateTime?
   /// *
   ///    * Standard audit timestamps.
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  products  ProductTaxonomy[]
-  parent    Taxonomy?         @relation("TaxonomyHierarchy", fields: [parentId], references: [id])
-  children  Taxonomy[]        @relation("TaxonomyHierarchy")
-  tenant    Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  products        ProductTaxonomy[]
+  parent          Taxonomy?         @relation("TaxonomyHierarchy", fields: [parentId], references: [id])
+  children        Taxonomy[]        @relation("TaxonomyHierarchy")
+  tenant          Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, parentId])
   @@index([isPlatformOwned])
@@ -641,23 +640,23 @@ model ProductStatusHistory {
 ///  * - Never contains tenant-specific information
 ///  * - Email must be globally unique where applicable
 model Identity {
-  id                  String               @id
-  email               String               @unique
+  id                      String                   @id
+  email                   String                   @unique
   /// Set once the customer proves control of this address through a
   /// single-use emailed verification token. Null means unverified.
-  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz(6)
-  lifecycleStatusCode String               @default("active")
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  passwordCredentials    PasswordCredential[]
-  passwordHistories      PasswordHistory[]
-  mfaEnrollments         MfaEnrollment[]
-  mfaRecoveryCodes       MfaRecoveryCode[]
-  staffInvitationTokens  StaffInvitationToken[]
-  passwordResetTokens    PasswordResetToken[]
+  emailVerifiedAt         DateTime?                @map("email_verified_at") @db.Timestamptz(6)
+  lifecycleStatusCode     String                   @default("active")
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  passwordCredentials     PasswordCredential[]
+  passwordHistories       PasswordHistory[]
+  mfaEnrollments          MfaEnrollment[]
+  mfaRecoveryCodes        MfaRecoveryCode[]
+  staffInvitationTokens   StaffInvitationToken[]
+  passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
-  accounts            Account[]
-  sessions            Session[]
+  accounts                Account[]
+  sessions                Session[]
 }
 
 /// *
@@ -696,15 +695,15 @@ model Account {
 ///  * - displayName and phone are nullable so the row can also carry only
 ///    a default-address preference before contact details are completed.
 model CustomerProfile {
-  accountId         String           @id @map("account_id")
-  displayName       String?          @map("display_name")
+  accountId        String           @id @map("account_id")
+  displayName      String?          @map("display_name")
   /// Canonical E.164 Ethiopian mobile number when present.
-  phone             String?
-  defaultAddressId  String?          @map("default_address_id")
-  createdAt         DateTime         @default(now()) @map("created_at")
-  updatedAt         DateTime         @updatedAt @map("updated_at")
-  account           Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  defaultAddress    CustomerAddress? @relation("CustomerDefaultAddress", fields: [defaultAddressId], references: [id], onDelete: SetNull)
+  phone            String?
+  defaultAddressId String?          @map("default_address_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  account          Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  defaultAddress   CustomerAddress? @relation("CustomerDefaultAddress", fields: [defaultAddressId], references: [id], onDelete: SetNull)
 
   @@index([defaultAddressId])
   @@map("customer_profiles")
@@ -721,26 +720,26 @@ model CustomerProfile {
 ///  * - Ethiopian checkout field names mirror checkout (`subCity`) while
 ///    storage remains snake_case.
 model CustomerAddress {
-  id             String    @id
-  accountId      String    @map("account_id")
+  id             String            @id
+  accountId      String            @map("account_id")
   label          String
-  recipientName  String    @map("recipient_name")
+  recipientName  String            @map("recipient_name")
   /// Canonical E.164 Ethiopian mobile number for the delivery recipient.
-  recipientPhone String    @map("recipient_phone")
+  recipientPhone String            @map("recipient_phone")
   /// ISO 3166-1 alpha-2. Ethiopia-only in this phase; enforced by DB constraint.
-  country        String    @default("ET")
+  country        String            @default("ET")
   city           String
   /// Ethiopian state/region. The name `state` matches the existing checkout contract.
   state          String
-  subCity        String?   @map("subcity")
+  subCity        String?           @map("subcity")
   woreda         String?
   /// Street, area, or landmark description used for delivery.
   street         String
-  deliveryNotes  String?   @map("delivery_notes")
-  archivedAt     DateTime? @map("archived_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deliveryNotes  String?           @map("delivery_notes")
+  archivedAt     DateTime?         @map("archived_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  account        Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
   defaultFor     CustomerProfile[] @relation("CustomerDefaultAddress")
 
   @@index([accountId, archivedAt, createdAt])
@@ -988,15 +987,16 @@ model InventoryReservation {
 ///  * - Used for order fulfillment, shipping allocations
 ///  *
 model InventoryAllocation {
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  inventoryId String    @map("inventory_id")
-  quantity    Int
-  purpose     String
-  referenceId String    @map("reference_id")
-  reversedAt  DateTime? @map("reversed_at")
-  consumedAt  DateTime? @map("consumed_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
+  id               String    @id @default(cuid())
+  tenantId         String    @map("tenant_id")
+  inventoryId      String    @map("inventory_id")
+  quantity         Int
+  purpose          String
+  referenceId      String    @map("reference_id")
+  reversedAt       DateTime? @map("reversed_at")
+  consumedAt       DateTime? @map("consumed_at")
+  consumedQuantity Int       @default(0) @map("consumed_quantity")
+  createdAt        DateTime  @default(now()) @map("created_at")
 
   inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
 
@@ -1985,19 +1985,19 @@ model GuestSession {
 ///  * - Customers have no direct table access; platform/internal audit readers
 ///    use the RLS boundary in the ordered RLS phase.
 model GuestConversionAudit {
-  id             String   @id
-  operation      String
-  outcome        String   @default("succeeded")
-  accountId      String   @map("account_id")
-  identityId     String   @map("identity_id")
-  guestSessionId String?  @map("guest_session_id")
-  guestCustomerId String? @map("guest_customer_id")
-  cartIds        Json     @default("[]") @map("cart_ids")
-  orderIds       Json     @default("[]") @map("order_ids")
-  detail         Json?
-  failureReason  String?  @map("failure_reason")
-  correlationId  String   @map("correlation_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id              String   @id
+  operation       String
+  outcome         String   @default("succeeded")
+  accountId       String   @map("account_id")
+  identityId      String   @map("identity_id")
+  guestSessionId  String?  @map("guest_session_id")
+  guestCustomerId String?  @map("guest_customer_id")
+  cartIds         Json     @default("[]") @map("cart_ids")
+  orderIds        Json     @default("[]") @map("order_ids")
+  detail          Json?
+  failureReason   String?  @map("failure_reason")
+  correlationId   String   @map("correlation_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
   @@index([accountId, operation, createdAt])
   @@index([guestSessionId, operation, createdAt])
@@ -2186,17 +2186,17 @@ model ProductMedia {
 ///  * - Corrections create refined definitions rather than rewriting
 ///    history that fitment edges already reference
 model Vehicle {
-  id               String           @id
+  id               String            @id
   make             String
   model            String
   /// Generation or chassis code (e.g. E120). Empty string means unspecified.
-  generation       String           @default("")
-  yearStart        Int              @map("year_start")
-  yearEnd          Int              @map("year_end")
+  generation       String            @default("")
+  yearStart        Int               @map("year_start")
+  yearEnd          Int               @map("year_end")
   /// Market or regional variant where it changes compatibility. Empty means unspecified.
-  marketVariant    String           @default("") @map("market_variant")
-  createdAt        DateTime         @default(now()) @map("created_at")
-  updatedAt        DateTime         @updatedAt @map("updated_at")
+  marketVariant    String            @default("") @map("market_variant")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
   fitmentEdges     FitmentEdge[]
   customerVehicles CustomerVehicle[]
 
