@@ -30,3 +30,7 @@ export * from './components/ui/skeleton';
 export * from './providers/theme-provider';
 export * from './providers/ui-config-provider';
 export * from './components/ui/sonner';
+export * from './components/ui/upload-dropzone';
+export * from './lib/upload-transfer';
+export * from './lib/upload-queue';
+export * from './hooks/use-upload-queue';

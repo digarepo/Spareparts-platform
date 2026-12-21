@@ -11,7 +11,10 @@ import { defineConfig, devices } from '@playwright/test';
 const httpsPort = process.env.PRODUCTION_ACCEPTANCE_HTTPS_PORT ?? '18443';
 const storefrontHost = process.env.PRODUCTION_ACCEPTANCE_STOREFRONT_HOST ?? 'shop.diga.lan';
 const apiHost = process.env.PRODUCTION_ACCEPTANCE_API_HOST ?? 'api.diga.lan';
+const merchantHost = process.env.PRODUCTION_ACCEPTANCE_MERCHANT_HOST ?? 'merchant.diga.lan';
 const edgeAddress = process.env.PRODUCTION_ACCEPTANCE_EDGE_ADDRESS ?? '127.0.0.1';
+
+export const merchantBaseURL = `https://${merchantHost}:${httpsPort}`;
 
 export default defineConfig({
   testDir: './e2e/production',
@@ -28,7 +31,7 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     launchOptions: {
       args: [
-        `--host-resolver-rules=MAP ${storefrontHost} ${edgeAddress},MAP ${apiHost} ${edgeAddress}`,
+        `--host-resolver-rules=MAP ${storefrontHost} ${edgeAddress},MAP ${apiHost} ${edgeAddress},MAP ${merchantHost} ${edgeAddress}`,
       ],
     },
   },

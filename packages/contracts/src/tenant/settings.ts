@@ -202,6 +202,14 @@ export const TenantComplianceUploadIntentInputSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   contentType: z.enum(TENANT_COMPLIANCE_DOCUMENT_TYPES),
   byteSize: z.number().int().min(1).max(TENANT_COMPLIANCE_DOCUMENT_MAX_BYTES),
+  /**
+   * Lowercase hex SHA-256 of the file bytes. Declaration dedupe converges
+   * only identical content: equal names and sizes with different bytes are
+   * different documents and must never share a row or object key.
+   */
+  contentSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/, 'contentSha256 must be a lowercase hex SHA-256 digest'),
 });
 export type TenantComplianceUploadIntentInput = z.infer<
   typeof TenantComplianceUploadIntentInputSchema

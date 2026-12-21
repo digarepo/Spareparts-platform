@@ -37,9 +37,14 @@
     {
       "id": "packages",
       "tier": "unit",
-      "command": "npx nx run-many -t test -p @spareparts/contracts @spareparts/db @spareparts/observability @spareparts/search-infrastructure",
+      "command": "npx nx run-many -t test -p @spareparts/contracts @spareparts/db @spareparts/observability @spareparts/search-infrastructure @spareparts/ui",
       "releaseBlocking": true,
-      "covers": ["contract schema validation", "db client and seed logic", "search infrastructure"],
+      "covers": [
+        "contract schema validation",
+        "db client and seed logic",
+        "search infrastructure",
+        "upload queue state machine and shared ui units"
+      ],
       "requires": []
     },
     {

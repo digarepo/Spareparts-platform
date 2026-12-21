@@ -2184,6 +2184,7 @@ model TenantComplianceDocument {
   fileName     String    @map("file_name")
   contentType  String    @map("content_type")
   byteSize     BigInt    @map("byte_size")
+  contentSha256 String?  @map("content_sha256")
   objectKey    String    @unique @map("object_key")
   uploadedBy   String    @map("uploaded_by")
   createdAt    DateTime  @default(now()) @map("created_at")
