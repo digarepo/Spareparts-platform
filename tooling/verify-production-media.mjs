@@ -419,6 +419,20 @@ async function main() {
       '-c',
       `chmod 644 '${mediaRoot}/${imageKey}' '${mediaRoot}/${videoKey}' '${mediaRoot}/${complianceKey}'`,
     ]);
+    // The fixture seeding above runs as root and would otherwise leave the
+    // tenant media tree root-owned, making every subsequent runtime upload
+    // fail with EACCES inside the container. Restore the runtime ownership
+    // contract (uid/gid 999) so the acceptance exercises the real write path.
+    await compose([
+      'exec',
+      '-T',
+      '-u',
+      'root',
+      'api',
+      'sh',
+      '-c',
+      `chown -R 999:999 '${mediaRoot}/tenant'`,
+    ]);
 
     console.log('running production Chromium acceptance');
     await run('npx', ['playwright', 'test', '--config', 'playwright.production.config.ts'], {
