@@ -140,6 +140,15 @@ function applyMigrations() {
   prisma(['migrate', 'deploy', '--schema', 'packages/db/prisma/schema.prisma']);
 }
 
+function applyReferenceData() {
+  // Static operational vocabulary (status lookups) every FK-dependent flow
+  // needs; idempotent via ON CONFLICT. Applying it here removes the implicit
+  // cross-spec ordering hazard where the first spec to need a status row
+  // relied on whichever earlier spec happened to seed it.
+  console.log('applying ops/reference-data.sql');
+  prisma(['db', 'execute', '--file', resolve(root, 'packages/db/ops/reference-data.sql')]);
+}
+
 function applyRls() {
   const rlsDir = resolve(root, 'packages/db/rls');
   const files = readdirSync(rlsDir)
@@ -240,6 +249,7 @@ async function verify() {
 await ensureDatabase();
 applyMigrations();
 applyRls();
+applyReferenceData();
 await ensureRestrictedRole();
 await verify();
 console.log('test database provisioned');
