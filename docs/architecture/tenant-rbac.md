@@ -50,6 +50,33 @@ evidence carry different risk profiles:
   a wrongly-recorded record; it is never a customer refund, never erases
   delivery history, and never restores inventory.
 
+#### Step-up authentication posture
+
+Actors without an enabled MFA enrollment authenticate reversal with their
+current password only. Password-only step-up is accepted for private
+staging testing. **Production-readiness requirement (pending final policy
+approval):** holding `act:reverse-collections` should require an enabled
+MFA enrollment, mirroring the platform-side mandatory-MFA rule for `act:*`
+permission holders. Until that policy is approved, the permission grant
+itself is the only barrier for unenrolled actors.
+
+#### Collection eligibility semantics
+
+Collection represents the merchant's attestation that cash was physically
+received; the system cannot observe the cash itself, so eligibility is a
+process control rather than physical proof. Recording opens once the order
+is fully `shipped`, which is the earliest point every ordered unit has left
+the merchant's custody — collecting earlier would attest cash against goods
+the customer cannot yet have received. Delivery confirmation, shipment
+delivery, and customer pickup evidence remain independent of collection:
+none of them records payment, and collection never unblocks or alters them.
+Order completion is the only gated consumer: a cash-obligation order cannot
+reach `completed` without an active recorded collection, and reversal after
+completion reopens the obligation without touching operational completion.
+There is no circular dependency — collection depends only on order status,
+completion depends on collection, and no delivery artifact depends on
+either.
+
 ## Permission identity
 
 `Permission` is keyed composite `(code, scopeCode)` so the same code exists

@@ -43,6 +43,8 @@ describe('Order collections API boundary E2E', () => {
   const paidOrder = ulid();
   const legacyOrder = ulid();
   const tenantBOrder = ulid();
+  const codFailedOrder = ulid();
+  const codInProgressOrder = ulid();
   const variantA = ulid();
 
   const MANAGER_PASSWORD = 'S3cure!Pass';
@@ -204,7 +206,9 @@ describe('Order collections API boundary E2E', () => {
         (${onlineOrder}, ${customerA}, ${tenantA}, 'shipped', 'ETB', '80.00', '12.00', '0.00', '92.00', ${address}::jsonb, ${address}::jsonb, 1, ${ONLINE_METADATA}::jsonb, now(), now()),
         (${paidOrder}, ${customerA}, ${tenantA}, 'shipped', 'ETB', '80.00', '12.00', '0.00', '92.00', ${address}::jsonb, ${address}::jsonb, 1, ${COD_METADATA}::jsonb, now(), now()),
         (${legacyOrder}, ${customerA}, ${tenantA}, 'shipped', 'ETB', '30.00', '4.50', '0.00', '34.50', ${address}::jsonb, ${address}::jsonb, 1, NULL, now(), now()),
-        (${tenantBOrder}, ${customerB}, ${tenantB}, 'shipped', 'ETB', '40.00', '6.00', '0.00', '46.00', ${address}::jsonb, ${address}::jsonb, 1, ${COD_METADATA}::jsonb, now(), now())`;
+        (${tenantBOrder}, ${customerB}, ${tenantB}, 'shipped', 'ETB', '40.00', '6.00', '0.00', '46.00', ${address}::jsonb, ${address}::jsonb, 1, ${COD_METADATA}::jsonb, now(), now()),
+        (${codFailedOrder}, ${customerA}, ${tenantA}, 'failed', 'ETB', '60.00', '9.00', '0.00', '69.00', ${address}::jsonb, ${address}::jsonb, 1, ${COD_METADATA}::jsonb, now(), now()),
+        (${codInProgressOrder}, ${customerA}, ${tenantA}, 'in_progress', 'ETB', '60.00', '9.00', '0.00', '69.00', ${address}::jsonb, ${address}::jsonb, 1, ${COD_METADATA}::jsonb, now(), now())`;
     await db.$executeRaw`
       INSERT INTO order_items (id, order_id, customer_id, tenant_id, catalog_variant_id, quantity, unit_price, total_price, product_name, variant_name, created_at) VALUES
         (${ulid()}, ${codShippedOrder}, ${customerA}, ${tenantA}, ${variantA}, 2, '100.00', '200.00', 'Boundary Brake Kit', 'Standard', now()),
@@ -215,7 +219,9 @@ describe('Order collections API boundary E2E', () => {
         (${ulid()}, ${onlineOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '80.00', '80.00', 'Boundary Brake Kit', 'Standard', now()),
         (${ulid()}, ${paidOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '80.00', '80.00', 'Boundary Brake Kit', 'Standard', now()),
         (${ulid()}, ${legacyOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '30.00', '30.00', 'Boundary Brake Kit', 'Standard', now()),
-        (${ulid()}, ${tenantBOrder}, ${customerB}, ${tenantB}, ${ulid()}, 1, '40.00', '40.00', 'Tenant B Part', 'Standard', now())`;
+        (${ulid()}, ${tenantBOrder}, ${customerB}, ${tenantB}, ${ulid()}, 1, '40.00', '40.00', 'Tenant B Part', 'Standard', now()),
+        (${ulid()}, ${codFailedOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '60.00', '60.00', 'Boundary Brake Kit', 'Standard', now()),
+        (${ulid()}, ${codInProgressOrder}, ${customerA}, ${tenantA}, ${variantA}, 1, '60.00', '60.00', 'Boundary Brake Kit', 'Standard', now())`;
     // An obligation already settled online can never be collected again.
     await db.$executeRaw`
       INSERT INTO payment_coverage_projections (order_id, tenant_id, customer_id, currency, amount_due_minor, amount_covered_minor, coverage_status, contributing_payment_ids, evaluated_at, created_at, updated_at) VALUES
@@ -284,6 +290,21 @@ describe('Order collections API boundary E2E', () => {
       .post(`/orders/tenant/orders/${paidOrder}/collection`)
       .set('Authorization', `Bearer ${managerToken}`)
       .send({ collectedAmount: '92.00' })
+      .expect(409);
+    // Failed delivery never implies payment: a failed order cannot be
+    // recorded as collected while the goods are back with the carrier or
+    // merchant.
+    await request(server)
+      .post(`/orders/tenant/orders/${codFailedOrder}/collection`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ collectedAmount: '69.00' })
+      .expect(409);
+    // Partially prepared orders stay in_progress until the whole obligation
+    // is shipped; collection against undelivered goods is rejected.
+    await request(server)
+      .post(`/orders/tenant/orders/${codInProgressOrder}/collection`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ collectedAmount: '69.00' })
       .expect(409);
   });
 
