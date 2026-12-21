@@ -75,15 +75,12 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
         return original(callbackOrBatch, options);
       }
       const callback = callbackOrBatch as (tx: never) => Promise<unknown>;
-      return original(
-        async (tx: Parameters<typeof applyRlsContextVars>[0]) => {
-          const context = this.getAuthContext();
-          if (!context) return callback(tx as never);
-          await applyRlsContextVars(tx, context);
-          return runWithBoundRlsTransaction(() => callback(tx as never));
-        },
-        options,
-      );
+      return original(async (tx: Parameters<typeof applyRlsContextVars>[0]) => {
+        const context = this.getAuthContext();
+        if (!context) return callback(tx as never);
+        await applyRlsContextVars(tx, context);
+        return runWithBoundRlsTransaction(() => callback(tx as never));
+      }, options);
     };
   }
 

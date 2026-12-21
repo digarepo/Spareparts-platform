@@ -99,7 +99,12 @@ describe('Interactive transaction atomicity', () => {
       AuthContextManager.withContext(context, () =>
         prismaService.db.$transaction(async (tx) => {
           await tx.product.create({
-            data: { id: productId, tenantId, slug: `atomicity-${ulid().slice(-8).toLowerCase()}`, name: 'Doomed' },
+            data: {
+              id: productId,
+              tenantId,
+              slug: `atomicity-${ulid().slice(-8).toLowerCase()}`,
+              name: 'Doomed',
+            },
           });
           throw new Error('forced mid-transaction failure');
         }),
@@ -119,10 +124,20 @@ describe('Interactive transaction atomicity', () => {
     const readBack = await AuthContextManager.withContext(context, () =>
       prismaService.db.$transaction(async (tx) => {
         await tx.product.create({
-          data: { id: firstId, tenantId, slug: `atomicity-${ulid().slice(-8).toLowerCase()}`, name: 'One' },
+          data: {
+            id: firstId,
+            tenantId,
+            slug: `atomicity-${ulid().slice(-8).toLowerCase()}`,
+            name: 'One',
+          },
         });
         await tx.product.create({
-          data: { id: secondId, tenantId, slug: `atomicity-${ulid().slice(-8).toLowerCase()}`, name: 'Two' },
+          data: {
+            id: secondId,
+            tenantId,
+            slug: `atomicity-${ulid().slice(-8).toLowerCase()}`,
+            name: 'Two',
+          },
         });
         // Reads inside the transaction observe its own writes through the
         // same transaction-local RLS binding.
@@ -137,8 +152,12 @@ describe('Interactive transaction atomicity', () => {
   it('keeps tenant isolation inside interactive transactions', async () => {
     const ownTenantId = ulid();
     const otherTenantId = ulid();
-    await prisma.tenant.create({ data: { id: ownTenantId, name: `Atomicity ${ownTenantId.slice(-4)}` } });
-    await prisma.tenant.create({ data: { id: otherTenantId, name: `Atomicity ${otherTenantId.slice(-4)}` } });
+    await prisma.tenant.create({
+      data: { id: ownTenantId, name: `Atomicity ${ownTenantId.slice(-4)}` },
+    });
+    await prisma.tenant.create({
+      data: { id: otherTenantId, name: `Atomicity ${otherTenantId.slice(-4)}` },
+    });
     await prisma.product.create({
       data: {
         id: ulid(),
