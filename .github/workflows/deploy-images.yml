@@ -478,7 +478,12 @@ jobs:
             -e MAIL_FROM='ci@example.invalid' \
             -e MEDIA_STORAGE_PROVIDER=filesystem \
             -e MEDIA_UPLOAD_SECRET="$MEDIA_UPLOAD_SECRET" \
-            -e MEDIA_STORAGE_ROOT=/tmp/spareparts-media \
+            # The image's canonical mountpoint: it exists in the image with
+            # correct uid-999 ownership since the ownership correction, so
+            # the readiness storage probe passes against the production path.
+            # A scratch path under /tmp is never created by anything and
+            # readiness correctly fails closed against it.
+            -e MEDIA_STORAGE_ROOT=/var/lib/spareparts/media \
             -e API_PUBLIC_URL='http://127.0.0.1:3000' \
             -e PAYMENT_PROVIDER_DRIVER=chapa \
             -e CHAPA_ENVIRONMENT=test \

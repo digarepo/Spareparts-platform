@@ -174,6 +174,13 @@ async function main() {
       `MEDIA_UPLOAD_SECRET=${secret()}`,
       `API_PUBLIC_URL=https://${apiHost}:${httpsPort}`,
       'PAYMENT_PROVIDER_DRIVER=disabled',
+      // Explicit checkout financial policy: production refuses silent
+      // defaults, so the harness provisions the canonical runbook values
+      // exactly like a governed deployment.
+      'CHECKOUT_PRICE_TAX_TREATMENT=inclusive',
+      'CHECKOUT_VAT_RATE=0.15',
+      'CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00',
+      'CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00',
       '',
     ].join('\n'),
     { mode: 0o600 },
@@ -563,8 +570,8 @@ async function main() {
       `quote total is exactly 1300.00 (got ${quoteTotals?.totalAmount})`,
     );
     assert(
-      quoteTotals?.subtotalAmount === '1250.00',
-      `quote subtotal is 1250.00 (got ${quoteTotals?.subtotalAmount})`,
+      quoteTotals?.merchandiseSubtotalAmount === '1250.00',
+      `quote subtotal is 1250.00 (got ${quoteTotals?.merchandiseSubtotalAmount})`,
     );
     assert(
       quoteTotals?.shippingAmount === '50.00',
@@ -576,7 +583,7 @@ async function main() {
       `quote extracts VAT 163.04 informationally (got ${quoteCart?.taxAmount})`,
     );
     console.log(
-      `quote verified: subtotal ${quoteTotals.subtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`,
+      `quote verified: subtotal ${quoteTotals.merchandiseSubtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`,
     );
 
     const address = {
@@ -595,6 +602,9 @@ async function main() {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        // Server-authoritative confirmation: the customer reviewed exactly
+        // this quote; a stale fingerprint is rejected with 409.
+        quoteFingerprint: quote.body.quoteFingerprint,
       },
     });
     assert(
@@ -712,7 +722,7 @@ async function main() {
       `fulfillment creation converts reserved to allocated (got ${afterAllocation})`,
     );
 
-    for (const status of ['processing', 'packed', 'dispatched']) {
+    for (const status of ['processing', 'packed']) {
       const transition = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
         token: merchantToken,
         body: { status, reason: `move to ${status}` },
@@ -731,6 +741,56 @@ async function main() {
     );
 
     console.log('completing delivery and consuming stock');
+    // Canonical logistics progression: the packed fulfillment's quantities
+    // are handed to the carrier through a shipment, delivery is confirmed,
+    // the fulfillment is dispatched, and only then can it complete
+    // (fully-dispatched enforcement).
+    const shipment = await edge('POST', '/shipments', {
+      token: merchantToken,
+      body: {
+        fulfillmentId,
+        carrier: 'acceptance-carrier',
+        trackingNumber: `TRK-${ulid()}`,
+        shippingService: 'standard',
+        items: [{ fulfillmentItemId: created.body.items[0].id, quantity: 1 }],
+      },
+    });
+    assert(
+      shipment.status === 201 && shipment.body?.id,
+      `shipment created (got ${shipment.status}: ${JSON.stringify(shipment.body)?.slice(0, 200)})`,
+    );
+    for (const status of ['handed_to_carrier', 'in_transit', 'out_for_delivery', 'delivered']) {
+      const step = await edge('PATCH', `/shipments/${shipment.body.id}/status`, {
+        token: merchantToken,
+        body: { status },
+      });
+      assert(
+        step.status === 200 && step.body?.status === status,
+        `shipment transition to ${status} (got ${step.status}: ${JSON.stringify(step.body)?.slice(0, 200)})`,
+      );
+    }
+    const deliveryConfirmation = await edge(
+      'POST',
+      `/shipments/${shipment.body.id}/delivery-confirmation`,
+      {
+        token: merchantToken,
+        body: { recipientName: 'Acceptance Recipient', proofOfDelivery: { method: 'signature' } },
+      },
+    );
+    assert(
+      deliveryConfirmation.status === 201,
+      `delivery confirmed (got ${deliveryConfirmation.status}: ${JSON.stringify(deliveryConfirmation.body)?.slice(0, 200)})`,
+    );
+
+    const dispatched = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
+      token: merchantToken,
+      body: { status: 'dispatched', reason: 'carrier shipment delivered' },
+    });
+    assert(
+      dispatched.status === 200 && dispatched.body?.status === 'dispatched',
+      `fulfillment dispatched (got ${dispatched.status}: ${JSON.stringify(dispatched.body)?.slice(0, 200)})`,
+    );
+
     const completed = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
       token: merchantToken,
       body: { status: 'completed', reason: 'delivered and collected cash on delivery' },
@@ -777,7 +837,7 @@ async function main() {
     // Explicit order lifecycle completion: order status never changes as a
     // fulfillment side effect (blueprint Domain P), so the merchant drives the
     // governed forward transitions through the tenant transition endpoint.
-    for (const target of ['in_progress', 'shipped', 'completed']) {
+    for (const target of ['in_progress', 'shipped']) {
       const transition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
         token: merchantToken,
         body: {
@@ -790,6 +850,50 @@ async function main() {
         `order transition to ${target} (got ${transition.status}: ${JSON.stringify(transition.body)?.slice(0, 200)})`,
       );
     }
+
+    // COD completion gate: completion without a recorded collection must fail.
+    const premature = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+      token: merchantToken,
+      body: { targetStatus: 'completed', reason: 'completion before collection must be gated' },
+    });
+    assert(
+      premature.status === 409,
+      `completion gated without recorded collection (got ${premature.status})`,
+    );
+
+    // Merchant records the cash collection at delivery (server-authoritative
+    // full amount; partial or excess payment cannot be recorded).
+    const collection = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1300.00', reason: 'cash collected at delivery' },
+    });
+    assert(
+      (collection.status === 200 || collection.status === 201) && collection.body?.collection,
+      `collection recorded (got ${collection.status}: ${JSON.stringify(collection.body)?.slice(0, 200)})`,
+    );
+    const replay = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1300.00', reason: 'replay must return the existing record' },
+    });
+    assert(
+      (replay.status === 200 || replay.status === 201) && replay.body?.alreadyRecorded === true,
+      `replay returns the existing collection idempotently (got ${replay.status}, alreadyRecorded=${replay.body?.alreadyRecorded})`,
+    );
+    const wrongAmount = await edge('POST', `/orders/tenant/orders/${order.id}/collection`, {
+      token: merchantToken,
+      body: { collectedAmount: '1000.00', reason: 'partial payment must not record' },
+    });
+    assert(wrongAmount.status === 409, `partial collection rejected (got ${wrongAmount.status})`);
+
+    // With the collection recorded, completion succeeds.
+    const completion = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
+      token: merchantToken,
+      body: { targetStatus: 'completed', reason: 'delivery and collection finished' },
+    });
+    assert(
+      completion.status === 200 && completion.body?.newStatus === 'completed',
+      `order completion after collection (got ${completion.status})`,
+    );
     const terminalTransition = await edge('PATCH', `/orders/tenant/orders/${order.id}/status`, {
       token: merchantToken,
       body: { targetStatus: 'cancelled', reason: 'terminal orders must not be mutable' },
@@ -812,6 +916,7 @@ async function main() {
     console.log('- fulfillment creation path operational end to end');
     console.log('- inventory: 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0, exactly-once consumption');
     console.log('- explicit order lifecycle to terminal completion with audit evidence');
+    console.log('- COD collection gate and recording operational end to end');
   } catch (error) {
     // Failure diagnostics: surface the API's error-level log lines so
     // assertion failures are diagnosable without a live stack. The
