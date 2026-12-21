@@ -101,6 +101,17 @@ parse_env_file "$API_ENV_FILE"
 : "${ENVVARS[POSTGRES_DB]:=spareparts}"
 [ -n "${ENVVARS[POSTGRES_PASSWORD]:-}" ] || fail "POSTGRES_PASSWORD missing from .env"
 
+# Required production application configuration. The API fails closed at
+# request time when these are absent — a class of breakage health readiness
+# cannot see — so the deployment refuses to proceed without them. DIGA's
+# existing api.env predates the checkout financial policy requirement; the
+# operator must add the consciously reviewed values before the first run.
+for required in CHECKOUT_PRICE_TAX_TREATMENT CHECKOUT_VAT_RATE \
+    CHECKOUT_SHIPPING_FLAT_AMOUNT CHECKOUT_SHIPPING_FREE_THRESHOLD; do
+  [ -n "${ENVVARS[$required]:-}" ] \
+    || fail "${required} missing from api.env (see runbook phase 4.2 for the canonical values)"
+done
+
 # Read a release manifest into the RELEASE array. Only the four approved
 # digest references plus the source SHA are permitted; anything else means
 # the file is not a legitimate manifest and the run aborts.

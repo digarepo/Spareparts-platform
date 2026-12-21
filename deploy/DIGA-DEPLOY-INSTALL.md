@@ -143,6 +143,27 @@ visudo -f /etc/sudoers.d/diga-deploy
 chmod 440 /etc/sudoers.d/diga-deploy
 ```
 
+## Required operator action before the first run
+
+The integrated release enforces explicit checkout financial policy in
+production: the API refuses quote requests when the deployment has not
+consciously configured them. DIGA's existing `api.env` was generated before
+that requirement exists, so the operator must add the reviewed values
+(runbook phase 4.2 canonical defaults shown):
+
+```
+CHECKOUT_PRICE_TAX_TREATMENT=inclusive
+CHECKOUT_VAT_RATE=0.15
+CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00
+CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00
+```
+
+The script validates their presence in preflight and refuses to deploy
+without them, because this class of breakage is invisible to health
+readiness: containers start and pass checks while every checkout quote
+fails. This exact failure mode was caught by the production-shaped harness
+during integration verification.
+
 Nightly execution by the deployment user:
 
 ```
