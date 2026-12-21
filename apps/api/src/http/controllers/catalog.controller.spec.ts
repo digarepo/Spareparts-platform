@@ -7,7 +7,6 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
-  InternalServerErrorException,
 } from '@nestjs/common';
 import type {
   RequestContext,
