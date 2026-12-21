@@ -31,6 +31,16 @@ import { formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import { useMerchantOrderQuery, useMerchantOrderTransitionMutation } from '../lib/orders';
+import { useMerchantCreateFulfillmentMutation } from '../lib/fulfillment';
+import { Input } from '@spareparts/ui/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@spareparts/ui/components/ui/select';
+import { Link } from 'react-router';
 
 export function meta() {
   return getMerchantRouteMeta('order-detail');
@@ -41,15 +51,125 @@ export default function OrderDetailRoute() {
   const query = useMerchantOrderQuery(orderId);
   const mutation = useMerchantOrderTransitionMutation(orderId);
   const { state } = useMerchantAuth();
-  const [action, setAction] = useState<'confirmed' | 'cancelled' | null>(null);
+  const [action, setAction] = useState<
+    'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | null
+  >(null);
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [fulfillmentDialogOpen, setFulfillmentDialogOpen] = useState(false);
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<
+    'carrier_delivery' | 'in_store_pickup'
+  >('carrier_delivery');
+  const [fulfillmentQuantities, setFulfillmentQuantities] = useState<Record<string, number>>({});
+  const [fulfillmentOutcome, setFulfillmentOutcome] = useState<GovernanceActionOutcome | null>(
+    null,
+  );
+  const [createdFulfillmentId, setCreatedFulfillmentId] = useState<string | null>(null);
+  const createFulfillment = useMerchantCreateFulfillmentMutation();
   const order = query.data;
   const canAct = state.status === 'authenticated' && can(state.user.permissions, 'act', 'orders');
+  const canFulfill =
+    state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const canConfirm = order?.status === 'pending';
   const canCancel = Boolean(
     order && ['pending', 'confirmed', 'in_progress'].includes(order.status),
   );
+  const canPrepareFulfillment = Boolean(
+    order && ['confirmed', 'in_progress'].includes(order.status) && canFulfill,
+  );
+  // Explicit forward lifecycle: order status never changes as a fulfillment
+  // or payment side effect. Each step is a governed merchant action with a
+  // reason, mirroring the server-side state machine exactly.
+  const lifecycleActions: Array<{
+    target: 'in_progress' | 'shipped' | 'completed';
+    from: string;
+    label: string;
+  }> = [
+    { target: 'in_progress', from: 'confirmed', label: 'Start preparation' },
+    { target: 'shipped', from: 'in_progress', label: 'Mark as shipped' },
+    { target: 'completed', from: 'shipped', label: 'Mark as completed' },
+  ];
+  const actionCopy: Record<string, { title: string; description: string; successTitle: string }> = {
+    confirmed: {
+      title: 'Confirm order',
+      description: 'Confirming accepts this order for operational handling.',
+      successTitle: 'Order confirmed',
+    },
+    cancelled: {
+      title: 'Cancel order',
+      description:
+        'Cancellation is bounded, releases active inventory reservations, and cannot be assumed reversible.',
+      successTitle: 'Order cancelled',
+    },
+    in_progress: {
+      title: 'Start preparation',
+      description: 'Starting preparation marks this order as actively being picked and packed.',
+      successTitle: 'Preparation started',
+    },
+    shipped: {
+      title: 'Mark as shipped',
+      description:
+        'Marking as shipped records that the goods have left for delivery. Cancellation is no longer possible afterwards.',
+      successTitle: 'Order marked as shipped',
+    },
+    completed: {
+      title: 'Mark as completed',
+      description:
+        'Completion is terminal: it records that delivery and collection are finished. No further status changes are possible afterwards.',
+      successTitle: 'Order completed',
+    },
+  };
+
+  function openFulfillmentDialog() {
+    if (!order) return;
+    // Default composition: every line at its full ordered quantity. Lines the
+    // merchant cannot prepare are reduced to zero, which excludes them.
+    setFulfillmentQuantities(
+      Object.fromEntries(order.items.map((item) => [item.id, item.quantity])),
+    );
+    setFulfillmentMethod('carrier_delivery');
+    setFulfillmentOutcome(null);
+    setCreatedFulfillmentId(null);
+    createFulfillment.reset();
+    setFulfillmentDialogOpen(true);
+  }
+
+  function submitFulfillment() {
+    if (!order) return;
+    const items = order.items
+      .map((item) => ({
+        orderItemId: item.id,
+        quantity: Math.max(0, Math.min(item.quantity, fulfillmentQuantities[item.id] ?? 0)),
+      }))
+      .filter((item) => item.quantity > 0);
+    if (items.length === 0) return;
+    createFulfillment.mutate(
+      { orderId: order.id, method: fulfillmentMethod, items },
+      {
+        onSuccess: (result) => {
+          setCreatedFulfillmentId(result.view.id);
+          setFulfillmentOutcome({
+            status: 'success',
+            title: 'Fulfillment created',
+            description:
+              'Stock backing converted to allocation. Continue preparation on the fulfillment detail.',
+            correlationId: result.correlationId,
+          });
+          void query.refetch();
+        },
+        onError: (error) =>
+          setFulfillmentOutcome({
+            status: 'error',
+            title: 'Fulfillment creation failed',
+            description:
+              error instanceof ApiError && error.status === 409
+                ? 'The composition is invalid for the current order state. Refresh and review fulfilled quantities before trying again.'
+                : 'The fulfillment could not be created. No change should be assumed.',
+            correlationId: error instanceof ApiError ? error.correlationId : undefined,
+          }),
+      },
+    );
+  }
 
   function submit() {
     if (!action || reason.trim().length < 10) return;
@@ -59,7 +179,7 @@ export default function OrderDetailRoute() {
         onSuccess: (result) =>
           setOutcome({
             status: 'success',
-            title: action === 'confirmed' ? 'Order confirmed' : 'Order cancelled',
+            title: actionCopy[action]?.successTitle ?? 'Order updated',
             description: `Order status changed from ${result.previousStatus} to ${result.newStatus}.`,
             auditReference: result.auditReference,
             correlationId: result.correlationReference,
@@ -97,6 +217,29 @@ export default function OrderDetailRoute() {
               >
                 Confirm order
               </MerchantButton>
+              <MerchantButton
+                variant="outline"
+                disabled={!canPrepareFulfillment}
+                onClick={openFulfillmentDialog}
+              >
+                Prepare fulfillment
+              </MerchantButton>
+              {lifecycleActions
+                .filter((step) => order.status === step.from)
+                .map((step) => (
+                  <MerchantButton
+                    key={step.target}
+                    variant="outline"
+                    disabled={!canAct}
+                    onClick={() => {
+                      setAction(step.target);
+                      setOutcome(null);
+                      mutation.reset();
+                    }}
+                  >
+                    {step.label}
+                  </MerchantButton>
+                ))}
               <MerchantButton
                 variant="destructive"
                 disabled={!canAct || !canCancel}
@@ -137,12 +280,6 @@ export default function OrderDetailRoute() {
                 }
               />
               <DetailItem label="Created" value={formatDateTime(order.createdAt)} />
-              <DetailItem label="Items subtotal" value={formatMoney(order.subtotalAmount, 'ETB')} />
-              <DetailItem
-                label={order.vatIncluded ? 'Included VAT' : 'VAT'}
-                value={formatMoney(order.taxAmount, 'ETB')}
-              />
-              <DetailItem label="Delivery" value={formatMoney(order.shippingAmount, 'ETB')} />
               <DetailItem label="Total" value={formatMoney(order.totalAmount, 'ETB')} />
               <DetailItem
                 label="Payment"
@@ -162,6 +299,31 @@ export default function OrderDetailRoute() {
               />
               <DetailItem label="Items" value={String(order.totalItems)} />
             </dl>
+          </MerchantSection>
+          <MerchantSection title="Financial breakdown">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <DetailItem
+                label="Merchandise subtotal"
+                value={formatMoney(order.subtotalAmount, order.currency)}
+              />
+              <DetailItem
+                label={order.vatIncluded ? 'VAT included in subtotal' : 'VAT added'}
+                value={formatMoney(order.taxAmount, order.currency)}
+              />
+              <DetailItem
+                label="Delivery fee"
+                value={formatMoney(order.shippingAmount, order.currency)}
+              />
+              <DetailItem
+                label="Order total"
+                value={formatMoney(order.totalAmount, order.currency)}
+              />
+            </dl>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {order.vatIncluded
+                ? 'Catalog prices are VAT-inclusive: the VAT amount is already contained in the merchandise subtotal. The total is subtotal plus delivery fee.'
+                : 'Prices are VAT-exclusive: the total is subtotal plus VAT plus delivery fee.'}
+            </p>
           </MerchantSection>
           <MerchantSection title="Items">
             <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -239,13 +401,9 @@ export default function OrderDetailRoute() {
         onOpenChange={(open) => {
           if (!open) setAction(null);
         }}
-        title={action === 'confirmed' ? 'Confirm order' : 'Cancel order'}
-        description={
-          action === 'confirmed'
-            ? 'Confirming accepts this order for operational handling.'
-            : 'Cancellation is bounded, releases active inventory reservations, and cannot be assumed reversible.'
-        }
-        actionLabel={action === 'confirmed' ? 'Confirm order' : 'Cancel order'}
+        title={action ? (actionCopy[action]?.title ?? 'Order action') : 'Order action'}
+        description={action ? (actionCopy[action]?.description ?? '') : ''}
+        actionLabel={action ? (actionCopy[action]?.title ?? 'Apply') : 'Apply'}
         destructive={action === 'cancelled'}
         requiredPermission="act:orders"
         scopeItems={[
@@ -281,6 +439,97 @@ export default function OrderDetailRoute() {
             Use at least 10 characters. This reason is written to the order timeline.
           </FieldDescription>
         </Field>
+      </GovernanceActionDialog>
+      <GovernanceActionDialog
+        open={fulfillmentDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setFulfillmentDialogOpen(false);
+        }}
+        title="Prepare fulfillment"
+        description="Creating a fulfillment converts the selected stock backing from reserved to allocated. Composition cannot exceed ordered quantities and is validated again server-side."
+        actionLabel="Create fulfillment"
+        requiredPermission="act:fulfillment"
+        scopeItems={[
+          { label: 'Order', value: order?.id ?? '', mono: true },
+          { label: 'Order status', value: order?.status ?? 'unknown' },
+        ]}
+        outcome={fulfillmentOutcome ?? undefined}
+        isSubmitting={createFulfillment.isPending}
+        onConfirm={submitFulfillment}
+        confirmDisabled={
+          !order ||
+          order.items.every((item) => Math.max(0, fulfillmentQuantities[item.id] ?? 0) === 0) ||
+          fulfillmentOutcome?.status === 'success'
+        }
+      >
+        {fulfillmentOutcome?.status === 'success' && createdFulfillmentId ? (
+          <p className="text-sm">
+            <Link
+              to={`/fulfillment/${createdFulfillmentId}`}
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              Open the fulfillment detail
+            </Link>{' '}
+            to continue picking, packing, and dispatch.
+          </p>
+        ) : (
+          <>
+            <Field>
+              <FieldLabel className="text-xs font-medium" htmlFor="fulfillment-method">
+                Fulfillment method
+              </FieldLabel>
+              <Select
+                value={fulfillmentMethod}
+                onValueChange={(value) =>
+                  setFulfillmentMethod(value as 'carrier_delivery' | 'in_store_pickup')
+                }
+              >
+                <SelectTrigger id="fulfillment-method">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="carrier_delivery">Carrier delivery</SelectItem>
+                  <SelectItem value="in_store_pickup">In-store pickup</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                Carrier delivery supports shipments and tracking. Pickup completes when the customer
+                collects.
+              </FieldDescription>
+            </Field>
+            <div className="space-y-2">
+              <p className="text-xs font-medium">Composition</p>
+              {order?.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium">{item.productName}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {item.variantName}. Ordered {item.quantity}.
+                    </p>
+                  </div>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={item.quantity}
+                    className="w-20 text-right tabular-nums"
+                    aria-label={`Quantity for ${item.productName}`}
+                    value={fulfillmentQuantities[item.id] ?? 0}
+                    onChange={(event) =>
+                      setFulfillmentQuantities((current) => ({
+                        ...current,
+                        [item.id]: Number.parseInt(event.target.value, 10) || 0,
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+              <FieldDescription>
+                Reduce a line to zero to exclude it. Remaining quantities can be prepared in a later
+                fulfillment.
+              </FieldDescription>
+            </div>
+          </>
+        )}
       </GovernanceActionDialog>
     </MerchantPage>
   );

@@ -10,7 +10,7 @@ export const AdminPolicySettingSchema = z.object({
   key: z.string().min(1).max(80),
   label: z.string().min(1).max(160),
   value: AdminPolicySettingValueSchema,
-  unit: z.enum(['days', 'minutes', 'items', 'mode', 'rate', 'ETB']),
+  unit: z.enum(['days', 'hours', 'minutes', 'items', 'mode', 'rate', 'ETB']),
 });
 
 export const AdminPlatformPolicySchema = z.object({

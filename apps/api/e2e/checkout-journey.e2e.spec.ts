@@ -219,6 +219,80 @@ describe('Guest checkout journey E2E', () => {
     });
   });
 
+  it('quotes exactly what conversion charges, VAT never double-counted', async () => {
+    const fixture = await seedPurchasableVariant(1250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({ lines: [{ variantId: fixture.variantId, quantity: 1 }] })
+      .expect(200);
+
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
+
+    expect(quote.body.carts).toHaveLength(1);
+    const cart = quote.body.carts[0];
+    expect(cart.merchandiseSubtotalAmount).toBe('1250.00');
+    expect(cart.taxAmount).toBe('163.04');
+    expect(cart.shippingAmount).toBe('50.00');
+    expect(cart.totalAmount).toBe('1300.00');
+    expect(quote.body.totals.totalAmount).toBe('1300.00');
+    expect(quote.body.totals.lineCount).toBe(1);
+
+    // Conversion must charge exactly what the quote displayed, and only
+    // against the fingerprint the customer reviewed.
+    const checkout = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', `e2e-quote-${ulid()}`)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        quoteFingerprint: quote.body.quoteFingerprint,
+      })
+      .expect(201);
+
+    const order = checkout.body.orders[0];
+    expect(order.totals.subtotalAmount).toBe('1250.00');
+    expect(order.totals.taxAmount).toBe('163.04');
+    expect(order.totals.shippingAmount).toBe('50.00');
+    expect(order.totals.totalAmount).toBe('1300.00');
+
+    const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(persisted.totalItems).toBe(1);
+  });
+
+  it('quotes per-order delivery fees across sellers', async () => {
+    const first = await seedPurchasableVariant(500, 5);
+    const second = await seedPurchasableVariant(300, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({
+        lines: [
+          { variantId: first.variantId, quantity: 1 },
+          { variantId: second.variantId, quantity: 1 },
+        ],
+      })
+      .expect(200);
+
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
+
+    expect(quote.body.carts).toHaveLength(2);
+    // Two orders — two delivery fees of 50 each.
+    expect(quote.body.totals.shippingAmount).toBe('100.00');
+    expect(quote.body.totals.totalAmount).toBe('900.00');
+  });
+
   it('reports price and stock drift explicitly without mutating the cart', async () => {
     const fixture = await seedPurchasableVariant(250, 5);
     const token = await createGuestSession();

@@ -90,10 +90,7 @@ export class AuthGuard implements CanActivate {
       // those remain valid only until their own expiry (a bounded
       // post-deployment window of at most one access-token lifetime) and
       // no new family-less token can be minted without the signing secret.
-      if (
-        (payload.scope === 'platform' || payload.scope === 'tenant') &&
-        payload.tokenFamily
-      ) {
+      if ((payload.scope === 'platform' || payload.scope === 'tenant') && payload.tokenFamily) {
         await AuthContextManager.withContext(authContext, async () => {
           await this.assertStaffSessionActive(payload.tokenFamily as string);
         });
@@ -147,9 +144,7 @@ export class AuthGuard implements CanActivate {
   private async assertStaffSessionActive(tokenFamily: string): Promise<void> {
     let rows: Array<{ validate_session_token_family: boolean }>;
     try {
-      rows = await this.prisma.db.$queryRaw<
-        Array<{ validate_session_token_family: boolean }>
-      >`
+      rows = await this.prisma.db.$queryRaw<Array<{ validate_session_token_family: boolean }>>`
         SELECT app.validate_session_token_family(${tokenFamily})
       `;
     } catch {

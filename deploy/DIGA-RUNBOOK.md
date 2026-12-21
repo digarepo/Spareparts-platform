@@ -45,7 +45,7 @@ Each phase states:
 
 Copy one block at a time. Values printed by commands are evidence; record them
 in the deployment log. For this release candidate the provisioning evidence is
-**56 Prisma migrations** and **53 ordered RLS files**. If a future release
+**60 Prisma migrations** and **55 ordered RLS files**. If a future release
 changes those numbers, use the evidence from that release workflow instead.
 
 ## Release inputs

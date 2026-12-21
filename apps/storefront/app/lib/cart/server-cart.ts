@@ -153,7 +153,7 @@ export async function validateServerCart(): Promise<CartValidationReport> {
 
 const OrdersResponseSchema = z.object({ orders: z.array(OrderViewSchema) });
 
-/** Reads the server-authoritative payable quote for the current active carts. */
+/** Server-computed checkout quote — exactly what order conversion will charge. */
 export async function fetchCheckoutQuote(signal?: AbortSignal): Promise<CheckoutQuoteView> {
   const headers = await sessionHeaders();
   return api.get('/checkout/quote', { headers, signal }, CheckoutQuoteViewSchema);

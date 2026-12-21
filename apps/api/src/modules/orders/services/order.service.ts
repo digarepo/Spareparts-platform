@@ -467,6 +467,7 @@ export class OrderService {
     const { vatIncluded, priceTaxTreatment } = extractOrderFinancialTreatment(metadata);
     return TenantOrderDetailResponseSchema.parse({
       ...this.mapTenantOrderSummary(order),
+      currency: order.currency ?? 'ETB',
       items: order.items.map((item: any) => ({
         id: item.id,
         catalogVariantId: item.catalogVariantId,
@@ -496,7 +497,7 @@ export class OrderService {
   async transitionTenantOrder(
     orderId: string,
     tenantId: string,
-    targetStatus: 'confirmed' | 'cancelled',
+    targetStatus: 'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | 'failed',
     reason: string,
     actorAccountId: string,
     correlationReference: string,

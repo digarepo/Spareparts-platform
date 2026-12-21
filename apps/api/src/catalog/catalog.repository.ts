@@ -1368,9 +1368,7 @@ export class CatalogRepository {
     // count carries actor context exactly like findMany since the RLS
     // aggregation-context fix, so the database can answer directly instead
     // of shipping every matching id into memory for a length check.
-    return await this.readScoped(ctx.tenantId, (db) =>
-      (db as any).product.count({ where }),
-    );
+    return await this.readScoped(ctx.tenantId, (db) => (db as any).product.count({ where }));
   }
   /**
    * Maps database entities to product response format.

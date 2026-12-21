@@ -181,13 +181,13 @@ Actor classes:
 - **Support** — effective permissions include `act:support-tools` but not
   `act:staff` (`platform_support` in the canonical taxonomy).
 
-| Target                                                            | Governor | Support |
-| ----------------------------------------------------------------- | -------- | ------- |
-| Holds `act:staff` through any role combination                    | allow*   | deny    |
-| Holds `act:support-tools` (without `act:staff`) — a peer          | allow*   | deny    |
-| Ordinary staff (neither capability, any view/act mix below them)  | allow*   | allow   |
-| Self                                                              | deny     | deny    |
-| Last active platform administrator                                | deny     | deny    |
+| Target                                                           | Governor | Support |
+| ---------------------------------------------------------------- | -------- | ------- |
+| Holds `act:staff` through any role combination                   | allow\*  | deny    |
+| Holds `act:support-tools` (without `act:staff`) — a peer         | allow\*  | deny    |
+| Ordinary staff (neither capability, any view/act mix below them) | allow\*  | allow   |
+| Self                                                             | deny     | deny    |
+| Last active platform administrator                               | deny     | deny    |
 
 \* subject to the self and last-admin rows.
 

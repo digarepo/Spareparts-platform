@@ -34,7 +34,14 @@ Privacy verification: compliance evidence is stored in
 and can never become visible through the public media route, which resolves
 `media_assets` rows only, active status only.
 
-### ACC-002 — No fulfillment initiation path in the merchant UI — OPEN
+### ACC-002 — No fulfillment initiation path in the merchant UI — IN REVIEW
+
+Fix on `fix/staging-acceptance-order-lifecycle`: merchant order detail gains a
+"Prepare fulfillment" action for confirmed/in-progress orders under
+`act:fulfillment`, with method selection and per-line composition defaulting to
+full ordered quantities. Server-side composition validation remains the
+authority; success links directly to the fulfillment detail for picking,
+packing, and dispatch.
 
 **Severity:** release blocker (orders cannot progress operationally).
 
@@ -52,7 +59,13 @@ line ids needed for composition are already rendered by the order detail page,
 so the UI gap is self-contained. No RLS, permission or payment precondition
 blocks creation.
 
-### ACC-003 — Order item count persists zero — OPEN
+### ACC-003 — Order item count persists zero — IN REVIEW
+
+Fix on `fix/staging-acceptance-order-lifecycle`: `totalItems` is written in the
+order-creation transaction as the sum of line quantities. Regression coverage
+in `order-inventory.integration.spec.ts`. Existing rows from before the fix
+still show zero — a non-destructive backfill is possible after backup but was
+not applied automatically.
 
 **Severity:** high (merchant operational misinformation).
 
@@ -71,6 +84,26 @@ items, or compute from lines at read time.
 Original decomposition of the acceptance order: ETB 1,250.00 (subtotal) +
 ETB 163.04 (VAT component) + ETB 50.00 (flat shipping) = ETB 1,463.04 —
 an overcharge of 163.04 under the inclusive model the storefront sells under.
+
+Observed defects:
+
+1. **VAT double-count.** `calculateOrderTotals` extracts VAT from the
+   VAT-inclusive subtotal (1250/1.15\*0.15 = 163.04) and then ADDS it on top:
+   `total = subtotal + tax + shipping`. Under VAT-inclusive pricing the correct
+   total is 1,300.00; under VAT-exclusive pricing it would be 1,487.50. The
+   computed 1,463.04 matches neither model — the customer is overcharged 163.04
+   under the inclusive model the storefront sells under.
+2. **VAT context is pseudo-random.** `determineVatContext` pattern-matches the
+   customer ULID for substrings `business`/`company`/`corp` — random identifiers
+   can accidentally match, and the default silently assumes B2C inclusive.
+3. **Shipping is hardcoded.** Flat ETB 50.00 regardless of delivery method,
+   address or pickup choice; free-shipping threshold 2,000; weight surcharge
+   assumes 1kg per item. No merchant or platform configuration exists.
+4. **No buyer consent to the final total.** Checkout displays "Taxes and
+   delivery — calculated before order placement" but no step ever presents the
+   computed total before the order is committed.
+5. **No merchant financial breakdown.** The merchant order detail shows only
+   totalAmount — no subtotal, tax, shipping or proceeds separation.
 
 Corrections implemented:
 
@@ -114,7 +147,18 @@ shipping allocation, commission and settlement policy. Cancellation continues
 to release inventory reservations transactionally without rewriting the
 immutable financial snapshot.
 
-### ACC-005 — Inventory outflow stage missing — OPEN
+### ACC-005 — Inventory outflow stage missing — IN REVIEW
+
+Fixes on `fix/staging-acceptance-order-lifecycle`: (1) stock consumption now
+happens exactly once at fulfillment completion for both methods — guarded
+on-hand + allocation decrement, allocation rows marked `consumedAt` (new
+additive migration), auditable decrease movements; in-transit quantities stay
+allocated, so shipment failure needs no compensating restoration. (2) Checkout
+reservations carry a 24-hour expiry (`ORDER_RESERVATION_HOLD_MS`, surfaced in
+/policies); a production-enabled sweep cancels still-pending orders through the
+guarded cancellation path and releases backing. Confirmed orders never expire.
+(3) Order confirm/cancel writes are now guarded status updates, closing the
+lost-update race between concurrent transitions.
 
 **Severity:** high (stock integrity drifts over time).
 
@@ -148,3 +192,117 @@ delivered separately; awaiting implementation approval.
 `playwright.config.ts` referenced the nonexistent nx target
 `@spareparts/api:serve`; corrected to `@spareparts/api:dev` so the real-browser
 suites can boot at all.
+
+### ACC-008 — Platform permission taxonomy missing from canonical provisioning — IN REVIEW
+
+Discovered by the production-shaped lifecycle harness on the first truly
+canonical fresh provisioning. `packages/db/ops/platform-staff-roles.sql`
+grants fifteen permission codes (`act:tenants`, `act:staff`, `view:audit`,
+`view:tenants`, and eleven others) whose `Permission` rows it never creates;
+the provisioning join silently drops every one of those grants, so platform
+staff roles are hollow on any canonically provisioned database. Tenant
+lifecycle approval, staff governance, audit access, and search governance
+are all impossible until the rows are inserted by some non-canonical means.
+The DIGA database clearly carries such rows from historical ad hoc insertion,
+which is why staging never surfaced this. Fix on
+`fix/staging-acceptance-order-lifecycle`: the ops file now provisions the
+complete documented taxonomy. The tenant-scoped file was verified complete.
+
+### ACC-009 — Concurrent cart synchronization fails with unhandled unique violations — IN REVIEW
+
+Reproduced deterministically on the production-shaped harness and the dev
+environment: firing concurrent `PUT /carts/lines` requests (normal browser
+behavior — rapid add-to-cart interactions, multi-tab sync, SSR rehydration
+double-fires) made exactly half fail with 500. Root cause: `syncLines` did
+find-then-create against the `(customer_id, tenant_id)` unique constraint
+with no conflict handling; the loser of the race surfaced an unhandled
+P2002. A second-order interleaving then produced phantom conflicts on
+`(cart_id, catalog_variant_id)` because READ COMMITTED deletes cannot see
+a concurrent transaction's uncommitted inserts. Fix on
+`fix/staging-acceptance-order-lifecycle`: the write phase is now a single
+RLS transaction that row-locks the customer's active carts (`FOR UPDATE`)
+before mutation — serializing concurrent syncs — with a bounded retry that
+adopts the winner's cart row after the first-time creation race. Verified
+live: 6/6 concurrent first-time syncs and 6/6 concurrent replacement syncs
+succeed, final state exactly correct (no duplicate lines).
+
+### ACC-010 — Repeat purchases impossible after first checkout — IN REVIEW
+
+Critical lifecycle defect: checkout converts the cart in place and the row
+remains, but the blanket unique constraint on `(customer_id, tenant_id)`
+had no status dimension — every subsequent cart sync for that customer at
+that merchant violated the constraint and 500'd. No customer could ever
+order twice from the same merchant. Every e2e fixture uses fresh guests,
+which is why the suite never caught it. Verified empirically: sync after
+conversion returned 500 before the fix. Fix: the constraint is now a
+partial unique index on active carts only
+(`carts_customer_tenant_active_unique`, migration
+`20261220230000_cart_active_partial_unique`), so conversion frees the slot
+while the historical row persists as the order's lineage artifact.
+Verified: sync after conversion returns 200 with correct state.
+
+### ACC-011 — Unhandled exceptions invisible in API logs — IN REVIEW
+
+The global exception filter mapped 500s into client-safe envelopes but
+never logged them server-side; every defect in this register was
+diagnosable only through client behavior. Operations cannot diagnose what
+the logs never record. Fix: the filter now logs unexpected exceptions at
+error level with the correlation reference and stack while keeping the
+response envelope client-safe. The correlation reference in the log entry
+matches the envelope correlation id returned to the caller.
+
+### ACC-012 — PostgreSQL GUC residue poisons pooled connections for cart creation and checkout — IN REVIEW
+
+Production-only, root-caused through the production-shaped harness and
+direct database evidence. Every customer cart creation failed with 500
+(`invalid input syntax for type json`) once the API process had served any
+inventory mutation. Mechanism, proven empirically: PostgreSQL cannot truly
+unset a custom GUC — after `set_config('app.audit_metadata', ..., true)`
+inside a committed transaction, the session-level value becomes the empty
+string rather than NULL on that connection, permanently. Inventory
+mutations set this variable in every transaction; the pooled connection is
+then reused for customer traffic, where the checkout status-history
+trigger evaluated `''::jsonb` because its guard tested only IS NOT NULL.
+Every later cart or order insert on that connection failed. The defect
+chain on DIGA: merchant initializes inventory (required setup) → pool
+poisoned → all customer carts and checkouts 500. Invisible locally because
+the dev server process never exercised inventory mutations before cart
+writes in manual verification, and integration tests construct service
+instances with fresh clients. Fix: `packages/db/rls/095` redefines both
+trigger functions treating the empty state as absent (`NULLIF(..., '')`).
+Verified: the exact poisoned-session insert succeeds, live API on a
+poisoned pool returns 200, harness regression coverage added. Deployments
+must apply the new RLS file in order.
+
+## Release record — order lifecycle consolidation (2026-12-21)
+
+Merged to dev: 421cd09 (Merge branch 'fix/staging-acceptance-order-lifecycle' into dev).
+Release pipeline: deploy-images run 50719217696 against dev.
+
+Harness verdict: PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED against the release images
+on the disposable production-shaped stack (restricted runtime role, postgres search,
+filesystem media, disabled payments, canonical provisioning).
+
+Verified live in the harness:
+
+- Canonical bootstrap, merchant registration, approval, login (ACC-008 provisioning fix).
+- Quote and order totals exact: subtotal 1250.00 + delivery 50.00 = 1300.00,
+  VAT extracted informationally at 163.04 rather than added (ACC-004 corrected).
+- Persisted order item count correct (ACC-003 resolved).
+- Merchant financial breakdown visible on the order detail (subtotal, VAT-inclusive
+  portion, delivery, total).
+- Fulfillment creation operational end to end through the merchant endpoint and UI
+  (ACC-002 resolved).
+- Inventory trajectory 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0: reservation at checkout,
+  allocation at fulfillment creation, exactly-once consumption at completion,
+  no premature release, no double deduction (ACC-005 corrected).
+
+Open defects remaining after this release:
+
+- ACC-001 product media: fixed and merged separately (fix/product-media-same-origin,
+  same-origin media URLs + trusted-origin CSP); pending DIGA deployment.
+- Reservation expiry sweep now runs server-side (no permanent holds from abandoned orders).
+
+Deployment status: DIGA Docker daemon access is blocked (no docker group, sudo requires
+password not available to the automation). Recorded as blocked pending operator action;
+images publish to ghcr.io for manual or credentialed deployment.

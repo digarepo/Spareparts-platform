@@ -14,8 +14,8 @@ import {
   OrderItem,
   OrderStatusHistory,
   PaymentCoverageProjection,
-  Cart,
 } from '@prisma/client';
+import { ORDER_RESERVATION_HOLD_MS } from '../../../policy/operational-policies';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   cartQuoteFingerprint,
@@ -165,6 +165,7 @@ export class OrderRepository {
         taxAmount: orderTotals.taxAmount,
         shippingAmount: orderTotals.shippingAmount,
         totalAmount: orderTotals.totalAmount,
+        totalItems: orderTotals.totalItems,
         shippingAddress: data.shippingAddress as Prisma.InputJsonValue,
         billingAddress: data.billingAddress as Prisma.InputJsonValue,
         metadata: {
@@ -221,6 +222,11 @@ export class OrderRepository {
           purpose: 'order',
           status: 'active',
           referenceId: orderItemId,
+          // Unconfirmed orders may hold stock only for the operational hold
+          // window; the expiry sweep cancels abandoned pending orders and
+          // releases this backing. Conversion at fulfillment creation or
+          // order confirmation takes the reservation out of the expiry path.
+          expiresAt: new Date(Date.now() + ORDER_RESERVATION_HOLD_MS),
         },
       });
 
@@ -556,10 +562,18 @@ export class OrderRepository {
       throw new NotFoundException(`Order not found: ${data.orderId}`);
     }
 
+    if (data.requireStatus && order.status !== data.requireStatus) {
+      throw new ConflictException(
+        `Order ${data.orderId} is no longer in status ${data.requireStatus}; cancellation skipped`,
+      );
+    }
+
     this.validateStatusTransition(order.status, 'cancelled');
 
-    const updatedOrder = await client.order.update({
-      where: { id: data.orderId },
+    // Guarded write: cancellation commits only if the order is still in the
+    // validated state, so a concurrent confirmation cannot be overwritten.
+    const guarded = await client.order.updateMany({
+      where: { id: data.orderId, tenantId: data.tenantId, status: order.status },
       data: {
         status: 'cancelled',
         updatedAt: new Date(),
@@ -574,6 +588,15 @@ export class OrderRepository {
           },
         },
       },
+    });
+    if (guarded.count !== 1) {
+      throw new ConflictException(
+        `Order ${data.orderId} changed concurrently; cancellation not applied`,
+      );
+    }
+    const updatedOrder = Object.assign({}, order, {
+      status: 'cancelled',
+      updatedAt: new Date(),
     });
 
     await client.orderStatusHistory.create({
@@ -726,7 +749,7 @@ export class OrderRepository {
   async transitionTenantOrder(data: {
     orderId: string;
     tenantId: string;
-    targetStatus: 'confirmed' | 'cancelled';
+    targetStatus: 'confirmed' | 'cancelled' | 'in_progress' | 'shipped' | 'completed' | 'failed';
     changedBy: string;
     reason: string;
     correlationId: string;
@@ -746,8 +769,11 @@ export class OrderRepository {
       this.validateStatusTransition(order.status, data.targetStatus);
 
       const statusHistoryId = this.generateULID();
-      const updatedOrder = await client.order.update({
-        where: { id: order.id },
+      // Guarded write: the transition commits only if the order is still in
+      // the state this transaction validated. Concurrent transitions fail
+      // closed instead of silently overwriting each other.
+      const guarded = await client.order.updateMany({
+        where: { id: order.id, tenantId: data.tenantId, status: order.status },
         data: {
           status: data.targetStatus,
           updatedAt: new Date(),
@@ -762,7 +788,15 @@ export class OrderRepository {
             },
           },
         },
-        include: { items: true },
+      });
+      if (guarded.count !== 1) {
+        throw new ConflictException(
+          `Order ${data.orderId} changed concurrently; retry the explicit transition`,
+        );
+      }
+      const updatedOrder = Object.assign({}, order, {
+        status: data.targetStatus,
+        updatedAt: new Date(),
       });
 
       await client.orderStatusHistory.create({
@@ -971,6 +1005,8 @@ interface UpdateOrderStatusData {
 
 interface CancelOrderData extends UpdateOrderStatusData {
   customerId: string;
+  /** When set, cancellation applies only while the order remains in this status. */
+  requireStatus?: string;
 }
 
 interface UpdateShippingData {

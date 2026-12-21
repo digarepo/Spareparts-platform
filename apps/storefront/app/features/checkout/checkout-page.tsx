@@ -614,6 +614,9 @@ export function CheckoutPage() {
                     validation?.checkoutReady === false ||
                     quoteQuery.isFetching ||
                     quoteQuery.isError ||
+                    // The customer must see the authoritative final total
+                    // before committing; without a server quote there is no
+                    // honest consent to the charge.
                     !quoteQuery.data
                   }
                   className="min-h-11 flex-1 text-sm sm:min-h-10 sm:flex-initial"
