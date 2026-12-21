@@ -180,19 +180,17 @@ export class CartsService {
       try {
         return await AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
           const tx = txUnknown as Prisma.TransactionClient;
-          // Serialize concurrent syncs for this customer: existing active
-          // cart rows are locked in a stable order before any mutation,
-          // so the delete/replace of one sync cannot interleave with
-          // another into phantom item conflicts. The first-time creation
-          // race (no row to lock yet) is resolved by the outer P2002
-          // retry — after the winner commits, its row exists and this
-          // lock serializes every subsequent sync.
-          await tx.$queryRaw`
-            SELECT id FROM carts
-            WHERE customer_id = ${customerId} AND status = 'active'
-            ORDER BY id
-            FOR UPDATE
-          `;
+          // Serialize every sync for this customer through one
+          // transaction-scoped advisory lock acquired before any mutation.
+          // Row locking cannot do this: first-time syncs have no rows to
+          // lock yet, and concurrent multi-tenant creations insert unique
+          // keys in independent orders — the inversion deadlocks (40P01).
+          // The advisory lock has no ordering inversion because every sync
+          // acquires exactly one lock, first, keyed only on the customer.
+          // Collisions across unrelated customers cost a little mutual
+          // waiting but never correctness. Locking is per-transaction, so
+          // the lock releases automatically at commit or rollback.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${customerId}, 0))`;
           const activeCarts = await tx.cart.findMany({
             where: { customerId, status: 'active' },
           });
