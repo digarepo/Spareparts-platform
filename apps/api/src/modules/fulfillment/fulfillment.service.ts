@@ -306,6 +306,15 @@ export class FulfillmentService {
         'All quantities must be handed to the carrier before the fulfillment can complete',
       );
     }
+    // Database composition guards serialize concurrent creation per order
+    // line and raise plain exceptions; translate them into the same semantic
+    // conflict the application-level composition validation produces.
+    if (
+      message.includes('fulfilled quantity cannot exceed ordered quantity') ||
+      message.includes('shipped quantity cannot exceed fulfilled quantity')
+    ) {
+      throw new ConflictException('Requested quantity exceeds the remaining fulfillable amount');
+    }
     if (message.startsWith('CONCURRENT_')) {
       throw new ConflictException(
         'Logistics state changed concurrently; retry the explicit transition',

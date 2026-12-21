@@ -883,6 +883,40 @@ describe('Fulfillment and delivery E2E', () => {
     expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 0, reserved: 2 });
   });
 
+  it('rejects concurrent fulfillment creation that would over-allocate the same line', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    // Two simultaneous preparations for the full line quantity: exactly one
+    // may win. The loser must fail closed through the guarded reservation
+    // conversion rather than over-allocating stock.
+    const outcomes = await Promise.all([
+      request(server)
+        .post('/fulfillments')
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({
+          orderId: fixture.order.id,
+          items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+          reason: 'first preparation',
+        }),
+      request(server)
+        .post('/fulfillments')
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({
+          orderId: fixture.order.id,
+          items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+          reason: 'second preparation',
+        }),
+    ]);
+    const statuses = outcomes.map((outcome) => outcome.status).sort();
+    expect(statuses).toEqual([201, 409]);
+
+    expect(await inventoryState(fixture.inventoryId)).toEqual({ onHand: 10, allocated: 2, reserved: 0 });
+    expect(
+      await prisma.fulfillment.count({ where: { orderId: fixture.order.id, status: { not: 'cancelled' } } }),
+    ).toBe(1);
+  });
+
   it('consumes stock when an in-store pickup fulfillment completes', async () => {
     const fixture = await createOrderFixture(1);
     const sellerToken = await tenantToken(fixture.tenantId);
