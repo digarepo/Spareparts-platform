@@ -17,6 +17,7 @@ import {
 import { formatDateTime } from '../lib/format';
 import { downloadAuditEventPdf, useMerchantAuditEventQuery } from '../lib/audit';
 import { getMerchantRouteMeta } from '../lib/navigation';
+import { AppErrorState } from '../components/states/app-error-state';
 import { formatStatusLabel } from '../lib/status';
 
 export function meta() {
@@ -85,7 +86,12 @@ export default function AuditDetailRoute() {
         </div>
       ) : null}
       {query.isError ? (
-        <p role="alert">Audit detail is unavailable. Unverified information is not shown.</p>
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Audit detail is unavailable"
+          description="Unverified information is not shown."
+        />
       ) : null}
       {exportState === 'failed' ? (
         <p role="alert" className="text-xs text-destructive">

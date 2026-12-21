@@ -23,6 +23,7 @@ import {
 import { formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
+import { AppErrorState } from '../components/states/app-error-state';
 import { useMerchantPaymentQuery } from '../lib/payments';
 
 export function meta() {
@@ -47,7 +48,12 @@ export default function PaymentDetailRoute() {
         </div>
       ) : null}
       {query.isError ? (
-        <p role="alert">Payment detail is unavailable. Unverified information is not shown.</p>
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Payment detail is unavailable"
+          description="Unverified information is not shown."
+        />
       ) : null}
       {payment ? (
         <>

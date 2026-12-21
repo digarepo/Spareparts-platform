@@ -37,6 +37,7 @@ import {
   useMerchantRecordCollectionMutation,
   useMerchantReverseCollectionMutation,
 } from '../lib/orders';
+import { AppErrorState } from '../components/states/app-error-state';
 import { useMerchantCreateFulfillmentMutation } from '../lib/fulfillment';
 import type { TenantOrderDetailResponse, TenantOrderItem } from '@spareparts/contracts/checkout';
 import { Input } from '@spareparts/ui/components/ui/input';
@@ -448,7 +449,12 @@ export default function OrderDetailRoute() {
         </div>
       ) : null}
       {query.isError ? (
-        <p role="alert">Order detail is unavailable. Unverified information is not shown.</p>
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Order detail is unavailable"
+          description="Unverified information is not shown."
+        />
       ) : null}
       {order ? (
         <>

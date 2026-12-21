@@ -4,12 +4,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { FulfillmentView, ShipmentView } from '@spareparts/contracts/fulfillment-delivery';
 import { Badge } from '@spareparts/ui/components/ui/badge';
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from '@spareparts/ui/components/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
   Select,
@@ -46,6 +41,7 @@ import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
+import { AppErrorState } from '../components/states/app-error-state';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import {
   useMerchantAppendTrackingEventMutation,
@@ -493,9 +489,12 @@ export default function FulfillmentDetailRoute() {
         </div>
       ) : null}
       {query.isError ? (
-        <FieldError>
-          Fulfillment detail is unavailable. Unverified information is not shown.
-        </FieldError>
+        <AppErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          title="Fulfillment detail is unavailable"
+          description="Unverified information is not shown."
+        />
       ) : null}
       {fulfillment ? (
         <>
