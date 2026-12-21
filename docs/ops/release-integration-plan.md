@@ -19,7 +19,7 @@ Prepared against `dev` at `269ca023` and the branch heads as of 2026-12-21.
 | #137 | fix/media-storage-infrastructure        | api                                     | none                                            | none                                      | none                                                       | apps/api/Dockerfile, deploy/api.env.example, deploy/docker-compose.deploy.yml, deploy/DIGA-RUNBOOK.md |
 | #138 | docs-staging-acceptance-defect-register | none                                    | none                                            | none                                      | none                                                       | none (register only)                                                                                  |
 | #139 | fix/compliance-upload-ux-recovery       | api, merchant-dashboard, platform-admin | 20261210120000_compliance_pending_upload_dedupe | 095-compliance-upload-reaper-policies.sql | none                                                       | none                                                                                                  |
-| #140 | fix/inventory-availability-consistency  | api, merchant-dashboard, storefront     | 20261220180000_inventory_opening_reason_code    | 096-variant-availability-projection.sql   | none                                                       | none                                                                                                  |
+| #140 | fix/inventory-availability-consistency  | api, merchant-dashboard, storefront     | 20261220180000_inventory_opening_reason_code    | 097-variant-availability-projection.sql   | none                                                       | none                                                                                                  |
 | #141 | feat/platform-reference-management      | api, platform-admin, merchant-dashboard | none                                            | none                                      | platform-staff-roles.sql (adds view/act:catalog-reference) | none                                                                                                  |
 | #144 | feat/postgres-search-observability      | api, platform-admin                     | none                                            | none                                      | none                                                       | none                                                                                                  |
 | #145 | docs-automotive-catalog-architecture    | none                                    | none                                            | none                                      | none                                                       | none (design proposal only)                                                                           |
@@ -88,7 +88,7 @@ Required order, enforced by filename:
 ```
 094-session-token-family-validation.sql        (on dev already)
 095-compliance-upload-reaper-policies.sql      (#139)
-096-variant-availability-projection.sql        (#140)
+097-variant-availability-projection.sql        (#140)
 ```
 
 Migrations in timestamp order:
