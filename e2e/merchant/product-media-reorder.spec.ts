@@ -63,7 +63,12 @@ async function attachImage(token: string, productId: string, altText: string, ma
       },
       token,
     )
-  ).body as { assetId: string; uploadUrl: string; uploadMethod: string; uploadHeaders: Record<string, string> };
+  ).body as {
+    assetId: string;
+    uploadUrl: string;
+    uploadMethod: string;
+    uploadHeaders: Record<string, string>;
+  };
 
   const upload = await fetch(intent.uploadUrl, {
     method: intent.uploadMethod,

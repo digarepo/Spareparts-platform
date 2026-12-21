@@ -431,8 +431,8 @@ export default function SettingsRoute() {
                     aria-label="Documents ready to upload"
                   >
                     <p className="text-xs font-medium">
-                      {pendingBatch.length}{' '}
-                      {pendingBatch.length === 1 ? 'document' : 'documents'} ready to upload
+                      {pendingBatch.length} {pendingBatch.length === 1 ? 'document' : 'documents'}{' '}
+                      ready to upload
                     </p>
                     <ul className="mt-2 space-y-2">
                       {pendingBatch.map((entry) => (
@@ -452,8 +452,7 @@ export default function SettingsRoute() {
                                       candidate.key === entry.key
                                         ? {
                                             ...candidate,
-                                            documentType:
-                                              value as typeof entry.documentType,
+                                            documentType: value as typeof entry.documentType,
                                           }
                                         : candidate,
                                     )

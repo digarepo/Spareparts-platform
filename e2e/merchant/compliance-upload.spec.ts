@@ -64,9 +64,7 @@ test.describe('merchant compliance document upload', () => {
     const review = page.getByLabel(/documents ready to upload/i);
     await expect(review).toBeVisible({ timeout: 10_000 });
     await expect(review.getByText(fileName)).toBeVisible();
-    await review
-      .getByLabel(`Document type for ${secondFileName}`)
-      .click();
+    await review.getByLabel(`Document type for ${secondFileName}`).click();
     await page.getByRole('option', { name: /tin certificate/i }).click();
     await review.getByRole('button', { name: /upload 2 documents/i }).click();
 

@@ -43,15 +43,17 @@ test.describe('production merchant upload acceptance', () => {
     await expect(page).not.toHaveURL(/sign-in/, { timeout: 20_000 });
 
     await page.goto(`${merchantBase}/products/${fixture.productId}`);
-    const gallery = page.getByLabel(/product media gallery/i);
-    await expect(gallery).toBeVisible({ timeout: 20_000 });
-    await expect(gallery.locator('li')).toHaveCount(0);
+    // The gallery list only renders once media exists; the empty product
+    // shows the upload surface on its own.
+    const dropzone = page.locator('[data-slot="upload-dropzone"]');
+    await expect(dropzone).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByLabel(/product media gallery/i)).toHaveCount(0);
 
     // The dropzone lives on the product page itself; selecting files opens
     // the batch governance dialog with per-file alt text and one reason.
     const fileA = { name: 'production-alpha.png', mimeType: 'image/png', buffer: PNG };
     const fileB = { name: 'production-beta.png', mimeType: 'image/png', buffer: PNG };
-    await page.locator('input[type="file"]').setInputFiles([fileA, fileB]);
+    await dropzone.locator('input[type="file"]').setInputFiles([fileA, fileB]);
 
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible({ timeout: 10_000 });
@@ -67,6 +69,8 @@ test.describe('production merchant upload acceptance', () => {
     await dialog.getByRole('button', { name: 'Add 2 files' }).click();
 
     await expect(page.getByText('2 of 2 added')).toBeVisible({ timeout: 30_000 });
+    const gallery = page.getByLabel(/product media gallery/i);
+    await expect(gallery).toBeVisible({ timeout: 20_000 });
     await expect(gallery.locator('li')).toHaveCount(2, { timeout: 20_000 });
     await expect(gallery.locator('li').first()).toContainText('production alpha alt');
     await expect(gallery.locator('li').first()).toContainText('Primary');

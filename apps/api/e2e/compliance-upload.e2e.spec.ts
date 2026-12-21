@@ -306,6 +306,67 @@ describe('Compliance document upload E2E', () => {
     expect(new Set(rows.map((row) => row.objectKey)).size).toBe(2);
   });
 
+  it('atomically supersedes existing active evidence through replacement completion', async () => {
+    const original = syntheticPdf('replacement original');
+    const first = await declareIntent(ownerToken, {
+      fileName: 'license-replaced.pdf',
+      byteSize: original.length,
+    }).expect(201);
+    await transfer(first.body, original);
+    await request(server)
+      .post(`/tenant/settings/documents/${first.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({})
+      .expect(201);
+
+    const successor = syntheticPdf('replacement successor');
+    const second = await declareIntent(ownerToken, {
+      fileName: 'license-successor.pdf',
+      byteSize: successor.length,
+    }).expect(201);
+    expect(second.body.documentId).not.toBe(first.body.documentId);
+    await transfer(second.body, successor);
+    const completion = await request(server)
+      .post(`/tenant/settings/documents/${second.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: first.body.documentId })
+      .expect(201);
+    expect(completion.body.document.status).toBe('active');
+
+    // Exactly one active business license row survives: the successor. The
+    // replaced evidence is preserved as superseded, never deleted.
+    const rows = await privileged.tenantComplianceDocument.findMany({
+      where: { id: { in: [first.body.documentId, second.body.documentId] } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row.status]));
+    expect(byId.get(first.body.documentId)).toBe('superseded');
+    expect(byId.get(second.body.documentId)).toBe('active');
+
+    // Replacement governance: self-replacement, cross-type replacement and
+    // replacement of non-active evidence are all rejected.
+    const third = syntheticPdf('replacement third');
+    const thirdIntent = await declareIntent(ownerToken, {
+      fileName: 'license-third.pdf',
+      byteSize: third.length,
+    }).expect(201);
+    await transfer(thirdIntent.body, third);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: thirdIntent.body.documentId })
+      .expect(403);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: first.body.documentId })
+      .expect(404);
+    await request(server)
+      .post(`/tenant/settings/documents/${thirdIntent.body.documentId}/complete`)
+      .set('authorization', `Bearer ${ownerToken}`)
+      .send({ replacesDocumentId: second.body.documentId })
+      .expect(201);
+  });
+
   it('re-signs the original object key through resume without creating rows', async () => {
     const pdf = syntheticPdf('resume flow');
     const intent = (

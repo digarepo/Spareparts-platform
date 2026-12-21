@@ -107,7 +107,10 @@ async function confirmBatchDialog(page: Page, count: number, altPrefix: string) 
     await dialog.locator(`#batch-alt-${index}`).fill(`${altPrefix} ${index}`);
   }
   await dialog.locator('#batch-reason-input').fill('e2e batch acceptance evidence');
-  await dialog.getByRole('button', { name: new RegExp(`^add ${count} files$`, 'i') }).click();
+  const noun = count === 1 ? 'file' : 'files';
+  await dialog
+    .getByRole('button', { name: new RegExp(`^add ${count} ${noun}$`, 'i') })
+    .click();
 }
 
 test.describe('merchant product media batch acceptance', () => {
@@ -233,7 +236,10 @@ test.describe('merchant product media batch acceptance', () => {
     // looks like to the server. The third transfers cleanly.
     await page.route('**/catalog/media-upload/**', async (route) => {
       const body = route.request().postDataBuffer();
-      if (body?.includes(Buffer.from('MARK-INTERRUPTED'))) {
+      if (
+        body?.includes(Buffer.from('MARK-INTERRUPTED')) ||
+        body?.includes(Buffer.from('MARK-DISMISSED'))
+      ) {
         await route.abort('connectionreset');
         return;
       }
@@ -259,37 +265,61 @@ test.describe('merchant product media batch acceptance', () => {
         buffer: padded(PNG, 'MARK-EXPIRED'),
       },
       {
+        name: `e2e-part-${stamp}-dismissed.png`,
+        mimeType: 'image/png',
+        buffer: padded(PNG, 'MARK-DISMISSED'),
+      },
+      {
         name: `e2e-part-${stamp}-clean.png`,
         mimeType: 'image/png',
         buffer: padded(PNG, 'MARK-CLEAN'),
       },
     ]);
-    await confirmBatchDialog(page, 3, `partial ${stamp}`);
+    await confirmBatchDialog(page, 4, `partial ${stamp}`);
 
     const queuePanel = page.getByLabel(/upload queue/i);
     // Two honest failures, one success; the success is preserved.
-    await expect(queuePanel.getByText(/^failed$/i)).toHaveCount(2, { timeout: 30_000 });
+    await expect(queuePanel.getByText(/^failed$/i)).toHaveCount(3, { timeout: 30_000 });
     await expect(queuePanel.getByText(/^added$/i)).toHaveCount(1, { timeout: 30_000 });
-    await expect(queuePanel.getByText('1 of 3 added')).toBeVisible();
-    await expect(page.getByText(`partial ${stamp} 2`)).toBeVisible({ timeout: 15_000 });
+    await expect(queuePanel.getByText('1 of 4 added')).toBeVisible();
+    await expect(page.getByText(`partial ${stamp} 3`)).toBeVisible({ timeout: 15_000 });
 
     // Independent retry: recover the interrupted file while the expired one
     // stays failed.
     await page.unroute('**/catalog/media-upload/**');
     await page.getByRole('button', { name: `Retry e2e-part-${stamp}-interrupted.png` }).click();
     await expect(queuePanel.getByText(/^added$/i)).toHaveCount(2, { timeout: 30_000 });
-    await expect(queuePanel.getByText(/^failed$/i)).toHaveCount(1);
+    await expect(queuePanel.getByText(/^failed$/i)).toHaveCount(2);
     await expect(page.getByText(`partial ${stamp} 0`)).toBeVisible({ timeout: 15_000 });
 
     // Recover the expired-signature file: the retry issues a fresh intent
     // with a valid signed target.
     await page.getByRole('button', { name: `Retry e2e-part-${stamp}-expired.png` }).click();
     await expect(queuePanel.getByText(/^added$/i)).toHaveCount(3, { timeout: 30_000 });
-    await expect(queuePanel.getByText('3 of 3 added')).toBeVisible();
+    await expect(queuePanel.getByText('3 of 4 added')).toBeVisible();
+
+    // Removal: the remaining failure is dismissed out of the queue, which
+    // never creates a gallery record for it.
+    await page.getByRole('button', { name: `Dismiss e2e-part-${stamp}-dismissed.png` }).click();
+    await expect(queuePanel.getByText(`e2e-part-${stamp}-dismissed.png`)).toHaveCount(0);
+    await expect(queuePanel.getByText(/^failed$/i)).toHaveCount(0);
+    expect(await page.getByText(`partial ${stamp} 2`).count()).toBe(0);
+
+    // The same file can be re-selected afterwards as a fresh upload and
+    // completes without duplicating any record.
+    await dropzone.locator('input[type="file"]').setInputFiles([
+      {
+        name: `e2e-part-${stamp}-dismissed.png`,
+        mimeType: 'image/png',
+        buffer: padded(PNG, 'MARK-DISMISSED'),
+      },
+    ]);
+    await confirmBatchDialog(page, 1, `partial ${stamp} 2`);
+    await expect(page.getByText(`partial ${stamp} 2`)).toBeVisible({ timeout: 30_000 });
 
     // No duplicate records: exactly one gallery entry per file after
-    // interruption, expiry and recovery.
-    for (const index of [0, 1, 2]) {
+    // interruption, expiry, dismissal and recovery.
+    for (const index of [0, 1, 2, 3]) {
       const entries = await page.getByText(`partial ${stamp} ${index}`).count();
       expect(entries).toBe(1);
     }
