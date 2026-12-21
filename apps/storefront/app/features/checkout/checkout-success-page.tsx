@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '@spareparts/ui/components/ui/button';
@@ -32,12 +33,17 @@ export function CheckoutSuccessPage({
         Thank you. Your order{ids.length === 1 ? ' is' : 's are'} in
       </h1>
       {ids.length > 0 && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3">
+          <p className="text-xs font-medium text-foreground">
+            {ids.length === 1 ? 'Your order reference' : 'Your order references'}
+          </p>
           {ids.map((id) => (
-            <p key={id} className="font-mono text-xs text-muted-foreground">
-              Order {id}
-            </p>
+            <OrderReference key={id} orderId={id} />
           ))}
+          <p className="text-xs text-muted-foreground">
+            Keep {ids.length === 1 ? 'this reference' : 'these references'} for delivery and
+            support.
+          </p>
         </div>
       )}
       <p className="text-sm text-muted-foreground">
@@ -62,6 +68,30 @@ export function CheckoutSuccessPage({
           <Link to={ROUTES.orders}>View orders</Link>
         </Button>
       </div>
+    </div>
+  );
+}
+
+function OrderReference({ orderId }: { orderId: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2">
+      <span className="font-mono text-sm text-foreground" data-testid="order-reference">
+        {orderId}
+      </span>
+      <button
+        type="button"
+        className="rounded border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        aria-label={`Copy order reference ${orderId}`}
+        onClick={() => {
+          void navigator.clipboard?.writeText(orderId).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+          });
+        }}
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
     </div>
   );
 }
