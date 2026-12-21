@@ -99,6 +99,9 @@ async function arrangePendingOrder(): Promise<ArrangedOrder> {
     headers: guest,
     body: JSON.stringify({ lines: [{ variantId, quantity: 2 }] }),
   });
+  const quote = (await apiFetch('/checkout/quote', { headers: guest })) as {
+    quoteFingerprint: string;
+  };
   const checkout = (await apiFetch('/checkout', {
     method: 'POST',
     headers: { ...guest, 'idempotency-key': `e2e-ff-${suffix}` },
@@ -106,6 +109,7 @@ async function arrangePendingOrder(): Promise<ArrangedOrder> {
       shippingAddress: ADDRESS,
       billingAddress: ADDRESS,
       paymentMethodId: 'cash_on_delivery',
+      quoteFingerprint: quote.quoteFingerprint,
     }),
   })) as { orders: Array<{ id: string }> };
   return { orderId: checkout.orders[0].id };
