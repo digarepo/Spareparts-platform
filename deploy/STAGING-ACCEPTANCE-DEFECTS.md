@@ -405,6 +405,49 @@ ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:080cb7fe4fa7a4784b
 Provisioning evidence for this release: 60 Prisma migrations, 55 ordered RLS files,
 plus ops provisioning files (platform/tenant role taxonomies, reference data).
 
+## Release inputs — integrated collection release (deploy-images run 50885732004)
+
+Source commit: 7e79a4fe2ff86094a4f13d7eb0090acfea3cf530 (dev). The application tree
+is byte-identical to 002aca7, which passed all four CI gates; the only later commits
+correct the release verification workflow itself (see below). This release integrates
+the order-lifecycle consolidation with cash-on-delivery collection recording
+(ACC-014), the multi-file upload queue, the shipment carrier lifecycle enforcement,
+quote fingerprint confirmation, and the cart synchronization deadlock correction.
+The production-shaped acceptance harness passes end to end at runtime-equivalent
+content: quote exactness, inventory exactly-once consumption, fulfillment carrier
+progression, order terminal completion, and the collection gate (premature
+completion rejected, full collection recorded, idempotent replay, partial rejected,
+completion after collection).
+
+Release verification history, recorded for audit:
+
+- run 50878832974 (SHA 586875f) failed runtime verification: the readiness storage
+  probe correctly failed closed because the workflow pointed MEDIA_STORAGE_ROOT at
+  a scratch path nothing creates. Root-caused and corrected to the image's canonical
+  owned mountpoint /var/lib/spareparts/media; fix verified locally end to end
+  (readiness 200 with postgres, redis and storage ok) before merge.
+- run 50884161731 (SHA 002aca7) failed because the corrective comment lines were
+  inserted inside the shell line continuation of the verification docker run
+  command, terminating it early. Comments moved outside the continuation; the
+  rendered step was validated with bash -n and logical-line reconstruction before
+  merge.
+
+linux/amd64, runtime-verified by the release workflow:
+
+```text
+RELEASE_SHA=7e79a4fe2ff86094a4f13d7eb0090acfea3cf530
+API_IMAGE=ghcr.io/digarepo/spareparts-api@sha256:a2e44dbd88f09279c158fffb726a2741aa634e9b7259193f2abdbe24c97eb0d0
+STOREFRONT_IMAGE=ghcr.io/digarepo/spareparts-storefront@sha256:fbbdd6fb3df4c4e7f9af41abcf9fb28652469424bd4620a6e38fe9d4c103dfb3
+MERCHANT_IMAGE=ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:3fd45a566638ac52dfc9d7acd1dae22829838947ef1fe3a243a40d4132261638
+ADMIN_IMAGE=ghcr.io/digarepo/spareparts-platform-admin@sha256:a679e5d6cd25c7396f03b09c5b2f041b642b05bc34ad6b5ed934428b2d2b6638
+```
+
+Provisioning evidence for this release: 65 Prisma migrations, 58 ordered RLS files,
+plus ops provisioning files. Deployment prerequisite: the api env must carry the
+explicit checkout financial policy (CHECKOUT_PRICE_TAX_TREATMENT, CHECKOUT_VAT_RATE,
+CHECKOUT_SHIPPING_FLAT_AMOUNT, CHECKOUT_SHIPPING_FREE_THRESHOLD); production refuses
+silent defaults. The consolidated deployment script validates this in preflight.
+
 ## ACC-014 — COD collection recording surface absent (open, needs product design)
 
 (Renumbered from ACC-013 to resolve a heading collision with the interactive
