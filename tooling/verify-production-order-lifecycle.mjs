@@ -88,7 +88,8 @@ function capture(command, commandArgs, options = {}) {
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0 || allowFailure) resolve(stdout.trim());
-      else reject(new Error(`${command} exited with status ${code}: ${stderr.trim().slice(0, 500)}`));
+      else
+        reject(new Error(`${command} exited with status ${code}: ${stderr.trim().slice(0, 500)}`));
     });
     if (input !== undefined && child.stdin) {
       child.stdin.write(input);
@@ -224,7 +225,12 @@ async function main() {
       if (id) {
         const status = await capture(
           'docker',
-          ['inspect', '--format', '{{if .State.Health}}{{.State.Health.Status}}{{else}}running{{end}}', id],
+          [
+            'inspect',
+            '--format',
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}running{{end}}',
+            id,
+          ],
           { allowFailure: true },
         );
         if (status === 'healthy' || status === 'running') return;
@@ -240,8 +246,14 @@ async function main() {
       const status = await capture(
         'curl',
         [
-          '-k', '-sS', '-o', '/dev/null', '-w', '%{http_code}',
-          '--resolve', `${host}:${httpsPort}:127.0.0.1`,
+          '-k',
+          '-sS',
+          '-o',
+          '/dev/null',
+          '-w',
+          '%{http_code}',
+          '--resolve',
+          `${host}:${httpsPort}:127.0.0.1`,
           `https://${host}:${httpsPort}${path}`,
         ],
         { allowFailure: true },
@@ -254,15 +266,40 @@ async function main() {
 
   async function psql(sql) {
     await compose(
-      ['exec', '-T', 'db', 'psql', '-q', '-U', postgresUser, '-d', postgresDb, '-v', 'ON_ERROR_STOP=1'],
+      [
+        'exec',
+        '-T',
+        'db',
+        'psql',
+        '-q',
+        '-U',
+        postgresUser,
+        '-d',
+        postgresDb,
+        '-v',
+        'ON_ERROR_STOP=1',
+      ],
       { input: sql },
     );
   }
 
   async function psqlScalar(sql) {
-    return await composeOutput(
-      ['exec', '-T', 'db', 'psql', '-q', '-tA', '-U', postgresUser, '-d', postgresDb, '-v', 'ON_ERROR_STOP=1', '-c', sql],
-    );
+    return await composeOutput([
+      'exec',
+      '-T',
+      'db',
+      'psql',
+      '-q',
+      '-tA',
+      '-U',
+      postgresUser,
+      '-d',
+      postgresDb,
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      sql,
+    ]);
   }
 
   // Edge API client through curl with explicit host resolution. Returns
@@ -270,9 +307,14 @@ async function main() {
   // assert statuses explicitly.
   async function edge(method, path, { token, body, headers = {}, host = apiHost } = {}) {
     const curlArgs = [
-      '-k', '-sS', '-w', '\n%{http_code}',
-      '--resolve', `${host}:${httpsPort}:127.0.0.1`,
-      '-X', method,
+      '-k',
+      '-sS',
+      '-w',
+      '\n%{http_code}',
+      '--resolve',
+      `${host}:${httpsPort}:127.0.0.1`,
+      '-X',
+      method,
     ];
     if (token) curlArgs.push('-H', `authorization: Bearer ${token}`);
     for (const [name, value] of Object.entries(headers)) curlArgs.push('-H', `${name}: ${value}`);
@@ -282,11 +324,9 @@ async function main() {
       writeFileSync(bodyFile, JSON.stringify(body));
       curlArgs.push('-H', 'content-type: application/json', '--data-binary', `@${bodyFile}`);
     }
-    const raw = await capture(
-      'curl',
-      [...curlArgs, `https://${host}:${httpsPort}${path}`],
-      { allowFailure: true },
-    );
+    const raw = await capture('curl', [...curlArgs, `https://${host}:${httpsPort}${path}`], {
+      allowFailure: true,
+    });
     if (bodyFile) rmSync(bodyFile, { force: true });
     const newline = raw.lastIndexOf('\n');
     const status = Number(raw.slice(newline + 1));
@@ -307,20 +347,35 @@ async function main() {
     await waitHealthy('db');
 
     console.log('applying migrations, ordered RLS, runtime role and reference data');
-    await runProvision('cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy');
+    await runProvision(
+      'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy',
+    );
     await runProvision(
       'cd /app/packages/db && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done',
     );
     await runProvision(
-      'cd /app/packages/db && sed "s|:\'app_db_password\'|\'${APP_DB_PASSWORD}\'|g" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin',
+      "cd /app/packages/db && sed \"s|:'app_db_password'|'${APP_DB_PASSWORD}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin",
     );
-    for (const file of ['ops/reference-data.sql', 'ops/platform-staff-roles.sql', 'ops/tenant-staff-roles.sql']) {
+    for (const file of [
+      'ops/reference-data.sql',
+      'ops/platform-staff-roles.sql',
+      'ops/tenant-staff-roles.sql',
+    ]) {
       await runProvision(
         `cd /app/packages/db && node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file ${file}`,
       );
     }
 
-    await compose(['up', '-d', 'redis', 'api', 'storefront', 'merchant-dashboard', 'platform-admin', 'caddy']);
+    await compose([
+      'up',
+      '-d',
+      'redis',
+      'api',
+      'storefront',
+      'merchant-dashboard',
+      'platform-admin',
+      'caddy',
+    ]);
     stackStarted = true;
     await waitHealthy('api');
     await waitForEdge(apiHost, '/health/ready');
@@ -330,27 +385,44 @@ async function main() {
     // ------------------------------------------------------------------
     console.log('bootstrapping platform administrator through the canonical invitation flow');
     const apiContainer = (await composeOutput(['ps', '-q', 'api'])).trim();
-    await run('docker', ['cp', join(root, 'tooling/bootstrap-platform-admin.mjs'), `${apiContainer}:/app/bootstrap-platform-admin.mjs`]);
+    await run('docker', [
+      'cp',
+      join(root, 'tooling/bootstrap-platform-admin.mjs'),
+      `${apiContainer}:/app/bootstrap-platform-admin.mjs`,
+    ]);
     const adminEmail = `platform-admin-${ulid().slice(-6).toLowerCase()}@diga.lan`;
-    const bootstrapOut = await composeOutput(
-      [
-        'exec', '-T',
-        '-e', `BOOTSTRAP_DATABASE_URL=${provisioningUrl}`,
-        '-e', `BOOTSTRAP_PLATFORM_EMAIL=${adminEmail}`,
-        '-e', `PLATFORM_ADMIN_URL=https://admin.diga.lan:${httpsPort}`,
-        '-e', 'BOOTSTRAP_CONFIRM=BOOTSTRAP_PLATFORM_ADMIN',
-        'api', 'node', '/app/bootstrap-platform-admin.mjs',
-      ],
+    const bootstrapOut = await composeOutput([
+      'exec',
+      '-T',
+      '-e',
+      `BOOTSTRAP_DATABASE_URL=${provisioningUrl}`,
+      '-e',
+      `BOOTSTRAP_PLATFORM_EMAIL=${adminEmail}`,
+      '-e',
+      `PLATFORM_ADMIN_URL=https://admin.diga.lan:${httpsPort}`,
+      '-e',
+      'BOOTSTRAP_CONFIRM=BOOTSTRAP_PLATFORM_ADMIN',
+      'api',
+      'node',
+      '/app/bootstrap-platform-admin.mjs',
+    ]);
+    const tokenMatch =
+      bootstrapOut.match(/invitation token:\s*(\S+)/i) ||
+      bootstrapOut.match(/token=([A-Za-z0-9_-]{20,})/);
+    assert(
+      tokenMatch,
+      `bootstrap output carries an invitation token (got: ${bootstrapOut.slice(0, 300)})`,
     );
-    const tokenMatch = bootstrapOut.match(/invitation token:\s*(\S+)/i) || bootstrapOut.match(/token=([A-Za-z0-9_-]{20,})/);
-    assert(tokenMatch, `bootstrap output carries an invitation token (got: ${bootstrapOut.slice(0, 300)})`);
     const inviteToken = tokenMatch[1];
 
     const adminPassword = `Lc!${randomBytes(12).toString('hex')}aA1`;
     const accepted = await edge('POST', '/auth/invite/accept', {
       body: { token: inviteToken, password: adminPassword },
     });
-    assert(accepted.status === 200, `invite acceptance succeeds (got ${accepted.status}: ${JSON.stringify(accepted.body).slice(0, 200)})`);
+    assert(
+      accepted.status === 200,
+      `invite acceptance succeeds (got ${accepted.status}: ${JSON.stringify(accepted.body).slice(0, 200)})`,
+    );
 
     // Deployment-time access provisioning: tenant lifecycle governance is a
     // platform_operations capability by least-privilege design, so the
@@ -368,7 +440,10 @@ async function main() {
     const adminLogin = await edge('POST', '/auth/login', {
       body: { email: adminEmail, password: adminPassword, scopeCode: 'platform' },
     });
-    assert(adminLogin.status === 200 && adminLogin.body?.accessToken, `platform admin login succeeds (got ${adminLogin.status})`);
+    assert(
+      adminLogin.status === 200 && adminLogin.body?.accessToken,
+      `platform admin login succeeds (got ${adminLogin.status})`,
+    );
     const adminToken = adminLogin.body.accessToken;
     console.log('platform administrator authenticated');
 
@@ -382,20 +457,32 @@ async function main() {
     const registration = await edge('POST', '/auth/register/tenant', {
       body: { tenantName, email: merchantEmail, password: merchantPassword },
     });
-    assert(registration.status === 201, `tenant registration succeeds (got ${registration.status}: ${JSON.stringify(registration.body).slice(0, 200)})`);
+    assert(
+      registration.status === 201,
+      `tenant registration succeeds (got ${registration.status}: ${JSON.stringify(registration.body).slice(0, 200)})`,
+    );
     const tenantId = registration.body.tenantId;
-    assert(typeof tenantId === 'string' && tenantId.length > 10, 'registration returns the tenant id');
+    assert(
+      typeof tenantId === 'string' && tenantId.length > 10,
+      'registration returns the tenant id',
+    );
 
     const approval = await edge('POST', `/admin/tenants/${tenantId}/status`, {
       token: adminToken,
       body: { status: 'active', reason: 'lifecycle acceptance approval' },
     });
-    assert(approval.status === 200 || approval.status === 201, `platform approves the tenant (got ${approval.status}: ${JSON.stringify(approval.body).slice(0, 200)})`);
+    assert(
+      approval.status === 200 || approval.status === 201,
+      `platform approves the tenant (got ${approval.status}: ${JSON.stringify(approval.body).slice(0, 200)})`,
+    );
 
     const merchantLogin = await edge('POST', '/auth/login', {
       body: { email: merchantEmail, password: merchantPassword, scopeCode: 'tenant', tenantId },
     });
-    assert(merchantLogin.status === 200 && merchantLogin.body?.accessToken, `merchant login succeeds (got ${merchantLogin.status}: ${JSON.stringify(merchantLogin.body).slice(0, 200)})`);
+    assert(
+      merchantLogin.status === 200 && merchantLogin.body?.accessToken,
+      `merchant login succeeds (got ${merchantLogin.status}: ${JSON.stringify(merchantLogin.body).slice(0, 200)})`,
+    );
     const merchantToken = merchantLogin.body.accessToken;
     console.log('merchant approved and authenticated');
 
@@ -403,7 +490,9 @@ async function main() {
     // 3. Catalog fixtures (SQL-seeded canonical shapes) + inventory init
     //    through the real merchant endpoint.
     // ------------------------------------------------------------------
-    console.log('seeding catalog fixtures and initializing inventory through the merchant endpoint');
+    console.log(
+      'seeding catalog fixtures and initializing inventory through the merchant endpoint',
+    );
     const productId = ulid();
     const variantId = ulid();
     await psql(
@@ -433,21 +522,30 @@ async function main() {
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity, '/', coalesce(is_sellable::text, 'null')) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
     console.log(`inventory after initialization (onhand/reserved/allocated/sellable): ${initial}`);
-    assert(initial.startsWith('15/0/0/'), `inventory initializes to 15/0/0 sellable (got ${initial})`);
+    assert(
+      initial.startsWith('15/0/0/'),
+      `inventory initializes to 15/0/0 sellable (got ${initial})`,
+    );
 
     // ------------------------------------------------------------------
     // 4. Guest checkout through the real cart, quote and conversion APIs.
     // ------------------------------------------------------------------
     console.log('driving guest checkout with the server-quoted totals');
     const session = await edge('POST', '/carts/session');
-    assert(session.status === 200 && session.body?.sessionToken, `cart session issues (got ${session.status})`);
+    assert(
+      session.status === 200 && session.body?.sessionToken,
+      `cart session issues (got ${session.status})`,
+    );
     const cartToken = session.body.sessionToken;
 
     const lines = await edge('PUT', '/carts/lines', {
       headers: { 'x-cart-session': cartToken },
       body: { lines: [{ variantId, quantity: 1 }] },
     });
-    assert(lines.status === 200, `cart line added (got ${lines.status}: ${JSON.stringify(lines.body).slice(0, 200)})`);
+    assert(
+      lines.status === 200,
+      `cart line added (got ${lines.status}: ${JSON.stringify(lines.body).slice(0, 200)})`,
+    );
 
     // ACC-004 acceptance probe: ETB 1,250 unit price must quote exactly
     // ETB 1,300.00 total under VAT-inclusive pricing with the flat ETB 50
@@ -455,14 +553,31 @@ async function main() {
     const quote = await edge('GET', '/checkout/quote', {
       headers: { 'x-cart-session': cartToken },
     });
-    assert(quote.status === 200, `checkout quote responds (got ${quote.status}: ${JSON.stringify(quote.body).slice(0, 300)})`);
+    assert(
+      quote.status === 200,
+      `checkout quote responds (got ${quote.status}: ${JSON.stringify(quote.body).slice(0, 300)})`,
+    );
     const quoteTotals = quote.body?.totals;
-    assert(quoteTotals?.totalAmount === '1300.00', `quote total is exactly 1300.00 (got ${quoteTotals?.totalAmount})`);
-    assert(quoteTotals?.subtotalAmount === '1250.00', `quote subtotal is 1250.00 (got ${quoteTotals?.subtotalAmount})`);
-    assert(quoteTotals?.shippingAmount === '50.00', `quote delivery is 50.00 (got ${quoteTotals?.shippingAmount})`);
+    assert(
+      quoteTotals?.totalAmount === '1300.00',
+      `quote total is exactly 1300.00 (got ${quoteTotals?.totalAmount})`,
+    );
+    assert(
+      quoteTotals?.subtotalAmount === '1250.00',
+      `quote subtotal is 1250.00 (got ${quoteTotals?.subtotalAmount})`,
+    );
+    assert(
+      quoteTotals?.shippingAmount === '50.00',
+      `quote delivery is 50.00 (got ${quoteTotals?.shippingAmount})`,
+    );
     const quoteCart = quote.body?.carts?.[0];
-    assert(quoteCart?.taxAmount === '163.04', `quote extracts VAT 163.04 informationally (got ${quoteCart?.taxAmount})`);
-    console.log(`quote verified: subtotal ${quoteTotals.subtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`);
+    assert(
+      quoteCart?.taxAmount === '163.04',
+      `quote extracts VAT 163.04 informationally (got ${quoteCart?.taxAmount})`,
+    );
+    console.log(
+      `quote verified: subtotal ${quoteTotals.subtotalAmount} + delivery ${quoteTotals.shippingAmount} = ${quoteTotals.totalAmount} (VAT-inclusive ${quoteCart.taxAmount})`,
+    );
 
     const address = {
       street: 'Bole Road, Building 123',
@@ -476,16 +591,25 @@ async function main() {
     };
     const checkout = await edge('POST', '/checkout', {
       headers: { 'x-cart-session': cartToken, 'idempotency-key': `lifecycle-${ulid()}` },
-      body: { shippingAddress: address, billingAddress: address, paymentMethodId: 'cash_on_delivery' },
+      body: {
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+      },
     });
-    assert(checkout.status === 201, `checkout converts (got ${checkout.status}: ${JSON.stringify(checkout.body).slice(0, 300)})`);
+    assert(
+      checkout.status === 201,
+      `checkout converts (got ${checkout.status}: ${JSON.stringify(checkout.body).slice(0, 300)})`,
+    );
     const order = checkout.body.orders[0];
     const orderTotal = order.totals?.totalAmount ?? order.totalAmount;
     assert(orderTotal === '1300.00', `order total matches the quote exactly (got ${orderTotal})`);
     console.log(`order ${order.id} placed at ETB ${orderTotal}`);
 
     // ACC-003: the persisted item count is the real quantity sum.
-    const itemCountRow = await psqlScalar(`SELECT total_items FROM orders WHERE id = '${order.id}'`);
+    const itemCountRow = await psqlScalar(
+      `SELECT total_items FROM orders WHERE id = '${order.id}'`,
+    );
     assert(itemCountRow === '1', `persisted total_items is 1 (got ${itemCountRow})`);
 
     // ACC-005 stage evidence: checkout reserves exactly one unit.
@@ -493,13 +617,18 @@ async function main() {
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
     assert(afterCheckout === '15/1/0', `checkout reserves exactly one unit (got ${afterCheckout})`);
-    console.log(`inventory after checkout: ${afterCheckout} (matches DIGA staging evidence 15/1/0)`);
+    console.log(
+      `inventory after checkout: ${afterCheckout} (matches DIGA staging evidence 15/1/0)`,
+    );
 
     // Reservation carries a real expiry now.
     const expiryHours = await psqlScalar(
       `SELECT round(extract(epoch from (expires_at - created_at)) / 3600) FROM inventory_reservations WHERE tenant_id = '${tenantId}' ORDER BY created_at DESC LIMIT 1`,
     );
-    assert(expiryHours === '24', `checkout reservation expires after 24 hours (got ${expiryHours}h)`);
+    assert(
+      expiryHours === '24',
+      `checkout reservation expires after 24 hours (got ${expiryHours}h)`,
+    );
 
     // ------------------------------------------------------------------
     // 5. Merchant confirmation — the guarded transition path.
@@ -509,29 +638,57 @@ async function main() {
       token: merchantToken,
       body: { targetStatus: 'confirmed', reason: 'stock verified, ready to prepare' },
     });
-    assert(confirm.status === 200, `merchant confirmation succeeds (got ${confirm.status}: ${JSON.stringify(confirm.body).slice(0, 300)})`);
+    assert(
+      confirm.status === 200,
+      `merchant confirmation succeeds (got ${confirm.status}: ${JSON.stringify(confirm.body).slice(0, 300)})`,
+    );
 
     const afterConfirm = await psqlScalar(
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
-    assert(afterConfirm === '15/1/0', `confirmation preserves the reservation unchanged (got ${afterConfirm})`);
+    assert(
+      afterConfirm === '15/1/0',
+      `confirmation preserves the reservation unchanged (got ${afterConfirm})`,
+    );
 
     // Merchant financial breakdown visibility (ACC-004 surface).
     const detail = await edge('GET', `/orders/tenant/orders/${order.id}`, { token: merchantToken });
     assert(detail.status === 200, `merchant order detail loads (got ${detail.status})`);
-    assert(detail.body?.totalAmount === '1300.00', `merchant breakdown total matches the quote (got ${detail.body?.totalAmount})`);
-    assert(detail.body?.subtotalAmount === '1250.00', `merchant breakdown subtotal (got ${detail.body?.subtotalAmount})`);
-    assert(detail.body?.shippingAmount === '50.00', `merchant breakdown delivery (got ${detail.body?.shippingAmount})`);
-    assert(detail.body?.taxAmount === '163.04', `merchant breakdown VAT extraction (got ${detail.body?.taxAmount})`);
-    assert(detail.body?.vatIncluded === true, `merchant breakdown declares VAT-inclusive pricing (got ${detail.body?.vatIncluded})`);
-    assert(detail.body?.totalItems === 1, `merchant breakdown item count (got ${detail.body?.totalItems})`);
-    console.log('merchant financial breakdown verified: subtotal 1250.00, VAT-inclusive 163.04, delivery 50.00, total 1300.00');
+    assert(
+      detail.body?.totalAmount === '1300.00',
+      `merchant breakdown total matches the quote (got ${detail.body?.totalAmount})`,
+    );
+    assert(
+      detail.body?.subtotalAmount === '1250.00',
+      `merchant breakdown subtotal (got ${detail.body?.subtotalAmount})`,
+    );
+    assert(
+      detail.body?.shippingAmount === '50.00',
+      `merchant breakdown delivery (got ${detail.body?.shippingAmount})`,
+    );
+    assert(
+      detail.body?.taxAmount === '163.04',
+      `merchant breakdown VAT extraction (got ${detail.body?.taxAmount})`,
+    );
+    assert(
+      detail.body?.vatIncluded === true,
+      `merchant breakdown declares VAT-inclusive pricing (got ${detail.body?.vatIncluded})`,
+    );
+    assert(
+      detail.body?.totalItems === 1,
+      `merchant breakdown item count (got ${detail.body?.totalItems})`,
+    );
+    console.log(
+      'merchant financial breakdown verified: subtotal 1250.00, VAT-inclusive 163.04, delivery 50.00, total 1300.00',
+    );
 
     // ------------------------------------------------------------------
     // 6. Fulfillment creation — the ACC-002 path — through completion.
     // ------------------------------------------------------------------
     console.log('creating the fulfillment through the merchant endpoint');
-    const orderItemRow = await psqlScalar(`SELECT id FROM order_items WHERE order_id = '${order.id}' LIMIT 1`);
+    const orderItemRow = await psqlScalar(
+      `SELECT id FROM order_items WHERE order_id = '${order.id}' LIMIT 1`,
+    );
     const created = await edge('POST', '/fulfillments', {
       token: merchantToken,
       body: {
@@ -540,14 +697,20 @@ async function main() {
         reason: 'prepare order for dispatch',
       },
     });
-    assert(created.status === 201, `fulfillment creation succeeds (got ${created.status}: ${JSON.stringify(created.body).slice(0, 300)})`);
+    assert(
+      created.status === 201,
+      `fulfillment creation succeeds (got ${created.status}: ${JSON.stringify(created.body).slice(0, 300)})`,
+    );
     const fulfillmentId = created.body.id;
     console.log(`fulfillment ${fulfillmentId} created — the path that was missing on staging`);
 
     const afterAllocation = await psqlScalar(
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
-    assert(afterAllocation === '15/0/1', `fulfillment creation converts reserved to allocated (got ${afterAllocation})`);
+    assert(
+      afterAllocation === '15/0/1',
+      `fulfillment creation converts reserved to allocated (got ${afterAllocation})`,
+    );
 
     for (const status of ['processing', 'packed', 'dispatched']) {
       const transition = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
@@ -562,20 +725,29 @@ async function main() {
     const inTransit = await psqlScalar(
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
-    assert(inTransit === '15/0/1', `in-transit quantities stay allocated on hand (got ${inTransit})`);
+    assert(
+      inTransit === '15/0/1',
+      `in-transit quantities stay allocated on hand (got ${inTransit})`,
+    );
 
     console.log('completing delivery and consuming stock');
     const completed = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
       token: merchantToken,
       body: { status: 'completed', reason: 'delivered and collected cash on delivery' },
     });
-    assert(completed.status === 200, `fulfillment completes (got ${completed.status}: ${JSON.stringify(completed.body).slice(0, 300)})`);
+    assert(
+      completed.status === 200,
+      `fulfillment completes (got ${completed.status}: ${JSON.stringify(completed.body).slice(0, 300)})`,
+    );
 
     // ACC-005 terminal evidence: exactly-once permanent outflow.
     const final = await psqlScalar(
       `SELECT concat(on_hand_quantity, '/', reserved_quantity, '/', allocated_quantity) FROM inventory_items WHERE tenant_id = '${tenantId}' AND catalog_variant_id = '${variantId}'`,
     );
-    assert(final === '14/0/0', `completion consumes exactly one unit permanently (got ${final}, expected 14/0/0)`);
+    assert(
+      final === '14/0/0',
+      `completion consumes exactly one unit permanently (got ${final}, expected 14/0/0)`,
+    );
     const consumed = await psqlScalar(
       `SELECT count(*) FROM inventory_allocations WHERE tenant_id = '${tenantId}' AND consumed_at IS NOT NULL AND reversed_at IS NULL`,
     );
@@ -583,8 +755,13 @@ async function main() {
     const decreaseMovements = await psqlScalar(
       `SELECT count(*) FROM stock_movements WHERE tenant_id = '${tenantId}' AND movement_type = 'decrease'`,
     );
-    assert(decreaseMovements === '1', `exactly one auditable decrease movement exists (got ${decreaseMovements})`);
-    console.log(`terminal inventory verified: ${final} — stock reduced exactly once, auditable, no premature release`);
+    assert(
+      decreaseMovements === '1',
+      `exactly one auditable decrease movement exists (got ${decreaseMovements})`,
+    );
+    console.log(
+      `terminal inventory verified: ${final} — stock reduced exactly once, auditable, no premature release`,
+    );
 
     // Repeat completion is impossible (exactly-once enforcement).
     const repeat = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
@@ -604,7 +781,9 @@ async function main() {
     console.log('');
     console.log('PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED');
     console.log('- canonical bootstrap, registration, approval and login');
-    console.log('- quote and order totals exact: 1250.00 + 50.00 = 1300.00, VAT extracted informationally');
+    console.log(
+      '- quote and order totals exact: 1250.00 + 50.00 = 1300.00, VAT extracted informationally',
+    );
     console.log('- persisted item count correct');
     console.log('- fulfillment creation path operational end to end');
     console.log('- inventory: 15/0/0 -> 15/1/0 -> 15/0/1 -> 14/0/0, exactly-once consumption');
@@ -614,11 +793,9 @@ async function main() {
     // exception filter logs unexpected failures with their correlation
     // reference (ACC-011), which the harness error messages carry.
     try {
-      const logs = await capture(
-        'docker',
-        ['logs', `${project}-api-1`, '--since', '30m'],
-        { allowFailure: true },
-      );
+      const logs = await capture('docker', ['logs', `${project}-api-1`, '--since', '30m'], {
+        allowFailure: true,
+      });
       const errors = logs
         .split('\n')
         .filter((line) => line.includes('"level":"error"') || line.includes('unhandled exception'))

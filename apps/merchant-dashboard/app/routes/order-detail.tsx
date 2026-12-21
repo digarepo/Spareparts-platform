@@ -55,9 +55,9 @@ export default function OrderDetailRoute() {
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
   const [fulfillmentDialogOpen, setFulfillmentDialogOpen] = useState(false);
-  const [fulfillmentMethod, setFulfillmentMethod] = useState<'carrier_delivery' | 'in_store_pickup'>(
-    'carrier_delivery',
-  );
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<
+    'carrier_delivery' | 'in_store_pickup'
+  >('carrier_delivery');
   const [fulfillmentQuantities, setFulfillmentQuantities] = useState<Record<string, number>>({});
   const [fulfillmentOutcome, setFulfillmentOutcome] = useState<GovernanceActionOutcome | null>(
     null,
@@ -402,9 +402,7 @@ export default function OrderDetailRoute() {
         onConfirm={submitFulfillment}
         confirmDisabled={
           !order ||
-          order.items.every(
-            (item) => Math.max(0, fulfillmentQuantities[item.id] ?? 0) === 0,
-          ) ||
+          order.items.every((item) => Math.max(0, fulfillmentQuantities[item.id] ?? 0) === 0) ||
           fulfillmentOutcome?.status === 'success'
         }
       >
@@ -439,8 +437,8 @@ export default function OrderDetailRoute() {
                 </SelectContent>
               </Select>
               <FieldDescription>
-                Carrier delivery supports shipments and tracking. Pickup completes when the
-                customer collects.
+                Carrier delivery supports shipments and tracking. Pickup completes when the customer
+                collects.
               </FieldDescription>
             </Field>
             <div className="space-y-2">
@@ -470,8 +468,8 @@ export default function OrderDetailRoute() {
                 </div>
               ))}
               <FieldDescription>
-                Reduce a line to zero to exclude it. Remaining quantities can be prepared in a
-                later fulfillment.
+                Reduce a line to zero to exclude it. Remaining quantities can be prepared in a later
+                fulfillment.
               </FieldDescription>
             </div>
           </>

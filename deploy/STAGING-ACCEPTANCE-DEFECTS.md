@@ -96,7 +96,7 @@ Decomposition of the acceptance order: ETB 1,250.00 (subtotal) + ETB 163.04
 (VAT component) + ETB 50.00 (flat shipping) = ETB 1,463.04. Defects:
 
 1. **VAT double-count.** `calculateOrderTotals` extracts VAT from the
-   VAT-inclusive subtotal (1250/1.15*0.15 = 163.04) and then ADDS it on top:
+   VAT-inclusive subtotal (1250/1.15\*0.15 = 163.04) and then ADDS it on top:
    `total = subtotal + tax + shipping`. Under VAT-inclusive pricing the correct
    total is 1,300.00; under VAT-exclusive pricing it would be 1,487.50. The
    computed 1,463.04 matches neither model — the customer is overcharged 163.04
@@ -250,6 +250,7 @@ on the disposable production-shaped stack (restricted runtime role, postgres sea
 filesystem media, disabled payments, canonical provisioning).
 
 Verified live in the harness:
+
 - Canonical bootstrap, merchant registration, approval, login (ACC-008 provisioning fix).
 - Quote and order totals exact: subtotal 1250.00 + delivery 50.00 = 1300.00,
   VAT extracted informationally at 163.04 rather than added (ACC-004 corrected).
@@ -263,6 +264,7 @@ Verified live in the harness:
   no premature release, no double deduction (ACC-005 corrected).
 
 Open defects remaining after this release:
+
 - ACC-001 product media: fixed and merged separately (fix/product-media-same-origin,
   same-origin media URLs + trusted-origin CSP); pending DIGA deployment.
 - Reservation expiry sweep now runs server-side (no permanent holds from abandoned orders).

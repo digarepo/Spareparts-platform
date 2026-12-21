@@ -29,7 +29,13 @@ import { CartsModule } from '../carts/carts.module';
 @Module({
   imports: [PrismaModule, AuthModule, CatalogModule, CartsModule],
   controllers: [OrdersController],
-  providers: [OrderService, OrderRepository, CartRepository, ProductCatalogService, OrderReservationExpiryScheduler],
+  providers: [
+    OrderService,
+    OrderRepository,
+    CartRepository,
+    ProductCatalogService,
+    OrderReservationExpiryScheduler,
+  ],
   exports: [OrderService, OrderRepository],
 })
 export class OrdersModule {}

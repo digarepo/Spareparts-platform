@@ -896,8 +896,6 @@ export class OrderRepository {
     return Object.assign(updatedOrder, { items: [] });
   }
 
-
-
   /**
    * Calculates item total with precision.
    *
