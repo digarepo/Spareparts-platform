@@ -234,6 +234,10 @@ describe('Payments disabled mode E2E', () => {
   it('completes guest cash-on-delivery checkout while disabled', async () => {
     disablePayments();
     const fixture = await createCartFixture();
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', fixture.token)
+      .expect(200);
     const response = await request(server)
       .post('/checkout')
       .set('x-cart-session', fixture.token)
@@ -242,6 +246,7 @@ describe('Payments disabled mode E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.body.quoteFingerprint,
       })
       .expect(201);
     expect(response.body.orders).toHaveLength(1);
@@ -250,6 +255,10 @@ describe('Payments disabled mode E2E', () => {
   it('rejects online payment method selections at order creation while disabled', async () => {
     disablePayments();
     const viaMethodId = await createCartFixture();
+    const methodQuote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', viaMethodId.token)
+      .expect(200);
     await request(server)
       .post('/checkout')
       .set('x-cart-session', viaMethodId.token)
@@ -258,9 +267,14 @@ describe('Payments disabled mode E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         paymentMethodId: 'mobile_money',
+        quoteFingerprint: methodQuote.body.quoteFingerprint,
       })
       .expect(400);
     const viaMetadata = await createCartFixture();
+    const metadataQuote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', viaMetadata.token)
+      .expect(200);
     await request(server)
       .post('/checkout')
       .set('x-cart-session', viaMetadata.token)
@@ -269,6 +283,7 @@ describe('Payments disabled mode E2E', () => {
         shippingAddress: address,
         billingAddress: address,
         metadata: { paymentMethod: 'bank_transfer' },
+        quoteFingerprint: metadataQuote.body.quoteFingerprint,
       })
       .expect(400);
   });

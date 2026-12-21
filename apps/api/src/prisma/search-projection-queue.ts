@@ -1,4 +1,5 @@
 import { generateULID } from '@spareparts/contracts';
+import { resolveSearchProvider } from '@spareparts/search-infrastructure';
 import type { SearchProjectionTrigger } from '@spareparts/domains/search';
 
 export interface SearchProjectionQueueItem {
@@ -31,6 +32,16 @@ export async function enqueueSearchProjection(
   tx: QueueClient,
   items: readonly SearchProjectionQueueItem[],
 ): Promise<void> {
+  // PostgreSQL-provider deployments read the system of record directly, so
+  // projection events have no consumer: the sync scheduler is disabled and
+  // indexing methods are no-ops. Skipping the writes avoids dead queue
+  // growth while preserving any rows already present. Provider selection is
+  // process-static deployment configuration. When a deployment transitions
+  // to Elasticsearch, activation REQUIRES a governed full reindex — queued
+  // rows alone never reconstruct missed writes.
+  if (resolveSearchProvider(process.env) === 'postgres') {
+    return;
+  }
   const deduped = new Map<string, SearchProjectionQueueItem>();
   for (const item of items) {
     if (item.productId && item.tenantId) deduped.set(item.productId, item);

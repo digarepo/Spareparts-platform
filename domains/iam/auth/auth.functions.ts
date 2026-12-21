@@ -92,6 +92,7 @@ export class AuthService {
       accountId: account.id,
       scope: account.scopeCode,
       tenantId: account.tenantId,
+      tokenFamily,
     });
 
     const refreshToken = await this.tokenService.generateRefreshToken(
@@ -153,6 +154,7 @@ export class AuthService {
       accountId: tokenPayload.accountId,
       scope: tokenPayload.scope,
       tenantId: tokenPayload.tenantId,
+      tokenFamily: newTokenFamily,
     });
 
     const newRefreshToken = await this.tokenService.generateRefreshToken(

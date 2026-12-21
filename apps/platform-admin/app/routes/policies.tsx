@@ -25,7 +25,11 @@ import { AdminDataDegradedBanner } from '../components/states/admin-data-degrade
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { describeAdminError } from '../lib/errors/error-view';
 import { getAdminRouteMeta } from '../lib/navigation';
-import { adminPoliciesQueryOptions, useAdminPoliciesQuery } from '../lib/policies';
+import {
+  adminPoliciesQueryOptions,
+  formatPolicySettingValue,
+  useAdminPoliciesQuery,
+} from '../lib/policies';
 import { createAdminPrefetchLoader } from '../lib/query/prefetch';
 
 /**
@@ -163,10 +167,7 @@ export default function PoliciesRoute() {
                             {setting.label}
                           </dt>
                           <dd className="mt-1 break-words text-lg font-semibold tabular-nums">
-                            {setting.value.toLocaleString('en-GB', { maximumFractionDigits: 20 })}{' '}
-                            <span className="text-sm font-normal">
-                              {setting.value === 1 ? setting.unit.replace(/s$/, '') : setting.unit}
-                            </span>
+                            {formatPolicySettingValue(setting)}
                           </dd>
                         </div>
                       ))}

@@ -20,7 +20,16 @@ Search indexes are derived, disposable projections. PostgreSQL remains authorita
 2. The intended mapping/config change is recorded in the search change log.
 3. PostgreSQL migrations and search RLS policies have been applied.
 4. Elasticsearch configuration passes startup validation.
-5. No other product reindex is in `building` state:
+5. `SEARCH_PROVIDER=elasticsearch` is active. Under the PostgreSQL provider
+   the reindex endpoint rejects with a conflict because the database is read
+   directly and there is no physical index lifecycle. When transitioning
+   from PostgreSQL, the provider flip MUST deploy before the first reindex:
+   from that moment catalog writes enqueue projection events again, so
+   writes concurrent with the rebuild are captured in the queue, survive
+   reindex completion, and are reprojected by the next sync pass. Queue
+   replay can never substitute for this reindex because writes made while
+   PostgreSQL was active were never enqueued.
+6. No other product reindex is in `building` state:
 
    ```sql
    SELECT id, version, created_at

@@ -16,6 +16,7 @@ function fixture(
     searchFails?: boolean;
     paymentGroups?: { processingStatus: string; _count: { _all: number } }[];
     paymentsFails?: boolean;
+    searchProvider?: 'postgres' | 'elasticsearch';
   } = {},
 ) {
   const getAuthorizationContext = vi.fn().mockResolvedValue({ permissions });
@@ -40,6 +41,7 @@ function fixture(
       } as unknown as PrismaService,
       { ping } as never,
       { ping: searchPing } as never,
+      options.searchProvider ?? 'postgres',
     ),
     groupBy,
   };
@@ -61,6 +63,15 @@ describe('SystemHealthService', () => {
       'payments',
     ]);
     expect(health.checkedAt).toBeDefined();
+    expect(health.dependencies.find((d) => d.id === 'search')?.label).toBe('Search (PostgreSQL)');
+  });
+
+  it('labels the search dependency for the elasticsearch provider', async () => {
+    const { service } = fixture(['view:system-health'], { searchProvider: 'elasticsearch' });
+    const health = await service.health(platform);
+    expect(health.dependencies.find((d) => d.id === 'search')?.label).toBe(
+      'Search (Elasticsearch)',
+    );
   });
 
   it('marks only the failing dependency unavailable', async () => {

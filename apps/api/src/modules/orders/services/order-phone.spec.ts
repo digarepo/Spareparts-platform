@@ -38,6 +38,7 @@ function setup(phoneNumber: string) {
     tenantId: 'tenant',
     shippingAddress: address,
     billingAddress: address,
+    quoteFingerprint: '0'.repeat(64),
   } as CreateOrderCommand;
   return { service, command, createOrderFromCart, stopped };
 }

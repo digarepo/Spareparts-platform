@@ -157,12 +157,14 @@ export class CheckoutService {
       }
     }
 
-    // Check if cart is already converted
-    if (cart.statusId === 'converted') {
-      throw new ConflictException(`Cart already converted: ${cartId}`);
-    }
-
     try {
+      // Check if cart is already converted inside the failure-recording
+      // boundary; otherwise this deterministic conflict would strand the
+      // client's idempotency key as PROCESSING.
+      if (cart.statusId === 'converted') {
+        throw new ConflictException(`Cart already converted: ${cartId}`);
+      }
+
       // Create order from cart using the existing order service
       checkoutData.tenantId = tenantId;
       const order = await this.orderService.createOrderFromCart(checkoutData);

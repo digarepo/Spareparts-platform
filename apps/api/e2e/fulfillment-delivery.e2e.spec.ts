@@ -57,9 +57,9 @@ describe('Fulfillment and delivery E2E', () => {
     const accountId = ulid();
     await prisma.$executeRaw`INSERT INTO "Identity" (id, email, "createdAt", "updatedAt") VALUES (${identityId}, ${'ff-' + identityId + '@example.com'}, now(), now())`;
     await prisma.$executeRaw`INSERT INTO "Account" (id, "identityId", "scopeCode", "tenantId", "accountStatusCode", "createdAt", "updatedAt") VALUES (${accountId}, ${identityId}, 'tenant', ${tenantId}, 'active', now(), now())`;
-    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "Permission" (code, "scopeCode", action, "createdAt", "updatedAt") VALUES ('act:fulfillment', 'tenant', 'act', now(), now()), ('view:fulfillment', 'tenant', 'view', now(), now()), ('view:orders', 'tenant', 'view', now(), now()) ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "Role" (code, "scopeCode", name, "createdAt", "updatedAt") VALUES ('tenant_operations', 'tenant', 'Operations Manager', now(), now()) ON CONFLICT DO NOTHING`;
-    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant') ON CONFLICT DO NOTHING`;
+    await prisma.$executeRaw`INSERT INTO "RolePermission" (id, "roleCode", "permissionCode", "permissionScopeCode") VALUES (${ulid()}, 'tenant_operations', 'act:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:fulfillment', 'tenant'), (${ulid()}, 'tenant_operations', 'view:orders', 'tenant') ON CONFLICT DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO "AccountRole" (id, "accountId", "roleCode", "assignedBy", reason, "assignedAt") VALUES (${ulid()}, ${accountId}, 'tenant_operations', ${accountId}, 'fulfillment e2e fixture', now())`;
     return tokens.generateAccessToken({
       identityId,
@@ -85,7 +85,97 @@ describe('Fulfillment and delivery E2E', () => {
     });
   }
 
-  async function ensureProductStatuses() {
+  async function ensureLookupStatuses() {
+    // Spec-owned reference data: these statuses have FK dependencies and were
+    // previously satisfied incidentally by other spec files running first,
+    // which made this spec order-dependent on a fresh database.
+    // Mirrors ops/reference-data.sql exactly.
+    await prisma.cartStatus.createMany({
+      data: [
+        { code: 'active', label: 'active', isModifiable: true, isConvertible: true, sortOrder: 0 },
+        {
+          code: 'converted',
+          label: 'converted',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 1,
+        },
+        {
+          code: 'expired',
+          label: 'expired',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 2,
+        },
+        {
+          code: 'abandoned',
+          label: 'abandoned',
+          isModifiable: false,
+          isConvertible: false,
+          sortOrder: 3,
+        },
+        {
+          code: 'deleted',
+          label: 'deleted',
+          isModifiable: false,
+          isConvertible: false,
+          isDeleted: true,
+          sortOrder: 4,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    await prisma.orderStatus.createMany({
+      data: [
+        {
+          code: 'pending',
+          label: 'pending',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 0,
+        },
+        {
+          code: 'confirmed',
+          label: 'confirmed',
+          isModifiable: true,
+          isTerminal: false,
+          allowsAddressUpdates: true,
+          sortOrder: 1,
+        },
+        {
+          code: 'in_progress',
+          label: 'in_progress',
+          isModifiable: true,
+          isTerminal: false,
+          sortOrder: 2,
+        },
+        { code: 'shipped', label: 'shipped', isModifiable: false, isTerminal: false, sortOrder: 3 },
+        {
+          code: 'delivered',
+          label: 'delivered',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 4,
+        },
+        {
+          code: 'completed',
+          label: 'completed',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 4,
+        },
+        {
+          code: 'cancelled',
+          label: 'cancelled',
+          isModifiable: false,
+          isTerminal: true,
+          sortOrder: 5,
+        },
+        { code: 'failed', label: 'failed', isModifiable: true, isTerminal: false, sortOrder: 6 },
+      ],
+      skipDuplicates: true,
+    });
     for (const status of [
       { code: 'draft', label: 'Draft', isPublic: false, isOrderable: false, sortOrder: 1 },
       { code: 'published', label: 'Published', isPublic: true, isOrderable: true, sortOrder: 2 },
@@ -152,7 +242,7 @@ describe('Fulfillment and delivery E2E', () => {
   }
 
   async function createOrderFixture(quantity = 2) {
-    await ensureProductStatuses();
+    await ensureLookupStatuses();
     const tenantId = ulid();
     const productId = ulid();
     const variantId = ulid();
@@ -200,11 +290,20 @@ describe('Fulfillment and delivery E2E', () => {
       .set('x-cart-session', cartToken)
       .send({ lines: [{ variantId, quantity }] })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', cartToken)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', cartToken)
       .set('idempotency-key', `fulfillment-checkout-${ulid()}`)
-      .send({ shippingAddress: address, billingAddress: address, paymentMethodId: 'mobile_money' })
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
+      })
       .expect(201);
     const orderId = checkout.body.orders[0].id as string;
     const order = await prisma.order.findUniqueOrThrow({
@@ -413,6 +512,22 @@ describe('Fulfillment and delivery E2E', () => {
       })
       .expect(409);
 
+    // The merchant order detail projection reports authoritative per-line
+    // committed quantities and the order-scoped fulfillment list the creation
+    // UI navigates by.
+    const committedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      committedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(2);
+    expect(committedDetail.body.fulfillments).toHaveLength(2);
+    expect(committedDetail.body.fulfillments[0]).toEqual(
+      expect.objectContaining({ method: 'carrier_delivery', status: 'created', itemCount: 1 }),
+    );
+
     let inventory = await prisma.inventoryItem.findUniqueOrThrow({
       where: { id: fixture.inventoryId },
     });
@@ -446,6 +561,23 @@ describe('Fulfillment and delivery E2E', () => {
         where: { referenceId: second.body.items[0].id, reversedAt: null },
       }),
     ).toBe(0);
+
+    // Cancelling one fulfillment releases its line quantity back into the
+    // merchant-visible fulfillable remainder; cancelled rows remain visible.
+    const compensatedDetail = await request(server)
+      .get(`/orders/tenant/orders/${fixture.order.id}`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .expect(200);
+    expect(
+      compensatedDetail.body.items.find((line: { id: string }) => line.id === fixture.orderItem.id)
+        .fulfilledQuantity,
+    ).toBe(1);
+    expect(compensatedDetail.body.fulfillments).toHaveLength(2);
+    expect(
+      compensatedDetail.body.fulfillments.some(
+        (row: { status: string }) => row.status === 'cancelled',
+      ),
+    ).toBe(true);
 
     const replacement = await request(server)
       .post('/fulfillments')
@@ -570,5 +702,430 @@ describe('Fulfillment and delivery E2E', () => {
         data: { note: 'rewrite confirmation' },
       }),
     ).rejects.toThrow();
+  });
+
+  async function transitionFulfillmentRow(
+    fulfillmentId: string,
+    token: string,
+    statuses: string[],
+  ) {
+    for (const status of statuses) {
+      await request(server)
+        .patch(`/fulfillments/${fulfillmentId}/status`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+  }
+
+  async function createAndPackFulfillment(
+    fixture: Awaited<ReturnType<typeof createOrderFixture>>,
+    sellerToken: string,
+    quantity: number,
+  ) {
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+    await transitionFulfillmentRow(created.body.id, sellerToken, ['processing', 'packed']);
+    return created.body;
+  }
+
+  async function createAndDispatchShipment(
+    fulfillment: { id: string; items: Array<{ id: string }> },
+    sellerToken: string,
+    quantity: number,
+  ) {
+    const shipment = await request(server)
+      .post('/shipments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        fulfillmentId: fulfillment.id,
+        carrier: 'Test Carrier',
+        items: [{ fulfillmentItemId: fulfillment.items[0].id, quantity }],
+      })
+      .expect(201);
+    await request(server)
+      .patch(`/shipments/${shipment.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'handed_to_carrier', reason: 'carrier collected' })
+      .expect(200);
+    return shipment.body;
+  }
+
+  async function inventoryState(inventoryId: string) {
+    const row = await prisma.inventoryItem.findUniqueOrThrow({ where: { id: inventoryId } });
+    return {
+      onHand: row.onHandQuantity,
+      allocated: row.allocatedQuantity,
+      reserved: row.reservedQuantity,
+    };
+  }
+
+  it('consumes stock at carrier handoff quantity-precisely and completion adds nothing', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
+
+    // Completion before any dispatch is impossible: quantities must physically
+    // leave through carrier handoff first, otherwise allocations would strand.
+    await transitionFulfillmentRow(fulfillment.id, sellerToken, ['dispatched']);
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'premature completion' })
+      .expect(409);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
+
+    // Handoff is the custody transfer: on-hand and allocated both decrease by
+    // the shipped quantity exactly here, not at any later milestone.
+    const shipment = await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+
+    const allocations = await prisma.inventoryAllocation.findMany({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocations).toHaveLength(1);
+    expect(allocations[0]?.consumedQuantity).toBe(2);
+    expect(allocations[0]?.consumedAt).not.toBeNull();
+    expect(allocations[0]?.reversedAt).toBeNull();
+
+    const consumptionMovements = await prisma.stockMovement.findMany({
+      where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+    });
+    expect(consumptionMovements).toHaveLength(1);
+    expect(consumptionMovements[0]?.quantity).toBe(2);
+
+    // Transport progression consumes nothing further.
+    for (const status of ['in_transit', 'out_for_delivery', 'delivered']) {
+      await request(server)
+        .patch(`/shipments/${shipment.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status })
+        .expect(200);
+    }
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+
+    // Completion succeeds after full dispatch and consumes nothing itself.
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'goods delivered' })
+      .expect(200);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+      }),
+    ).toBe(1);
+
+    // Completion is terminal — no second consumption is possible.
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'repeat attempt' })
+      .expect(409);
+    expect((await inventoryState(fixture.inventoryId)).onHand).toBe(8);
+  });
+
+  it('consumes partial shipments quantity-precisely and completes only after full dispatch', async () => {
+    const fixture = await createOrderFixture(3);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 3);
+
+    // First partial shipment: one of three units leaves.
+    await createAndDispatchShipment(fulfillment, sellerToken, 1);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 9,
+      allocated: 2,
+      reserved: 0,
+    });
+
+    const allocation = await prisma.inventoryAllocation.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocation.consumedQuantity).toBe(1);
+    expect(allocation.consumedAt).toBeNull();
+
+    // Completion remains blocked while two units are still undispatched.
+    await transitionFulfillmentRow(fulfillment.id, sellerToken, ['dispatched']);
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'premature completion' })
+      .expect(409);
+
+    // Second shipment carries the remainder; the allocation fully consumes.
+    await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 7,
+      allocated: 0,
+      reserved: 0,
+    });
+    const fullyConsumed = await prisma.inventoryAllocation.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(fullyConsumed.consumedQuantity).toBe(3);
+    expect(fullyConsumed.consumedAt).not.toBeNull();
+
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 'all goods dispatched' })
+      .expect(200);
+  });
+
+  it('restores consumed stock when a shipment fails after handoff and re-consumes on re-shipment', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
+
+    const first = await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+
+    // Transport failure returns the goods to merchant custody: on-hand and
+    // allocated increase together, and the consumption unwinds quantity-precisely.
+    await request(server)
+      .patch(`/shipments/${first.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'in_transit', reason: 'underway' })
+      .expect(200);
+    await request(server)
+      .patch(`/shipments/${first.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'recipient unreachable, goods returned' })
+      .expect(200);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
+
+    const allocation = await prisma.inventoryAllocation.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocation.consumedQuantity).toBe(0);
+    expect(allocation.consumedAt).toBeNull();
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'increase' },
+      }),
+    ).toBe(1);
+
+    // The failed shipment releases its composition, so a replacement shipment
+    // carries the same quantities and consumption happens again at handoff.
+    const replacement = await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    expect(replacement.id).not.toBe(first.id);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+
+    const movements = await prisma.stockMovement.findMany({
+      where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+    });
+    expect(movements).toHaveLength(2);
+
+    await transitionFulfillmentRow(fulfillment.id, sellerToken, ['dispatched']);
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'completed', reason: 're-shipment delivered' })
+      .expect(200);
+  });
+
+  it('failure directly from creation consumes and restores nothing', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 1);
+
+    const shipment = await request(server)
+      .post('/shipments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        fulfillmentId: fulfillment.id,
+        carrier: 'Test Carrier',
+        items: [{ fulfillmentItemId: fulfillment.items[0].id, quantity: 1 }],
+      })
+      .expect(201);
+    await request(server)
+      .patch(`/shipments/${shipment.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'carrier rejected parcel' })
+      .expect(200);
+
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 1,
+      reserved: 0,
+    });
+    // The only pre-existing movement is the checkout reservation; failure of
+    // an undispatched shipment must add neither consumption nor restoration.
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: { in: ['decrease', 'increase'] } },
+      }),
+    ).toBe(0);
+  });
+
+  it('cancelled fulfillment after failure restoration releases the full allocation', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
+
+    const shipment = await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    await request(server)
+      .patch(`/shipments/${shipment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'goods returned to sender' })
+      .expect(200);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
+
+    // With every shipment failed, cancellation is possible again; the
+    // restored allocation reverses back into the order's reservation.
+    await request(server)
+      .patch(`/fulfillments/${fulfillment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'cancelled', reason: 'customer withdrew after failed delivery' })
+      .expect(200);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 0,
+      reserved: 2,
+    });
+  });
+
+  it('rejects concurrent fulfillment creation that would over-allocate the same line', async () => {
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    // Two simultaneous preparations for the full line quantity: exactly one
+    // may win. The loser must fail closed through the guarded reservation
+    // conversion rather than over-allocating stock.
+    const outcomes = await Promise.all([
+      request(server)
+        .post('/fulfillments')
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({
+          orderId: fixture.order.id,
+          items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+          reason: 'first preparation',
+        }),
+      request(server)
+        .post('/fulfillments')
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({
+          orderId: fixture.order.id,
+          items: [{ orderItemId: fixture.orderItem.id, quantity: 2 }],
+          reason: 'second preparation',
+        }),
+    ]);
+    const statuses = outcomes.map((outcome) => outcome.status).sort();
+    expect(statuses).toEqual([201, 409]);
+
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 10,
+      allocated: 2,
+      reserved: 0,
+    });
+    expect(
+      await prisma.fulfillment.count({
+        where: { orderId: fixture.order.id, status: { not: 'cancelled' } },
+      }),
+    ).toBe(1);
+  });
+
+  it('consumes stock when an in-store pickup fulfillment completes', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        method: 'in_store_pickup',
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare pickup',
+      })
+      .expect(201);
+
+    for (const status of ['processing', 'packed', 'ready_for_pickup', 'completed']) {
+      await request(server)
+        .patch(`/fulfillments/${created.body.id}/status`)
+        .set('authorization', `Bearer ${sellerToken}`)
+        .send({ status, reason: `move to ${status}` })
+        .expect(200);
+    }
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(9);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(0);
+  });
+
+  it('cancelled fulfillment before completion never consumes stock', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const created = await request(server)
+      .post('/fulfillments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        orderId: fixture.order.id,
+        items: [{ orderItemId: fixture.orderItem.id, quantity: 1 }],
+        reason: 'prepare order',
+      })
+      .expect(201);
+
+    await request(server)
+      .patch(`/fulfillments/${created.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'cancelled', reason: 'customer withdrew' })
+      .expect(200);
+
+    const inventory = await prisma.inventoryItem.findUniqueOrThrow({
+      where: { id: fixture.inventoryId },
+    });
+    expect(inventory.onHandQuantity).toBe(10);
+    expect(inventory.allocatedQuantity).toBe(0);
+    expect(inventory.reservedQuantity).toBe(1);
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'decrease' },
+      }),
+    ).toBe(0);
   });
 });

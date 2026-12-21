@@ -169,6 +169,161 @@ Delivered extensions since the base rollout:
   classifications remain tenant-scoped at the RLS boundary.
 - **Invitation-link onboarding** — invites no longer issue temporary passwords. `inviteStaff` creates a `staff_invitation_tokens` row (SHA-256 hash of a 256-bit bearer token, 7-day expiry, single use) and returns the raw token once; the administrator relays the acceptance link (`/invite/accept?token=...`). `POST /auth/invite/accept` is a bounded pre-auth endpoint that resolves the hash, creates the invitee's chosen credential (`mustChange=false`), consumes the token, and records an `invite_accept` auth event. Expired, used, or unknown tokens fail closed. Acceptance links are delivered via `MailService` (`apps/api/src/mail`): a provider-agnostic `send()` boundary recording every attempt in `notification_events`; `MAIL_PROVIDER=resend` selects the Resend HTTP provider, any other value falls back to a log provider so local dev needs no secrets. SES plugs in later as another `MailProvider` implementation.
 
+## 7a. Administrative recovery actor-target authorization matrix
+
+The three staff-assist endpoints (`/admin/staff/:id/sessions/revoke`,
+`/password/reset`, `/mfa/reset`) are credential- and access-affecting
+recovery operations. Authorization is two-dimensional: the actor needs the
+base capability (`act:staff` or `act:support-tools`, enforced durably), and
+the specific actor-target combination must be permitted by this matrix.
+Evaluation uses effective permissions across every assigned role on both
+sides — never role names, never token claims — so multi-role accounts are
+classified by their highest effective privilege. Every combination not
+explicitly allowed is denied.
+
+Actor classes:
+
+- **Governor** — effective permissions include `act:staff`
+  (`platform_admin`, `platform_security_admin`).
+- **Support** — effective permissions include `act:support-tools` but not
+  `act:staff` (`platform_support` in the canonical taxonomy).
+
+| Target                                                           | Governor | Support |
+| ---------------------------------------------------------------- | -------- | ------- |
+| Holds `act:staff` through any role combination                   | allow\*  | deny    |
+| Holds `act:support-tools` (without `act:staff`) — a peer         | allow\*  | deny    |
+| Ordinary staff (neither capability, any view/act mix below them) | allow\*  | allow   |
+| Self                                                             | deny     | deny    |
+| Last active platform administrator                               | deny     | deny    |
+
+\* subject to the self and last-admin rows.
+
+Rationale and boundaries:
+
+- **Why ordinary staff are the legitimate support population.** Any
+  credential or MFA reset of an account yields that account's full privilege
+  set to whoever controls the recovery. Permitting support to reset
+  governance-capable accounts (administrators, security administrators, or
+  fellow support holders) is a privilege-escalation path: the resetter
+  obtains access-governance power they were never granted. Ordinary staff —
+  `platform_operations`, `platform_auditor`, and deployment-specific
+  read-only roles — hold no access-governance capability, so assisting them
+  cannot escalate the actor into staff governance. The residual privilege
+  difference (for example `act:audit` or `act:tenants` on the target) is
+  accepted as the documented purpose of the help desk and is mitigated by
+  step-up authentication, mandatory reasons, durable audit, and mandatory
+  MFA re-enrollment after reset.
+- **Self-targeting is denied for every actor**, including governors.
+  Self-service password change and MFA management live in the dedicated
+  authenticated account flows (`/auth/password/change`,
+  `/admin/profile/mfa/*`), which impose their own proof-of-possession
+  requirements; the administrative tools must not bypass them.
+- **The last active platform administrator can never be targeted** by any
+  actor through the assist endpoints, suspension, or removal of the
+  `platform_admin` role. Losing that account means total platform lockout.
+  Recovery of that account is the documented break-glass procedure, not an
+  administrative action. The protection is absolute — it does not depend on
+  the actor's intent or seniority.
+- **Step-up authentication**: password reset and MFA reset require the
+  actor's own current password (`stepUpPassword`), verified server-side at
+  request time. Reauthentication happens at the moment of the operation,
+  which satisfies recency by construction rather than trusting login age.
+  Session revocation is non-credential and self-recoverable by re-login, so
+  it requires the base capability and a reason but no step-up. The MFA
+  reset additionally keeps its typed email confirmation. Step-up secrets
+  are never persisted, logged, or written to audit records.
+- **Denial records**: every matrix or step-up rejection writes a
+  `<action>_denied` row to `staff_governance_events` (target, actor, cause,
+  operator reason, correlation id) before the request fails. Records never
+  contain passwords, tokens, or hashes.
+- **No mutation on rejection**: authorization runs before the mutation
+  transaction begins, so a rejected request creates no credential, MFA,
+  session, or account-state change of any kind — only the denial record.
+
+## 7b. Administrator role governance and transactional consistency
+
+Role assignment is governed by explicit anti-escalation rules, enforced
+server-side in the locked mutation transaction for direct grants and before
+the creation transaction for invitations (an alternate assignment path):
+
+- **`platform_admin` may only be granted by a platform administrator.**
+  Membership is evaluated on durable role assignments, not permission
+  coverage: even a multi-role actor whose combined permissions cover the
+  administrator set cannot create a new administrator.
+- **Assignments are subset-controlled.** An actor may never grant a role
+  conferring permissions they do not themselves hold. Because the union of
+  subsets cannot exceed the actor's own envelope, indirect escalation
+  through multi-role combinations is impossible by construction. Practical
+  consequence: security administrators can provision peer security
+  administrators but cannot provision support, operations, or auditor staff
+  whose roles carry permissions outside the security envelope; provisioning
+  those roles is the platform administrator's job.
+- **Self-modification of privileged role assignments is denied in both
+  directions** for any role granting `act:staff` or `act:support-tools`.
+  Administrative endpoints are never a self-promotion or self-demotion path
+  for governance capability.
+- **Administrator credential recovery requires administrator membership.**
+  Resetting the password or MFA of a `platform_admin` member is denied for
+  every actor who is not themselves a `platform_admin` member — holding
+  `act:staff` as a security administrator is not sufficient, because a
+  credential or MFA reset yields the target's complete privilege set to
+  whoever controls the recovery. Session revocation of administrators
+  remains available to security administrators because it cannot yield
+  credential control.
+- **Denials are security records.** Every rejected grant or invitation
+  writes `assign_staff_role_denied` (or the matching action) with the cause
+  and correlation id and no secret material.
+
+Transactional consistency: every staff governance mutation (role, status,
+session revocation, credential and MFA reset) acquires one
+transaction-scoped PostgreSQL advisory lock before reading any state, and
+the authorization matrix, role-governance rules, and last-administrator
+invariant are evaluated inside that locked transaction. Concurrent
+operations therefore serialize: two simultaneous attempts to strip the last
+two administrators cannot both succeed. These are rare low-volume
+operations, so a single lock key is the correct simplicity-throughput
+trade-off. Denied operations commit no mutation; the denial record is
+written afterwards through a separate transaction so it survives
+independently.
+
+## 7c. Step-up verification, abuse bounds, and session revocation immediacy
+
+Sensitive credential recovery (password reset, MFA reset) requires **both**
+factors of the actor's own authentication, verified fresh at request time:
+
+- `stepUpPassword`: the actor's current password, verified against the
+  stored argon2id hash. Never persisted, logged, or written to audit.
+- `stepUpMfaCode`: a fresh six-digit TOTP code from the actor's enabled
+  enrollment. Actors without an enabled enrollment fail closed; MFA
+  re-enrollment is always available through self-service, so no lockout
+  condition is created. The failure response is uniform across password
+  and code failure so it cannot oracle which factor failed.
+
+Both verification attempts are bounded by explicit operational abuse lanes
+(`staff_password_reset`/`staff_mfa_reset` at 5/minute,
+`staff_session_revoke` at 10/minute, overridable per deployment through
+`RATE_LIMIT_STAFF_*_PER_MINUTE`). Lanes are consumed per client address
+AND per acting account, so neither dimension alone permits sweeping.
+Argon2 verification cost is treated as a brute-force barrier, never as a
+request-rate control.
+
+**Immediate session revocation.** Access tokens carry the issuing
+session's token family. The authentication guard validates that family
+through `app.validate_session_token_family` on every platform- and
+tenant-scope request: a session revoked for any security reason (logout,
+password change/reset, MFA reset, administrative revocation) terminates
+its access tokens immediately instead of at JWT expiry. Rotation
+revocations are not security revocations; the chain continues through its
+successor, so rotation-retired access tokens remain valid for their own
+short lifetime exactly as before. Customer scope is excluded by design:
+it carries no administrative capability, is the high-volume surface, and
+its residual exposure remains bounded by the 15-minute token lifetime.
+Tokens minted before this enforcement carry no family claim and remain
+valid until their own expiry — a bounded migration window of at most one
+access-token lifetime after deployment. The validation cost is one
+indexed security-definer lookup per staff-scope request, measured at
+roughly 1.6 ms locally; no cache is used because immediacy is the point.
+
 ## Deferred work (recorded, not scheduled)
 
 - **Trusted-device MFA deferral** — skip the TOTP challenge on a previously

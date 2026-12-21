@@ -34,6 +34,7 @@ export class TokenService {
       accountId: string;
       scope: string;
       tenantId?: string;
+      tokenFamily?: string;
     },
     expiresIn?: string,
   ): Promise<string> {
@@ -65,6 +66,7 @@ export class TokenService {
     accountId: string;
     scope: string;
     tenantId?: string;
+    tokenFamily?: string;
   }> {
     try {
       return await this.tokenService.validateAccessToken(token);

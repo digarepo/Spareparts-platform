@@ -50,7 +50,10 @@ export { SEARCH_ADAPTER, SEARCH_INFRASTRUCTURE_CONFIG, SEARCH_PROVIDER };
                 operation(tx as never),
               ),
           };
-          return new PostgresSearchAdapter(transactions, prisma.db);
+          // The connectivity probe is the bounded SELECT 1 executor backed by
+          // the base client, so health checks never depend on request
+          // authentication context and can never read application data.
+          return new PostgresSearchAdapter(transactions, prisma.connectivityProbe);
         }
         return new ElasticsearchSearchAdapter(createElasticsearchClient(config), config);
       },

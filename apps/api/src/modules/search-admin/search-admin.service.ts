@@ -24,7 +24,7 @@ import {
   type AuthContext,
   type InternalSystemContext,
 } from '../../prisma/auth-context.extension';
-import { SEARCH_INFRASTRUCTURE_CONFIG } from '../search/search.tokens';
+import { SEARCH_INFRASTRUCTURE_CONFIG, SEARCH_PROVIDER } from '../search/search.tokens';
 import { Inject } from '@nestjs/common';
 import type { validateSearchInfrastructureConfig } from '@spareparts/search-infrastructure';
 import { SearchRelevanceConfigService } from '../search/search-relevance-config.service';
@@ -41,7 +41,26 @@ export class SearchAdminService {
     private readonly relevanceConfig: SearchRelevanceConfigService,
     private readonly authService: AuthService,
     private readonly projectionSync: SearchProjectionSyncService,
+    @Inject(SEARCH_PROVIDER)
+    private readonly searchProvider: 'postgres' | 'elasticsearch' = 'postgres',
   ) {}
+
+  /**
+   * Elasticsearch index lifecycle operations are meaningless under the
+   * PostgreSQL provider because the database is the index. They are rejected
+   * server-side rather than silently succeeding so operators never believe a
+   * physical rebuild or drop happened. Activation of Elasticsearch followed
+   * by a governed full reindex is the only supported transition path.
+   */
+  private requireLifecycleProvider(operation: 'reindex' | 'drop'): void {
+    if (this.searchProvider === 'postgres') {
+      throw new ConflictException(
+        `Search index ${operation} is not supported under the PostgreSQL search provider: ` +
+          'the system of record is read directly and there is no physical index lifecycle. ' +
+          'Activate the Elasticsearch provider and run a governed full reindex to transition.',
+      );
+    }
+  }
 
   private async requirePermission(auth: AuthContext, action: 'view' | 'act') {
     if (auth.scope !== 'platform') throw new ForbiddenException('Platform context is required');
@@ -133,9 +152,12 @@ export class SearchAdminService {
     try {
       await this.adapter.ping();
     } catch {
-      warnings.push('elasticsearch_unavailable');
+      warnings.push(
+        this.searchProvider === 'postgres' ? 'postgres_unavailable' : 'elasticsearch_unavailable',
+      );
     }
     return {
+      provider: this.searchProvider,
       indexes: rows.map((row) => ({
         id: row.id,
         indexName: row.indexName,
@@ -164,6 +186,7 @@ export class SearchAdminService {
     requestContext: RequestContext,
   ): Promise<SearchReindexResponse> {
     await this.requirePermission(auth, 'act');
+    this.requireLifecycleProvider('reindex');
     const parsed = SearchReindexRequestSchema.parse(input);
     if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
 
@@ -225,6 +248,7 @@ export class SearchAdminService {
     requestContext: RequestContext,
   ): Promise<SearchIndexDropResponse> {
     await this.requirePermission(auth, 'act');
+    this.requireLifecycleProvider('drop');
     const parsed = SearchIndexDropRequestSchema.parse(input);
     if (parsed.entityType !== 'product') throw new Error('Unsupported search entity type');
 

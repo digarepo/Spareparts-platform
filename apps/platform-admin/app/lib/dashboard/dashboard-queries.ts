@@ -33,6 +33,7 @@ export const adminPlatformHealthSchema = z.object({
 
 /** Validated platform search index-status payload. */
 export const adminSearchHealthSchema = z.object({
+  provider: z.enum(['postgres', 'elasticsearch']),
   indexes: z.array(
     z.object({
       id: z.string(),

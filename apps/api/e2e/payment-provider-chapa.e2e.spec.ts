@@ -135,11 +135,20 @@ describe('Chapa payment provider E2E', () => {
       .set('x-cart-session', token)
       .send({ lines: [{ variantId, quantity: 1 }] })
       .expect(200);
+    const quote = await request(server)
+      .get('/checkout/quote')
+      .set('x-cart-session', token)
+      .expect(200);
     const checkout = await request(server)
       .post('/checkout')
       .set('x-cart-session', token)
       .set('idempotency-key', `chapa-checkout-${ulid()}`)
-      .send({ shippingAddress: address, billingAddress: address, paymentMethodId: 'mobile_money' })
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'mobile_money',
+        quoteFingerprint: quote.body.quoteFingerprint,
+      })
       .expect(201);
     const orderId = checkout.body.orders[0].id as string;
     const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });

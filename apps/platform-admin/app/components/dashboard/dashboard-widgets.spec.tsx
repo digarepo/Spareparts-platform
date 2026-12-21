@@ -146,6 +146,7 @@ describe('platform dashboard widgets', () => {
   it('renders search health counts and warnings without inferring missing state', async () => {
     const client = createAdminQueryClient();
     client.setQueryData(searchHealthSummaryQueryOptions().queryKey, {
+      provider: 'elasticsearch',
       indexes: [
         {
           id: 'idx_1',
@@ -169,6 +170,20 @@ describe('platform dashboard widgets', () => {
     expect(container.textContent).toContain('1');
     expect(container.textContent).toContain('Search dependency warning');
     expect(container.textContent).toContain('elasticsearch_unavailable');
+  });
+
+  it('renders the PostgreSQL provider posture without implying a missing index', async () => {
+    const client = createAdminQueryClient();
+    client.setQueryData(searchHealthSummaryQueryOptions().queryKey, {
+      provider: 'postgres',
+      indexes: [],
+      warnings: [],
+    });
+
+    const container = await renderWithClient(<SearchHealthWidget />, client);
+
+    expect(container.textContent).toContain('PostgreSQL search provider active');
+    expect(container.textContent).not.toContain('No search indexes reported');
   });
 
   it('renders aggregate tenant lifecycle and creation visualizations without tenant identifiers', async () => {
@@ -211,6 +226,7 @@ describe('platform dashboard widgets', () => {
       dependencies: { postgres: 'unavailable', redis: 'ok' },
     });
     client.setQueryData(searchHealthSummaryQueryOptions().queryKey, {
+      provider: 'elasticsearch',
       indexes: [],
       warnings: ['elasticsearch_unavailable'],
     });
@@ -229,6 +245,7 @@ describe('platform dashboard widgets', () => {
       dependencies: { postgres: 'ok', redis: 'ok' },
     });
     client.setQueryData(searchHealthSummaryQueryOptions().queryKey, {
+      provider: 'elasticsearch',
       indexes: [],
       warnings: [],
     });
