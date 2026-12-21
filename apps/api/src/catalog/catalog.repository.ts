@@ -947,8 +947,13 @@ export class CatalogRepository {
 
     const prisma = this.prisma.db;
 
-    const { price, openingStock: _openingStock, reason, attributes, ...variantFields } =
-      variantData;
+    const {
+      price,
+      openingStock: _openingStock,
+      reason,
+      attributes,
+      ...variantFields
+    } = variantData;
     const mergedAttributes: Record<string, unknown> = { ...(attributes ?? {}) };
     if (price !== undefined && price !== null) mergedAttributes['price'] = price;
     // Stock is never a catalog attribute: opening stock initializes operational

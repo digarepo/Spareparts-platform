@@ -104,8 +104,7 @@ export default function ProductsRoute() {
   const canCreate =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
   const canInitializeInventory =
-    authState.status === 'authenticated' &&
-    can(authState.user.permissions, 'act', 'inventory');
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
   const priceValue = priceInput.trim() === '' ? null : Number(priceInput);
   const stockValue = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
   const priceValid = priceValue === null || (Number.isFinite(priceValue) && priceValue >= 0);
@@ -180,8 +179,8 @@ export default function ProductsRoute() {
               description:
                 error.status === 403
                   ? error.message &&
-                      error.message !== 'Forbidden' &&
-                      !error.message.startsWith('The act:catalog')
+                    error.message !== 'Forbidden' &&
+                    !error.message.startsWith('The act:catalog')
                     ? error.message
                     : 'Your account does not have the required catalog action permission.'
                   : error.status === 422

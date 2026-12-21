@@ -146,8 +146,7 @@ export default function ProductDetailRoute() {
   const canEdit =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
   const canInitializeInventory =
-    authState.status === 'authenticated' &&
-    can(authState.user.permissions, 'act', 'inventory');
+    authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
   const reasonValid = reason.trim().length >= 10;
   const taxonomies = taxonomyQuery.data?.taxonomies ?? [];
   const classifications = classificationsQuery.data?.assignments ?? [];
@@ -245,9 +244,7 @@ export default function ProductDetailRoute() {
     if (editTarget.kind === 'variant-create') {
       const price = priceInput.trim() === '' ? null : Number(priceInput);
       const openingStock =
-        canInitializeInventory && stockInput.trim() !== ''
-          ? Number.parseInt(stockInput, 10)
-          : null;
+        canInitializeInventory && stockInput.trim() !== '' ? Number.parseInt(stockInput, 10) : null;
       if (!skuInput.trim() || !variantNameInput.trim()) return;
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
       if (openingStock !== null && (!Number.isInteger(openingStock) || openingStock < 0)) return;

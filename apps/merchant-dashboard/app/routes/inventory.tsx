@@ -56,10 +56,7 @@ const reasonCodes = [
 ] as const;
 type ReasonCode = (typeof reasonCodes)[number][0];
 
-const initializationReasonCodes = [
-  ['opening', 'Opening stock'],
-  ...reasonCodes,
-] as const;
+const initializationReasonCodes = [['opening', 'Opening stock'], ...reasonCodes] as const;
 type InitializationReasonCode = (typeof initializationReasonCodes)[number][0];
 
 export function meta(_: Route.MetaArgs) {
@@ -671,7 +668,9 @@ export default function InventoryRoute() {
               </FieldLabel>
               <Select
                 value={initializationReasonCode}
-                onValueChange={(value) => setInitializationReasonCode(value as InitializationReasonCode)}
+                onValueChange={(value) =>
+                  setInitializationReasonCode(value as InitializationReasonCode)
+                }
               >
                 <SelectTrigger
                   className="min-h-11 w-full sm:min-h-7"

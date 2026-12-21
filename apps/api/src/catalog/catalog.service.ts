@@ -140,9 +140,7 @@ export class CatalogService {
   private async loadAvailabilityMap(
     tenantId: string,
     variantIds: string[],
-  ): Promise<
-    Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>
-  > {
+  ): Promise<Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>> {
     const map = new Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>();
     if (variantIds.length === 0) return map;
     // Raw reads must execute inside a single RLS-context transaction: the
@@ -189,16 +187,17 @@ export class CatalogService {
    */
   private async loadAvailabilityByVariant(
     variantTenantPairs: Array<{ variantId: string; tenantId: string }>,
-  ): Promise<
-    Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>
-  > {
+  ): Promise<Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>> {
     const byTenant = new Map<string, string[]>();
     for (const pair of variantTenantPairs) {
       const list = byTenant.get(pair.tenantId) ?? [];
       list.push(pair.variantId);
       byTenant.set(pair.tenantId, list);
     }
-    const combined = new Map<string, { isActive: boolean; isSellable: boolean; quantity: number }>();
+    const combined = new Map<
+      string,
+      { isActive: boolean; isSellable: boolean; quantity: number }
+    >();
     for (const [tenantId, variantIds] of byTenant) {
       const partial = await this.loadAvailabilityMap(tenantId, variantIds);
       for (const [variantId, entry] of partial) combined.set(variantId, entry);
@@ -364,8 +363,9 @@ export class CatalogService {
       product,
     );
     if (inventoryInitialization) {
-      (detail as { inventoryInitialization?: InventoryInitializationOutcome }).inventoryInitialization =
-        inventoryInitialization;
+      (
+        detail as { inventoryInitialization?: InventoryInitializationOutcome }
+      ).inventoryInitialization = inventoryInitialization;
     }
     return detail;
   }
@@ -901,8 +901,9 @@ export class CatalogService {
       variant,
     );
     if (inventoryInitialization) {
-      (detail as { inventoryInitialization?: InventoryInitializationOutcome }).inventoryInitialization =
-        inventoryInitialization;
+      (
+        detail as { inventoryInitialization?: InventoryInitializationOutcome }
+      ).inventoryInitialization = inventoryInitialization;
     }
     return detail;
   }
@@ -953,10 +954,7 @@ export class CatalogService {
     const media = this.mediaService
       ? await this.mediaService.listForProduct(existingVariant.productId, ctx.tenantId!)
       : [];
-    const availability = await this.loadAvailabilityMap(
-      ctx.tenantId!,
-      this.variantIdsOf(product),
-    );
+    const availability = await this.loadAvailabilityMap(ctx.tenantId!, this.variantIdsOf(product));
     return this.attachAuditReference(
       this.mapToProductDetail(product, media, availability),
       updatedVariant,
