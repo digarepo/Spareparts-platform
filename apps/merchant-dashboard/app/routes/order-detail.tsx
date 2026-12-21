@@ -32,6 +32,7 @@ import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import { useMerchantOrderQuery, useMerchantOrderTransitionMutation } from '../lib/orders';
 import { useMerchantCreateFulfillmentMutation } from '../lib/fulfillment';
+import type { TenantOrderDetailResponse, TenantOrderItem } from '@spareparts/contracts/checkout';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
   Select,
@@ -44,6 +45,56 @@ import { Link } from 'react-router';
 
 export function meta() {
   return getMerchantRouteMeta('order-detail');
+}
+
+/** Units still available for fulfillment on one line: ordered minus committed. */
+function remainingQuantity(item: TenantOrderItem): number {
+  return Math.max(0, item.quantity - item.fulfilledQuantity);
+}
+
+/** Order-scoped fulfillment rows with direct navigation to each fulfillment. */
+function OrderFulfillmentTable({ order }: { order: TenantOrderDetailResponse }) {
+  return (
+    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+      <Table className="text-xs">
+        <TableCaption className="sr-only">Fulfillments for this order</TableCaption>
+        <TableHeader className="bg-muted/45">
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Fulfillment</TableHead>
+            <TableHead>Method</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Lines</TableHead>
+            <TableHead>Created</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {order.fulfillments.map((fulfillment) => (
+            <TableRow key={fulfillment.id}>
+              <TableCell className="font-medium">
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <Link
+                    className="text-primary underline-offset-4 hover:underline"
+                    to={`/fulfillment/${fulfillment.id}`}
+                  >
+                    Open fulfillment
+                  </Link>
+                  <CopyableId value={fulfillment.id} label="Fulfillment ID" />
+                </span>
+              </TableCell>
+              <TableCell>{formatStatusLabel(fulfillment.method)}</TableCell>
+              <TableCell>
+                <Badge variant={statusVariant(fulfillment.status)}>
+                  {formatStatusLabel(fulfillment.status)}
+                </Badge>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{fulfillment.itemCount}</TableCell>
+              <TableCell>{formatDateTime(fulfillment.createdAt)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
 }
 
 export default function OrderDetailRoute() {
@@ -74,8 +125,22 @@ export default function OrderDetailRoute() {
   const canCancel = Boolean(
     order && ['pending', 'confirmed', 'in_progress'].includes(order.status),
   );
+  const fulfillableLines = (order?.items ?? []).filter((item) => remainingQuantity(item) > 0);
+  const hasFulfillableRemainder = fulfillableLines.length > 0;
+  const compositionExceedsRemainder = (order?.items ?? []).some((item) => {
+    const quantity = fulfillmentQuantities[item.id] ?? 0;
+    return !Number.isInteger(quantity) || quantity < 0 || quantity > remainingQuantity(item);
+  });
+  const selectedUnits = (order?.items ?? []).reduce((total, item) => {
+    const quantity = fulfillmentQuantities[item.id] ?? 0;
+    return total + (Number.isInteger(quantity) && quantity > 0 ? quantity : 0);
+  }, 0);
+  const compositionValid = selectedUnits > 0 && !compositionExceedsRemainder;
   const canPrepareFulfillment = Boolean(
-    order && ['confirmed', 'in_progress'].includes(order.status) && canFulfill,
+    order &&
+    ['confirmed', 'in_progress'].includes(order.status) &&
+    canFulfill &&
+    hasFulfillableRemainder,
   );
   // Explicit forward lifecycle: order status never changes as a fulfillment
   // or payment side effect. Each step is a governed merchant action with a
@@ -122,10 +187,11 @@ export default function OrderDetailRoute() {
 
   function openFulfillmentDialog() {
     if (!order) return;
-    // Default composition: every line at its full ordered quantity. Lines the
-    // merchant cannot prepare are reduced to zero, which excludes them.
+    // Default composition: every line at its remaining fulfillable quantity.
+    // Complete fulfillment is the common case; the merchant reduces quantities
+    // for partial fulfillment, and lines with nothing remaining start at zero.
     setFulfillmentQuantities(
-      Object.fromEntries(order.items.map((item) => [item.id, item.quantity])),
+      Object.fromEntries(order.items.map((item) => [item.id, remainingQuantity(item)])),
     );
     setFulfillmentMethod('carrier_delivery');
     setFulfillmentOutcome(null);
@@ -139,7 +205,10 @@ export default function OrderDetailRoute() {
     const items = order.items
       .map((item) => ({
         orderItemId: item.id,
-        quantity: Math.max(0, Math.min(item.quantity, fulfillmentQuantities[item.id] ?? 0)),
+        quantity: Math.max(
+          0,
+          Math.min(remainingQuantity(item), fulfillmentQuantities[item.id] ?? 0),
+        ),
       }))
       .filter((item) => item.quantity > 0);
     if (items.length === 0) return;
@@ -155,7 +224,6 @@ export default function OrderDetailRoute() {
               'Stock backing converted to allocation. Continue preparation on the fulfillment detail.',
             correlationId: result.correlationId,
           });
-          void query.refetch();
         },
         onError: (error) =>
           setFulfillmentOutcome({
@@ -334,6 +402,7 @@ export default function OrderDetailRoute() {
                     <TableHead>Product</TableHead>
                     <TableHead>Variant</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Fulfilled</TableHead>
                     <TableHead className="text-right">Unit price</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                   </TableRow>
@@ -345,6 +414,9 @@ export default function OrderDetailRoute() {
                       <TableCell>{item.variantName}</TableCell>
                       <TableCell className="text-right tabular-nums">{item.quantity}</TableCell>
                       <TableCell className="text-right tabular-nums">
+                        {item.fulfilledQuantity}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
                         {formatMoney(item.unitPrice, 'ETB')}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
@@ -355,6 +427,50 @@ export default function OrderDetailRoute() {
                 </TableBody>
               </Table>
             </div>
+          </MerchantSection>
+          <MerchantSection
+            actions={
+              canPrepareFulfillment ? (
+                <MerchantButton onClick={openFulfillmentDialog} type="button">
+                  Prepare fulfillment
+                </MerchantButton>
+              ) : undefined
+            }
+            title="Fulfillments"
+          >
+            {order.fulfillments.length ? <OrderFulfillmentTable order={order} /> : null}
+            {!order.fulfillments.length && order.status === 'pending' ? (
+              <div className="rounded-xl border border-dashed bg-card p-6">
+                <p className="text-sm font-medium">No fulfillments yet.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Confirm the order before creating a fulfillment. Fulfillment is never created
+                  implicitly.
+                </p>
+              </div>
+            ) : null}
+            {!order.fulfillments.length && order.status !== 'pending' ? (
+              <div className="rounded-xl border border-dashed bg-card p-6">
+                <p className="text-sm font-medium">No fulfillments yet.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {!canFulfill
+                    ? 'Your role can view fulfillments but cannot create them.'
+                    : ['confirmed', 'in_progress'].includes(order.status)
+                      ? 'Create the first fulfillment to begin preparation. Fulfillment is never created implicitly.'
+                      : 'This order state does not permit fulfillment creation.'}
+                </p>
+                {canPrepareFulfillment ? (
+                  <MerchantButton className="mt-3" onClick={openFulfillmentDialog} type="button">
+                    Prepare fulfillment
+                  </MerchantButton>
+                ) : null}
+              </div>
+            ) : null}
+            {order.fulfillments.length > 0 && !hasFulfillableRemainder ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                All ordered units are committed to non-cancelled fulfillments. Cancel a fulfillment
+                before physical outflow to release its quantities back.
+              </p>
+            ) : null}
           </MerchantSection>
           <MerchantSection title="Timeline">
             {order.timeline.length ? (
@@ -456,11 +572,7 @@ export default function OrderDetailRoute() {
         outcome={fulfillmentOutcome ?? undefined}
         isSubmitting={createFulfillment.isPending}
         onConfirm={submitFulfillment}
-        confirmDisabled={
-          !order ||
-          order.items.every((item) => Math.max(0, fulfillmentQuantities[item.id] ?? 0) === 0) ||
-          fulfillmentOutcome?.status === 'success'
-        }
+        confirmDisabled={!compositionValid || fulfillmentOutcome?.status === 'success'}
       >
         {fulfillmentOutcome?.status === 'success' && createdFulfillmentId ? (
           <p className="text-sm">
@@ -499,34 +611,46 @@ export default function OrderDetailRoute() {
             </Field>
             <div className="space-y-2">
               <p className="text-xs font-medium">Composition</p>
-              {order?.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium">{item.productName}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {item.variantName}. Ordered {item.quantity}.
-                    </p>
+              {order?.items.map((item) => {
+                const remaining = remainingQuantity(item);
+                const quantity = fulfillmentQuantities[item.id] ?? 0;
+                return (
+                  <div key={item.id} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium">{item.productName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {item.variantName}. {remaining} of {item.quantity} units remain fulfillable.
+                      </p>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={remaining}
+                      aria-invalid={quantity > remaining || quantity < 0}
+                      disabled={createFulfillment.isPending || remaining === 0}
+                      className="w-20 text-right tabular-nums"
+                      aria-label={`Quantity for ${item.productName}`}
+                      value={fulfillmentQuantities[item.id] ?? 0}
+                      onChange={(event) =>
+                        setFulfillmentQuantities((current) => ({
+                          ...current,
+                          [item.id]: Number.parseInt(event.target.value, 10) || 0,
+                        }))
+                      }
+                    />
                   </div>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={item.quantity}
-                    className="w-20 text-right tabular-nums"
-                    aria-label={`Quantity for ${item.productName}`}
-                    value={fulfillmentQuantities[item.id] ?? 0}
-                    onChange={(event) =>
-                      setFulfillmentQuantities((current) => ({
-                        ...current,
-                        [item.id]: Number.parseInt(event.target.value, 10) || 0,
-                      }))
-                    }
-                  />
-                </div>
-              ))}
-              <FieldDescription>
-                Reduce a line to zero to exclude it. Remaining quantities can be prepared in a later
-                fulfillment.
-              </FieldDescription>
+                );
+              })}
+              {compositionExceedsRemainder ? (
+                <FieldDescription>
+                  Quantities must be whole numbers within the remaining fulfillable amounts.
+                </FieldDescription>
+              ) : (
+                <FieldDescription>
+                  Reduce a line to zero to exclude it. Remaining quantities can be prepared in a
+                  later fulfillment.
+                </FieldDescription>
+              )}
             </div>
           </>
         )}
