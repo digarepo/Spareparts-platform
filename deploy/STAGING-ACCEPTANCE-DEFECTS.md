@@ -240,10 +240,10 @@ Verified: the exact poisoned-session insert succeeds, live API on a
 poisoned pool returns 200, harness regression coverage added. Deployments
 must apply the new RLS file in order.
 
-## Release record — order lifecycle consolidation (2026-12-21)
+## Release record — order lifecycle consolidation (2026-12-21, final)
 
-Merged to dev: 421cd09 (Merge branch 'fix/staging-acceptance-order-lifecycle' into dev).
-Release pipeline: deploy-images run 50719217696 against dev.
+Final release merge: 5938397 (includes ACC-012 lifecycle completion and the
+authoritative order-status reference vocabulary correction).
 
 Harness verdict: PRODUCTION ORDER LIFECYCLE ACCEPTANCE PASSED against the release images
 on the disposable production-shaped stack (restricted runtime role, postgres search,
