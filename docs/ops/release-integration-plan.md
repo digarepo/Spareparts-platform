@@ -14,28 +14,28 @@ Prepared against `dev` at `269ca023` and the branch heads as of 2026-12-21.
 
 ### Implementation branches (this engagement)
 
-| PR | Branch | Images affected | Migrations | RLS files | Ops/IAM | Deployment files |
-|---|---|---|---|---|---|---|
-| #137 | fix/media-storage-infrastructure | api | none | none | none | apps/api/Dockerfile, deploy/api.env.example, deploy/docker-compose.deploy.yml, deploy/DIGA-RUNBOOK.md |
-| #138 | docs-staging-acceptance-defect-register | none | none | none | none | none (register only) |
-| #139 | fix/compliance-upload-ux-recovery | api, merchant-dashboard, platform-admin | 20261210120000_compliance_pending_upload_dedupe | 095-compliance-upload-reaper-policies.sql | none | none |
-| #140 | fix/inventory-availability-consistency | api, merchant-dashboard, storefront | 20261220180000_inventory_opening_reason_code | 096-variant-availability-projection.sql | none | none |
-| #141 | feat/platform-reference-management | api, platform-admin, merchant-dashboard | none | none | platform-staff-roles.sql (adds view/act:catalog-reference) | none |
-| #144 | feat/postgres-search-observability | api, platform-admin | none | none | none | none |
-| #145 | docs-automotive-catalog-architecture | none | none | none | none | none (design proposal only) |
+| PR   | Branch                                  | Images affected                         | Migrations                                      | RLS files                                 | Ops/IAM                                                    | Deployment files                                                                                      |
+| ---- | --------------------------------------- | --------------------------------------- | ----------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| #137 | fix/media-storage-infrastructure        | api                                     | none                                            | none                                      | none                                                       | apps/api/Dockerfile, deploy/api.env.example, deploy/docker-compose.deploy.yml, deploy/DIGA-RUNBOOK.md |
+| #138 | docs-staging-acceptance-defect-register | none                                    | none                                            | none                                      | none                                                       | none (register only)                                                                                  |
+| #139 | fix/compliance-upload-ux-recovery       | api, merchant-dashboard, platform-admin | 20261210120000_compliance_pending_upload_dedupe | 095-compliance-upload-reaper-policies.sql | none                                                       | none                                                                                                  |
+| #140 | fix/inventory-availability-consistency  | api, merchant-dashboard, storefront     | 20261220180000_inventory_opening_reason_code    | 096-variant-availability-projection.sql   | none                                                       | none                                                                                                  |
+| #141 | feat/platform-reference-management      | api, platform-admin, merchant-dashboard | none                                            | none                                      | platform-staff-roles.sql (adds view/act:catalog-reference) | none                                                                                                  |
+| #144 | feat/postgres-search-observability      | api, platform-admin                     | none                                            | none                                      | none                                                       | none                                                                                                  |
+| #145 | docs-automotive-catalog-architecture    | none                                    | none                                            | none                                      | none                                                       | none (design proposal only)                                                                           |
 
 ### Pre-existing open pull requests in scope of the consolidated release
 
-| PR | Branch | Integration relevance |
-|---|---|---|
-| #134 | fix/platform-iam-provisioning | Modifies the same canonical file (`platform-staff-roles.sql`) as #141. Not a conflict — the branches add disjoint rows — but both must land before provisioning is rerun, or provisioning must run twice. |
-| #132 | feat/storefront-runtime-workdir | storefront image build fix; independent. |
-| #133 | fix/admin-merchant-favicons | static assets only; independent. |
-| #142 | fix/production-media-acceptance-harness | Playwright e2e only; no runtime effect. |
-| #143 | fix/order-total-items | api order response semantics; independent of this engagement's files. |
-| #131 | feat/dep157-ci-disabled-verification | docs only. |
-| #126, #125, #127 | dev, dependabot | outside this plan. |
-| (no PR) | fix/staging-acceptance-order-lifecycle | LOCAL unpushed branch carrying migration 20261220220000 plus order-lifecycle acceptance work; must enter this plan before the consolidated release — see the drift caveat in section 3.2. |
+| PR               | Branch                                  | Integration relevance                                                                                                                                                                                     |
+| ---------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #134             | fix/platform-iam-provisioning           | Modifies the same canonical file (`platform-staff-roles.sql`) as #141. Not a conflict — the branches add disjoint rows — but both must land before provisioning is rerun, or provisioning must run twice. |
+| #132             | feat/storefront-runtime-workdir         | storefront image build fix; independent.                                                                                                                                                                  |
+| #133             | fix/admin-merchant-favicons             | static assets only; independent.                                                                                                                                                                          |
+| #142             | fix/production-media-acceptance-harness | Playwright e2e only; no runtime effect.                                                                                                                                                                   |
+| #143             | fix/order-total-items                   | api order response semantics; independent of this engagement's files.                                                                                                                                     |
+| #131             | feat/dep157-ci-disabled-verification    | docs only.                                                                                                                                                                                                |
+| #126, #125, #127 | dev, dependabot                         | outside this plan.                                                                                                                                                                                        |
+| (no PR)          | fix/staging-acceptance-order-lifecycle  | LOCAL unpushed branch carrying migration 20261220220000 plus order-lifecycle acceptance work; must enter this plan before the consolidated release — see the drift caveat in section 3.2.                 |
 
 ## 2. Merge compatibility evidence
 
@@ -169,15 +169,15 @@ On a scratch database and throwaway environment replica:
 Per-component, because a single global rollback is neither necessary nor
 honest:
 
-| Component | Rollback | Data impact |
-|---|---|---|
-| API image | redeploy previous image | none — all migrations are additive-only |
-| merchant-dashboard / storefront / platform-admin images | redeploy previous image pair with API if contracts are consumed strictly — contracts changes are additive, so old UIs tolerate new API, but new UIs must not run against old API | none |
-| 095/096 RLS objects | additive policies/functions; removal required only if the feature itself is rolled back — drop the specific objects in reverse order | none |
-| compliance dedupe partial unique index | drop index if #139 is rolled back; the index is partial and never blocks legitimate writes | none |
-| inventory `opening` reason code | additive check-constraint widening — rollback must NOT narrow the constraint while rows using `opening` exist; treat as non-rolled-back additive schema | rows remain valid |
-| catalog-reference permissions | additive rows; leave in place even on rollback (unused grants are inert) | none |
-| media storage deployment changes | compose/env revert; volume ownership contract is forward-compatible | uploaded bytes untouched either way |
+| Component                                               | Rollback                                                                                                                                                                         | Data impact                             |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| API image                                               | redeploy previous image                                                                                                                                                          | none — all migrations are additive-only |
+| merchant-dashboard / storefront / platform-admin images | redeploy previous image pair with API if contracts are consumed strictly — contracts changes are additive, so old UIs tolerate new API, but new UIs must not run against old API | none                                    |
+| 095/096 RLS objects                                     | additive policies/functions; removal required only if the feature itself is rolled back — drop the specific objects in reverse order                                             | none                                    |
+| compliance dedupe partial unique index                  | drop index if #139 is rolled back; the index is partial and never blocks legitimate writes                                                                                       | none                                    |
+| inventory `opening` reason code                         | additive check-constraint widening — rollback must NOT narrow the constraint while rows using `opening` exist; treat as non-rolled-back additive schema                          | rows remain valid                       |
+| catalog-reference permissions                           | additive rows; leave in place even on rollback (unused grants are inert)                                                                                                         | none                                    |
+| media storage deployment changes                        | compose/env revert; volume ownership contract is forward-compatible                                                                                                              | uploaded bytes untouched either way     |
 
 Hard rule: no migration reversal is part of any rollback plan. Additive
 schema stays; rollback is image-level.
