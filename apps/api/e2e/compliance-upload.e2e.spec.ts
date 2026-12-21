@@ -154,10 +154,7 @@ describe('Compliance document upload E2E', () => {
   async function transfer(intent: { uploadUrl: string; uploadMethod: string }, body: Buffer) {
     const path = uploadPath(intent.uploadUrl);
     writtenKeys.push(decodeURIComponent(path.split('?')[0].replace('/catalog/media-upload/', '')));
-    return await request(server)
-      .put(path)
-      .set('content-type', 'application/pdf')
-      .send(body);
+    return await request(server).put(path).set('content-type', 'application/pdf').send(body);
   }
 
   it('runs the complete upload flow: intent, binary transfer, completion, owner and admin retrieval', async () => {
@@ -251,7 +248,10 @@ describe('Compliance document upload E2E', () => {
   it('re-signs the original object key through resume without creating rows', async () => {
     const pdf = syntheticPdf('resume flow');
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-resume.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-resume.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
 
     const resume = await request(server)
@@ -280,7 +280,10 @@ describe('Compliance document upload E2E', () => {
   it('rejects completion when the transfer is interrupted and bytes are missing', async () => {
     const pdf = syntheticPdf('interrupted');
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-interrupted.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-interrupted.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
 
     // No transfer at all: completion must fail honestly.
@@ -300,7 +303,10 @@ describe('Compliance document upload E2E', () => {
     const pdf = syntheticPdf('truncated payload');
     const truncated = pdf.subarray(0, Math.max(1, pdf.length - 5));
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-truncated.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-truncated.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
 
     // The signed transfer enforces the declared size at the storage boundary:
@@ -325,7 +331,10 @@ describe('Compliance document upload E2E', () => {
   it('rejects completion when file content does not match the declared format', async () => {
     const notAPdf = Buffer.from('plain text payload with no document magic signature at all');
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-fake.pdf', byteSize: notAPdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-fake.pdf',
+        byteSize: notAPdf.length,
+      }).expect(201)
     ).body;
     await transfer(intent, notAPdf);
 
@@ -353,7 +362,10 @@ describe('Compliance document upload E2E', () => {
   it('keeps unauthenticated, cross-tenant and wrong-scope access closed', async () => {
     const pdf = syntheticPdf('isolation');
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-isolation.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-isolation.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
     await transfer(intent, pdf);
     await request(server)
@@ -364,7 +376,9 @@ describe('Compliance document upload E2E', () => {
 
     // Unauthenticated: nothing.
     await request(server).post('/tenant/settings/documents/upload-intents').send({}).expect(401);
-    await request(server).get(`/tenant/settings/documents/${intent.documentId}/content`).expect(401);
+    await request(server)
+      .get(`/tenant/settings/documents/${intent.documentId}/content`)
+      .expect(401);
 
     // Cross-tenant: another tenant's owner cannot see, resume or complete it.
     await request(server)
@@ -434,7 +448,10 @@ describe('Compliance document upload E2E', () => {
   it('refuses to overwrite completed evidence through previously issued upload URLs', async () => {
     const pdf = syntheticPdf('overwrite protection');
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-overwrite.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-overwrite.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
 
     // Complete the document through the issued URL.
@@ -474,7 +491,10 @@ describe('Compliance document upload E2E', () => {
     const pdf = syntheticPdf('partial then complete');
     const truncated = pdf.subarray(0, Math.max(1, pdf.length - 8));
     const intent = (
-      await declareIntent(ownerToken, { fileName: 'license-partial.pdf', byteSize: pdf.length }).expect(201)
+      await declareIntent(ownerToken, {
+        fileName: 'license-partial.pdf',
+        byteSize: pdf.length,
+      }).expect(201)
     ).body;
 
     // First transfer attempt writes truncated bytes (simulated interruption).
@@ -500,4 +520,3 @@ describe('Compliance document upload E2E', () => {
     expect(lateWrite.status).toBe(409);
   });
 });
-

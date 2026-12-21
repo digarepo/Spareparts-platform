@@ -108,8 +108,7 @@ export class TenantComplianceController {
       });
 
       let documentId = existing?.id ?? generateULID();
-      let objectKey =
-        existing?.objectKey ?? `tenant/${auth.tenantId}/compliance/${documentId}`;
+      let objectKey = existing?.objectKey ?? `tenant/${auth.tenantId}/compliance/${documentId}`;
 
       if (!existing) {
         // Atomic insert-or-converge: the partial unique index admits exactly
