@@ -741,6 +741,63 @@ async function main() {
     );
 
     console.log('completing delivery and consuming stock');
+    // Canonical logistics progression: the fulfillment is packed, a shipment
+    // carries every quantity to the carrier, delivery is confirmed, and only
+    // then can the fulfillment complete (fully-dispatched enforcement).
+    for (const status of ['processing', 'packed']) {
+      const step = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
+        token: merchantToken,
+        body: { status, reason: `acceptance progression to ${status}` },
+      });
+      assert(
+        step.status === 200 && step.body?.status === status,
+        `fulfillment transition to ${status} (got ${step.status}: ${JSON.stringify(step.body)?.slice(0, 200)})`,
+      );
+    }
+    const fulfillmentDetail = await edge('GET', `/fulfillments/${fulfillmentId}`, {
+      token: merchantToken,
+    });
+    assert(
+      fulfillmentDetail.status === 200 && fulfillmentDetail.body?.items?.[0]?.id,
+      `fulfillment detail exposes item ids (got ${fulfillmentDetail.status})`,
+    );
+    const shipment = await edge('POST', '/shipments', {
+      token: merchantToken,
+      body: {
+        fulfillmentId,
+        carrier: 'acceptance-carrier',
+        trackingNumber: `TRK-${ulid()}`,
+        shippingService: 'standard',
+        items: [{ fulfillmentItemId: fulfillmentDetail.body.items[0].id, quantity: 1 }],
+      },
+    });
+    assert(
+      shipment.status === 201 && shipment.body?.id,
+      `shipment created (got ${shipment.status}: ${JSON.stringify(shipment.body)?.slice(0, 200)})`,
+    );
+    for (const status of ['handed_to_carrier', 'in_transit', 'out_for_delivery', 'delivered']) {
+      const step = await edge('PATCH', `/shipments/${shipment.body.id}/status`, {
+        token: merchantToken,
+        body: { status },
+      });
+      assert(
+        step.status === 200 && step.body?.status === status,
+        `shipment transition to ${status} (got ${step.status}: ${JSON.stringify(step.body)?.slice(0, 200)})`,
+      );
+    }
+    const deliveryConfirmation = await edge(
+      'POST',
+      `/shipments/${shipment.body.id}/delivery-confirmation`,
+      {
+        token: merchantToken,
+        body: { recipientName: 'Acceptance Recipient', proofOfDelivery: { method: 'signature' } },
+      },
+    );
+    assert(
+      deliveryConfirmation.status === 201,
+      `delivery confirmed (got ${deliveryConfirmation.status}: ${JSON.stringify(deliveryConfirmation.body)?.slice(0, 200)})`,
+    );
+
     const completed = await edge('PATCH', `/fulfillments/${fulfillmentId}/status`, {
       token: merchantToken,
       body: { status: 'completed', reason: 'delivered and collected cash on delivery' },
