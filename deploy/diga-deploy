@@ -44,11 +44,11 @@ readonly PROJECT=deploy
 readonly PROV_NETWORK="${PROJECT}_internal"
 readonly MEDIA_VOLUME="${PROJECT}_mediadata"
 readonly MEDIA_MOUNTPOINT=/var/lib/spareparts/media
-readonly BACKUP_ROOT=/opt/marketplace/backups
-# New backups go to a root-owned subdirectory: the parent directory remains
-# owned by the deployment user so existing backups stay readable, while this
-# script's writes can never be steered through pre-planted symlinks.
-readonly BACKUP_DIR="${BACKUP_ROOT}/secure"
+# The backup directory is part of the trusted path: root-owned and never
+# writable by the deployment user, so backup output files can never be
+# steered through pre-planted symlinks or replaced under the script. Legacy
+# backups live in a separate operator-owned directory (see install doc).
+readonly BACKUP_DIR=/opt/marketplace/backups
 readonly STATE_DIR=/opt/marketplace/deploy-state
 readonly LOG_FILE="${STATE_DIR}/deploy.log"
 readonly LOCK_FILE="${STATE_DIR}/deploy.lock"
@@ -130,14 +130,6 @@ assert_execution_chain() {
   for parent in /opt/marketplace "$DEPLOY_DIR" "$STATE_DIR" "$BACKUP_DIR"; do
     assert_secure_dir "$parent" root
   done
-  # The operator-facing backup root stays under the deployment user by
-  # design (existing backups remain readable); it only needs to exist,
-  # be a real directory and not be world-writable.
-  [ -L "$BACKUP_ROOT" ] && fail "refusing symlink: ${BACKUP_ROOT}"
-  [ -d "$BACKUP_ROOT" ] || fail "backup root missing: ${BACKUP_ROOT}"
-  local brootperm
-  brootperm=$(stat -c '%a' "$BACKUP_ROOT")
-  [ $((8#$brootperm & 0002)) -eq 0 ] || fail "world-writable backup root: ${BACKUP_ROOT}"
 
   for f in "$COMPOSE_FILE" "$ENV_FILE" "$API_ENV_FILE" "$CADDYFILE"; do
     assert_secure_file "$f"

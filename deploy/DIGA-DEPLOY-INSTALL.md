@@ -196,11 +196,16 @@ chmod 755 /opt/marketplace
 chown -R root:root /opt/marketplace/deploy
 chmod 700 /opt/marketplace/deploy
 install -d -o root -g root -m 0700 /opt/marketplace/deploy-state
-# Backups: the existing directory STAYS owned by the deployment user so all
-# existing backups remain readable. New verified backups go to a root-owned
-# subdirectory the script creates writes into, which also prevents
-# symlink-steering of backup output files.
-install -d -o root -g root -m 0700 /opt/marketplace/backups/secure
+# Backups: every trusted ancestor of new backups must be root-owned, so the
+# backup directory itself transitions to root. Existing operator backups are
+# PRESERVED by relocation to a diga-owned legacy directory — readable by the
+# deployment user, outside the trusted path, never touched by the script.
+if [ -d /opt/marketplace/backups ] && [ -n "$(ls -A /opt/marketplace/backups 2>/dev/null)" ]; then
+  install -d -o diga -g diga -m 0700 /opt/marketplace/backups-legacy
+  mv /opt/marketplace/backups/* /opt/marketplace/backups-legacy/ 2>/dev/null || true
+fi
+chown root:root /opt/marketplace/backups 2>/dev/null || install -d -o root -g root -m 0700 /opt/marketplace/backups
+chmod 700 /opt/marketplace/backups
 # Application operation is unaffected: running containers hold their own
 # mounts; the compose file and env files are only re-read at the next
 # controlled deployment.
@@ -277,7 +282,11 @@ production-shaped harness during integration verification.
 DIGA's media directory is already verified `spareparts:spareparts 700` —
 the legacy ownership repair is **not** part of this procedure.
 
-Nightly execution by the deployment user (explicit argument required):
+Nightly execution can run either through the optional sudoers grant or
+directly by the operator with password-authenticated sudo — the script
+verifies root execution only, and performs identically either way.
+
+Unattended grant (optional, per the rules above):
 
 ```
 sudo /usr/local/libexec/lemekina/diga-deploy --deploy

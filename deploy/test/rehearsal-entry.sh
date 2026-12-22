@@ -2,7 +2,7 @@
 # rehearsal-entry — in-container scenario runner for diga-deploy.
 set -u
 export STUB_STATE=/stub
-export STUB_BACKUP_DIR=/opt/marketplace/backups/secure
+export STUB_BACKUP_DIR=/opt/marketplace/backups
 SCRIPT=/usr/local/libexec/lemekina/diga-deploy
 
 API_REF='ghcr.io/digarepo/spareparts-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -24,14 +24,12 @@ useradd -m diga 2>/dev/null || true
 
 reset_world() {
   rm -rf /opt/marketplace "$STUB_STATE"
-  mkdir -p /opt/marketplace/deploy /opt/marketplace/backups/secure /opt/marketplace/deploy-state \
+  mkdir -p /opt/marketplace/deploy /opt/marketplace/backups /opt/marketplace/deploy-state \
            "$STUB_STATE/containers" "$STUB_STATE/db" "$STUB_STATE/fail" "$STUB_STATE/empty"
   : > "$STUB_STATE/images-present"; : > "$STUB_STATE/invocations.log"
   chown -R root:root /opt/marketplace
   chmod 755 /opt/marketplace
-  chmod 700 /opt/marketplace/deploy /opt/marketplace/deploy-state /opt/marketplace/backups/secure
-  chown diga:diga /opt/marketplace/backups
-  chmod 700 /opt/marketplace/backups
+  chmod 700 /opt/marketplace/deploy /opt/marketplace/deploy-state /opt/marketplace/backups
 
   cat > /opt/marketplace/deploy/.env <<'EOF'
 POSTGRES_USER=spareparts
@@ -86,6 +84,7 @@ no_apienv() { rm /opt/marketplace/deploy/api.env; }
 symlink_env() { rm /opt/marketplace/deploy/api.env; ln -s /etc/hostname /opt/marketplace/deploy/api.env; }
 world_writable() { chmod 666 /opt/marketplace/deploy/api.env; }
 diga_owned() { chown -R diga:diga /opt/marketplace; }
+diga_backups() { chown diga:diga /opt/marketplace/backups; }
 bad_key() { sed -i 's/^API_IMAGE=/API_IMAGE_EXTRA=/' /opt/marketplace/deploy/release.env; }
 bad_repo() { sed -i 's|spareparts-api@|spareparts-storefront@|' /opt/marketplace/deploy/release.env; }
 dup_key() { echo "ADMIN_IMAGE=$ADMIN_REF" >> /opt/marketplace/deploy/release.env; }
@@ -146,6 +145,7 @@ expect 'D25 media retrieval fails'                1 flag media
 expect 'D26 checkout quote suspect'               1 flag quote
 expect 'D27 failure-class api logs'               1 flag logs
 expect 'D28 media volume unresolvable'            1 flag volume
+expect 'D28b backup dir not root-owned'           1 diga_backups
 
 MODE=--rollback
 expect 'R01 successful compatible rollback'       0 prev_release
