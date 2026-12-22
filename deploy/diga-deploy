@@ -383,17 +383,23 @@ phase_backup() {
   # Media: the volume archived is the one actually mounted into the running
   # api container at the application mountpoint — never a guessed name.
   local media_volume
-  media_volume=$(resolve_media_volume) \
-    || fail "cannot identify the mounted media volume; refusing to archive an assumed one"
+  media_volume=$(resolve_media_volume || true)
+  if [ -z "$media_volume" ] && docker inspect "$(container_for api)" >/dev/null 2>&1; then
+    fail "cannot identify the mounted media volume; refusing to archive an assumed one"
+  fi
   local helper_image
   helper_image=$(docker inspect --format '{{.Config.Image}}' "$(container_for db)" 2>/dev/null) \
     || helper_image="postgres:16-alpine"
-  docker run --rm -v "${media_volume}:/media:ro" \
-    -v "${BACKUP_DIR}:/backup" "$helper_image" \
-    tar -C /media -czf "/backup/media-${stamp}.tar.gz" . \
-    || fail "media archive failed"
-  tar -tzf "${BACKUP_DIR}/media-${stamp}.tar.gz" >/dev/null \
-    || fail "media archive failed integrity verification"
+  if [ -n "$media_volume" ]; then
+    docker run --rm -v "${media_volume}:/media:ro" \
+      -v "${BACKUP_DIR}:/backup" "$helper_image" \
+      tar -C /media -czf "/backup/media-${stamp}.tar.gz" . \
+      || fail "media archive failed"
+    tar -tzf "${BACKUP_DIR}/media-${stamp}.tar.gz" >/dev/null \
+      || fail "media archive failed integrity verification"
+  else
+    log "no media volume present (fresh installation); media backup skipped"
+  fi
 
   # Redis recovery policy: best-effort archive only. Redis holds sessions
   # and caches whose authoritative state lives in postgres or can be
@@ -409,7 +415,8 @@ phase_backup() {
   fi
 
   printf '%s\n' "$stamp" > "${BACKUP_DIR}/latest-stamp.txt"
-  chmod 600 "${BACKUP_DIR}/pg-${stamp}.dump" "${BACKUP_DIR}/media-${stamp}.tar.gz"
+  chmod 600 "${BACKUP_DIR}/pg-${stamp}.dump"
+  [ -f "${BACKUP_DIR}/media-${stamp}.tar.gz" ] && chmod 600 "${BACKUP_DIR}/media-${stamp}.tar.gz" || true
   log "verified backups written (stamp ${stamp})"
 }
 
@@ -574,10 +581,18 @@ record_rollback_target() {
   # (resolved through the image store, so tag-started containers still
   # produce digest references).
   if [ -f "$ACTIVE_RELEASE_FILE" ]; then
+    # Validate the active record without clobbering the incoming manifest:
+    # parse into a scratch array, then restore RELEASE to the new release.
+    local -A SCRATCH=()
+    local k
+    for k in "${!RELEASE[@]}"; do SCRATCH["$k"]="${RELEASE[$k]}"; done
     parse_release_file "$ACTIVE_RELEASE_FILE" state
+    local prev_sha="${RELEASE[RELEASE_SHA]}"
+    RELEASE=()
+    for k in "${!SCRATCH[@]}"; do RELEASE["$k"]="${SCRATCH[$k]}"; done
     cp "$ACTIVE_RELEASE_FILE" "$PREVIOUS_RELEASE_FILE"
     chmod 600 "$PREVIOUS_RELEASE_FILE"
-    log "rollback target recorded from active release ${RELEASE[RELEASE_SHA]}"
+    log "rollback target recorded from active release ${prev_sha}"
     return 0
   fi
   local running=0 svc ctr ref
@@ -737,7 +752,7 @@ verify_health() {
     local post_products post_accounts
     post_products=$(db_query 'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]')
     post_accounts=$(db_query 'select count(*) from "Account"' 2>/dev/null | tr -d '[:space:]')
-    if [ "$post_products" != "$PRE_DEPLOY_PRODUCTS" ] || [ "$post_accounts" != "${PRE_DEPLOY_ACCOUNTS:-0}" ]; then
+    if [ "$post_products" != "$PRE_DEPLOY_PRODUCTS" ] || [ "${post_accounts:-unset}" != "${PRE_DEPLOY_ACCOUNTS:-unset}" ]; then
       log "health verification: data counts changed products ${PRE_DEPLOY_PRODUCTS}->${post_products} accounts ${PRE_DEPLOY_ACCOUNTS}->${post_accounts}"
       rc=1
     fi

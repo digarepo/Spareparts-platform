@@ -322,7 +322,7 @@ under `/opt/marketplace/deploy-state/deploy.log` are retained for audit.
 ## Pre-installation verification already performed
 
 - `bash -n` syntax validation passes; ShellCheck clean at warning level.
-- **34-scenario disposable rehearsal** (`deploy/test/run-rehearsal.sh`)
+- **35-scenario disposable rehearsal** (`deploy/test/run-rehearsal.sh`)
   inside a container with a stubbed docker CLI: successful upgrade, fresh
   install, repeat deployment, successful rollback, plus every failure path
   — missing/symlinked/world-writable/operator-owned configuration, all

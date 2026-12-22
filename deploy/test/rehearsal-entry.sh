@@ -159,6 +159,26 @@ bash "$SCRIPT" --deploy >/tmp/out.log 2>&1
 rc=$?
 if [ "$rc" = "0" ]; then PASS=$((PASS+1)); echo "PASS D29 repeat same release"; else FAILN=$((FAILN+1)); echo "FAIL D29 repeat same release (rc=$rc)"; tail -5 /tmp/out.log | sed 's/^/    /'; fi
 
+# upgrade over an existing active record: the NEW manifest must be what
+# actually deploys (guards the RELEASE-array clobbering regression)
+reset_world
+cat > /opt/marketplace/deploy/release.active.env <<EOF
+API_IMAGE=$OLD_API_REF
+STOREFRONT_IMAGE=$OLD_SF_REF
+MERCHANT_IMAGE=$OLD_MERCH_REF
+ADMIN_IMAGE=$OLD_ADMIN_REF
+RELEASE_SHA=ffffffffffffffffffffffffffffffffffffffff
+EOF
+chmod 600 /opt/marketplace/deploy/release.active.env
+bash "$SCRIPT" --deploy >/tmp/out.log 2>&1
+rc=$?
+deployed=$(cut -d'|' -f1 "$STUB_STATE/containers/deploy-api-1" 2>/dev/null)
+if [ "$rc" = "0" ] && [ "$deployed" = "$API_REF" ]; then
+  PASS=$((PASS+1)); echo "PASS D30 upgrade over active record deploys new refs"
+else
+  FAILN=$((FAILN+1)); echo "FAIL D30 upgrade over active record (rc=$rc deployed=$deployed)"; tail -5 /tmp/out.log | sed 's/^/    /'
+fi
+
 # bad argument surface
 bash "$SCRIPT" --evil >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A01 argument rejection'; } || { FAILN=$((FAILN+1)); echo 'FAIL A01 argument rejection'; }
 bash "$SCRIPT" >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A02 missing argument'; } || { FAILN=$((FAILN+1)); echo 'FAIL A02 missing argument'; }
