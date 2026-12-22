@@ -27,11 +27,15 @@ has_flag() { [ -f "$STATE/fail/$1" ]; }
 answer_query() {
   local q="$1"
   case "$q" in
+    *'select 1 from _prisma_migrations'*)
+      has_flag nofp && exit 1; printf '1\n' ;;
     *media_assets*)    cat "$STATE/db/media_key" 2>/dev/null || true ;;
     *'"Product"'*)     cat "$STATE/db/product_count" ;;
     *'"Account"'*)     cat "$STATE/db/account_count" ;;
-    *_prisma_migrations*migration_name*|*migration_name*_prisma*) cat "$STATE/db/applied_migrations" ;;
+    *_prisma_migrations*migration_name*|*migration_name*_prisma*)
+      has_flag dbfail && exit 1; cat "$STATE/db/applied_migrations" ;;
     *_prisma_migrations*) cat "$STATE/db/migrations_count" ;;
+    *'rolname from pg_roles'*) cat "$STATE/db/roles" 2>/dev/null || printf 'spareparts_app\nspareparts_app_login\napp_supervisory_role\n' ;;
     *pg_roles*|*pg_has_role*) cat "$STATE/db/posture" ;;
     *) printf '0\n' ;;
   esac
@@ -67,8 +71,15 @@ if [ "$1" = "compose" ]; then
             *psql*|*pg_isready*) answer_query "$cmd" ;;
             *) exit 0 ;;
           esac ;;
-        redis) printf 'OK\n' ;;
+        redis)
+          case "$cmd" in
+            *'tar -C'*) tar -czf- --files-from /dev/null 2>/dev/null || printf 'x' ;;
+            *) printf 'OK\n' ;;
+          esac ;;
         api)
+          case "$cmd" in
+            *'tar -C'*) tar -czf- --files-from /dev/null 2>/dev/null || printf 'x'; exit 0 ;;
+          esac
           url=""
           for kv in $envs; do case "$kv" in CHECK_URL=*) url="${kv#CHECK_URL=}" ;; esac; done
           case "$url" in
@@ -79,13 +90,18 @@ if [ "$1" = "compose" ]; then
               echo 200; exit 0 ;;
             *merchant-dashboard*|*platform-admin*) echo 200; exit 0 ;;
             *media-files*)  has_flag media && { echo 404; exit 0; } || { echo 200; exit 0; } ;;
-            *checkout/quote*) has_flag quote && { echo 500; exit 0; } || { echo 400; exit 0; } ;;
+            *checkout/quote*) has_flag quote && { echo 405; exit 0; } || { echo 401; exit 0; } ;;
             *)
               # calls without CHECK_URL: the readiness probe and the
               # storefront asset-resolution check embed context in the code
               case "$cmd" in
                 *health/ready*) has_flag ready && exit 1 || exit 0 ;;
                 *'(?:js|css)'*) has_flag asset && { echo 'bad:404:text/html'; exit 0; } || { echo ok; exit 0; } ;;
+                *'process.env.CHECKOUT_'*)
+                  if has_flag policy; then echo WRONG; exit 0; fi
+                  var=$(printf '%s' "$cmd" | grep -oE 'CHECKOUT_[A-Z_]+' | head -1)
+                  cat "$STATE/db/policy_${var}" 2>/dev/null || true
+                  exit 0 ;;
                 *) exit 0 ;;
               esac ;;
           esac ;;
@@ -117,6 +133,7 @@ if [ "$1" = "compose" ]; then
           printf '%s|running|false|none\n' "$img" > "$STATE/containers/$ctr"
         fi
       done
+      [ "$rc" = "0" ] && has_flag dataloss && printf '16\n' > "$STATE/db/product_count"
       exit "$rc" ;;
     *) exit 0 ;;
   esac
@@ -145,6 +162,16 @@ case "$1" in
     target="${1:-}"
     if [ -f "$STATE/containers/$target" ]; then
       IFS='|' read -r img st re he < "$STATE/containers/$target"
+      if [ "$he" = "starting" ]; then
+        mkdir -p "$STATE/counters"
+        n=$(cat "$STATE/counters/$target" 2>/dev/null || echo 0)
+        if [ "$n" -le 0 ]; then
+          printf '%s|%s|%s|healthy\n' "$img" "$st" "$re" > "$STATE/containers/$target"
+          he=healthy
+        else
+          echo $((n - 1)) > "$STATE/counters/$target"
+        fi
+      fi
       case "$fmt" in
         *'.State.Status'*'.State.Restarting'*) printf '%s %s\n' "$st" "$re" ;;
         *'.State.Health.Status'*) [ "$he" = "none" ] && printf 'none\n' || printf '%s\n' "$he" ;;
@@ -189,13 +216,29 @@ case "$1" in
       *' -c '*)
         cmd="${args##* -c }"
         case "$cmd" in
-          *'migrate status'*) printf 'Following migration(s) have not yet been applied:\n20261222120000_shipment_item_returns\n'; exit 0 ;;
+          *'migrate status'*)
+            has_flag migrate-status && exit 1
+            printf 'Following migration(s) have not yet been applied:\n'
+            cat "$STATE/db/pending" 2>/dev/null || true
+            exit 0 ;;
           *'migrate deploy'*) has_flag migrate && exit 1 || { echo 'migrations applied'; exit 0; } ;;
           *'rls/'*) has_flag rls && exit 1 || { echo 'RLS-OK'; exit 0; } ;;
           *'runtime-login-role'*) exit 0 ;;
           *'ops/reference-data'*) has_flag ops && exit 1 || { echo 'OPS-OK'; exit 0; } ;;
-          *'ls prisma/migrations'*) cat "$STATE/db/applied_migrations"; exit 0 ;;
-          *migration.sql*) has_flag destructive && { printf 'ALTER TABLE x DROP COLUMN y;\n'; exit 0; } || { printf 'CREATE TABLE t(id int);\n'; exit 0; } ;;
+          *'ls prisma/migrations'*)
+            has_flag lsfail && exit 1
+            cat "$STATE/db/image_migrations" 2>/dev/null || cat "$STATE/db/applied_migrations"
+            exit 0 ;;
+          *migration.sql*)
+            has_flag sqlfail && exit 1
+            has_flag sqlempty && exit 0
+            mname=$(printf '%s' "$cmd" | grep -oE '[0-9]{14}_[a-zA-Z0-9_]+' | head -1)
+            if has_flag destructive || { [ -f "$STATE/db/destructive" ] && grep -qx "$mname" "$STATE/db/destructive"; }; then
+              printf 'ALTER TABLE x DROP COLUMN y;\n'
+            else
+              printf 'CREATE TABLE t(id int);\n'
+            fi
+            exit 0 ;;
           *) exit 0 ;;
         esac ;;
       *) exit 0 ;;
@@ -204,7 +247,11 @@ case "$1" in
     case "$*" in
       *pg_isready*) exit 0 ;;
       *pg_restore*) has_flag restore && exit 1 || exit 0 ;;
-      *psql*) answer_query "$*" ;;
+      *psql*)
+        if has_flag restorepartial && printf '%s' "$*" | grep -q 'order_items'; then
+          exit 1
+        fi
+        answer_query "$*" ;;
       *) exit 0 ;;
     esac ;;
   rm|stop|kill) exit 0 ;;
