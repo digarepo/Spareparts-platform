@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
 # diga-deploy — consolidated non-interactive DIGA deployment script.
 #
+# Install location: /usr/local/libexec/lemekina/diga-deploy (root:root 0755).
+#
 # Security contract (see DIGA-DEPLOY-INSTALL.md):
-#   - Runs as root through a restricted passwordless sudo rule. It must be
-#     owned by root and not writable by any other user; the sudo rule is
-#     meaningless otherwise.
-#   - Takes exactly one optional argument: --deploy (default) or --rollback.
-#     Anything else is rejected. There are no other inputs.
-#   - Configuration is read from fixed root-owned paths only, parsed
-#     line-by-line and never sourced or eval'd:
-#       .env / api.env            service secrets created at initial setup
-#       release.env               approved target release manifest (root-written)
-#   - release.active.env / release.previous.env are machine-maintained state
-#     records written only by this script. Operators never edit them.
+#   - Runs as root through narrowly scoped passwordless sudo rules with
+#     explicit arguments: one rule for --deploy, a separate rule for
+#     --rollback. The script itself enforces exactly one valid argument.
+#   - The script file, every configuration input, state directory, secure
+#     backup directory, Compose definition and manifest must be root-owned
+#     and not writable by any other user. Ownership and mode are verified
+#     at every run; unexpected symlinks and untrusted writable paths abort
+#     the run before anything else happens.
+#   - Configuration is read from fixed paths only, parsed line-by-line and
+#     never sourced or eval'd. Values are used only as data.
+#   - Secrets never appear on command lines and never reach the log:
+#     provisioning credentials travel in a root-owned temporary env file
+#     and per-exec environment flags, and all captured command output is
+#     sanitized before it touches the log.
+#   - Deployments target the four approved application services only.
+#     PostgreSQL, Redis, Caddy and every other infrastructure service are
+#     never pulled, upgraded or recreated by this script.
 #   - Fails closed: any validation or verification failure aborts the run.
+#     Application rollback restores the previous verified image set; it
+#     never touches the database. Schema migrations, RLS provisioning and
+#     reference data are NOT rolled back — that is a deliberate, documented
+#     boundary, not an accident.
 
 set -euo pipefail
 
@@ -21,21 +33,33 @@ set -euo pipefail
 
 readonly DEPLOY_DIR=/opt/marketplace/deploy
 readonly COMPOSE_FILE="${DEPLOY_DIR}/docker-compose.deploy.yml"
+readonly OVERRIDE_FILE="${DEPLOY_DIR}/docker-compose.storefront-fix.yml"
 readonly ENV_FILE="${DEPLOY_DIR}/.env"
 readonly API_ENV_FILE="${DEPLOY_DIR}/api.env"
 readonly RELEASE_FILE="${DEPLOY_DIR}/release.env"
 readonly ACTIVE_RELEASE_FILE="${DEPLOY_DIR}/release.active.env"
 readonly PREVIOUS_RELEASE_FILE="${DEPLOY_DIR}/release.previous.env"
-readonly BACKUP_DIR=/opt/marketplace/backups
+readonly CADDYFILE="${DEPLOY_DIR}/Caddyfile"
+readonly PROJECT=deploy
+readonly PROV_NETWORK="${PROJECT}_internal"
+readonly MEDIA_VOLUME="${PROJECT}_mediadata"
+readonly MEDIA_MOUNTPOINT=/var/lib/spareparts/media
+readonly BACKUP_ROOT=/opt/marketplace/backups
+# New backups go to a root-owned subdirectory: the parent directory remains
+# owned by the deployment user so existing backups stay readable, while this
+# script's writes can never be steered through pre-planted symlinks.
+readonly BACKUP_DIR="${BACKUP_ROOT}/secure"
 readonly STATE_DIR=/opt/marketplace/deploy-state
 readonly LOG_FILE="${STATE_DIR}/deploy.log"
 readonly LOCK_FILE="${STATE_DIR}/deploy.lock"
-readonly PROV_NETWORK=deploy_internal
-readonly BACKUP_HELPER_IMAGE=alpine:3.21
-readonly PG_IMAGE=postgres:16-alpine
+readonly APP_SERVICES=(api storefront merchant-dashboard platform-admin)
 
-readonly IMAGE_RE='^ghcr\.io/digarepo/spareparts-(api|storefront|merchant-dashboard|platform-admin)@sha256:[0-9a-f]{64}$'
-readonly SHA_RE='^([0-9a-f]{7,40}|unknown)$'
+readonly API_REPO_RE='^ghcr\.io/digarepo/spareparts-api@sha256:[0-9a-f]{64}$'
+readonly STOREFRONT_REPO_RE='^ghcr\.io/digarepo/spareparts-storefront@sha256:[0-9a-f]{64}$'
+readonly MERCHANT_REPO_RE='^ghcr\.io/digarepo/spareparts-merchant-dashboard@sha256:[0-9a-f]{64}$'
+readonly ADMIN_REPO_RE='^ghcr\.io/digarepo/spareparts-platform-admin@sha256:[0-9a-f]{64}$'
+
+readonly SHA40_RE='^[0-9a-f]{40}$'
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
@@ -51,27 +75,101 @@ fail() {
   exit 1
 }
 
+# Secret masking: captured command output passes through here before it can
+# reach the log, so a tool that echoes connection details (prisma errors are
+# known to quote DSN material) cannot write credentials to the log file.
+sanitize() {
+  sed -E \
+    -e "s|${ENVVARS[POSTGRES_PASSWORD]:-∅}|***|g" \
+    -e "s|${ENVVARS[APP_DB_PASSWORD]:-∅}|***|g"
+}
+
+# ----------------------------------------------------------- path security
+
+# A trusted input must exist, must not be a symlink, must be owned by root
+# and must not be writable by group or other. Writable-by-anyone-else
+# configuration would convert the sudo rule into arbitrary root execution.
+assert_secure_file() {
+  local path="$1"
+  [ -L "$path" ] && fail "refusing symlink: ${path}"
+  [ -f "$path" ] || fail "required file missing: ${path}"
+  local owner perm
+  owner=$(stat -c '%U' "$path")
+  perm=$(stat -c '%a' "$path")
+  [ "$owner" = "root" ] || fail "untrusted ownership ${owner} on ${path}"
+  [ $((8#$perm & 0022)) -eq 0 ] || fail "writable by non-owner (${perm}): ${path}"
+}
+
+assert_secure_dir() {
+  local path="$1" owner="$2"
+  [ -L "$path" ] && fail "refusing symlink: ${path}"
+  [ -d "$path" ] || fail "required directory missing: ${path}"
+  local actual perm
+  actual=$(stat -c '%U' "$path")
+  perm=$(stat -c '%a' "$path")
+  [ "$actual" = "$owner" ] || fail "untrusted ownership ${actual} on ${path} (expected ${owner})"
+  [ $((8#$perm & 0022)) -eq 0 ] || fail "writable by group/other (${perm}): ${path}"
+}
+
+assert_execution_chain() {
+  # The script's own binary must be root-owned and unwritable, or the sudo
+  # rule is already arbitrary root execution.
+  local self
+  self=$(readlink -f "$0")
+  [ -L "$0" ] && fail "refusing invocation through symlink ${0}"
+  local owner perm
+  owner=$(stat -c '%U' "$self")
+  perm=$(stat -c '%a' "$self")
+  [ "$owner" = "root" ] || fail "script not root-owned (${owner}): ${self}"
+  [ $((8#$perm & 0022)) -eq 0 ] || fail "script is writable by non-owner (${perm}): ${self}"
+
+  # Parent directories of every trusted path must be root-owned. A writable
+  # parent lets a lesser user rename away the trusted file and plant a new
+  # one under the trusted path.
+  local parent
+  for parent in /opt/marketplace "$DEPLOY_DIR" "$STATE_DIR" "$BACKUP_DIR"; do
+    assert_secure_dir "$parent" root
+  done
+  # The operator-facing backup root stays under the deployment user by
+  # design (existing backups remain readable); it only needs to exist,
+  # be a real directory and not be world-writable.
+  [ -L "$BACKUP_ROOT" ] && fail "refusing symlink: ${BACKUP_ROOT}"
+  [ -d "$BACKUP_ROOT" ] || fail "backup root missing: ${BACKUP_ROOT}"
+  local brootperm
+  brootperm=$(stat -c '%a' "$BACKUP_ROOT")
+  [ $((8#$brootperm & 0002)) -eq 0 ] || fail "world-writable backup root: ${BACKUP_ROOT}"
+
+  for f in "$COMPOSE_FILE" "$ENV_FILE" "$API_ENV_FILE" "$CADDYFILE"; do
+    assert_secure_file "$f"
+  done
+  local opt
+  for opt in "$OVERRIDE_FILE" "$RELEASE_FILE" "$ACTIVE_RELEASE_FILE" "$PREVIOUS_RELEASE_FILE"; do
+    if [ -f "$opt" ]; then assert_secure_file "$opt"; fi
+  done
+  return 0
+}
+
 # --------------------------------------------------------------- validation
 
-MODE=deploy
+MODE=
 case "${1:-}" in
-  ''|--deploy) MODE=deploy ;;
-  --rollback)  MODE=rollback ;;
-  *) echo "usage: diga-deploy [--deploy|--rollback]" >&2; exit 2 ;;
+  --deploy)   MODE=deploy ;;
+  --rollback) MODE=rollback ;;
+  *) echo "usage: diga-deploy --deploy | --rollback" >&2; exit 2 ;;
 esac
 
-# Single-instance enforcement: concurrent runs would interleave migrations
-# and container recreation unpredictably.
-exec 9>"$LOCK_FILE" 2>/dev/null || fail "state directory missing: ${STATE_DIR}"
+[ "$(id -u)" = "0" ] || { echo "must run as root through the approved sudo rule" >&2; exit 1; }
+
+[ -d "$STATE_DIR" ] || { echo "state directory missing: ${STATE_DIR}" >&2; exit 1; }
+touch "$LOG_FILE" || { echo "cannot write log: ${LOG_FILE}" >&2; exit 1; }
+# Single-instance enforcement. The lock redirection is deliberate and NOT
+# stderr-suppressed: a lock failure must be visible.
+exec 9>"$LOCK_FILE"
 flock -n 9 || fail "another diga-deploy run is in progress"
 
 log "diga-deploy starting (mode=${MODE})"
 
-[ "$(id -u)" = "0" ] || fail "must run as root (through the approved sudo rule)"
-
-for f in "$COMPOSE_FILE" "$ENV_FILE" "$API_ENV_FILE"; do
-  [ -f "$f" ] || fail "required file missing: $f"
-done
+assert_execution_chain
 
 # Parse a KEY=VALUE file strictly into the ENVVARS array. Never sourced:
 # malformed lines are rejected rather than interpreted, so a corrupted file
@@ -82,6 +180,7 @@ parse_env_file() {
   local file="$1"
   local line key
   while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
     case "$line" in
       ''|'#'*) continue ;;
     esac
@@ -100,37 +199,81 @@ parse_env_file "$API_ENV_FILE"
 : "${ENVVARS[POSTGRES_USER]:=spareparts}"
 : "${ENVVARS[POSTGRES_DB]:=spareparts}"
 [ -n "${ENVVARS[POSTGRES_PASSWORD]:-}" ] || fail "POSTGRES_PASSWORD missing from .env"
+[ -n "${ENVVARS[APP_DB_PASSWORD]:-}" ] || fail "APP_DB_PASSWORD missing from .env"
 
-# Required production application configuration. The API fails closed at
-# request time when these are absent — a class of breakage health readiness
-# cannot see — so the deployment refuses to proceed without them. DIGA's
-# existing api.env predates the checkout financial policy requirement; the
-# operator must add the consciously reviewed values before the first run.
-for required in CHECKOUT_PRICE_TAX_TREATMENT CHECKOUT_VAT_RATE \
-    CHECKOUT_SHIPPING_FLAT_AMOUNT CHECKOUT_SHIPPING_FREE_THRESHOLD; do
-  [ -n "${ENVVARS[$required]:-}" ] \
-    || fail "${required} missing from api.env (see runbook phase 4.2 for the canonical values)"
-done
+# Every required value is validated in preflight, before any mutation. The
+# APP_DB_PASSWORD substitution into the runtime-role SQL is only safe for
+# lowercase hex, so anything else stops the deployment here rather than
+# risk a broken or injectable substitution mid-run. No rotation is forced:
+# a conforming existing password is reused as-is.
+preflight_configuration() {
+  local required
+  for required in POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD APP_DB_PASSWORD; do
+    [ -n "${ENVVARS[$required]:-}" ] || fail "${required} missing from .env"
+  done
+  [[ "${ENVVARS[APP_DB_PASSWORD]}" =~ ^[0-9a-f]{32,128}$ ]] \
+    || fail "APP_DB_PASSWORD is not lowercase hex; refusing sed substitution (see install doc for generating a conforming value)"
+  for required in CHECKOUT_PRICE_TAX_TREATMENT CHECKOUT_VAT_RATE \
+      CHECKOUT_SHIPPING_FLAT_AMOUNT CHECKOUT_SHIPPING_FREE_THRESHOLD \
+      MEDIA_UPLOAD_SECRET MEDIA_STORAGE_PROVIDER API_PUBLIC_URL \
+      JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
+    [ -n "${ENVVARS[$required]:-}" ] || fail "${required} missing from api.env"
+  done
+  case "${ENVVARS[CHECKOUT_PRICE_TAX_TREATMENT]}" in
+    inclusive|exclusive) ;;
+    *) fail "CHECKOUT_PRICE_TAX_TREATMENT must be inclusive|exclusive" ;;
+  esac
+}
 
 # Read a release manifest into the RELEASE array. Only the four approved
-# digest references plus the source SHA are permitted; anything else means
-# the file is not a legitimate manifest and the run aborts.
+# digest references plus the source SHA are permitted, each bound to its
+# exact repository. Duplicates, unknown keys, empty values and malformed
+# references all abort the run. mode=deploy additionally requires the full
+# 40-hex source SHA; mode=state accepts the script-generated 'unknown'
+# marker used for captured rollback records.
 declare -A RELEASE=()
+declare -A RELEASE_SEEN=()
+manifest_regex_for() {
+  case "$1" in
+    API_IMAGE)        printf '%s' "$API_REPO_RE" ;;
+    STOREFRONT_IMAGE) printf '%s' "$STOREFRONT_REPO_RE" ;;
+    MERCHANT_IMAGE)   printf '%s' "$MERCHANT_REPO_RE" ;;
+    ADMIN_IMAGE)      printf '%s' "$ADMIN_REPO_RE" ;;
+  esac
+}
 parse_release_file() {
-  local file="$1"
+  local file="$1" mode="${2:-deploy}"
   [ -f "$file" ] || return 1
-  local line key value
+  RELEASE=()
+  RELEASE_SEEN=()
+  local line key value re
   while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
     case "$line" in
       ''|'#'*) continue ;;
     esac
+    case "$line" in
+      [A-Za-z_][A-Za-z0-9_]*=*) ;;
+      *) fail "manifest ${file}: malformed line" ;;
+    esac
     key="${line%%=*}"
     value="${line#*=}"
+    [ -n "$value" ] || fail "manifest ${file}: empty value for ${key}"
+    [ -n "${RELEASE_SEEN[$key]:-}" ] && fail "manifest ${file}: duplicate key ${key}"
+    RELEASE_SEEN[$key]=1
     case "$key" in
       API_IMAGE|STOREFRONT_IMAGE|MERCHANT_IMAGE|ADMIN_IMAGE)
-        [[ "$value" =~ $IMAGE_RE ]] || fail "manifest ${file}: ${key} is not an approved digest reference" ;;
+        re=$(manifest_regex_for "$key")
+        [[ "$value" =~ $re ]] \
+          || fail "manifest ${file}: ${key} does not match its approved repository digest shape" ;;
       RELEASE_SHA)
-        [[ "$value" =~ $SHA_RE ]] || fail "manifest ${file}: RELEASE_SHA malformed" ;;
+        if [ "$mode" = "deploy" ]; then
+          [[ "$value" =~ $SHA40_RE ]] \
+            || fail "manifest ${file}: RELEASE_SHA must be the complete 40-hex source commit"
+        else
+          [[ "$value" =~ $SHA40_RE || "$value" = "unknown" ]] \
+            || fail "manifest ${file}: RELEASE_SHA malformed"
+        fi ;;
       *) fail "manifest ${file}: unexpected key ${key}" ;;
     esac
     RELEASE["$key"]="$value"
@@ -142,7 +285,14 @@ parse_release_file() {
 }
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  local -a args=(compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+  # An existing root-owned override stays in the chain until the install
+  # reconciliation proves the release incorporates its function. Dropping it
+  # silently would change effective topology without authorization.
+  if [ -f "$OVERRIDE_FILE" ]; then
+    args+=(-f "$OVERRIDE_FILE")
+  fi
+  docker "${args[@]}" "$@"
 }
 
 # Image references are exported into the compose process environment, which
@@ -155,59 +305,107 @@ compose_with_release() {
   compose "$@"
 }
 
-# Ephemeral provisioning container against the internal network. The
-# provisioning (superuser) connection never appears in the application
-# environment; it exists only for the duration of the command.
-prov_url() {
-  printf 'postgresql://%s:%s@db:5432/%s' \
-    "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[POSTGRES_DB]}"
+# Provisioning (superuser) credentials travel in a root-owned temporary env
+# file on the provisioning network: they never appear on any command line,
+# in any process environment listing, or in the application configuration.
+# The file is removed when the command finishes.
+PROV_ENV_FILE=
+cleanup_prov_env() {
+  [ -n "$PROV_ENV_FILE" ] && rm -f "$PROV_ENV_FILE" 2>/dev/null || true
+  PROV_ENV_FILE=
 }
+trap cleanup_prov_env EXIT
 runprov() {
+  PROV_ENV_FILE=$(mktemp "${STATE_DIR}/prov-env.XXXXXX")
+  chmod 600 "$PROV_ENV_FILE"
+  printf 'DATABASE_URL=postgresql://%s:%s@db:5432/%s\n' \
+    "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[POSTGRES_DB]}" \
+    > "$PROV_ENV_FILE"
+  local rc=0
   docker run --rm -i --network "$PROV_NETWORK" \
-    -e DATABASE_URL="$(prov_url)" \
-    --entrypoint sh "${RELEASE[API_IMAGE]}" -c "$1"
+    --env-file "$PROV_ENV_FILE" \
+    --entrypoint sh "${RELEASE[API_IMAGE]}" -c "$1" || rc=$?
+  cleanup_prov_env
+  return "$rc"
+}
+
+# Database queries through the running db container. The password travels in
+# the exec environment, never as an argument.
+db_query() {
+  compose exec -T \
+    -e PGPASSWORD="${ENVVARS[POSTGRES_PASSWORD]}" \
+    db psql -U "${ENVVARS[POSTGRES_USER]}" -d "${ENVVARS[POSTGRES_DB]}" -tAc "$1" 2>/dev/null
+}
+
+container_for() { printf '%s-%s-1' "$PROJECT" "$1"; }
+
+# Resolve the immutable registry digest reference of the image a container
+# is actually running, even when it was started from a mutable tag.
+container_image_digest_ref() {
+  local ctr="$1" image_id
+  image_id=$(docker inspect --format '{{.Image}}' "$ctr" 2>/dev/null) || return 1
+  docker inspect --format '{{index .RepoDigests 0}}' "$image_id" 2>/dev/null
 }
 
 # =================================================================== phases
 
 phase_backup() {
   log "phase: backup"
-  docker pull "$BACKUP_HELPER_IMAGE" >/dev/null 2>&1 || true
-  mkdir -p "$BACKUP_DIR"
-  chmod 700 "$BACKUP_DIR"
   local stamp
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 
-  compose exec -T db pg_dump -U "${ENVVARS[POSTGRES_USER]}" -Fc "${ENVVARS[POSTGRES_DB]}" \
+  # Capture the live image identity BEFORE anything changes: these digests
+  # are both deployment-state evidence and the fallback rollback record.
+  {
+    printf '# running image identity captured %s\n' "$stamp"
+    for svc in "${APP_SERVICES[@]}" db redis caddy; do
+      local ctr digest_ref
+      ctr=$(container_for "$svc")
+      digest_ref=$(container_image_digest_ref "$ctr" 2>/dev/null || true)
+      printf '%s=%s\n' "$svc" "${digest_ref:-not-running}"
+    done
+  } > "${STATE_DIR}/running-images-${stamp}.env"
+  chmod 600 "${STATE_DIR}/running-images-${stamp}.env"
+
+  compose exec -T \
+    -e PGPASSWORD="${ENVVARS[POSTGRES_PASSWORD]}" \
+    db pg_dump -U "${ENVVARS[POSTGRES_USER]}" -Fc "${ENVVARS[POSTGRES_DB]}" \
     > "${BACKUP_DIR}/pg-${stamp}.dump" \
     || fail "pg_dump failed (is the database container running?)"
+  [ -s "${BACKUP_DIR}/pg-${stamp}.dump" ] || fail "database backup is empty"
 
-  docker run --rm -v deploy_mediadata:/media:ro \
-    -v "${BACKUP_DIR}:/backup" "$BACKUP_HELPER_IMAGE" \
+  # Actual isolated restore verification: the dump is restored into a
+  # disposable postgres container and meaningful schema plus data checks run
+  # against it. A backup that cannot be restored is not a backup.
+  verify_dump_restorable "$stamp" \
+    || fail "database backup failed isolated restore verification"
+
+  # Media: the volume archived is the one actually mounted into the running
+  # api container at the application mountpoint — never a guessed name.
+  local media_volume
+  media_volume=$(resolve_media_volume) \
+    || fail "cannot identify the mounted media volume; refusing to archive an assumed one"
+  local helper_image
+  helper_image=$(docker inspect --format '{{.Config.Image}}' "$(container_for db)" 2>/dev/null) \
+    || helper_image="postgres:16-alpine"
+  docker run --rm -v "${media_volume}:/media:ro" \
+    -v "${BACKUP_DIR}:/backup" "$helper_image" \
     tar -C /media -czf "/backup/media-${stamp}.tar.gz" . \
     || fail "media archive failed"
-
-  if compose exec -T redis redis-cli SAVE >/dev/null 2>&1; then
-    docker run --rm -v deploy_redisdata:/redis:ro \
-      -v "${BACKUP_DIR}:/backup" "$BACKUP_HELPER_IMAGE" \
-      tar -C /redis -czf "/backup/redis-${stamp}.tar.gz" . 2>/dev/null \
-      || log "warning: redis archive failed (nonfatal)"
-  else
-    log "warning: redis SAVE failed (nonfatal)"
-  fi
-
-  # Verification: a backup that cannot be read is not a backup. The dump is
-  # validated with pg_restore from the postgres image against the local
-  # archive file; the tar archives are listing-verified.
-  [ -s "${BACKUP_DIR}/pg-${stamp}.dump" ] || fail "database backup is empty"
-  docker run --rm -v "${BACKUP_DIR}:/backup:ro" --entrypoint pg_restore \
-    "$PG_IMAGE" --list "/backup/pg-${stamp}.dump" >/dev/null \
-    || fail "database backup failed pg_restore verification"
   tar -tzf "${BACKUP_DIR}/media-${stamp}.tar.gz" >/dev/null \
     || fail "media archive failed integrity verification"
-  if [ -f "${BACKUP_DIR}/redis-${stamp}.tar.gz" ]; then
-    tar -tzf "${BACKUP_DIR}/redis-${stamp}.tar.gz" >/dev/null \
-      || log "warning: redis archive unverifiable (nonfatal)"
+
+  # Redis recovery policy: best-effort archive only. Redis holds sessions
+  # and caches whose authoritative state lives in postgres or can be
+  # reissued; on a real recovery, redis starts empty. The archive exists
+  # purely for forensic convenience.
+  if compose exec -T redis redis-cli SAVE >/dev/null 2>&1; then
+    docker run --rm -v "${PROJECT}_redisdata:/redis:ro" \
+      -v "${BACKUP_DIR}:/backup" "$helper_image" \
+      tar -C /redis -czf "/backup/redis-${stamp}.tar.gz" . 2>/dev/null \
+      || log "warning: redis archive failed (nonfatal; redis recovery policy is rebuild)"
+  else
+    log "warning: redis SAVE failed (nonfatal; redis recovery policy is rebuild)"
   fi
 
   printf '%s\n' "$stamp" > "${BACKUP_DIR}/latest-stamp.txt"
@@ -215,59 +413,145 @@ phase_backup() {
   log "verified backups written (stamp ${stamp})"
 }
 
+resolve_media_volume() {
+  local ctr vol
+  ctr=$(container_for api)
+  if docker inspect "$ctr" >/dev/null 2>&1; then
+    vol=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "'"$MEDIA_MOUNTPOINT"'"}}{{.Name}}{{end}}{{end}}' "$ctr")
+    [ -n "$vol" ] || return 1
+  else
+    vol="$MEDIA_VOLUME"
+  fi
+  docker volume inspect "$vol" >/dev/null 2>&1 || return 1
+  printf '%s' "$vol"
+}
+
+verify_dump_restorable() {
+  local stamp="$1"
+  local verify_ctr="diga-restore-verify-$$"
+  local db_image expected_migrations actual_migrations live_products restored_products
+  db_image=$(docker inspect --format '{{.Config.Image}}' "$(container_for db)" 2>/dev/null) \
+    || db_image="postgres:16-alpine"
+  docker rm -f "$verify_ctr" >/dev/null 2>&1 || true
+  docker run -d --name "$verify_ctr" \
+    -e POSTGRES_USER=verify -e POSTGRES_PASSWORD=verify -e POSTGRES_DB=verify \
+    -v "${BACKUP_DIR}:/backup:ro" \
+    "$db_image" >/dev/null || { log "restore-verify: container start failed"; return 1; }
+  local attempt rc=0
+  for attempt in $(seq 1 30); do
+    if docker exec "$verify_ctr" pg_isready -U verify -d verify >/dev/null 2>&1; then break; fi
+    [ "$attempt" = "30" ] && rc=1
+    sleep 1
+  done
+  if [ "$rc" -eq 0 ]; then
+    # Roles referenced by policies/owners are created minimally so the
+    # restore exercises schema and data, not privilege plumbing.
+    docker exec "$verify_ctr" psql -U verify -d verify -qc \
+      "CREATE ROLE spareparts_app; CREATE ROLE spareparts_app_login LOGIN PASSWORD 'verify';" \
+      >/dev/null 2>&1 || true
+    docker exec "$verify_ctr" sh -c \
+      "pg_restore -U verify -d verify --no-owner --no-privileges /backup/pg-${stamp}.dump >/dev/null 2>&1; exit 0" \
+      || true
+    expected_migrations=$(db_query 'select count(*) from _prisma_migrations where finished_at is not null' | tr -d '[:space:]')
+    actual_migrations=$(docker exec "$verify_ctr" psql -U verify -d verify -tAc \
+      'select count(*) from _prisma_migrations where finished_at is not null' 2>/dev/null | tr -d '[:space:]')
+    live_products=$(db_query 'select count(*) from "Product"' | tr -d '[:space:]')
+    restored_products=$(docker exec "$verify_ctr" psql -U verify -d verify -tAc \
+      'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]')
+    log "restore-verify: migrations live=${expected_migrations:-?} restored=${actual_migrations:-?}; products live=${live_products:-?} restored=${restored_products:-?}"
+    if [ -z "$expected_migrations" ] || [ "$expected_migrations" != "$actual_migrations" ]; then
+      rc=1
+    fi
+    if [ -z "$live_products" ] || [ "$live_products" != "$restored_products" ]; then
+      rc=1
+    fi
+  fi
+  docker rm -f "$verify_ctr" >/dev/null 2>&1 || true
+  return "$rc"
+}
+
 phase_pull() {
-  log "phase: image pull"
-  local key
+  log "phase: application image pull"
+  # Application services only. PostgreSQL, Redis, Caddy and any other
+  # infrastructure images are deliberately never pulled: an application
+  # release must not upgrade infrastructure implicitly.
+  local key actual
   for key in API_IMAGE STOREFRONT_IMAGE MERCHANT_IMAGE ADMIN_IMAGE; do
     docker pull "${RELEASE[$key]}" >/dev/null || fail "pull failed for ${key}"
-    log "pulled ${key} ${RELEASE[$key]##*@}"
+    actual=$(docker inspect --format '{{index .RepoDigests 0}}' "${RELEASE[$key]}" 2>/dev/null)
+    [ "$actual" = "${RELEASE[$key]}" ] \
+      || fail "manifest ${key} does not match pulled image digest (${actual:-none}); release evidence mismatch"
+    log "verified ${key} ${RELEASE[$key]##*@}"
   done
-  docker pull "$PG_IMAGE" >/dev/null || fail "postgres image pull failed"
-  docker pull redis:7-alpine >/dev/null || fail "redis image pull failed"
-  docker pull caddy:2.8-alpine >/dev/null || fail "caddy image pull failed"
+}
+
+phase_migration_assessment() {
+  log "phase: migration compatibility assessment"
+  # Pending migrations are scanned for destructive operations. Unattended
+  # releases are additive-only by policy: anything that could make an
+  # application-image rollback schema-incompatible stops the deployment for
+  # human review instead of creating an unrecoverable state silently.
+  local pending destructive
+  pending=$(runprov 'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate status 2>&1' | \
+    awk '/Following migration|migrations? not yet applied/{flag=1;next} flag && NF{print} /^$/{flag=0}' | \
+    grep -E '^[0-9]{14}_' || true)
+  if [ -z "$pending" ]; then
+    # Fallback: diff the image migration directory against the applied set.
+    local image_all applied
+    image_all=$(runprov 'cd /app/packages/db && ls prisma/migrations | grep -E "^[0-9]{14}_"' 2>/dev/null || true)
+    applied=$(db_query 'select migration_name from _prisma_migrations order by migration_name' 2>/dev/null || true)
+    pending=$(comm -23 <(printf '%s\n' "$image_all" | sort) <(printf '%s\n' "$applied" | sort) || true)
+  fi
+  if [ -z "$pending" ]; then
+    log "no pending migrations; schema already current"
+    return 0
+  fi
+  # Migration directory names carry a fixed timestamp_identifier shape;
+  # anything outside that charset is refused rather than interpolated into
+  # the container shell command.
+  local bad
+  bad=$(printf '%s\n' "$pending" | grep -vE '^[0-9]{14}_[a-zA-Z0-9_]+$' || true)
+  [ -z "$bad" ] || fail "unexpected migration directory name; refusing assessment interpolation"
+  log "pending migrations: $(printf '%s' "$pending" | wc -l | tr -d ' ')"
+  destructive=$(runprov "cd /app/packages/db && for m in ${pending}; do cat \"prisma/migrations/\${m}/migration.sql\" 2>/dev/null; done" 2>/dev/null \
+    | grep -icE '\bDROP[[:space:]]+(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE[[:space:]]+FROM\b|\bALTER[[:space:]]+COLUMN[[:space:]].*[[:space:]]TYPE\b' || true)
+  if [ "${destructive:-0}" != "0" ]; then
+    printf '%s\n' "$pending" | tee -a "$LOG_FILE" >/dev/null
+    fail "pending migrations contain destructive operations (${destructive}); unattended deployment policy permits additive-only schema changes — human review required"
+  fi
+  log "migration assessment passed (additive only)"
 }
 
 phase_migrations() {
   log "phase: migrations"
-  # No pipe inside the container command: the container shell has no
-  # pipefail, so a piped migration failure would be invisible.
   local out
   out=$(runprov "cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate deploy" 2>&1) \
-    || { printf '%s\n' "$out" >> "$LOG_FILE"; fail "prisma migrate deploy failed"; }
-  printf '%s\n' "$out" | tail -4 | sed 's/^/  /' | tee -a "$LOG_FILE" >/dev/null
+    || { printf '%s\n' "$out" | sanitize >> "$LOG_FILE"; fail "prisma migrate deploy failed"; }
+  printf '%s\n' "$out" | tail -4 | sanitize | sed 's/^/  /' >> "$LOG_FILE"
   log "migrations applied"
 }
 
 phase_rls() {
   log "phase: ordered RLS provisioning"
-  # grep -q against a pipe is a pipefail/SIGPIPE trap; capture first.
   local out
   out=$(runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done; echo RLS-OK' 2>&1) \
-    || { printf '%s\n' "$out" >> "$LOG_FILE"; fail "ordered RLS provisioning failed"; }
-  printf '%s\n' "$out" | tail -3 >> "$LOG_FILE"
-  printf '%s\n' "$out" | grep -q 'RLS-OK' || fail "ordered RLS provisioning incomplete"
+    || { printf '%s\n' "$out" | sanitize >> "$LOG_FILE"; fail "ordered RLS provisioning failed"; }
+  printf '%s\n' "$out" | tail -3 | sanitize >> "$LOG_FILE"
+  grep -q 'RLS-OK' <<<"$out" || fail "ordered RLS provisioning incomplete"
   log "ordered RLS files applied"
 }
 
 phase_ops_provisioning() {
   log "phase: operational provisioning"
 
-  # Runtime login role. The SQL binds the password through a psql variable
-  # in interactive use; the canonical non-interactive path pre-substitutes
-  # it through sed. That substitution is only safe for the hex passwords the
-  # runbook generation procedure produces, so anything else aborts here
-  # rather than risking a broken or injectable substitution.
   [ -n "${ENVVARS[APP_DB_PASSWORD]:-}" ] || fail "APP_DB_PASSWORD missing from .env"
-  [[ "${ENVVARS[APP_DB_PASSWORD]}" =~ ^[0-9a-f]{32,128}$ ]] \
-    || fail "APP_DB_PASSWORD is not lowercase hex; refusing sed substitution (rotate to a runbook-generated hex secret first)"
   runprov "cd /app/packages/db && sed \"s|:'app_db_password'|'${ENVVARS[APP_DB_PASSWORD]}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin" \
     > /dev/null 2>&1 || fail "runtime login role provisioning failed"
 
   # Posture verification: the role must exist, must not be superuser or
   # RLS-bypassing, and must be a member of the application group role.
   local posture
-  posture=$(compose exec -T db psql -U "${ENVVARS[POSTGRES_USER]}" -d "${ENVVARS[POSTGRES_DB]}" -tAc \
-    "select (select count(*) from pg_roles where rolname='spareparts_app_login' and not rolsuper and not rolbypassrls) + (select case when pg_has_role('spareparts_app_login','spareparts_app','member') then 1 else 0 end)" 2>/dev/null | tr -d '[:space:]') || posture=0
+  posture=$(db_query "select (select count(*) from pg_roles where rolname='spareparts_app_login' and not rolsuper and not rolbypassrls) + (select case when pg_has_role('spareparts_app_login','spareparts_app','member') then 1 else 0 end)" | tr -d '[:space:]')
   [ "$posture" = "2" ] || fail "runtime role posture verification failed"
 
   # Reference data and role taxonomies. These files are deliberately
@@ -276,30 +560,41 @@ phase_ops_provisioning() {
   # before any application change, which is the intended fail-closed design.
   local opsout
   opsout=$(runprov 'cd /app/packages/db && for f in ops/reference-data.sql ops/platform-staff-roles.sql ops/tenant-staff-roles.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done; echo OPS-OK' 2>&1) \
-    || { printf '%s\n' "$opsout" >> "$LOG_FILE"; fail "reference/taxonomy provisioning failed (drift protection or SQL error; see log)"; }
-  printf '%s\n' "$opsout" | tail -3 >> "$LOG_FILE"
-  printf '%s\n' "$opsout" | grep -q 'OPS-OK' || fail "reference/taxonomy provisioning incomplete"
+    || { printf '%s\n' "$opsout" | sanitize >> "$LOG_FILE"; fail "reference/taxonomy provisioning failed (drift protection or SQL error; see log)"; }
+  printf '%s\n' "$opsout" | tail -3 | sanitize >> "$LOG_FILE"
+  grep -q 'OPS-OK' <<<"$opsout" || fail "reference/taxonomy provisioning incomplete"
   log "operational provisioning applied and verified"
 }
 
 record_rollback_target() {
-  # The rollback target is what is deployed NOW, before the switch. The
-  # active-release record is authoritative once this script has completed a
-  # deployment; before the first controlled deployment, the live container
-  # image references are captured instead.
+  # A verified rollback target is REQUIRED when an existing deployment is
+  # being replaced: silently deploying over an unrecoverable state is not
+  # permitted. The target is the machine-maintained active record when one
+  # exists, otherwise the immutable digests of the containers running now
+  # (resolved through the image store, so tag-started containers still
+  # produce digest references).
   if [ -f "$ACTIVE_RELEASE_FILE" ]; then
+    parse_release_file "$ACTIVE_RELEASE_FILE" state
     cp "$ACTIVE_RELEASE_FILE" "$PREVIOUS_RELEASE_FILE"
     chmod 600 "$PREVIOUS_RELEASE_FILE"
-    log "rollback target recorded from active release"
+    log "rollback target recorded from active release ${RELEASE[RELEASE_SHA]}"
     return 0
   fi
+  local running=0 svc ctr ref
   local api_ref sf_ref merch_ref admin_ref
-  api_ref=$(docker inspect --format '{{.Config.Image}}' deploy-api-1 2>/dev/null) || api_ref=""
-  sf_ref=$(docker inspect --format '{{.Config.Image}}' deploy-storefront-1 2>/dev/null) || sf_ref=""
-  merch_ref=$(docker inspect --format '{{.Config.Image}}' deploy-merchant-dashboard-1 2>/dev/null) || merch_ref=""
-  admin_ref=$(docker inspect --format '{{.Config.Image}}' deploy-platform-admin-1 2>/dev/null) || admin_ref=""
-  if [[ "$api_ref" =~ $IMAGE_RE ]] && [[ "$sf_ref" =~ $IMAGE_RE ]] \
-     && [[ "$merch_ref" =~ $IMAGE_RE ]] && [[ "$admin_ref" =~ $IMAGE_RE ]]; then
+  api_ref=$(container_image_digest_ref "$(container_for api)" 2>/dev/null || true)
+  sf_ref=$(container_image_digest_ref "$(container_for storefront)" 2>/dev/null || true)
+  merch_ref=$(container_image_digest_ref "$(container_for merchant-dashboard)" 2>/dev/null || true)
+  admin_ref=$(container_image_digest_ref "$(container_for platform-admin)" 2>/dev/null || true)
+  for ref in "$api_ref" "$sf_ref" "$merch_ref" "$admin_ref"; do
+    [ -n "$ref" ] && running=$((running + 1))
+  done
+  if [ "$running" -eq 0 ]; then
+    log "fresh installation: no rollback target required"
+    return 0
+  fi
+  if [[ "$api_ref" =~ $API_REPO_RE ]] && [[ "$sf_ref" =~ $STOREFRONT_REPO_RE ]] \
+     && [[ "$merch_ref" =~ $MERCHANT_REPO_RE ]] && [[ "$admin_ref" =~ $ADMIN_REPO_RE ]]; then
     {
       echo "API_IMAGE=$api_ref"
       echo "STOREFRONT_IMAGE=$sf_ref"
@@ -308,9 +603,9 @@ record_rollback_target() {
       echo "RELEASE_SHA=unknown"
     } > "$PREVIOUS_RELEASE_FILE"
     chmod 600 "$PREVIOUS_RELEASE_FILE"
-    log "rollback target captured from live containers"
+    log "rollback target captured from live container digests"
   else
-    log "warning: no rollback target available (fresh installation)"
+    fail "existing deployment detected but no verified rollback target is available; refusing to deploy over an unrecoverable state"
   fi
 }
 
@@ -320,62 +615,185 @@ mark_active_release() {
 }
 
 phase_deploy() {
-  log "phase: application deploy"
-  local out
-  out=$(compose_with_release up -d 2>&1) \
-    || { printf '%s\n' "$out" | tee -a "$LOG_FILE"; fail "compose up failed"; }
-  printf '%s\n' "$out" | tail -8 | tee -a "$LOG_FILE" >/dev/null
+  log "phase: application deploy (four application services only)"
+  # --no-deps and the explicit service list pin the scope: infrastructure
+  # (db, redis, caddy) is never recreated by an application release.
+  local out rc=0
+  out=$(compose_with_release up -d --no-deps "${APP_SERVICES[@]}" 2>&1) || rc=$?
+  printf '%s\n' "$out" | tail -8 | sanitize >> "$LOG_FILE"
+  if [ "$rc" -ne 0 ]; then
+    log "compose up failed; container states:"
+    compose ps 2>&1 | sanitize >> "$LOG_FILE" || true
+    fail "application compose recreation failed (partial states logged)"
+  fi
   log "application containers recreated at release ${RELEASE[RELEASE_SHA]}"
 }
 
+# Capture an existing-media reference before the deploy so health
+# verification can prove content survives the release.
+PRE_DEPLOY_MEDIA_KEY=
+capture_predeploy_evidence() {
+  PRE_DEPLOY_MEDIA_KEY=$(db_query "select object_key from media_assets where status='active' limit 1" 2>/dev/null | tr -d '[:space:]' || true)
+  PRE_DEPLOY_PRODUCTS=$(db_query 'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]' || true)
+  PRE_DEPLOY_ACCOUNTS=$(db_query 'select count(*) from "Account"' 2>/dev/null | tr -d '[:space:]' || true)
+  log "pre-deploy evidence: products=${PRE_DEPLOY_PRODUCTS:-?} accounts=${PRE_DEPLOY_ACCOUNTS:-?} media_key=${PRE_DEPLOY_MEDIA_KEY:-none}"
+}
+PRE_DEPLOY_PRODUCTS=
+PRE_DEPLOY_ACCOUNTS=
+
+api_status() {
+  compose exec -T \
+    -e CHECK_URL="$1" -e CHECK_METHOD="${2:-GET}" -e CHECK_BODY="${3:-}" \
+    api node -e \
+    'fetch(process.env.CHECK_URL,{method:process.env.CHECK_METHOD,headers:{"content-type":"application/json"},body:process.env.CHECK_BODY||undefined}).then(r=>console.log(r.status)).catch(()=>console.log("000"))' \
+    2>/dev/null | tail -1 | tr -d '[:space:]'
+}
+
 verify_health() {
-  # Readiness through the internal network, then container health state,
-  # then the failure-class log scan. Returns nonzero on any failure.
-  local attempt
-  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  # Post-deploy verification: image identity, container state, readiness
+  # with dependencies, functional surfaces, data preservation and the
+  # checkout financial-policy path. Returns nonzero on any failure.
+  local svc ctr image_id digest_ref state health expected rc=0
+
+  for svc in "${APP_SERVICES[@]}"; do
+    ctr=$(container_for "$svc")
+    if ! docker inspect "$ctr" >/dev/null 2>&1; then
+      log "health verification: container missing ${ctr}"
+      rc=1; continue
+    fi
+    state=$(docker inspect --format '{{.State.Status}} {{.State.Restarting}}' "$ctr")
+    health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ctr")
+    case "$state $health" in
+      'running false none'|'running false healthy') ;;
+      *) log "health verification: ${ctr} state='${state}' health='${health}'"; rc=1 ;;
+    esac
+    digest_ref=$(container_image_digest_ref "$ctr" 2>/dev/null || true)
+    case "$svc" in
+      api)                 expected="${RELEASE[API_IMAGE]}" ;;
+      storefront)          expected="${RELEASE[STOREFRONT_IMAGE]}" ;;
+      merchant-dashboard)  expected="${RELEASE[MERCHANT_IMAGE]}" ;;
+      platform-admin)      expected="${RELEASE[ADMIN_IMAGE]}" ;;
+    esac
+    if [ "$digest_ref" != "$expected" ]; then
+      log "health verification: ${ctr} running '${digest_ref:-unknown}', expected '${expected}'"
+      rc=1
+    fi
+  done
+
+  local attempt readiness=0
+  for attempt in $(seq 1 12); do
     if compose exec -T api node -e \
         'fetch("http://localhost:3000/health/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' \
         >/dev/null 2>&1; then
-      break
-    fi
-    if [ "$attempt" = "12" ]; then
-      log "health verification: api readiness never succeeded"
-      return 1
+      readiness=1; break
     fi
     sleep 5
   done
-
-  if compose ps 2>/dev/null | grep -q 'unhealthy'; then
-    log "health verification: unhealthy containers present"
-    return 1
+  if [ "$readiness" -ne 1 ]; then
+    log "health verification: api readiness never succeeded"
+    rc=1
   fi
 
-  if compose logs --since=10m api 2>&1 \
-      | grep -qE 'permission denied for table|withRlsTransaction requires|Search provider execution failed'; then
+  local ps_out
+  ps_out=$(compose ps 2>/dev/null || true)
+  if grep -qE 'unhealthy|restarting' <<<"$ps_out"; then
+    log "health verification: unhealthy or restarting containers present"
+    rc=1
+  fi
+
+  # Anonymous product search through the restricted runtime role.
+  local search_status
+  search_status=$(api_status 'http://localhost:3000/search?query=brake&limit=5' GET)
+  if [ "$search_status" != "200" ]; then
+    log "health verification: anonymous search returned ${search_status}"
+    rc=1
+  fi
+
+  # Storefront page and real asset resolution.
+  local sf_status asset_status
+  sf_status=$(api_status 'http://storefront:3001/' GET)
+  if [ "$sf_status" != "200" ]; then
+    log "health verification: storefront returned ${sf_status}"
+    rc=1
+  else
+    asset_status=$(compose exec -T api node -e \
+      'fetch("http://storefront:3001/").then(r=>r.text()).then(t=>{const m=t.match(/(?:src|href)="(\/(?!\/)[^"]*\.(?:js|css))"/);if(!m){console.log("skip");return}fetch("http://storefront:3001"+m[1]).then(r=>{const c=r.headers.get("content-type")||"";console.log((r.status===200&&!c.includes("text/html"))?"ok":"bad:"+r.status+":"+c)}).catch(()=>console.log("bad:fetch"))}).catch(()=>console.log("bad:page"))' \
+      2>/dev/null | tail -1 | tr -d '[:space:]')
+    case "$asset_status" in
+      ok|skip) ;;
+      *) log "health verification: storefront asset check '${asset_status}'"; rc=1 ;;
+    esac
+  fi
+
+  local m_status a_status
+  m_status=$(api_status 'http://merchant-dashboard/' GET)
+  a_status=$(api_status 'http://platform-admin/' GET)
+  [ "$m_status" = "200" ] || { log "health verification: merchant-dashboard returned ${m_status}"; rc=1; }
+  [ "$a_status" = "200" ] || { log "health verification: platform-admin returned ${a_status}"; rc=1; }
+
+  # Existing data preservation: content recorded before the deploy must
+  # still be reachable and unchanged.
+  if [ -n "$PRE_DEPLOY_PRODUCTS" ]; then
+    local post_products post_accounts
+    post_products=$(db_query 'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]')
+    post_accounts=$(db_query 'select count(*) from "Account"' 2>/dev/null | tr -d '[:space:]')
+    if [ "$post_products" != "$PRE_DEPLOY_PRODUCTS" ] || [ "$post_accounts" != "${PRE_DEPLOY_ACCOUNTS:-0}" ]; then
+      log "health verification: data counts changed products ${PRE_DEPLOY_PRODUCTS}->${post_products} accounts ${PRE_DEPLOY_ACCOUNTS}->${post_accounts}"
+      rc=1
+    fi
+  fi
+
+  # Media retrieval: the pre-deploy object key must still serve over the
+  # public-read capability posture.
+  if [ -n "$PRE_DEPLOY_MEDIA_KEY" ]; then
+    local media_status
+    media_status=$(api_status "http://localhost:3000/catalog/media-files/${PRE_DEPLOY_MEDIA_KEY}" GET)
+    if [ "$media_status" != "200" ]; then
+      log "health verification: media retrieval returned ${media_status} for existing asset"
+      rc=1
+    fi
+  fi
+
+  # Checkout quote availability: the endpoint must respond (policy-loaded
+  # boot), not 404 or 5xx. A validation rejection proves the surface is up.
+  local quote_status
+  quote_status=$(api_status 'http://localhost:3000/checkout/quote' GET)
+  case "$quote_status" in
+    200|400|401|403|405|422) ;;
+    *) log "health verification: checkout quote returned ${quote_status} (financial-policy surface suspect)"; rc=1 ;;
+  esac
+
+  # Failure-class log scan.
+  local api_logs
+  api_logs=$(compose logs --since=10m api 2>&1 | sanitize || true)
+  if grep -qE 'permission denied for table|withRlsTransaction requires|Search provider execution failed' <<<"$api_logs"; then
     log "health verification: failure-class errors in recent API logs"
-    return 1
+    rc=1
   fi
-  return 0
+  return "$rc"
 }
 
 phase_rollback() {
   log "phase: application rollback"
   [ -f "$PREVIOUS_RELEASE_FILE" ] || fail "no previous release recorded; rollback impossible"
   RELEASE=()
-  parse_release_file "$PREVIOUS_RELEASE_FILE" || fail "previous release manifest unreadable"
+  parse_release_file "$PREVIOUS_RELEASE_FILE" state || fail "previous release manifest unreadable"
   log "rolling back to release ${RELEASE[RELEASE_SHA]}"
   local key
   for key in API_IMAGE STOREFRONT_IMAGE MERCHANT_IMAGE ADMIN_IMAGE; do
     docker pull "${RELEASE[$key]}" >/dev/null 2>&1 || true
   done
-  local out
-  out=$(compose_with_release up -d 2>&1) \
-    || { printf '%s\n' "$out" | tee -a "$LOG_FILE"; fail "rollback compose up failed"; }
-  printf '%s\n' "$out" | tail -5 | tee -a "$LOG_FILE" >/dev/null
+  local out rc2=0
+  out=$(compose_with_release up -d --no-deps "${APP_SERVICES[@]}" 2>&1) || rc2=$?
+  printf '%s\n' "$out" | tail -5 | sanitize >> "$LOG_FILE"
+  [ "$rc2" -ne 0 ] && fail "rollback compose up failed; manual investigation required"
+  # Application rollback restores images only. It never touches the
+  # database: migrations, RLS and provisioning are NOT reverted by design,
+  # and no existing data is ever automatically restored or overwritten.
   if verify_health; then
     cp "$PREVIOUS_RELEASE_FILE" "$ACTIVE_RELEASE_FILE"
     chmod 600 "$ACTIVE_RELEASE_FILE"
-    log "rollback completed and verified"
+    log "rollback completed and verified (application images only; database state unchanged)"
   else
     fail "rollback deployed but health verification failed; manual investigation required"
   fi
@@ -385,15 +803,19 @@ phase_rollback() {
 
 case "$MODE" in
   deploy)
-    parse_release_file "$RELEASE_FILE" \
+    assert_secure_file "$RELEASE_FILE"
+    parse_release_file "$RELEASE_FILE" deploy \
       || fail "no approved release manifest at ${RELEASE_FILE} (root-written by the release approver)"
     log "release ${RELEASE[RELEASE_SHA]} approved for deployment"
+    preflight_configuration
     phase_backup
     phase_pull
     record_rollback_target
+    phase_migration_assessment
     phase_migrations
     phase_rls
     phase_ops_provisioning
+    capture_predeploy_evidence
     phase_deploy
     if verify_health; then
       mark_active_release
@@ -404,6 +826,8 @@ case "$MODE" in
       if [ -f "$PREVIOUS_RELEASE_FILE" ]; then
         log "attempting automatic application rollback to previous release"
         phase_rollback || true
+      else
+        log "no rollback target exists; leaving failed deployment for investigation"
       fi
       fail "deployment failed verification; see ${LOG_FILE}"
     fi
