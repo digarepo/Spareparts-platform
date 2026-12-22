@@ -79,9 +79,14 @@ fail() {
 # reach the log, so a tool that echoes connection details (prisma errors are
 # known to quote DSN material) cannot write credentials to the log file.
 sanitize() {
-  sed -E \
-    -e "s|${ENVVARS[POSTGRES_PASSWORD]:-∅}|***|g" \
-    -e "s|${ENVVARS[APP_DB_PASSWORD]:-∅}|***|g"
+  # Pure-bash masking: interpolating secrets into a sed argv would expose
+  # them through the process table during the filter's own lifetime.
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "${ENVVARS[POSTGRES_PASSWORD]:-}" ]       && line="${line//${ENVVARS[POSTGRES_PASSWORD]}/***}"
+    [ -n "${ENVVARS[APP_DB_PASSWORD]:-}" ]       && line="${line//${ENVVARS[APP_DB_PASSWORD]}/***}"
+    printf '%s\n' "$line"
+  done
 }
 
 # ----------------------------------------------------------- path security
@@ -143,8 +148,12 @@ assert_execution_chain() {
 
 # --------------------------------------------------------------- validation
 
+if [ "$#" -ne 1 ]; then
+  echo "usage: diga-deploy --deploy | --rollback" >&2
+  exit 2
+fi
 MODE=
-case "${1:-}" in
+case "$1" in
   --deploy)   MODE=deploy ;;
   --rollback) MODE=rollback ;;
   *) echo "usage: diga-deploy --deploy | --rollback" >&2; exit 2 ;;
@@ -310,9 +319,9 @@ trap cleanup_prov_env EXIT
 runprov() {
   PROV_ENV_FILE=$(mktemp "${STATE_DIR}/prov-env.XXXXXX")
   chmod 600 "$PROV_ENV_FILE"
-  printf 'DATABASE_URL=postgresql://%s:%s@db:5432/%s\n' \
+  printf 'DATABASE_URL=postgresql://%s:%s@db:5432/%s\nAPP_DB_PW=%s\n' \
     "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[POSTGRES_DB]}" \
-    > "$PROV_ENV_FILE"
+    "${ENVVARS[APP_DB_PASSWORD]:-}" > "$PROV_ENV_FILE"
   local rc=0
   docker run --rm -i --network "$PROV_NETWORK" \
     --env-file "$PROV_ENV_FILE" \
@@ -324,9 +333,12 @@ runprov() {
 # Database queries through the running db container. The password travels in
 # the exec environment, never as an argument.
 db_query() {
-  compose exec -T \
-    -e PGPASSWORD="${ENVVARS[POSTGRES_PASSWORD]}" \
-    db psql -U "${ENVVARS[POSTGRES_USER]}" -d "${ENVVARS[POSTGRES_DB]}" -tAc "$1" 2>/dev/null
+  # The password enters through stdin inside the container; -e PGPASSWORD=
+  # would place it in the docker exec argv where any local process could
+  # read it through the process table.
+  printf '%s\n' "${ENVVARS[POSTGRES_PASSWORD]}" | compose exec -T db sh -c \
+    'IFS= read -r pw; PGPASSWORD="$pw" psql -U "$1" -d "$2" -tAc "$3"' \
+    pg "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_DB]}" "$1" 2>/dev/null
 }
 
 container_for() { printf '%s-%s-1' "$PROJECT" "$1"; }
@@ -359,9 +371,9 @@ phase_backup() {
   } > "${STATE_DIR}/running-images-${stamp}.env"
   chmod 600 "${STATE_DIR}/running-images-${stamp}.env"
 
-  compose exec -T \
-    -e PGPASSWORD="${ENVVARS[POSTGRES_PASSWORD]}" \
-    db pg_dump -U "${ENVVARS[POSTGRES_USER]}" -Fc "${ENVVARS[POSTGRES_DB]}" \
+  printf '%s\n' "${ENVVARS[POSTGRES_PASSWORD]}" | compose exec -T db sh -c \
+    'IFS= read -r pw; PGPASSWORD="$pw" pg_dump -U "$1" -Fc "$2"' \
+    pg "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_DB]}" \
     > "${BACKUP_DIR}/pg-${stamp}.dump" \
     || fail "pg_dump failed (is the database container running?)"
   [ -s "${BACKUP_DIR}/pg-${stamp}.dump" ] || fail "database backup is empty"
@@ -379,13 +391,13 @@ phase_backup() {
   if [ -z "$media_volume" ] && docker inspect "$(container_for api)" >/dev/null 2>&1; then
     fail "cannot identify the mounted media volume; refusing to archive an assumed one"
   fi
-  local helper_image
-  helper_image=$(docker inspect --format '{{.Config.Image}}' "$(container_for db)" 2>/dev/null) \
-    || helper_image="postgres:16-alpine"
   if [ -n "$media_volume" ]; then
-    docker run --rm -v "${media_volume}:/media:ro" \
-      -v "${BACKUP_DIR}:/backup" "$helper_image" \
-      tar -C /media -czf "/backup/media-${stamp}.tar.gz" . \
+    # The running api streams its own mounted volume — no helper-container
+    # mount. A helper mount of an empty volume at a path absent from the
+    # helper image makes docker re-populate it root-owned, which would make
+    # the media mountpoint unwritable for the uid-999 api process.
+    compose exec -T api tar -C "$MEDIA_MOUNTPOINT" -cz . \
+      > "${BACKUP_DIR}/media-${stamp}.tar.gz" \
       || fail "media archive failed"
     tar -tzf "${BACKUP_DIR}/media-${stamp}.tar.gz" >/dev/null \
       || fail "media archive failed integrity verification"
@@ -398,9 +410,8 @@ phase_backup() {
   # reissued; on a real recovery, redis starts empty. The archive exists
   # purely for forensic convenience.
   if compose exec -T redis redis-cli SAVE >/dev/null 2>&1; then
-    docker run --rm -v "${PROJECT}_redisdata:/redis:ro" \
-      -v "${BACKUP_DIR}:/backup" "$helper_image" \
-      tar -C /redis -czf "/backup/redis-${stamp}.tar.gz" . 2>/dev/null \
+    compose exec -T redis tar -C /data -cz . \
+      > "${BACKUP_DIR}/redis-${stamp}.tar.gz" 2>/dev/null \
       || log "warning: redis archive failed (nonfatal; redis recovery policy is rebuild)"
   else
     log "warning: redis SAVE failed (nonfatal; redis recovery policy is rebuild)"
@@ -428,7 +439,7 @@ resolve_media_volume() {
 verify_dump_restorable() {
   local stamp="$1"
   local verify_ctr="diga-restore-verify-$$"
-  local db_image expected_migrations actual_migrations live_products restored_products
+  local db_image
   db_image=$(docker inspect --format '{{.Config.Image}}' "$(container_for db)" 2>/dev/null) \
     || db_image="postgres:16-alpine"
   docker rm -f "$verify_ctr" >/dev/null 2>&1 || true
@@ -436,33 +447,80 @@ verify_dump_restorable() {
     -e POSTGRES_USER=verify -e POSTGRES_PASSWORD=verify -e POSTGRES_DB=verify \
     -v "${BACKUP_DIR}:/backup:ro" \
     "$db_image" >/dev/null || { log "restore-verify: container start failed"; return 1; }
+  # pg_isready only proves the postmaster accepts connections; the initdb
+  # step can still be running, so readiness must be an actual query against
+  # the verify database itself.
   local attempt rc=0
-  for attempt in $(seq 1 30); do
-    if docker exec "$verify_ctr" pg_isready -U verify -d verify >/dev/null 2>&1; then break; fi
-    [ "$attempt" = "30" ] && rc=1
+  for attempt in $(seq 1 60); do
+    if docker exec "$verify_ctr" psql -U verify -d verify -tAc 'select 1' \
+        >/dev/null 2>&1; then break; fi
+    [ "$attempt" = "60" ] && rc=1
     sleep 1
   done
   if [ "$rc" -eq 0 ]; then
-    # Roles referenced by policies/owners are created minimally so the
-    # restore exercises schema and data, not privilege plumbing.
-    docker exec "$verify_ctr" psql -U verify -d verify -qc \
-      "CREATE ROLE spareparts_app; CREATE ROLE spareparts_app_login LOGIN PASSWORD 'verify';" \
-      >/dev/null 2>&1 || true
-    docker exec "$verify_ctr" sh -c \
-      "pg_restore -U verify -d verify --no-owner --no-privileges /backup/pg-${stamp}.dump >/dev/null 2>&1; exit 0" \
-      || true
-    expected_migrations=$(db_query 'select count(*) from _prisma_migrations where finished_at is not null' | tr -d '[:space:]')
-    actual_migrations=$(docker exec "$verify_ctr" psql -U verify -d verify -tAc \
-      'select count(*) from _prisma_migrations where finished_at is not null' 2>/dev/null | tr -d '[:space:]')
-    live_products=$(db_query 'select count(*) from "Product"' | tr -d '[:space:]')
-    restored_products=$(docker exec "$verify_ctr" psql -U verify -d verify -tAc \
-      'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]')
-    log "restore-verify: migrations live=${expected_migrations:-?} restored=${actual_migrations:-?}; products live=${live_products:-?} restored=${restored_products:-?}"
-    if [ -z "$expected_migrations" ] || [ "$expected_migrations" != "$actual_migrations" ]; then
+    # Provision every role the live cluster has: policies and grants in the
+    # dump reference roles beyond the well-known application set, so the
+    # complete live role list is replicated. A role enumeration failure is
+    # a verification failure, not an empty set.
+    local roles role
+    roles=$(db_query "select rolname from pg_roles where rolname not like 'pg!_%' escape '!' and rolname <> 'postgres' order by rolname") \
+      || { log "restore-verify: role enumeration failed"; rc=1; }
+    if [ "$rc" -eq 0 ]; then
+      while IFS= read -r role; do
+        [ -n "$role" ] || continue
+        [[ "$role" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] \
+          || { log "restore-verify: unsafe role name '${role}'"; rc=1; break; }
+        docker exec "$verify_ctr" psql -U verify -d verify -qc \
+          "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role}; END IF; END \$\$" \
+          >/dev/null || { log "restore-verify: role provisioning failed for ${role}"; rc=1; break; }
+      done <<< "$roles"
+    fi
+  fi
+  if [ "$rc" -eq 0 ]; then
+    # Hard-fail restore: any restore error aborts verification. Diagnostics
+    # are sanitized before the log.
+    local restore_out
+    if ! restore_out=$(docker exec "$verify_ctr" \
+        pg_restore -U verify -d verify --no-owner --no-privileges --exit-on-error \
+        "/backup/pg-${stamp}.dump" 2>&1); then
+      printf '%s\n' "$restore_out" | tail -15 | sanitize >> "$LOG_FILE"
+      { echo '--- host backup dir:'; ls -la "$BACKUP_DIR" 2>&1;
+        echo '--- verify container view:'; docker exec "$verify_ctr" ls -la /backup 2>&1; } \
+        | sanitize >> "$LOG_FILE"
+      log "restore-verify: pg_restore reported errors"
       rc=1
     fi
-    if [ -z "$live_products" ] || [ "$live_products" != "$restored_products" ]; then
-      rc=1
+  fi
+  if [ "$rc" -eq 0 ]; then
+    # Meaningful restored-data validation across the critical table set.
+    # Both sides must answer; a query that cannot run is a verification
+    # failure, never silently skipped evidence. A database without an
+    # initialized schema (fresh install) has nothing to compare — the
+    # --exit-on-error restore above remains the structural guarantee.
+    if db_query 'select 1 from _prisma_migrations limit 1' >/dev/null 2>&1; then
+    local table live restored ok=1
+    for table in '"Account"' '"Tenant"' '"Product"' orders order_items \
+        inventory_items media_assets _prisma_migrations; do
+      live=$(db_query "select count(*) from ${table}" | tr -d '[:space:]')
+      if [ -z "$live" ]; then
+        log "restore-verify: live count query failed for ${table}"
+        ok=0; continue
+      fi
+      restored=$(docker exec "$verify_ctr" psql -U verify -d verify -tAc \
+        "select count(*) from ${table}" 2>/dev/null | tr -d '[:space:]')
+      if [ -z "$restored" ]; then
+        log "restore-verify: restored count query failed for ${table}"
+        ok=0; continue
+      fi
+      if [ "$live" != "$restored" ]; then
+        log "restore-verify: ${table} live=${live} restored=${restored} MISMATCH"
+        ok=0; continue
+      fi
+      log "restore-verify: ${table} count ${restored} consistent"
+    done
+    [ "$ok" = "1" ] || rc=1
+    else
+      log "restore-verify: no initialized schema; structural restore verification only"
     fi
   fi
   docker rm -f "$verify_ctr" >/dev/null 2>&1 || true
@@ -490,33 +548,65 @@ phase_migration_assessment() {
   # releases are additive-only by policy: anything that could make an
   # application-image rollback schema-incompatible stops the deployment for
   # human review instead of creating an unrecoverable state silently.
-  local pending destructive
-  pending=$(runprov 'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate status 2>&1' | \
+  # Discovery failure is distinguished from "no pending migrations": a
+  # failed inspection can never collapse into an empty pass.
+  # prisma migrate status exits nonzero both when migrations are pending
+  # (normal) and on real failures — the distinction is the output, not the
+  # exit code. Recognized output decides; anything else is a discovery
+  # failure and can never collapse into an empty pass.
+  local status_out status_rc=0
+  status_out=$(runprov 'cd /app/packages/db && node /app/node_modules/prisma/build/index.js migrate status' 2>&1) || status_rc=$?
+  if ! grep -qE 'not yet been applied|up to date|already in sync' <<<"$status_out"; then
+    printf '%s\n' "$status_out" | tail -10 | sanitize >> "$LOG_FILE"
+    fail "migration discovery failed (unrecognized migrate status output, rc=${status_rc}); refusing to continue blind"
+  fi
+  local pending
+  pending=$(printf '%s\n' "$status_out" | \
     awk '/Following migration|migrations? not yet applied/{flag=1;next} flag && NF{print} /^$/{flag=0}' | \
     grep -E '^[0-9]{14}_' || true)
   if [ -z "$pending" ]; then
     # Fallback: diff the image migration directory against the applied set.
+    # Both halves must succeed; a failed read is not an empty result.
     local image_all applied
-    image_all=$(runprov 'cd /app/packages/db && ls prisma/migrations | grep -E "^[0-9]{14}_"' 2>/dev/null || true)
-    applied=$(db_query 'select migration_name from _prisma_migrations order by migration_name' 2>/dev/null || true)
+    image_all=$(runprov 'cd /app/packages/db && ls prisma/migrations | grep -E "^[0-9]{14}_" || true' 2>/dev/null) \
+      || fail "migration discovery failed (image migration listing unreadable)"
+    applied=$(db_query 'select migration_name from _prisma_migrations order by migration_name') \
+      || fail "migration discovery failed (applied-migration query failed)"
     pending=$(comm -23 <(printf '%s\n' "$image_all" | sort) <(printf '%s\n' "$applied" | sort) || true)
   fi
   if [ -z "$pending" ]; then
     log "no pending migrations; schema already current"
     return 0
   fi
-  # Migration directory names carry a fixed timestamp_identifier shape;
-  # anything outside that charset is refused rather than interpolated into
-  # the container shell command.
-  local bad
-  bad=$(printf '%s\n' "$pending" | grep -vE '^[0-9]{14}_[a-zA-Z0-9_]+$' || true)
-  [ -z "$bad" ] || fail "unexpected migration directory name; refusing assessment interpolation"
-  log "pending migrations: $(printf '%s' "$pending" | wc -l | tr -d ' ')"
-  destructive=$(runprov "cd /app/packages/db && for m in ${pending}; do cat \"prisma/migrations/\${m}/migration.sql\" 2>/dev/null; done" 2>/dev/null \
-    | grep -icE '\bDROP[[:space:]]+(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE[[:space:]]+FROM\b|\bALTER[[:space:]]+COLUMN[[:space:]].*[[:space:]]TYPE\b' || true)
-  if [ "${destructive:-0}" != "0" ]; then
+  # Each migration is validated and read independently. Names are
+  # interpolated only after the fixed charset check, one at a time — no
+  # multiline value ever reaches a shell command.
+  local migration sql count=0 destructive_hits=0 bad_name=0
+  while IFS= read -r migration; do
+    [ -n "$migration" ] || continue
+    if ! [[ "$migration" =~ ^[0-9]{14}_[a-zA-Z0-9_]+$ ]]; then
+      log "unexpected migration directory name '${migration}'; refusing assessment"
+      bad_name=1; break
+    fi
+    count=$((count + 1))
+    if ! sql=$(runprov "cd /app/packages/db && cat 'prisma/migrations/${migration}/migration.sql'" 2>&1); then
+      log "migration ${migration}: SQL unreadable"
+      bad_name=1; break
+    fi
+    if [ -z "$(printf '%s' "$sql" | tr -d '[:space:]')" ]; then
+      log "migration ${migration}: SQL empty"
+      bad_name=1; break
+    fi
+    if grep -qiE '\bDROP[[:space:]]+(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE[[:space:]]+FROM\b|\bALTER[[:space:]]+COLUMN[[:space:]].*[[:space:]]TYPE\b' <<<"$sql"; then
+      log "migration ${migration}: destructive operation detected"
+      destructive_hits=$((destructive_hits + 1))
+    fi
+  done <<< "$pending"
+  [ "$bad_name" = "0" ] || fail "migration inspection incomplete; refusing unattended deployment"
+  log "pending migrations: ${count}"
+  if [ "$destructive_hits" -ne 0 ]; then
     printf '%s\n' "$pending" | tee -a "$LOG_FILE" >/dev/null
-    fail "pending migrations contain destructive operations (${destructive}); unattended deployment policy permits additive-only schema changes — human review required"
+    fail "pending migrations contain destructive operations (${destructive_hits} file(s)); unattended deployment policy permits additive-only schema changes - human review required"
   fi
   log "migration assessment passed (additive only)"
 }
@@ -533,7 +623,10 @@ phase_migrations() {
 phase_rls() {
   log "phase: ordered RLS provisioning"
   local out
-  out=$(runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done; echo RLS-OK' 2>&1) \
+  # psql -v ON_ERROR_STOP=1 aborts on the first failed statement and keeps
+  # the whole file in one session; prisma db execute spawns a node process
+  # per file and is slower with no semantic benefit here.
+  out=$(runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo RLS-OK' 2>&1) \
     || { printf '%s\n' "$out" | sanitize >> "$LOG_FILE"; fail "ordered RLS provisioning failed"; }
   printf '%s\n' "$out" | tail -3 | sanitize >> "$LOG_FILE"
   grep -q 'RLS-OK' <<<"$out" || fail "ordered RLS provisioning incomplete"
@@ -544,8 +637,13 @@ phase_ops_provisioning() {
   log "phase: operational provisioning"
 
   [ -n "${ENVVARS[APP_DB_PASSWORD]:-}" ] || fail "APP_DB_PASSWORD missing from .env"
-  runprov "cd /app/packages/db && sed \"s|:'app_db_password'|'${ENVVARS[APP_DB_PASSWORD]}'|g\" ops/runtime-login-role.sql | node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --stdin" \
-    > /dev/null 2>&1 || fail "runtime login role provisioning failed"
+  # APP_DB_PW travels inside the provisioning env file; the container's
+  # shell expands it so the plaintext never appears in any argv. The SQL
+  # file uses psql variable syntax (:'app_db_password'), which prisma db
+  # execute does not support — psql -v is the designed mechanism.
+  local roleout
+  roleout=$(runprov 'cd /app/packages/db && psql "$DATABASE_URL" -v app_db_password="$APP_DB_PW" -f ops/runtime-login-role.sql' 2>&1) \
+    || { printf '%s\n' "$roleout" | tail -10 | sanitize >> "$LOG_FILE"; fail "runtime login role provisioning failed"; }
 
   # Posture verification: the role must exist, must not be superuser or
   # RLS-bypassing, and must be a member of the application group role.
@@ -558,7 +656,7 @@ phase_ops_provisioning() {
   # conflict with canonical definitions. That failure aborts the deployment
   # before any application change, which is the intended fail-closed design.
   local opsout
-  opsout=$(runprov 'cd /app/packages/db && for f in ops/reference-data.sql ops/platform-staff-roles.sql ops/tenant-staff-roles.sql; do node /app/node_modules/prisma/build/index.js db execute --config prisma.config.ts --file "$f" || exit 1; done; echo OPS-OK' 2>&1) \
+  opsout=$(runprov 'cd /app/packages/db && for f in ops/reference-data.sql ops/platform-staff-roles.sql ops/tenant-staff-roles.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo OPS-OK' 2>&1) \
     || { printf '%s\n' "$opsout" | sanitize >> "$LOG_FILE"; fail "reference/taxonomy provisioning failed (drift protection or SQL error; see log)"; }
   printf '%s\n' "$opsout" | tail -3 | sanitize >> "$LOG_FILE"
   grep -q 'OPS-OK' <<<"$opsout" || fail "reference/taxonomy provisioning incomplete"
@@ -631,22 +729,44 @@ phase_deploy() {
   if [ "$rc" -ne 0 ]; then
     log "compose up failed; container states:"
     compose ps 2>&1 | sanitize >> "$LOG_FILE" || true
+    # Controlled recovery: attempt application-image rollback when a verified
+    # previous target exists. This never restores the database — if schema
+    # migrations already ran, the previous application must be
+    # forward-compatible with them (additive-only policy above); anything
+    # else remains a human decision.
+    if [ -f "$PREVIOUS_RELEASE_FILE" ]; then
+      log "attempting controlled application rollback after partial deploy failure"
+      phase_rollback || log "automatic rollback also failed; manual investigation required"
+    fi
     fail "application compose recreation failed (partial states logged)"
   fi
   log "application containers recreated at release ${RELEASE[RELEASE_SHA]}"
 }
 
-# Capture an existing-media reference before the deploy so health
-# verification can prove content survives the release.
+# Data fingerprint is captured BEFORE migrations, RLS or provisioning, so
+# post-deploy verification can separate expected migration growth from real
+# data loss. Required evidence queries must succeed: a database with an
+# initialized schema that cannot answer a count is a hard failure, not an
+# empty datapoint. A database whose _prisma_migrations table does not exist
+# yet is a fresh install and legitimately has no fingerprint.
 PRE_DEPLOY_MEDIA_KEY=
-capture_predeploy_evidence() {
-  PRE_DEPLOY_MEDIA_KEY=$(db_query "select object_key from media_assets where status='active' limit 1" 2>/dev/null | tr -d '[:space:]' || true)
-  PRE_DEPLOY_PRODUCTS=$(db_query 'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]' || true)
-  PRE_DEPLOY_ACCOUNTS=$(db_query 'select count(*) from "Account"' 2>/dev/null | tr -d '[:space:]' || true)
-  log "pre-deploy evidence: products=${PRE_DEPLOY_PRODUCTS:-?} accounts=${PRE_DEPLOY_ACCOUNTS:-?} media_key=${PRE_DEPLOY_MEDIA_KEY:-none}"
-}
 PRE_DEPLOY_PRODUCTS=
 PRE_DEPLOY_ACCOUNTS=
+capture_data_fingerprint() {
+  if ! db_query 'select 1 from _prisma_migrations limit 1' >/dev/null 2>&1; then
+    log "data fingerprint: no initialized schema (fresh install); nothing to fingerprint"
+    return 0
+  fi
+  local v
+  v=$(db_query 'select count(*) from "Product"' | tr -d '[:space:]')
+  [ -n "$v" ] || fail "data fingerprint: product count query failed; refusing to deploy without evidence"
+  PRE_DEPLOY_PRODUCTS="$v"
+  v=$(db_query 'select count(*) from "Account"' | tr -d '[:space:]')
+  [ -n "$v" ] || fail "data fingerprint: account count query failed; refusing to deploy without evidence"
+  PRE_DEPLOY_ACCOUNTS="$v"
+  PRE_DEPLOY_MEDIA_KEY=$(db_query "select object_key from media_assets where status='active' limit 1" | tr -d '[:space:]')
+  log "data fingerprint: products=${PRE_DEPLOY_PRODUCTS} accounts=${PRE_DEPLOY_ACCOUNTS} media_key=${PRE_DEPLOY_MEDIA_KEY:-none}"
+}
 
 api_status() {
   compose exec -T \
@@ -656,20 +776,50 @@ api_status() {
     2>/dev/null | tail -1 | tr -d '[:space:]'
 }
 
+# Poll an HTTP check until it returns a definitive non-000 answer or the
+# bound expires. A freshly recreated container can report "running" long
+# before its HTTP listener accepts connections, so 000 is a transient
+# condition that must be polled, not a permanent verdict.
+api_status_wait() {
+  local url="$1" s i
+  for i in $(seq 1 36); do
+    s=$(api_status "$url")
+    [ "$s" != "000" ] && { printf '%s' "$s"; return; }
+    sleep 5
+  done
+  printf '%s' "$s"
+}
+
 verify_health() {
   # Post-deploy verification: image identity, container state, readiness
   # with dependencies, functional surfaces, data preservation and the
   # checkout financial-policy path. Returns nonzero on any failure.
   local svc ctr image_id digest_ref state health expected rc=0
 
+  # Bounded startup convergence: freshly recreated containers legitimately
+  # report "starting" for a window. Poll until each service reaches a final
+  # state or the bound expires, then judge only the converged state.
   for svc in "${APP_SERVICES[@]}"; do
     ctr=$(container_for "$svc")
-    if ! docker inspect "$ctr" >/dev/null 2>&1; then
-      log "health verification: container missing ${ctr}"
-      rc=1; continue
-    fi
-    state=$(docker inspect --format '{{.State.Status}} {{.State.Restarting}}' "$ctr")
-    health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ctr")
+    state="" health=""
+    local converged=0
+    for attempt in $(seq 1 72); do
+      if ! docker inspect "$ctr" >/dev/null 2>&1; then
+        state="missing"
+        sleep 5; continue
+      fi
+      state=$(docker inspect --format '{{.State.Status}} {{.State.Restarting}}' "$ctr")
+      health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$ctr")
+      case "$state $health" in
+        'running false none'|'running false healthy')
+          converged=1; break ;;
+        'running false starting')
+          sleep 5; continue ;;
+        *)
+          converged=1; break ;;
+      esac
+    done
+    [ "$converged" = "1" ] || log "health verification: ${ctr} never converged (last state='${state}' health='${health}')"
     case "$state $health" in
       'running false none'|'running false healthy') ;;
       *) log "health verification: ${ctr} state='${state}' health='${health}'"; rc=1 ;;
@@ -688,7 +838,7 @@ verify_health() {
   done
 
   local attempt readiness=0
-  for attempt in $(seq 1 12); do
+  for attempt in $(seq 1 72); do
     if compose exec -T api node -e \
         'fetch("http://localhost:3000/health/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' \
         >/dev/null 2>&1; then
@@ -710,7 +860,7 @@ verify_health() {
 
   # Anonymous product search through the restricted runtime role.
   local search_status
-  search_status=$(api_status 'http://localhost:3000/search?query=brake&limit=5' GET)
+  search_status=$(api_status_wait 'http://localhost:3000/search/products?query=brake&limit=5')
   if [ "$search_status" != "200" ]; then
     log "health verification: anonymous search returned ${search_status}"
     rc=1
@@ -718,7 +868,7 @@ verify_health() {
 
   # Storefront page and real asset resolution.
   local sf_status asset_status
-  sf_status=$(api_status 'http://storefront:3001/' GET)
+  sf_status=$(api_status_wait 'http://storefront:3001/')
   if [ "$sf_status" != "200" ]; then
     log "health verification: storefront returned ${sf_status}"
     rc=1
@@ -733,19 +883,23 @@ verify_health() {
   fi
 
   local m_status a_status
-  m_status=$(api_status 'http://merchant-dashboard/' GET)
-  a_status=$(api_status 'http://platform-admin/' GET)
+  m_status=$(api_status_wait 'http://merchant-dashboard/')
+  a_status=$(api_status_wait 'http://platform-admin/')
   [ "$m_status" = "200" ] || { log "health verification: merchant-dashboard returned ${m_status}"; rc=1; }
   [ "$a_status" = "200" ] || { log "health verification: platform-admin returned ${a_status}"; rc=1; }
 
-  # Existing data preservation: content recorded before the deploy must
-  # still be reachable and unchanged.
+  # Data preservation: the pre-migration fingerprint must not have lost
+  # rows. Post-deploy counts may legitimately GROW (reference data, schema
+  # bookkeeping); a decrease is real data loss and fails.
   if [ -n "$PRE_DEPLOY_PRODUCTS" ]; then
     local post_products post_accounts
-    post_products=$(db_query 'select count(*) from "Product"' 2>/dev/null | tr -d '[:space:]')
-    post_accounts=$(db_query 'select count(*) from "Account"' 2>/dev/null | tr -d '[:space:]')
-    if [ "$post_products" != "$PRE_DEPLOY_PRODUCTS" ] || [ "${post_accounts:-unset}" != "${PRE_DEPLOY_ACCOUNTS:-unset}" ]; then
-      log "health verification: data counts changed products ${PRE_DEPLOY_PRODUCTS}->${post_products} accounts ${PRE_DEPLOY_ACCOUNTS}->${post_accounts}"
+    post_products=$(db_query 'select count(*) from "Product"' | tr -d '[:space:]')
+    post_accounts=$(db_query 'select count(*) from "Account"' | tr -d '[:space:]')
+    if [ -z "$post_products" ] || [ -z "$post_accounts" ]; then
+      log "health verification: post-deploy evidence queries failed"
+      rc=1
+    elif [ "$post_products" -lt "$PRE_DEPLOY_PRODUCTS" ] || [ "$post_accounts" -lt "$PRE_DEPLOY_ACCOUNTS" ]; then
+      log "health verification: DATA LOSS products ${PRE_DEPLOY_PRODUCTS}->${post_products} accounts ${PRE_DEPLOY_ACCOUNTS}->${post_accounts}"
       rc=1
     fi
   fi
@@ -754,21 +908,37 @@ verify_health() {
   # public-read capability posture.
   if [ -n "$PRE_DEPLOY_MEDIA_KEY" ]; then
     local media_status
-    media_status=$(api_status "http://localhost:3000/catalog/media-files/${PRE_DEPLOY_MEDIA_KEY}" GET)
+    media_status=$(api_status_wait "http://localhost:3000/catalog/media-files/${PRE_DEPLOY_MEDIA_KEY}")
     if [ "$media_status" != "200" ]; then
       log "health verification: media retrieval returned ${media_status} for existing asset"
       rc=1
     fi
   fi
 
-  # Checkout quote availability: the endpoint must respond (policy-loaded
-  # boot), not 404 or 5xx. A validation rejection proves the surface is up.
+  # Checkout quote: GET /checkout/quote is customer-scoped, so anonymous
+  # callers receive 401 or 403 (route mounted and auth-gated). A 405 or 404
+  # proves nothing about policy — it would fail this check.
   local quote_status
-  quote_status=$(api_status 'http://localhost:3000/checkout/quote' GET)
+  quote_status=$(api_status_wait 'http://localhost:3000/checkout/quote')
   case "$quote_status" in
-    200|400|401|403|405|422) ;;
-    *) log "health verification: checkout quote returned ${quote_status} (financial-policy surface suspect)"; rc=1 ;;
+    401|403) ;;
+    *) log "health verification: checkout quote returned ${quote_status} (expected auth-gated 401/403)"; rc=1 ;;
   esac
+  # Meaningful financial-policy verification, non-destructively: the
+  # effective policy is read from the api process environment at request
+  # time, so compare the container's configured policy variables against
+  # the approved deployment values.
+  local pv expected_pv actual_pv
+  for pv in CHECKOUT_PRICE_TAX_TREATMENT CHECKOUT_VAT_RATE \
+      CHECKOUT_SHIPPING_FLAT_AMOUNT CHECKOUT_SHIPPING_FREE_THRESHOLD; do
+    expected_pv="${ENVVARS[$pv]:-}"
+    actual_pv=$(compose exec -T api node -e \
+      "process.stdout.write(process.env.${pv}||'')" 2>/dev/null | tr -d '[:space:]')
+    if [ -z "$actual_pv" ] || [ "$actual_pv" != "$expected_pv" ]; then
+      log "health verification: ${pv} effective='${actual_pv:-unset}' expected='${expected_pv}'"
+      rc=1
+    fi
+  done
 
   # Failure-class log scan.
   local api_logs
@@ -819,10 +989,10 @@ case "$MODE" in
     phase_pull
     record_rollback_target
     phase_migration_assessment
+    capture_data_fingerprint
     phase_migrations
     phase_rls
     phase_ops_provisioning
-    capture_predeploy_evidence
     phase_deploy
     if verify_health; then
       mark_active_release

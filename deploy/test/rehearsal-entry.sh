@@ -69,6 +69,11 @@ EOF
   echo '42' > "$STUB_STATE/db/migrations_count"
   echo '2'  > "$STUB_STATE/db/posture"
   printf '20200101000000_a\n20200202000000_b\n' > "$STUB_STATE/db/applied_migrations"
+  printf '20261222120000_shipment_item_returns\n' > "$STUB_STATE/db/pending"
+  printf 'inclusive\n' > "$STUB_STATE/db/policy_CHECKOUT_PRICE_TAX_TREATMENT"
+  printf '0.15\n'      > "$STUB_STATE/db/policy_CHECKOUT_VAT_RATE"
+  printf '50.00\n'     > "$STUB_STATE/db/policy_CHECKOUT_SHIPPING_FLAT_AMOUNT"
+  printf '2000.00\n'   > "$STUB_STATE/db/policy_CHECKOUT_SHIPPING_FREE_THRESHOLD"
 
   printf '%s|running|false|none\n' "$OLD_API_REF"   > "$STUB_STATE/containers/deploy-api-1"
   printf '%s|running|false|none\n' "$OLD_SF_REF"    > "$STUB_STATE/containers/deploy-storefront-1"
@@ -90,7 +95,11 @@ bad_repo() { sed -i 's|spareparts-api@|spareparts-storefront@|' /opt/marketplace
 dup_key() { echo "ADMIN_IMAGE=$ADMIN_REF" >> /opt/marketplace/deploy/release.env; }
 short_sha() { sed -i 's/RELEASE_SHA=.*/RELEASE_SHA=0123456/' /opt/marketplace/deploy/release.env; }
 empty_val() { sed -i 's|^API_IMAGE=.*|API_IMAGE=|' /opt/marketplace/deploy/release.env; }
-fresh_install() { rm -f "$STUB_STATE"/containers/deploy-api-1 "$STUB_STATE"/containers/deploy-storefront-1 "$STUB_STATE"/containers/deploy-merchant-dashboard-1 "$STUB_STATE"/containers/deploy-platform-admin-1; }
+fresh_install() { rm -f "$STUB_STATE"/containers/deploy-api-1 "$STUB_STATE"/containers/deploy-storefront-1 "$STUB_STATE"/containers/deploy-merchant-dashboard-1 "$STUB_STATE"/containers/deploy-platform-admin-1; flag nofp; }
+two_pending() { printf '20261222120000_a\n20261223000000_b\n' > "$STUB_STATE/db/pending"; }
+two_pending_one_bad() { two_pending; printf '20261223000000_b\n' > "$STUB_STATE/db/destructive"; }
+no_pending() { rm -f "$STUB_STATE/db/pending"; }
+slow_start() { printf '2' > "$STUB_STATE/counters/deploy-storefront-1" 2>/dev/null || { mkdir -p "$STUB_STATE/counters"; printf '2' > "$STUB_STATE/counters/deploy-storefront-1"; }; sed -i 's/|none$/|starting/' "$STUB_STATE/containers/deploy-storefront-1"; }
 broken_prev() { prev_release; flag up:api; }
 prev_release() {
   cat > /opt/marketplace/deploy/release.previous.env <<EOF
@@ -146,6 +155,16 @@ expect 'D26 checkout quote suspect'               1 flag quote
 expect 'D27 failure-class api logs'               1 flag logs
 expect 'D28 media volume unresolvable'            1 flag volume
 expect 'D28b backup dir not root-owned'           1 diga_backups
+expect 'D31 startup convergence polling'          0 slow_start
+expect 'D32 post-deploy data loss detected'       1 flag dataloss
+expect 'D33 two pending additive migrations'      0 two_pending
+expect 'D34 destructive among additive blocked'   1 two_pending_one_bad
+expect 'D35 empty migration SQL blocked'          1 flag sqlempty
+expect 'D36 unreadable migration SQL blocked'     1 flag sqlfail
+expect 'D37 migration discovery failure'          1 flag migrate-status
+expect 'D38 no pending migrations'                0 no_pending
+expect 'D39 partial restore detected'             1 flag restorepartial
+expect 'D40 checkout policy env mismatch'         1 flag policy
 
 MODE=--rollback
 expect 'R01 successful compatible rollback'       0 prev_release
@@ -182,6 +201,7 @@ fi
 # bad argument surface
 bash "$SCRIPT" --evil >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A01 argument rejection'; } || { FAILN=$((FAILN+1)); echo 'FAIL A01 argument rejection'; }
 bash "$SCRIPT" >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A02 missing argument'; } || { FAILN=$((FAILN+1)); echo 'FAIL A02 missing argument'; }
+bash "$SCRIPT" --deploy extra >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A03 extra argument rejected'; } || { FAILN=$((FAILN+1)); echo 'FAIL A03 extra argument'; }
 
 echo "=== $PASS passed, $FAILN failed ==="
 [ "$FAILN" = "0" ]

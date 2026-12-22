@@ -45,7 +45,11 @@ complete application release deployment on DIGA in one unattended run:
    the internal network, using the provisioning connection delivered via a
    root-owned temporary env file. Forward-only, exactly as in the canonical
    runbook.
-8. **Ordered RLS provisioning** — every `rls/[0-9]*.sql` file in order.
+8. **Ordered RLS provisioning** — every `rls/[0-9]*.sql` file in order,
+   applied through `psql -v ON_ERROR_STOP=1` inside the api image (the
+   image ships `postgresql-client`; psql aborts on the first failed
+   statement and supports the `:var` interpolation syntax some ops files
+   use, which `prisma db execute` cannot process).
 9. **Operational provisioning** — runtime login role (idempotent, refreshes
    its password from `.env` — never rotated automatically) with posture
    verification; reference data; platform and tenant role taxonomies. These
@@ -57,15 +61,19 @@ complete application release deployment on DIGA in one unattended run:
     `docker-compose.storefront-fix.yml` override is present it stays in the
     compose chain until the reconciliation in this document proves the
     release incorporates its function.
-11. **Functional verification** — for every application container: state
-    (running, not restarting, not unhealthy) AND running-image digest equal
-    to the manifest digest. Then API readiness with dependencies, anonymous
-    product search, storefront accessibility plus real asset resolution,
-    merchant dashboard and platform admin accessibility, existing-data
-    preservation (product and account counts recorded before the deploy
-    must be unchanged), media retrieval of a pre-existing asset, and
-    checkout quote availability (proving the financial-policy surface
-    booted). Failure-class API log scan last.
+11. **Functional verification** — for every application container: bounded
+    startup convergence polling (freshly recreated containers legitimately
+    report `starting`), then final state (running, not restarting, not
+    unhealthy) AND running-image digest equal to the manifest digest. Then
+    API readiness with dependencies (bounded — cold boots take tens of
+    seconds), anonymous product search, storefront accessibility plus real
+    asset resolution, merchant dashboard and platform admin accessibility,
+    existing-data preservation (the fingerprint is captured BEFORE any
+    migration, RLS or provisioning change), media retrieval of a
+    pre-existing asset, and checkout policy behavior verified through the
+    api process environment (`GET /checkout/quote` is customer-scoped, so
+    an anonymous 401 proves the route exists — policy values are verified
+    directly). Failure-class API log scan last.
 12. **Failure handling** — if verification fails after deployment, the
     script redeploys the recorded previous release's application images and
     verifies them, then exits nonzero either way. Database state is never
@@ -258,6 +266,21 @@ diff /tmp/base.yml /tmp/override.yml
   absorbed. Until then the script keeps it chained, preserving the existing
   effective configuration.
 
+**Outcome of the actual DIGA review:** the override is a temporary
+entrypoint correction for release `fa7a692` (`working_dir` plus the explicit
+`@react-router/serve` command). The current release image bakes the same
+`WORKDIR` and `CMD`, so its function is fully absorbed. It is harmless
+while present (it restates identical values) and can be retired after the
+`config` diff above confirms it; the step-1 backup preserves it regardless.
+
+### Compose file synchronization
+
+The staged `docker-compose.deploy.yml` and the file installed on DIGA were
+diffed. The only differences are comments and a new optional passthrough
+`MEDIA_TRUSTED_ORIGINS` used by the release's storefront CSP hardening.
+Install the staged file — it is backward compatible (the variable defaults
+to empty) and keeps the deployed definition in sync with the repository.
+
 ## Required operator action before the first run
 
 The integrated release enforces explicit checkout financial policy in
@@ -343,18 +366,24 @@ under `/opt/marketplace/deploy-state/deploy.log` are retained for audit.
 - Every provisioning file's reapply behavior was tested against a local
   database: `reference-data.sql` and `tenant-staff-roles.sql` are cleanly
   idempotent; `platform-staff-roles.sql` fails closed on drift **by
-  design**; `runtime-login-role.sql` applies through the hex-guarded sed
-  path.
+  design**; `runtime-login-role.sql` applies through `psql -v` (the file's
+  designed variable mechanism — `prisma db execute` cannot process psql
+  variable syntax) inside the provisioning container; the password travels
+  in the root-owned provisioning env file, never in argv.
 
 ## Known limitations
 
 - The script assumes the database and redis containers are already running
   (true for the staging deployment). A from-scratch installation still
   follows the canonical runbook phases first.
-- The isolated restore verification restores with `--no-owner
---no-privileges` after creating the canonical roles: it proves schema and
-  data integrity, not grant topology. Role posture is separately verified
-  in phase 9 against the live database.
+- The isolated restore verification runs `pg_restore --exit-on-error`
+  with `--no-owner --no-privileges` after replicating the complete live
+  role set (policies reference roles beyond the well-known application
+  roles), then compares row counts across Account, Tenant, Product,
+  orders, order_items, inventory_items, media_assets and
+  \_prisma_migrations. It proves schema and data integrity, not grant
+  topology; role posture is separately verified in the provisioning phase
+  against the live database.
 - Backup write-quiescence: `pg_dump` is MVCC-consistent (a single snapshot;
   concurrent writes cannot corrupt it), and the media archive may race an
   in-flight upload — an acceptable documented trade-off for staging. If a
