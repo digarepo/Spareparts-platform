@@ -1,77 +1,120 @@
 # diga-deploy — consolidated deployment script: review and installation
 
-**Status: pending operator review. Nothing in this document has been
-installed or executed on DIGA.** Installation requires actions only the
-operator can perform (root file placement, sudoers entry). This document is
-the review vehicle: read it before approving installation.
+**Status: hardened revision, pending operator review. Nothing in this
+document has been installed or executed on DIGA.** Installation requires
+actions only the operator can perform (root file placement, sudoers
+entries). This document is the review vehicle: read it before approving
+installation.
 
 ## What this is
 
 `deploy/diga-deploy` is a single non-interactive bash script that performs a
-complete release deployment on DIGA in one unattended run:
+complete application release deployment on DIGA in one unattended run:
 
-1. **Preflight** — fixed-path validation, single-instance lock, root check.
-2. **Verified backups** — `pg_dump` custom format validated with
-   `pg_restore --list` from the postgres image; media and redis volume
-   archives validated with `tar -tz`. A backup that cannot be read aborts
-   the deployment before anything changes.
-3. **Image pull** — the four approved application digests plus the three
-   infrastructure images.
-4. **Rollback target capture** — before changing anything, the currently
-   deployed release is recorded as the rollback target (from the script's
-   own active-release record, or — first run only — from the live container
-   image references).
-5. **Migrations** — `prisma migrate deploy` in an ephemeral container on the
-   internal network, using the provisioning connection. Forward-only, exactly
-   as in the canonical runbook.
-6. **Ordered RLS provisioning** — every `rls/[0-9]*.sql` file in order,
-   including the corrective files added this cycle (runtime-role hardening,
-   empty-GUC trigger hardening).
-7. **Operational provisioning** — runtime login role (idempotent, refreshes
-   its password from `.env`) with posture verification; reference data;
-   platform and tenant role taxonomies. These files fail closed on drift
-   by design; a failure aborts before any application change.
-8. **Deployment** — `docker compose up -d` with image references injected
-   through the process environment. The secrets file is never edited.
-9. **Health verification** — API readiness polling (up to 60 s), container
-   health state, and the failure-class log scan (permission denied, missing
-   RLS context, search provider failures).
-10. **Automatic rollback** — if health verification fails after deployment,
-    the script redeploys the recorded previous release images and verifies
-    them, then exits nonzero either way. Read the rollback caveat below
-    before approving this behavior.
+1. **Preflight** — argument validation, root check, single-instance lock,
+   then verification of the entire trusted path: every directory in the
+   chain, every input file, ownership and writability, with unexpected
+   symlinks rejected outright.
+2. **Configuration preflight** — all required values from `.env` and
+   `api.env` validated before any mutation: provisioning credentials,
+   `APP_DB_PASSWORD` in substitution-safe hex form, the explicit checkout
+   financial policy, JWT secrets, media configuration, public URL.
+3. **Verified backups** — `pg_dump` custom format is **restored into a
+   disposable postgres container** and checked with real schema and data
+   comparisons (applied-migration count and live row counts must match);
+   the media archive covers the volume actually mounted into the running
+   api container, identified by inspection rather than assumed by name;
+   tar integrity is verified. A backup that fails verification aborts the
+   deployment before anything changes.
+4. **Application image pull** — the four approved application digests only,
+   each verified against its pulled registry digest (manifest evidence
+   correspondence). PostgreSQL, Redis, Caddy and every other infrastructure
+   image are never pulled or recreated by an application release.
+5. **Rollback target capture** — required when replacing an existing
+   deployment: the machine-maintained active release record, or (first run
+   only) the immutable digests of the currently running containers resolved
+   through the image store — correct even when the containers were started
+   from mutable tags. A deployment with no verifiable rollback target
+   refuses to proceed.
+6. **Migration compatibility assessment** — pending migrations are scanned
+   for destructive operations (`DROP`, `TRUNCATE`, `DELETE`, column type
+   rewrites). Unattended deployment permits additive-only schema changes;
+   anything else stops the run for human review, because application-image
+   rollback cannot reverse destructive schema evolution.
+7. **Migrations** — `prisma migrate deploy` in an ephemeral container on
+   the internal network, using the provisioning connection delivered via a
+   root-owned temporary env file. Forward-only, exactly as in the canonical
+   runbook.
+8. **Ordered RLS provisioning** — every `rls/[0-9]*.sql` file in order.
+9. **Operational provisioning** — runtime login role (idempotent, refreshes
+   its password from `.env` — never rotated automatically) with posture
+   verification; reference data; platform and tenant role taxonomies. These
+   files fail closed on drift by design; a failure aborts before any
+   application change.
+10. **Deployment** — `docker compose up -d --no-deps` scoped to exactly the
+    four application services, with image references injected through the
+    process environment. The secrets file is never edited. If a legacy
+    `docker-compose.storefront-fix.yml` override is present it stays in the
+    compose chain until the reconciliation in this document proves the
+    release incorporates its function.
+11. **Functional verification** — for every application container: state
+    (running, not restarting, not unhealthy) AND running-image digest equal
+    to the manifest digest. Then API readiness with dependencies, anonymous
+    product search, storefront accessibility plus real asset resolution,
+    merchant dashboard and platform admin accessibility, existing-data
+    preservation (product and account counts recorded before the deploy
+    must be unchanged), media retrieval of a pre-existing asset, and
+    checkout quote availability (proving the financial-policy surface
+    booted). Failure-class API log scan last.
+12. **Failure handling** — if verification fails after deployment, the
+    script redeploys the recorded previous release's application images and
+    verifies them, then exits nonzero either way. Database state is never
+    automatically restored or overwritten — backups are the manual
+    disaster-recovery path.
 
-`sudo /opt/marketplace/deploy/diga-deploy --rollback` performs the
-operator-initiated application rollback at any later time.
+`sudo /usr/local/libexec/lemekina/diga-deploy --rollback` performs the
+operator-initiated application rollback at any later time, under a separate
+sudo rule from deployment.
 
-## Security design (why the restricted sudo rule is safe)
+## Security design
 
-The intended sudoers entry is:
+The intended sudoers entries are **two separate rules with explicit
+arguments**:
 
 ```
-diga ALL=(root) NOPASSWD: /opt/marketplace/deploy/diga-deploy
+diga ALL=(root) NOPASSWD: /usr/local/libexec/lemekina/diga-deploy --deploy
+diga ALL=(root) NOPASSWD: /usr/local/libexec/lemekina/diga-deploy --rollback
 ```
 
-This grants the deployment user exactly one capability: running this script
-as root, with any of its two valid arguments. The design constraints that
-make this acceptable:
+Deployment authorization and manual rollback authorization are distinct
+capabilities: either rule can be granted, withheld or moved to a different
+operator independently.
 
-- **The script must be root-owned and non-writable** (`root:root`, mode
-  `0755`), in a root-owned directory. If `diga` could write or replace it,
-  the sudo rule would be arbitrary root execution. This is the single most
-  important installation invariant.
-- **Two valid inputs total**: no argument (deploy) or `--rollback`. Anything
-  else exits with usage. There are no environment-dependent behaviors, no
-  flags, no interactive prompts, no alternative config paths.
-- **No user-controlled configuration**. The script reads exactly three
-  config files at fixed paths (`.env`, `api.env`, `release.env`), all
-  root-owned after installation. They are parsed line-by-line into data —
-  never `source`d, never `eval`'d. Malformed lines abort the run.
-- **The release manifest is strictly validated**: the only permitted keys
-  are the four image references and `RELEASE_SHA`; image values must match
-  the exact `ghcr.io/digarepo/spareparts-*@sha256:<64 hex>` shape. The
-  deployment user cannot influence which images run, cannot inject registry
-  or tag references, and cannot add keys.
+- **The script lives at `/usr/local/libexec/lemekina/diga-deploy`**,
+  `root:root` mode `0755`, under the already root-owned libexec tree. It
+  verifies its own ownership and writability on every run.
+- **Exactly two valid inputs total**: `--deploy` or `--rollback`. No
+  defaults, no other flags, no environment-dependent behavior.
+- **No user-controlled configuration reaches execution.** `.env`,
+  `api.env`, `release.env` and the compose definitions are read from fixed
+  root-owned paths only, parsed line-by-line as data — never `source`d,
+  never `eval`'d. Every file is verified not to be a symlink, to be
+  root-owned, and to be non-writable by group or other — and every parent
+  directory in the chain is verified root-owned, because a writable parent
+  allows replacing trusted files wholesale.
+- **The release manifest is strictly validated**: exactly the four image
+  keys plus `RELEASE_SHA`; each image must match its own service's
+  `ghcr.io/digarepo/spareparts-*@sha256:<64 hex>` shape (repo-to-service
+  mapping is enforced, not just the general format); duplicates, unknown
+  keys, empty values and malformed lines abort; the source identity must be
+  the complete 40-hex commit. After pulling, each image's recorded registry
+  digest must equal the manifest value — release-evidence correspondence is
+  verified, not assumed.
+- **Secrets never appear on command lines or in logs.** The provisioning
+  DSN travels in a `mktemp` env file under the root-only state directory;
+  the dump/restore password travels in per-exec `-e` flags; all captured
+  command output is sanitized before reaching the log. Nothing rotates
+  secrets automatically.
 - **sudo's default `env_reset` applies**, and the script additionally sets
   its own `PATH` and `umask` explicitly.
 - **A single-instance lock** prevents concurrent runs.
@@ -80,14 +123,18 @@ make this acceptable:
 
 Residual trust (impossible to remove, worth stating): the script runs
 `docker compose` as root, and docker root-equivalence is inherent — anyone
-who can define compose input controls the host. That is exactly why the
-compose file, env files, manifest and script are all root-owned: the sudo
-rule must never become a path for `diga` to influence any of them.
+who can define compose input controls the host. That is exactly why every
+input in the chain is root-owned and verified: the sudo rules must never
+become a path for `diga` to influence any of them.
 
 ## What the script deliberately does NOT do
 
-- No database rollback or schema reversal. Migrations are forward-only,
-  matching the canonical runbook. Backups are the disaster-recovery path.
+- No database rollback, schema reversal or automatic data restoration.
+  Migrations are forward-only; backups are the disaster-recovery path and
+  require explicit operator action to use.
+- No infrastructure mutation: PostgreSQL, Redis, Caddy, Tailscale, the
+  systemd HTTPS forwarder and their image versions are untouched by
+  application releases.
 - No modification of permissions, sudoers, sshd, docker group membership,
   firewall, or any infrastructure security configuration.
 - No changes to `.env` or `api.env` — secrets are read, never written.
@@ -98,57 +145,118 @@ rule must never become a path for `diga` to influence any of them.
 
 Automatic rollback is **application-image rollback only**. Whether the
 previous images run correctly against the migrated schema depends on the
-release contents. For the current release candidate (`18b0e4a`), the new
-migrations are additive or index-replacing, **with one exception**: the cart
-uniqueness migration replaces the compound unique index with a partial
-unique index, and the previous release's cart upsert depends on the compound
-index. A rollback of tonight's release would restore a storefront whose
-first-time cart writes may fail. The deployment itself fixes strictly worse
-production defects, so the honest trade-off is: automatic rollback is
-preferable to a half-working new release, but it is not a return to a fully
-healthy system. The script logs both outcomes verbosely and exits nonzero
-after any auto-rollback so the operator investigates in the morning rather
-than trusting a silent recovery.
+release contents, which is why the migration-compatibility assessment
+blocks destructive migrations from unattended deployment in the first
+place. For the current consolidated release the pending migrations are
+additive; the cart uniqueness index replacement was already part of the
+published release's risk assessment.
 
 If you would rather the script NOT auto-rollback (leave the failed release
-running for diagnosis), say so before installation — it is a two-line change.
+running for diagnosis), say so before installation — it is a two-line
+change.
 
 ## Installation procedure (operator only, requires full root)
 
 Everything below runs on DIGA as root. The deployment user performs no part
-of it.
+of it. Copy-paste-ready; stop immediately if any step fails.
 
 ```bash
-# 1. Copy the script and manifest template onto DIGA (from the repo deploy/
-#    directory, transferred with the other deployment files).
-install -o root -g root -m 0755 diga-deploy /opt/marketplace/deploy/diga-deploy
-install -o root -g root -m 0600 /dev/null /opt/marketplace/deploy/release.env
+# 0. Presuppose: existing deployment lives in /opt/marketplace (currently
+#    diga:diga 700). The transition below preserves every file, preserves
+#    operator access to existing backups, and does not disturb running
+#    containers: docker volumes, container state, the systemd HTTPS
+#    forwarder and Tailscale are all outside the affected tree.
 
-# 2. Write the approved release digests into release.env (root editor).
-#    Format per release.env.example. Validate visually: four digest
-#    references + RELEASE_SHA, nothing else.
+# 1. CONFIGURATION BACKUP — before anything is replaced or re-owned.
+install -d -o diga -g diga -m 0700 /opt/marketplace/backups
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+cd /opt/marketplace/deploy
+tar -czf "/opt/marketplace/backups/config-${stamp}.tar.gz" \
+  .env api.env Caddyfile docker-compose.deploy.yml \
+  $(ls docker-compose.*.yml 2>/dev/null | grep -v 'docker-compose.deploy.yml' || true) \
+  release.env release.active.env release.previous.env 2>/dev/null || true
+chmod 600 "/opt/marketplace/backups/config-${stamp}.tar.gz"
+# Also record the currently running image digests for posterity:
+for c in api storefront merchant-dashboard platform-admin; do
+  docker inspect --format '{{.Config.Image}}' "deploy-${c}-1" 2>/dev/null || true
+done > "/opt/marketplace/backups/running-images-${stamp}.txt"
+tar -tzf "/opt/marketplace/backups/config-${stamp}.tar.gz" >/dev/null \
+  && echo "config backup verified: config-${stamp}.tar.gz"
 
-# 3. Root-own the configuration inputs the script reads.
-chown root:root /opt/marketplace/deploy/.env /opt/marketplace/deploy/api.env \
-  /opt/marketplace/deploy/docker-compose.deploy.yml /opt/marketplace/deploy/Caddyfile
-chmod 600 /opt/marketplace/deploy/.env /opt/marketplace/deploy/api.env
+# 2. Install the privileged executable.
+install -d -o root -g root -m 0755 /usr/local/libexec/lemekina
+install -o root -g root -m 0755 /path/to/diga-deploy \
+  /usr/local/libexec/lemekina/diga-deploy
 
-# 4. Create root-owned state and backup directories.
-install -d -o root -g root -m 0700 /opt/marketplace/deploy-state /opt/marketplace/backups
+# 3. Ownership transition — the security boundary. The whole /opt/marketplace
+#    tree becomes root-owned: a directory writable by the deployment user
+#    anywhere in the chain would let them replace trusted files.
+chown root:root /opt/marketplace
+chmod 755 /opt/marketplace
+chown -R root:root /opt/marketplace/deploy
+chmod 700 /opt/marketplace/deploy
+install -d -o root -g root -m 0700 /opt/marketplace/deploy-state
+# Backups: every trusted ancestor of new backups must be root-owned, so the
+# backup directory itself transitions to root. Existing operator backups are
+# PRESERVED by relocation to a diga-owned legacy directory — readable by the
+# deployment user, outside the trusted path, never touched by the script.
+if [ -d /opt/marketplace/backups ] && [ -n "$(ls -A /opt/marketplace/backups 2>/dev/null)" ]; then
+  install -d -o diga -g diga -m 0700 /opt/marketplace/backups-legacy
+  mv /opt/marketplace/backups/* /opt/marketplace/backups-legacy/ 2>/dev/null || true
+fi
+chown root:root /opt/marketplace/backups 2>/dev/null || install -d -o root -g root -m 0700 /opt/marketplace/backups
+chmod 700 /opt/marketplace/backups
+# Application operation is unaffected: running containers hold their own
+# mounts; the compose file and env files are only re-read at the next
+# controlled deployment.
 
-# 5. Install the sudoers rule. Use visudo -f for syntax checking.
+# 4. Install the sudoers rules (two separate entries, explicit arguments).
 visudo -f /etc/sudoers.d/diga-deploy
-# Contents (exactly one line):
-# diga ALL=(root) NOPASSWD: /opt/marketplace/deploy/diga-deploy
+# Contents (exactly these two lines):
+#   diga ALL=(root) NOPASSWD: /usr/local/libexec/lemekina/diga-deploy --deploy
+#   diga ALL=(root) NOPASSWD: /usr/local/libexec/lemekina/diga-deploy --rollback
 chmod 440 /etc/sudoers.d/diga-deploy
 
-# 6. Authenticate ROOT's docker client to GHCR. The script pulls as root and
-#    docker credentials are per-user — the diga user's existing ghcr login
-#    does not apply. One-time interactive step:
+# 5. Authenticate ROOT's docker client to GHCR (per-user credentials; the
+#    diga user's login does not apply). One-time interactive step:
 docker login ghcr.io -u «github-user»
 # Paste a read:packages token at the hidden prompt. Verify:
-docker pull ghcr.io/digarepo/spareparts-api@sha256:1e7bd5ea7dd9fa76bbedbe847d18287d9d48fd7ea1c100daa3be24760179df73
+docker pull ghcr.io/digarepo/spareparts-api@sha256:93b875a4484f5d3c5baeb709674e71f3f8a8481ab764f33d837fbe4f877d9e5a
+
+# 6. Verify root can drive compose (plugin availability):
+docker compose version
+
+# 7. Write the approved release manifest (root editor):
+install -o root -g root -m 0600 /dev/null /opt/marketplace/deploy/release.env
+# Contents: four digest references + the complete RELEASE_SHA, exactly per
+# deploy/release.env.example. Paste the digests recorded for the release in
+# deploy/STAGING-ACCEPTANCE-DEFECTS.md — never bare tags.
 ```
+
+### Reconciliation: docker-compose.storefront-fix.yml
+
+DIGA's deploy directory contains `docker-compose.storefront-fix.yml`, an
+operator-created override whose purpose is not recorded in the repository.
+The script preserves it in the compose chain rather than silently dropping
+it. Before the first controlled deployment, determine its function:
+
+```bash
+cd /opt/marketplace/deploy
+# What it changes, in isolation:
+docker compose --env-file .env -f docker-compose.deploy.yml config > /tmp/base.yml
+docker compose --env-file .env -f docker-compose.deploy.yml \
+  -f docker-compose.storefront-fix.yml config > /tmp/override.yml
+diff /tmp/base.yml /tmp/override.yml
+```
+
+- If the diff is empty, the override is inert — archive it and remove it.
+- If it patches the storefront service (image, env, ports, command),
+  compare each setting against the release's behavior. The integrated
+  release already carries the media URL, CSP and env hardening; overrides
+  added for those purposes are superseded. Record the decision in the
+  deployment log; remove the override only when its function is proven
+  absorbed. Until then the script keeps it chained, preserving the existing
+  effective configuration.
 
 ## Required operator action before the first run
 
@@ -165,44 +273,97 @@ CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00
 CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00
 ```
 
-The script validates their presence in preflight and refuses to deploy
-without them, because this class of breakage is invisible to health
-readiness: containers start and pass checks while every checkout quote
-fails. This exact failure mode was caught by the production-shaped harness
-during integration verification.
+The script validates their presence — and that every other required value
+is configured — in preflight before any mutation, because this class of
+breakage is invisible to health readiness: containers start and pass checks
+while every checkout quote fails. This exact failure mode was caught by the
+production-shaped harness during integration verification.
 
-Nightly execution by the deployment user:
+DIGA's media directory is already verified `spareparts:spareparts 700` —
+the legacy ownership repair is **not** part of this procedure.
+
+Nightly execution can run either through the optional sudoers grant or
+directly by the operator with password-authenticated sudo — the script
+verifies root execution only, and performs identically either way.
+
+Unattended grant (optional, per the rules above):
 
 ```
-sudo /opt/marketplace/deploy/diga-deploy
+sudo /usr/local/libexec/lemekina/diga-deploy --deploy
 ```
 
 Operator-initiated rollback at any later time:
 
 ```
-sudo /opt/marketplace/deploy/diga-deploy --rollback
+sudo /usr/local/libexec/lemekina/diga-deploy --rollback
 ```
+
+## Validation after installation
+
+```bash
+# As diga (NOT root): the rule must be visible and scoped:
+sudo -l
+# Dry argument-surface check (rejects without touching anything):
+sudo /usr/local/libexec/lemekina/diga-deploy --bogus   # must exit 2
+sudo /usr/local/libexec/lemekina/diga-deploy           # must exit 2
+# Trust-boundary spot checks:
+ls -la /usr/local/libexec/lemekina/diga-deploy          # root:root 0755
+ls -ld /opt/marketplace /opt/marketplace/deploy /opt/marketplace/deploy-state
+stat -c '%U %a' /opt/marketplace/deploy/api.env         # root 600
+```
+
+## Permission revocation procedure
+
+Removing the capability is two file removals — no service impact:
+
+```bash
+rm /etc/sudoers.d/diga-deploy                          # kills both sudo grants
+rm /usr/local/libexec/lemekina/diga-deploy             # removes the mechanism
+# Optional: return the tree to operator ownership (preserving the secure
+# backup subdir for the root-owned archives):
+chown -R diga:diga /opt/marketplace/deploy /opt/marketplace/deploy-state
+chown diga:diga /opt/marketplace
+```
+
+Configuration backups under `/opt/marketplace/backups/` and the state log
+under `/opt/marketplace/deploy-state/deploy.log` are retained for audit.
 
 ## Pre-installation verification already performed
 
-- `bash -n` syntax validation passes.
+- `bash -n` syntax validation passes; ShellCheck clean at warning level.
+- **35-scenario disposable rehearsal** (`deploy/test/run-rehearsal.sh`)
+  inside a container with a stubbed docker CLI: successful upgrade, fresh
+  install, repeat deployment, successful rollback, plus every failure path
+  — missing/symlinked/world-writable/operator-owned configuration, all
+  manifest rejection classes, backup and isolated-restore failure, pull and
+  digest-evidence failure, destructive-migration block, migration/RLS/ops
+  failure, partial compose recreation, each functional health check, media
+  volume resolution failure, missing rollback target, and argument-surface
+  rejection.
 - Every provisioning file's reapply behavior was tested against a local
   database: `reference-data.sql` and `tenant-staff-roles.sql` are cleanly
-  idempotent; `platform-staff-roles.sql` fails closed on drift **by design**
-  (abort-before-deploy is the correct response); `runtime-login-role.sql`
-  requires password substitution and is applied through the canonical sed
-  path, guarded by a hex-password format check so the substitution can never
-  become an injection vector.
-- Backup verification uses `pg_restore --list` from the postgres image
-  rather than stdin tricks (custom-format archives are not reliably
-  seekable on stdin).
+  idempotent; `platform-staff-roles.sql` fails closed on drift **by
+  design**; `runtime-login-role.sql` applies through the hex-guarded sed
+  path.
 
 ## Known limitations
 
 - The script assumes the database and redis containers are already running
-  (true tonight: production is live). A from-scratch installation still
-  follows the canonical runbook phases 1–7 first.
+  (true for the staging deployment). A from-scratch installation still
+  follows the canonical runbook phases first.
+- The isolated restore verification restores with `--no-owner
+--no-privileges` after creating the canonical roles: it proves schema and
+  data integrity, not grant topology. Role posture is separately verified
+  in phase 9 against the live database.
+- Backup write-quiescence: `pg_dump` is MVCC-consistent (a single snapshot;
+  concurrent writes cannot corrupt it), and the media archive may race an
+  in-flight upload — an acceptable documented trade-off for staging. If a
+  fully quiesced media snapshot is ever required, pause uploads before the
+  run (there is no automatic write-freeze).
+- HTTPS/certificate validation is preserved, not weakened: the script
+  performs no TLS changes; Caddy, certificates and bindings remain exactly
+  as deployed.
 - Off-box backup copy remains a separate operator step (runbook phase 17);
   automating it requires credentials management beyond this script's scope.
-- The browser-level smoke tests and LAN client verification (runbook phases
-  13–15) are inherently interactive and remain manual.
+- The browser-level smoke tests and LAN client verification (runbook
+  phases 13–15) are inherently interactive and remain manual.

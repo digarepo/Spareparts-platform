@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# rehearsal-entry — in-container scenario runner for diga-deploy.
+set -u
+export STUB_STATE=/stub
+export STUB_BACKUP_DIR=/opt/marketplace/backups
+SCRIPT=/usr/local/libexec/lemekina/diga-deploy
+
+API_REF='ghcr.io/digarepo/spareparts-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+SF_REF='ghcr.io/digarepo/spareparts-storefront@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+MERCH_REF='ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+ADMIN_REF='ghcr.io/digarepo/spareparts-platform-admin@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
+OLD_API_REF='ghcr.io/digarepo/spareparts-api@sha256:1111111111111111111111111111111111111111111111111111111111111111'
+OLD_SF_REF='ghcr.io/digarepo/spareparts-storefront@sha256:2222222222222222222222222222222222222222222222222222222222222222'
+OLD_MERCH_REF='ghcr.io/digarepo/spareparts-merchant-dashboard@sha256:3333333333333333333333333333333333333333333333333333333333333333'
+OLD_ADMIN_REF='ghcr.io/digarepo/spareparts-platform-admin@sha256:4444444444444444444444444444444444444444444444444444444444444444'
+SHA='0123456789abcdef0123456789abcdef01234567'
+
+install -d -m 755 /usr/local/libexec/lemekina
+install -m 755 /src/diga-deploy "$SCRIPT"
+install -m 755 /src/docker-stub /usr/local/bin/docker
+useradd -m diga 2>/dev/null || true
+
+# ---------------------------------------------------------------- helpers
+
+reset_world() {
+  rm -rf /opt/marketplace "$STUB_STATE"
+  mkdir -p /opt/marketplace/deploy /opt/marketplace/backups /opt/marketplace/deploy-state \
+           "$STUB_STATE/containers" "$STUB_STATE/db" "$STUB_STATE/fail" "$STUB_STATE/empty"
+  : > "$STUB_STATE/images-present"; : > "$STUB_STATE/invocations.log"
+  chown -R root:root /opt/marketplace
+  chmod 755 /opt/marketplace
+  chmod 700 /opt/marketplace/deploy /opt/marketplace/deploy-state /opt/marketplace/backups
+
+  cat > /opt/marketplace/deploy/.env <<'EOF'
+POSTGRES_USER=spareparts
+POSTGRES_PASSWORD=provision-secret
+POSTGRES_DB=spareparts
+APP_DB_PASSWORD=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+EOF
+  cat > /opt/marketplace/deploy/api.env <<'EOF'
+NODE_ENV=production
+JWT_ACCESS_SECRET=jwt-access-secret-value-padded-to-length
+JWT_REFRESH_SECRET=jwt-refresh-secret-value-padded-to-length
+MEDIA_STORAGE_PROVIDER=filesystem
+MEDIA_UPLOAD_SECRET=media-upload-secret-value-padded
+API_PUBLIC_URL=https://api.diga.lan
+CHECKOUT_PRICE_TAX_TREATMENT=inclusive
+CHECKOUT_VAT_RATE=0.15
+CHECKOUT_SHIPPING_FLAT_AMOUNT=50.00
+CHECKOUT_SHIPPING_FREE_THRESHOLD=2000.00
+EOF
+  printf '# caddy\n' > /opt/marketplace/deploy/Caddyfile
+  printf '# compose\n' > /opt/marketplace/deploy/docker-compose.deploy.yml
+  chmod 600 /opt/marketplace/deploy/.env /opt/marketplace/deploy/api.env
+  chmod 644 /opt/marketplace/deploy/Caddyfile /opt/marketplace/deploy/docker-compose.deploy.yml
+
+  cat > /opt/marketplace/deploy/release.env <<EOF
+API_IMAGE=$API_REF
+STOREFRONT_IMAGE=$SF_REF
+MERCHANT_IMAGE=$MERCH_REF
+ADMIN_IMAGE=$ADMIN_REF
+RELEASE_SHA=$SHA
+EOF
+  chmod 600 /opt/marketplace/deploy/release.env
+
+  echo '0xMEDIAKEY' > "$STUB_STATE/db/media_key"
+  echo '17' > "$STUB_STATE/db/product_count"
+  echo '9'  > "$STUB_STATE/db/account_count"
+  echo '42' > "$STUB_STATE/db/migrations_count"
+  echo '2'  > "$STUB_STATE/db/posture"
+  printf '20200101000000_a\n20200202000000_b\n' > "$STUB_STATE/db/applied_migrations"
+
+  printf '%s|running|false|none\n' "$OLD_API_REF"   > "$STUB_STATE/containers/deploy-api-1"
+  printf '%s|running|false|none\n' "$OLD_SF_REF"    > "$STUB_STATE/containers/deploy-storefront-1"
+  printf '%s|running|false|none\n' "$OLD_MERCH_REF" > "$STUB_STATE/containers/deploy-merchant-dashboard-1"
+  printf '%s|running|false|none\n' "$OLD_ADMIN_REF" > "$STUB_STATE/containers/deploy-platform-admin-1"
+  printf 'postgres:16-alpine|running|false|healthy\n' > "$STUB_STATE/containers/deploy-db-1"
+  printf 'redis:7-alpine|running|false|none\n'        > "$STUB_STATE/containers/deploy-redis-1"
+}
+
+flag() { touch "$STUB_STATE/fail/$1"; }
+no_release() { rm /opt/marketplace/deploy/release.env; }
+no_apienv() { rm /opt/marketplace/deploy/api.env; }
+symlink_env() { rm /opt/marketplace/deploy/api.env; ln -s /etc/hostname /opt/marketplace/deploy/api.env; }
+world_writable() { chmod 666 /opt/marketplace/deploy/api.env; }
+diga_owned() { chown -R diga:diga /opt/marketplace; }
+diga_backups() { chown diga:diga /opt/marketplace/backups; }
+bad_key() { sed -i 's/^API_IMAGE=/API_IMAGE_EXTRA=/' /opt/marketplace/deploy/release.env; }
+bad_repo() { sed -i 's|spareparts-api@|spareparts-storefront@|' /opt/marketplace/deploy/release.env; }
+dup_key() { echo "ADMIN_IMAGE=$ADMIN_REF" >> /opt/marketplace/deploy/release.env; }
+short_sha() { sed -i 's/RELEASE_SHA=.*/RELEASE_SHA=0123456/' /opt/marketplace/deploy/release.env; }
+empty_val() { sed -i 's|^API_IMAGE=.*|API_IMAGE=|' /opt/marketplace/deploy/release.env; }
+fresh_install() { rm -f "$STUB_STATE"/containers/deploy-api-1 "$STUB_STATE"/containers/deploy-storefront-1 "$STUB_STATE"/containers/deploy-merchant-dashboard-1 "$STUB_STATE"/containers/deploy-platform-admin-1; }
+broken_prev() { prev_release; flag up:api; }
+prev_release() {
+  cat > /opt/marketplace/deploy/release.previous.env <<EOF
+API_IMAGE=$OLD_API_REF
+STOREFRONT_IMAGE=$OLD_SF_REF
+MERCHANT_IMAGE=$OLD_MERCH_REF
+ADMIN_IMAGE=$OLD_ADMIN_REF
+RELEASE_SHA=unknown
+EOF
+  chmod 600 /opt/marketplace/deploy/release.previous.env
+}
+
+PASS=0; FAILN=0
+expect() {
+  local name="$1" want="$2"; shift 2
+  reset_world
+  "$@" >/dev/null 2>&1 || true
+  bash "$SCRIPT" "$MODE" >/tmp/out.log 2>&1
+  local rc=$?
+  if [ "$rc" = "$want" ]; then PASS=$((PASS+1)); printf 'PASS %s (rc=%s)\n' "$name" "$rc";
+  else FAILN=$((FAILN+1)); printf 'FAIL %s (rc=%s want %s)\n' "$name" "$rc" "$want"; tail -5 /tmp/out.log | sed 's/^/    /'; fi
+}
+
+echo '=== diga-deploy rehearsal ==='
+
+MODE=--deploy
+expect 'D01 successful upgrade over existing'     0 true
+expect 'D02 fresh install (no containers)'        0 fresh_install
+expect 'D03 missing api.env'                      1 no_apienv
+expect 'D04 symlinked api.env'                    1 symlink_env
+expect 'D05 world-writable api.env'               1 world_writable
+expect 'D06 operator-owned tree'                  1 diga_owned
+expect 'D07 missing release manifest'             1 no_release
+expect 'D08 manifest unexpected key'              1 bad_key
+expect 'D09 manifest repo/service mismatch'       1 bad_repo
+expect 'D10 manifest duplicate key'               1 dup_key
+expect 'D11 manifest empty value'                 1 empty_val
+expect 'D12 manifest short SHA'                   1 short_sha
+expect 'D13 pg_dump failure'                      1 flag pgdump
+expect 'D14 isolated restore failure'             1 flag restore
+expect 'D15 image pull failure'                   1 flag pull:spareparts-api
+expect 'D16 digest evidence mismatch'             1 flag pull-alias
+expect 'D17 destructive migration blocked'        1 flag destructive
+expect 'D18 migration failure'                    1 flag migrate
+expect 'D19 partial RLS failure'                  1 flag rls
+expect 'D20 partial provisioning failure'         1 flag ops
+expect 'D21 partial compose failure'              1 flag up:storefront
+expect 'D22 storefront health check fails'        1 flag storefront
+expect 'D23 readiness never ready'                1 flag ready
+expect 'D24 anonymous search fails'               1 flag search
+expect 'D25 media retrieval fails'                1 flag media
+expect 'D26 checkout quote suspect'               1 flag quote
+expect 'D27 failure-class api logs'               1 flag logs
+expect 'D28 media volume unresolvable'            1 flag volume
+expect 'D28b backup dir not root-owned'           1 diga_backups
+
+MODE=--rollback
+expect 'R01 successful compatible rollback'       0 prev_release
+expect 'R02 missing rollback target'              1 true
+expect 'R03 rollback to broken previous'          1 broken_prev
+
+# repeated deployment of the same release
+reset_world
+bash "$SCRIPT" --deploy >/dev/null 2>&1
+bash "$SCRIPT" --deploy >/tmp/out.log 2>&1
+rc=$?
+if [ "$rc" = "0" ]; then PASS=$((PASS+1)); echo "PASS D29 repeat same release"; else FAILN=$((FAILN+1)); echo "FAIL D29 repeat same release (rc=$rc)"; tail -5 /tmp/out.log | sed 's/^/    /'; fi
+
+# upgrade over an existing active record: the NEW manifest must be what
+# actually deploys (guards the RELEASE-array clobbering regression)
+reset_world
+cat > /opt/marketplace/deploy/release.active.env <<EOF
+API_IMAGE=$OLD_API_REF
+STOREFRONT_IMAGE=$OLD_SF_REF
+MERCHANT_IMAGE=$OLD_MERCH_REF
+ADMIN_IMAGE=$OLD_ADMIN_REF
+RELEASE_SHA=ffffffffffffffffffffffffffffffffffffffff
+EOF
+chmod 600 /opt/marketplace/deploy/release.active.env
+bash "$SCRIPT" --deploy >/tmp/out.log 2>&1
+rc=$?
+deployed=$(cut -d'|' -f1 "$STUB_STATE/containers/deploy-api-1" 2>/dev/null)
+if [ "$rc" = "0" ] && [ "$deployed" = "$API_REF" ]; then
+  PASS=$((PASS+1)); echo "PASS D30 upgrade over active record deploys new refs"
+else
+  FAILN=$((FAILN+1)); echo "FAIL D30 upgrade over active record (rc=$rc deployed=$deployed)"; tail -5 /tmp/out.log | sed 's/^/    /'
+fi
+
+# bad argument surface
+bash "$SCRIPT" --evil >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A01 argument rejection'; } || { FAILN=$((FAILN+1)); echo 'FAIL A01 argument rejection'; }
+bash "$SCRIPT" >/dev/null 2>&1; [ "$?" = "2" ] && { PASS=$((PASS+1)); echo 'PASS A02 missing argument'; } || { FAILN=$((FAILN+1)); echo 'FAIL A02 missing argument'; }
+
+echo "=== $PASS passed, $FAILN failed ==="
+[ "$FAILN" = "0" ]
