@@ -30,7 +30,7 @@ for an operator who wants no sudoers rules at all:
 
 ```bash
 # 1. Verify the bundle
-cd ~/deploy-incoming-v2 && sha256sum -c SHA256SUMS
+cd ~/deploy-incoming-v3 && sha256sum -c SHA256SUMS
 
 # 2. Configuration backup (as root, preserves everything that exists today)
 sudo bash -c '
@@ -46,7 +46,7 @@ sudo bash -c '
 # 3. Install the script (root-owned, not writable by anyone else)
 sudo install -d -o root -g root -m 0755 /usr/local/libexec/lemekina
 sudo install -o root -g root -m 0755 \
-  ~/deploy-incoming-v2/diga-deploy /usr/local/libexec/lemekina/diga-deploy
+  ~/deploy-incoming-v3/diga-deploy /usr/local/libexec/lemekina/diga-deploy
 
 # 4. Trusted-path ownership transition (one-time; running services unaffected)
 sudo bash -c '
@@ -70,7 +70,7 @@ sudo bash -c '
 sudo docker login ghcr.io -u «github-user»
 
 # 7. Install the approved manifest
-sudo install -o root -g root -m 0600 ~/deploy-incoming-v2/release.env \
+sudo install -o root -g root -m 0600 ~/deploy-incoming-v3/release.env \
   /opt/marketplace/deploy/release.env
 
 # 8. Deploy — password-authenticated sudo, nothing permanent
