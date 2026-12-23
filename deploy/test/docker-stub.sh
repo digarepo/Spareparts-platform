@@ -26,7 +26,10 @@ has_flag() { [ -f "$STATE/fail/$1" ]; }
 
 answer_query() {
   local q="$1"
+  has_flag dbdown && exit 1
   case "$q" in
+    *to_regclass*_prisma_migrations*)
+      has_flag nofp && printf 'absent\n' || printf 'present\n' ;;
     *'select 1 from _prisma_migrations'*)
       has_flag nofp && exit 1; printf '1\n' ;;
     *media_assets*)    cat "$STATE/db/media_key" 2>/dev/null || true ;;
@@ -225,15 +228,18 @@ case "$1" in
           *'rls/'*) has_flag rls && exit 1 || { echo 'RLS-OK'; exit 0; } ;;
           *'runtime-login-role'*) exit 0 ;;
           *'ops/reference-data'*) has_flag ops && exit 1 || { echo 'OPS-OK'; exit 0; } ;;
-          *'ls prisma/migrations'*)
+          *'ls -1 prisma/migrations'*|*'ls prisma/migrations'*)
             has_flag lsfail && exit 1
+            has_flag lsempty && exit 0
             cat "$STATE/db/image_migrations" 2>/dev/null || cat "$STATE/db/applied_migrations"
             exit 0 ;;
           *migration.sql*)
             has_flag sqlfail && exit 1
             has_flag sqlempty && exit 0
             mname=$(printf '%s' "$cmd" | grep -oE '[0-9]{14}_[a-zA-Z0-9_]+' | head -1)
-            if has_flag destructive || { [ -f "$STATE/db/destructive" ] && grep -qx "$mname" "$STATE/db/destructive"; }; then
+            if has_flag destructive-split; then
+              printf 'ALTER TABLE x DROP\n  COLUMN y;\n'
+            elif has_flag destructive || { [ -f "$STATE/db/destructive" ] && grep -qx "$mname" "$STATE/db/destructive"; }; then
               printf 'ALTER TABLE x DROP COLUMN y;\n'
             else
               printf 'CREATE TABLE t(id int);\n'

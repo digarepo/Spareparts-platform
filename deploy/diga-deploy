@@ -319,9 +319,13 @@ trap cleanup_prov_env EXIT
 runprov() {
   PROV_ENV_FILE=$(mktemp "${STATE_DIR}/prov-env.XXXXXX")
   chmod 600 "$PROV_ENV_FILE"
-  printf 'DATABASE_URL=postgresql://%s:%s@db:5432/%s\nAPP_DB_PW=%s\n' \
+  # DATABASE_URL carries the full DSN for prisma; psql calls instead use
+  # PSQL_DSN (passwordless) plus PGPASSWORD in the environment, so the
+  # credential never appears in a psql argv where /proc could show it.
+  printf 'DATABASE_URL=postgresql://%s:%s@db:5432/%s\nPSQL_DSN=postgresql://%s@db:5432/%s\nPGPASSWORD=%s\nAPP_DB_PW=%s\n' \
     "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[POSTGRES_DB]}" \
-    "${ENVVARS[APP_DB_PASSWORD]:-}" > "$PROV_ENV_FILE"
+    "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_DB]}" \
+    "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[APP_DB_PASSWORD]:-}" > "$PROV_ENV_FILE"
   local rc=0
   docker run --rm -i --network "$PROV_NETWORK" \
     --env-file "$PROV_ENV_FILE" \
@@ -497,7 +501,13 @@ verify_dump_restorable() {
     # failure, never silently skipped evidence. A database without an
     # initialized schema (fresh install) has nothing to compare — the
     # --exit-on-error restore above remains the structural guarantee.
-    if db_query 'select 1 from _prisma_migrations limit 1' >/dev/null 2>&1; then
+    # Distinguish "no initialized schema" from a failed evidence query:
+    # connectivity is proven first, then table existence is checked via
+    # to_regclass, which answers even when the table is absent.
+    local schema_state
+    schema_state=$(db_query "select case when to_regclass('public._prisma_migrations') is null then 'absent' else 'present' end" | tr -d '[:space:]')
+    [ -n "$schema_state" ] || { log "restore-verify: schema-state query failed (connectivity or permission); refusing to treat as fresh install"; rc=1; }
+    if [ "$rc" -eq 0 ] && [ "$schema_state" = "present" ]; then
     local table live restored ok=1
     for table in '"Account"' '"Tenant"' '"Product"' orders order_items \
         inventory_items media_assets _prisma_migrations; do
@@ -519,8 +529,11 @@ verify_dump_restorable() {
       log "restore-verify: ${table} count ${restored} consistent"
     done
     [ "$ok" = "1" ] || rc=1
-    else
+    elif [ "$rc" -eq 0 ] && [ "$schema_state" = "absent" ]; then
       log "restore-verify: no initialized schema; structural restore verification only"
+    elif [ "$rc" -eq 0 ]; then
+      log "restore-verify: unexpected schema-state answer '${schema_state}'; refusing to treat as fresh install"
+      rc=1
     fi
   fi
   docker rm -f "$verify_ctr" >/dev/null 2>&1 || true
@@ -567,9 +580,17 @@ phase_migration_assessment() {
   if [ -z "$pending" ]; then
     # Fallback: diff the image migration directory against the applied set.
     # Both halves must succeed; a failed read is not an empty result.
-    local image_all applied
-    image_all=$(runprov 'cd /app/packages/db && ls prisma/migrations | grep -E "^[0-9]{14}_" || true' 2>/dev/null) \
-      || fail "migration discovery failed (image migration listing unreadable)"
+    local image_all applied listing
+    # Discovery itself must succeed independently of filtering: an ls
+    # failure or an empty/unexpected directory listing is a discovery
+    # failure, never an empty result.
+    listing=$(runprov 'cd /app/packages/db && ls -1 prisma/migrations' 2>/dev/null) \
+      || fail "migration discovery failed (migration directory unreadable)"
+    [ -n "$(printf '%s' "$listing" | tr -d '[:space:]')" ] \
+      || fail "migration discovery failed (migration directory empty)"
+    image_all=$(printf '%s\n' "$listing" | grep -E '^[0-9]{14}_[a-zA-Z0-9_]+$' | sort -u || true)
+    [ -n "$image_all" ] \
+      || fail "migration discovery failed (no conforming migration directories found)"
     applied=$(db_query 'select migration_name from _prisma_migrations order by migration_name') \
       || fail "migration discovery failed (applied-migration query failed)"
     pending=$(comm -23 <(printf '%s\n' "$image_all" | sort) <(printf '%s\n' "$applied" | sort) || true)
@@ -597,7 +618,13 @@ phase_migration_assessment() {
       log "migration ${migration}: SQL empty"
       bad_name=1; break
     fi
-    if grep -qiE '\bDROP[[:space:]]+(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE[[:space:]]+FROM\b|\bALTER[[:space:]]+COLUMN[[:space:]].*[[:space:]]TYPE\b' <<<"$sql"; then
+    # Destructive inspection runs on a normalized form: line comments are
+    # stripped and all whitespace (including newlines) collapses to single
+    # spaces, so a destructive verb split across lines (DROP\nCOLUMN ...)
+    # cannot evade the patterns.
+    local flat
+    flat=$(printf '%s\n' "$sql" | sed 's/--.*$//' | tr '\n' ' ' | tr -s '[:space:]' ' ')
+    if grep -qiE '\bDROP +(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE +FROM\b|\bALTER +COLUMN +.* +TYPE\b|DROP +COLUMN\b' <<<"$flat"; then
       log "migration ${migration}: destructive operation detected"
       destructive_hits=$((destructive_hits + 1))
     fi
@@ -626,7 +653,7 @@ phase_rls() {
   # psql -v ON_ERROR_STOP=1 aborts on the first failed statement and keeps
   # the whole file in one session; prisma db execute spawns a node process
   # per file and is slower with no semantic benefit here.
-  out=$(runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo RLS-OK' 2>&1) \
+  out=$(runprov 'cd /app/packages/db && for f in rls/[0-9]*.sql; do psql "$PSQL_DSN" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo RLS-OK' 2>&1) \
     || { printf '%s\n' "$out" | sanitize >> "$LOG_FILE"; fail "ordered RLS provisioning failed"; }
   printf '%s\n' "$out" | tail -3 | sanitize >> "$LOG_FILE"
   grep -q 'RLS-OK' <<<"$out" || fail "ordered RLS provisioning incomplete"
@@ -642,7 +669,7 @@ phase_ops_provisioning() {
   # file uses psql variable syntax (:'app_db_password'), which prisma db
   # execute does not support — psql -v is the designed mechanism.
   local roleout
-  roleout=$(runprov 'cd /app/packages/db && psql "$DATABASE_URL" -v app_db_password="$APP_DB_PW" -f ops/runtime-login-role.sql' 2>&1) \
+  roleout=$(runprov 'cd /app/packages/db && psql "$PSQL_DSN" -v ON_ERROR_STOP=1 -v app_db_password="$APP_DB_PW" -f ops/runtime-login-role.sql' 2>&1) \
     || { printf '%s\n' "$roleout" | tail -10 | sanitize >> "$LOG_FILE"; fail "runtime login role provisioning failed"; }
 
   # Posture verification: the role must exist, must not be superuser or
@@ -656,7 +683,7 @@ phase_ops_provisioning() {
   # conflict with canonical definitions. That failure aborts the deployment
   # before any application change, which is the intended fail-closed design.
   local opsout
-  opsout=$(runprov 'cd /app/packages/db && for f in ops/reference-data.sql ops/platform-staff-roles.sql ops/tenant-staff-roles.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo OPS-OK' 2>&1) \
+  opsout=$(runprov 'cd /app/packages/db && for f in ops/reference-data.sql ops/platform-staff-roles.sql ops/tenant-staff-roles.sql; do psql "$PSQL_DSN" -v ON_ERROR_STOP=1 -f "$f" >/dev/null || exit 1; done; echo OPS-OK' 2>&1) \
     || { printf '%s\n' "$opsout" | sanitize >> "$LOG_FILE"; fail "reference/taxonomy provisioning failed (drift protection or SQL error; see log)"; }
   printf '%s\n' "$opsout" | tail -3 | sanitize >> "$LOG_FILE"
   grep -q 'OPS-OK' <<<"$opsout" || fail "reference/taxonomy provisioning incomplete"
@@ -753,10 +780,17 @@ PRE_DEPLOY_MEDIA_KEY=
 PRE_DEPLOY_PRODUCTS=
 PRE_DEPLOY_ACCOUNTS=
 capture_data_fingerprint() {
-  if ! db_query 'select 1 from _prisma_migrations limit 1' >/dev/null 2>&1; then
+  # Connectivity is proven before the missing-table case is allowed to
+  # mean "fresh install" — a refused or unprivileged query must never be
+  # silently classified as an uninitialized database.
+  local schema_state
+  schema_state=$(db_query "select case when to_regclass('public._prisma_migrations') is null then 'absent' else 'present' end" | tr -d '[:space:]')
+  [ "$schema_state" = "present" ] || {
+    [ "$schema_state" = "absent" ] \
+      || fail "data fingerprint: schema-state query failed ('${schema_state:-no answer}'); refusing to treat as fresh install"
     log "data fingerprint: no initialized schema (fresh install); nothing to fingerprint"
     return 0
-  fi
+  }
   local v
   v=$(db_query 'select count(*) from "Product"' | tr -d '[:space:]')
   [ -n "$v" ] || fail "data fingerprint: product count query failed; refusing to deploy without evidence"
