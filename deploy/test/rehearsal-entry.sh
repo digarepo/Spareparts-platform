@@ -99,6 +99,8 @@ fresh_install() { rm -f "$STUB_STATE"/containers/deploy-api-1 "$STUB_STATE"/cont
 two_pending() { printf '20261222120000_a\n20261223000000_b\n' > "$STUB_STATE/db/pending"; }
 two_pending_one_bad() { two_pending; printf '20261223000000_b\n' > "$STUB_STATE/db/destructive"; }
 no_pending() { rm -f "$STUB_STATE/db/pending"; }
+empty_dir() { no_pending; flag lsempty; }
+ls_fail() { no_pending; flag lsfail; }
 slow_start() { printf '2' > "$STUB_STATE/counters/deploy-storefront-1" 2>/dev/null || { mkdir -p "$STUB_STATE/counters"; printf '2' > "$STUB_STATE/counters/deploy-storefront-1"; }; sed -i 's/|none$/|starting/' "$STUB_STATE/containers/deploy-storefront-1"; }
 broken_prev() { prev_release; flag up:api; }
 prev_release() {
@@ -165,6 +167,10 @@ expect 'D37 migration discovery failure'          1 flag migrate-status
 expect 'D38 no pending migrations'                0 no_pending
 expect 'D39 partial restore detected'             1 flag restorepartial
 expect 'D40 checkout policy env mismatch'         1 flag policy
+expect 'D41 multiline DROP COLUMN blocked'        1 flag destructive-split
+expect 'D42 empty migration dir blocked'          1 empty_dir
+expect 'D43 migration dir unreadable blocked'     1 ls_fail
+expect 'D44 db connectivity failure not fresh'    1 flag dbdown
 
 MODE=--rollback
 expect 'R01 successful compatible rollback'       0 prev_release
