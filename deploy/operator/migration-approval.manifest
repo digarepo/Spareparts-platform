@@ -1,0 +1,27 @@
+# Operator migration approval manifest — DIGA upgrade to be7cbc6.
+#
+# Generated from the actual migration file bytes inside the target API
+# image ghcr.io/digarepo/spareparts-api@sha256:93b875a4484f5d3c5baeb709674e71f3f8a8481ab764f33d837fbe4f877d9e5a
+# Aggregate over the nine checksum lines below (sha256sum format, ascending
+# migration-name order): 0f873f5142fef89f03b1a63a7e733fcc2544c1b25b913b4c17fb40338216f5bf
+#
+# REVIEW BEFORE INSTALLING. Install only after independent verification:
+#   sudo install -o root -g root -m 0644 migration-approval.manifest \
+#     /opt/marketplace/deploy/migration-approval.manifest
+# Remove after the successful upgrade; it is bound to this exact release
+# and becomes inert afterward, but hygiene keeps the trusted surface small.
+approval_version=1
+release_sha=be7cbc634856b89c09d7a8d47f1dfaab4e3e966b
+api_image=ghcr.io/digarepo/spareparts-api@sha256:93b875a4484f5d3c5baeb709674e71f3f8a8481ab764f33d837fbe4f877d9e5a
+approved_by=REVIEWED-BY-OPERATOR-PLACEHOLDER
+approved_at=2026-01-01T00:00:00Z
+migration_count=9
+c50f6bbf5ecca1fe8bde510182621d75fe0935045200edd907eac67a06d8ac51  20261209120000_allow_staff_governance_denial_events/migration.sql
+051e999d65cac327971a58b0e5444d15c74c489006b6dfc36d2b2b1c63194f3f  20261209130000_allow_assign_staff_role_denied_event/migration.sql
+0284bc0923c3b17215cf4ec1618d340fa31baca2ebbbe44928048593f5b13cb3  20261210120000_compliance_pending_upload_dedupe/migration.sql
+4e99d7a8ded2338613a9f014c4fbb8f27cc09cbb039a96b1599ebf3c2ac8f6fc  20261220180000_inventory_opening_reason_code/migration.sql
+c604366f22846c0609c85d89f65860389adeb707d5fa995e3181c7dd082f879c  20261220220000_inventory_allocation_consumed_at/migration.sql
+8c0af5a59f61ff0dbcbf760aff61a32a1871f9d626dea4fe852a837c20f6343f  20261220230000_cart_active_partial_unique/migration.sql
+daa57566dce0087107b3ceabd698ae38c3d0d2858092b64ec566ae01ea493e40  20261221120000_inventory_allocation_consumed_quantity/migration.sql
+1966230f7a2542189227cf72f0efe0ecdb591de71dba17a0d3bade6ec2922339  20261222130000_order_payment_collections/migration.sql
+deabe6a0ff04f720f0e062d09b088951b1c113d34c724aa2dd56c2b63833e964  20261222140000_compliance_content_hash_dedupe/migration.sql

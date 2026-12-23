@@ -24,6 +24,22 @@ printf '%s\n' "docker $*" >> "$STATE/invocations.log"
 
 has_flag() { [ -f "$STATE/fail/$1" ]; }
 
+# Single source of truth for migration file bytes: the cat and sha256sum
+# surfaces both emit/hash exactly this content, so approval checksums in
+# tests bind real byte content.
+migration_sql() {
+  local mname="$1"
+  if has_flag sqltamper; then
+    printf 'ALTER TABLE x DROP COLUMN tampered;\n'
+  elif has_flag destructive-split; then
+    printf 'ALTER TABLE x DROP\n  COLUMN y;\n'
+  elif has_flag destructive || { [ -f "$STATE/db/destructive" ] && grep -qx "$mname" "$STATE/db/destructive"; }; then
+    printf 'ALTER TABLE x DROP COLUMN y;\n'
+  else
+    printf 'CREATE TABLE t(id int);\n'
+  fi
+}
+
 answer_query() {
   local q="$1"
   has_flag dbdown && exit 1
@@ -209,6 +225,13 @@ case "$1" in
     exit 0 ;;
   run)
     args="$*"
+    # Fidelity: a real 'docker run' with attached stdin forwards — and
+    # therefore consumes — the caller's input stream even when the
+    # container never reads it. Drain what is already available (bounded,
+    # so a terminal stdin does not stall the harness) so regression tests
+    # reproduce the while-read truncation a real client causes. Corrected
+    # invocations pin stdin to /dev/null, so nothing is available to drain.
+    timeout 0.2 cat >/dev/null 2>/dev/null || true
     case "$args" in
       *diga-restore-verify*) has_flag restore && exit 1 || exit 0 ;;
       *'tar -C /media'*)
@@ -233,17 +256,25 @@ case "$1" in
             has_flag lsempty && exit 0
             cat "$STATE/db/image_migrations" 2>/dev/null || cat "$STATE/db/applied_migrations"
             exit 0 ;;
+          *sha256sum*migration.sql*)
+            has_flag sqlfail && exit 1
+            mname=$(printf '%s' "$cmd" | grep -oE '[0-9]{14}_[a-zA-Z0-9_]+' | head -1)
+            # empty file: valid hash of zero bytes, no content — the script
+            # must detect the empty SQL itself, not a missing hash.
+            if has_flag sqlempty; then
+              printf 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  prisma/migrations/%s/migration.sql\n' "$mname"
+              exit 0
+            fi
+            h=$(migration_sql "$mname" | sha256sum | cut -d' ' -f1)
+            printf '%s  prisma/migrations/%s/migration.sql\n' "$h" "$mname"
+            # combined extraction: sha256sum && cat in one invocation
+            case "$cmd" in *cat*) migration_sql "$mname" ;; esac
+            exit 0 ;;
           *migration.sql*)
             has_flag sqlfail && exit 1
             has_flag sqlempty && exit 0
             mname=$(printf '%s' "$cmd" | grep -oE '[0-9]{14}_[a-zA-Z0-9_]+' | head -1)
-            if has_flag destructive-split; then
-              printf 'ALTER TABLE x DROP\n  COLUMN y;\n'
-            elif has_flag destructive || { [ -f "$STATE/db/destructive" ] && grep -qx "$mname" "$STATE/db/destructive"; }; then
-              printf 'ALTER TABLE x DROP COLUMN y;\n'
-            else
-              printf 'CREATE TABLE t(id int);\n'
-            fi
+            migration_sql "$mname"
             exit 0 ;;
           *) exit 0 ;;
         esac ;;

@@ -39,6 +39,9 @@ readonly API_ENV_FILE="${DEPLOY_DIR}/api.env"
 readonly RELEASE_FILE="${DEPLOY_DIR}/release.env"
 readonly ACTIVE_RELEASE_FILE="${DEPLOY_DIR}/release.active.env"
 readonly PREVIOUS_RELEASE_FILE="${DEPLOY_DIR}/release.previous.env"
+# Optional operator authorization for reviewed migrations. Never required
+# for additive-only releases; mandatory when flagged operations are pending.
+readonly APPROVAL_FILE="${DEPLOY_DIR}/migration-approval.manifest"
 readonly CADDYFILE="${DEPLOY_DIR}/Caddyfile"
 readonly PROJECT=deploy
 readonly PROV_NETWORK="${PROJECT}_internal"
@@ -140,7 +143,7 @@ assert_execution_chain() {
     assert_secure_file "$f"
   done
   local opt
-  for opt in "$OVERRIDE_FILE" "$RELEASE_FILE" "$ACTIVE_RELEASE_FILE" "$PREVIOUS_RELEASE_FILE"; do
+  for opt in "$OVERRIDE_FILE" "$RELEASE_FILE" "$ACTIVE_RELEASE_FILE" "$PREVIOUS_RELEASE_FILE" "$APPROVAL_FILE"; do
     if [ -f "$opt" ]; then assert_secure_file "$opt"; fi
   done
   return 0
@@ -203,17 +206,18 @@ parse_env_file "$API_ENV_FILE"
 [ -n "${ENVVARS[APP_DB_PASSWORD]:-}" ] || fail "APP_DB_PASSWORD missing from .env"
 
 # Every required value is validated in preflight, before any mutation. The
-# APP_DB_PASSWORD substitution into the runtime-role SQL is only safe for
-# lowercase hex, so anything else stops the deployment here rather than
-# risk a broken or injectable substitution mid-run. No rotation is forced:
-# a conforming existing password is reused as-is.
+# APP_DB_PASSWORD reaches the runtime-role SQL as a psql variable (-v), so
+# metacharacters cannot inject SQL — but restricting it to lowercase hex
+# keeps the value trivially safe across every future transport too, so
+# anything else stops the deployment here. No rotation is forced: a
+# conforming existing password is reused as-is.
 preflight_configuration() {
   local required
   for required in POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD APP_DB_PASSWORD; do
     [ -n "${ENVVARS[$required]:-}" ] || fail "${required} missing from .env"
   done
   [[ "${ENVVARS[APP_DB_PASSWORD]}" =~ ^[0-9a-f]{32,128}$ ]] \
-    || fail "APP_DB_PASSWORD is not lowercase hex; refusing sed substitution (see install doc for generating a conforming value)"
+    || fail "APP_DB_PASSWORD is not lowercase hex (see install doc for generating a conforming value)"
   for required in CHECKOUT_PRICE_TAX_TREATMENT CHECKOUT_VAT_RATE \
       CHECKOUT_SHIPPING_FLAT_AMOUNT CHECKOUT_SHIPPING_FREE_THRESHOLD \
       MEDIA_UPLOAD_SECRET MEDIA_STORAGE_PROVIDER API_PUBLIC_URL \
@@ -327,9 +331,14 @@ runprov() {
     "${ENVVARS[POSTGRES_USER]}" "${ENVVARS[POSTGRES_DB]}" \
     "${ENVVARS[POSTGRES_PASSWORD]}" "${ENVVARS[APP_DB_PASSWORD]:-}" > "$PROV_ENV_FILE"
   local rc=0
-  docker run --rm -i --network "$PROV_NETWORK" \
+  # No -i and stdin pinned to /dev/null: a docker run with an attached
+  # stdin consumes the caller's input stream, which silently truncates any
+  # enclosing while-read loop (the migration scan loops over a herestring —
+  # with -i the first container ate every remaining migration name and the
+  # scan collapsed to a single iteration).
+  docker run --rm --network "$PROV_NETWORK" \
     --env-file "$PROV_ENV_FILE" \
-    --entrypoint sh "${RELEASE[API_IMAGE]}" -c "$1" || rc=$?
+    --entrypoint sh "${RELEASE[API_IMAGE]}" -c "$1" < /dev/null || rc=$?
   cleanup_prov_env
   return "$rc"
 }
@@ -555,6 +564,110 @@ phase_pull() {
   done
 }
 
+# Operator migration approval. The manifest is a strictly parsed (never
+# sourced) root-owned file binding one exact release to one exact pending
+# migration set:
+#   approval_version=1
+#   release_sha=<40-hex source commit of the target release>
+#   api_image=<exact target API image digest reference>
+#   approved_by=<operator identity>
+#   approved_at=<ISO-8601 review timestamp>
+#   migration_count=<n>
+#   <64-hex sha256>  <migration_name>/migration.sql      (one per migration)
+# The checksum lines are sha256sum-format over the migration file bytes as
+# they exist inside the target API image. Approval is valid only when the
+# release, image digest, complete pending set and every individual checksum
+# match the deployment-time evidence exactly. There is no wildcard, no
+# partial approval and no bypass: any mismatch rejects the deployment.
+validate_migration_approval() {
+  local pending_list="$1"
+  local by_re='^[A-Za-z0-9_.@+ -]{1,80}$'
+  assert_secure_file "$APPROVAL_FILE"
+  local line key value name hash
+  local a_version="" a_release="" a_image="" a_by="" a_at="" a_count=""
+  local checksum_lines=0
+  local -A seen_keys=() appr_hash=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ''|'#'*) continue ;;
+    esac
+    if [[ "$line" =~ ^([0-9a-f]{64})\ \ ([0-9]{14}_[a-zA-Z0-9_]+)/migration\.sql$ ]]; then
+      hash="${BASH_REMATCH[1]}"
+      name="${BASH_REMATCH[2]}"
+      [ -n "${appr_hash[$name]:-}" ] && fail "approval manifest: duplicate migration entry ${name}"
+      appr_hash[$name]="$hash"
+      checksum_lines=$((checksum_lines + 1))
+      continue
+    fi
+    case "$line" in
+      [a-z_][a-z0-9_]*=*) ;;
+      *) fail "approval manifest: malformed line: ${line:0:40}" ;;
+    esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    [ -n "$value" ] || fail "approval manifest: empty value for ${key}"
+    [ -n "${seen_keys[$key]:-}" ] && fail "approval manifest: duplicate key ${key}"
+    seen_keys[$key]=1
+    case "$key" in
+      approval_version) a_version="$value" ;;
+      release_sha)       a_release="$value" ;;
+      api_image)         a_image="$value" ;;
+      approved_by)
+        [[ "$value" =~ $by_re ]] \
+          || fail "approval manifest: approved_by contains unexpected characters"
+        a_by="$value" ;;
+      approved_at)
+        [[ "$value" =~ ^[0-9Tt:.Zz+-]{1,40}$ ]] \
+          || fail "approval manifest: approved_at malformed"
+        a_at="$value" ;;
+      migration_count)
+        [[ "$value" =~ ^[0-9]+$ ]] || fail "approval manifest: migration_count not numeric"
+        a_count="$value" ;;
+      *) fail "approval manifest: unexpected key ${key}" ;;
+    esac
+  done < "$APPROVAL_FILE"
+
+  [ "$a_version" = "1" ] || fail "approval manifest: missing or unsupported approval_version"
+  for key in a_release a_image a_by a_at a_count; do
+    [ -n "${!key}" ] || fail "approval manifest: missing required header (${key#a_})"
+  done
+  [ "$checksum_lines" -gt 0 ] || fail "approval manifest: no migration checksum entries"
+  [ "$a_count" = "$checksum_lines" ] \
+    || fail "approval manifest: migration_count ${a_count} does not match ${checksum_lines} checksum entries"
+
+  # Release binding: an approval written for any other release or image —
+  # including a previously correct approval left behind after the release
+  # moved on — is stale and rejects the deployment.
+  [ "$a_release" = "${RELEASE[RELEASE_SHA]}" ] \
+    || fail "approval manifest: release_sha does not match target release (stale or mismatched approval)"
+  [ "$a_image" = "${RELEASE[API_IMAGE]}" ] \
+    || fail "approval manifest: api_image does not match target API image digest"
+
+  # Set binding: the approved migration names must be exactly the actual
+  # pending set — no missing entries, no extra entries, no substitutions.
+  local pending_sorted appr_sorted
+  pending_sorted=$(printf '%s\n' "$pending_list" | LC_ALL=C sort)
+  appr_sorted=$(printf '%s\n' "${!appr_hash[@]}" | LC_ALL=C sort)
+  [ "$pending_sorted" = "$appr_sorted" ] \
+    || fail "approval manifest: approved migration set does not exactly match the actual pending migration set"
+
+  # Checksum binding: every individual migration file inside the target
+  # image must hash to the approved value.
+  local migration
+  while IFS= read -r migration; do
+    [ -n "$migration" ] || continue
+    [ "${appr_hash[$migration]:-x}" = "${MIGRATION_HASHES[$migration]}" ] \
+      || fail "approval manifest: checksum mismatch for ${migration}; the migration content changed or was never approved"
+  done <<< "$pending_list"
+
+  log "operator migration approval validated: by='${a_by}' at='${a_at}' release=${RELEASE[RELEASE_SHA]} migrations=${checksum_lines}"
+  while IFS= read -r migration; do
+    [ -n "$migration" ] || continue
+    log "approved migration evidence: ${migration} sha256=${MIGRATION_HASHES[$migration]}"
+  done <<< "$pending_list"
+}
+
 phase_migration_assessment() {
   log "phase: migration compatibility assessment"
   # Pending migrations are scanned for destructive operations. Unattended
@@ -601,8 +714,12 @@ phase_migration_assessment() {
   fi
   # Each migration is validated and read independently. Names are
   # interpolated only after the fixed charset check, one at a time — no
-  # multiline value ever reaches a shell command.
-  local migration sql count=0 destructive_hits=0 bad_name=0
+  # multiline value ever reaches a shell command. Every migration file is
+  # additionally hashed inside the target image over its original bytes;
+  # the hashes are deployment evidence and the binding material for the
+  # operator approval check.
+  local migration sql hashout count=0 destructive_hits=0 bad_name=0
+  declare -gA MIGRATION_HASHES=()
   while IFS= read -r migration; do
     [ -n "$migration" ] || continue
     if ! [[ "$migration" =~ ^[0-9]{14}_[a-zA-Z0-9_]+$ ]]; then
@@ -610,10 +727,30 @@ phase_migration_assessment() {
       bad_name=1; break
     fi
     count=$((count + 1))
-    if ! sql=$(runprov "cd /app/packages/db && cat 'prisma/migrations/${migration}/migration.sql'" 2>&1); then
-      log "migration ${migration}: SQL unreadable"
+    # One invocation per migration emits the sha256sum line (hash computed
+    # by the tool inside the target image over the original file bytes)
+    # followed by the file content. Splitting at the first newline keeps
+    # the hash fidelity exact while halving the number of containers a
+    # large pending set would otherwise spawn.
+    local combined hashline
+    if ! combined=$(runprov "cd /app/packages/db && sha256sum 'prisma/migrations/${migration}/migration.sql' && cat 'prisma/migrations/${migration}/migration.sql'" 2>&1); then
+      log "migration ${migration}: SQL unreadable or checksum calculation failed"
       bad_name=1; break
     fi
+    hashline="${combined%%$'\n'*}"
+    # Command substitution strips trailing newlines, so an empty SQL file
+    # leaves no newline in the capture at all — the remainder must be
+    # empty in that case, not the hash line itself.
+    case "$combined" in
+      *$'\n'*) sql="${combined#*$'\n'}" ;;
+      *)       sql="" ;;
+    esac
+    hashout="${hashline%% *}"
+    if ! [[ "$hashout" =~ ^[0-9a-f]{64}$ ]]; then
+      log "migration ${migration}: checksum evidence malformed"
+      bad_name=1; break
+    fi
+    MIGRATION_HASHES[$migration]="$hashout"
     if [ -z "$(printf '%s' "$sql" | tr -d '[:space:]')" ]; then
       log "migration ${migration}: SQL empty"
       bad_name=1; break
@@ -633,7 +770,19 @@ phase_migration_assessment() {
   log "pending migrations: ${count}"
   if [ "$destructive_hits" -ne 0 ]; then
     printf '%s\n' "$pending" | tee -a "$LOG_FILE" >/dev/null
-    fail "pending migrations contain destructive operations (${destructive_hits} file(s)); unattended deployment policy permits additive-only schema changes - human review required"
+    # Flagged operations block unattended deployment. The only way forward
+    # is a valid operator approval manifest binding this exact release, API
+    # image digest, complete pending set and every migration checksum.
+    if [ ! -f "$APPROVAL_FILE" ]; then
+      fail "pending migrations contain destructive operations (${destructive_hits} file(s)); no operator approval manifest at ${APPROVAL_FILE} - human review required"
+    fi
+    log "destructive operations detected in ${destructive_hits} of ${count} pending migration(s); validating operator approval"
+    validate_migration_approval "$pending"
+    log "migration assessment passed (operator-approved set: ${count} migration(s), ${destructive_hits} flagged)"
+    return 0
+  fi
+  if [ -f "$APPROVAL_FILE" ]; then
+    log "note: approval manifest present but no flagged migrations; approval unused"
   fi
   log "migration assessment passed (additive only)"
 }

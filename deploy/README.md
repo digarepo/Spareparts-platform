@@ -5,14 +5,15 @@ of the approved release to DIGA. Nothing here is installed yet.
 
 ## Contents
 
-| File                        | Purpose                                                             |
-| --------------------------- | ------------------------------------------------------------------- |
-| `diga-deploy`               | The consolidated deployment script (review it before running)       |
-| `DIGA-DEPLOY-INSTALL.md`    | Full security design, install/transition procedure, revocation      |
-| `docker-compose.deploy.yml` | Deployment topology reference (matches what is already on DIGA)     |
-| `release.env`               | The approved release manifest — four immutable digests + source SHA |
-| `release.env.example`       | Manifest format reference                                           |
-| `SHA256SUMS`                | Checksums of every file in this bundle                              |
+| File                          | Purpose                                                             |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `diga-deploy`                 | The consolidated deployment script (review it before running)       |
+| `DIGA-DEPLOY-INSTALL.md`      | Full security design, install/transition procedure, revocation      |
+| `docker-compose.deploy.yml`   | Deployment topology reference (matches what is already on DIGA)     |
+| `release.env`                 | The approved release manifest — four immutable digests + source SHA |
+| `release.env.example`         | Manifest format reference                                           |
+| `migration-approval.manifest` | PROPOSED migration approval — review, personalize, then install     |
+| `SHA256SUMS`                  | Checksums of every file in this bundle                              |
 
 ## Approved release
 
@@ -30,7 +31,7 @@ for an operator who wants no sudoers rules at all:
 
 ```bash
 # 1. Verify the bundle
-cd ~/deploy-incoming-v4 && sha256sum -c SHA256SUMS
+cd ~/deploy-incoming-v5 && sha256sum -c SHA256SUMS
 
 # 2. Configuration backup (as root, preserves everything that exists today)
 sudo bash -c '
@@ -46,7 +47,7 @@ sudo bash -c '
 # 3. Install the script (root-owned, not writable by anyone else)
 sudo install -d -o root -g root -m 0755 /usr/local/libexec/lemekina
 sudo install -o root -g root -m 0755 \
-  ~/deploy-incoming-v4/diga-deploy /usr/local/libexec/lemekina/diga-deploy
+  ~/deploy-incoming-v5/diga-deploy /usr/local/libexec/lemekina/diga-deploy
 
 # 4. Trusted-path ownership transition (one-time; running services unaffected)
 sudo bash -c '
@@ -70,8 +71,18 @@ sudo bash -c '
 sudo docker login ghcr.io -u «github-user»
 
 # 7. Install the approved manifest
-sudo install -o root -g root -m 0600 ~/deploy-incoming-v4/release.env \
+sudo install -o root -g root -m 0600 ~/deploy-incoming-v5/release.env \
   /opt/marketplace/deploy/release.env
+
+# 7b. Migration approval — REQUIRED for this release: 5 of the 9 pending
+#     migrations replace CHECK constraints or unique indexes (no tables,
+#     business columns or records are dropped). The deployment stops
+#     without your explicit approval. First VERIFY the checksums yourself
+#     against the release source or the target image, edit approved_by and
+#     approved_at to your identity and review time, then install:
+sudo install -o root -g root -m 0644 \
+  ~/deploy-incoming-v5/migration-approval.manifest \
+  /opt/marketplace/deploy/migration-approval.manifest
 
 # 8. Deploy — password-authenticated sudo, nothing permanent
 sudo /usr/local/libexec/lemekina/diga-deploy --deploy
@@ -98,4 +109,7 @@ sudo rm /usr/local/libexec/lemekina/diga-deploy
 ```
 
 No sudoers entries exist to remove under the manual procedure; nothing
-persists beyond the installed script and the ownership transition.
+persists beyond the installed script and the ownership transition. After a
+successful upgrade the approval manifest is inert (bound to that one
+release) but should be removed:
+`sudo rm /opt/marketplace/deploy/migration-approval.manifest`

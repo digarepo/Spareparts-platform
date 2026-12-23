@@ -9,3 +9,4 @@
 apps/platform-admin/public/web-streams-polyfill.js
 apps/merchant-dashboard/public/web-streams-polyfill.js
 /.devin/skills
+deploy/operator/migration-approval.manifest
