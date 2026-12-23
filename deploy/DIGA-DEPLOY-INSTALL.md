@@ -182,6 +182,17 @@ If you would rather the script NOT auto-rollback (leave the failed release
 running for diagnosis), say so before installation — it is a two-line
 change.
 
+One specific consequence for this upgrade pair: `fa7a692` predates
+`GET /checkout/quote` — the route was introduced in the target release
+cycle. The hardened verification probe expects an auth-gated 401/403 and
+correctly reports a 404 as a failure. This never affects verification of
+the target release, but a rollback to `fa7a692` cannot pass that probe:
+the script will report "rollback deployed but health verification failed"
+even though the rollback itself executed correctly. Treat the checkout
+line as the documented exception in that one direction, verify the other
+signals (container states, image digests, search, storefront, merchant,
+admin), and do not mistake it for a failed rollback.
+
 ## Operator migration approval
 
 When flagged migrations are pending, the deployment stops with
