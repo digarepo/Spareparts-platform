@@ -38,9 +38,18 @@ complete application release deployment on DIGA in one unattended run:
    refuses to proceed.
 6. **Migration compatibility assessment** — pending migrations are scanned
    for destructive operations (`DROP`, `TRUNCATE`, `DELETE`, column type
-   rewrites). Unattended deployment permits additive-only schema changes;
-   anything else stops the run for human review, because application-image
-   rollback cannot reverse destructive schema evolution.
+   rewrites) on a whitespace-normalized form, so statements split across
+   lines cannot evade detection. Unattended deployment permits additive-only
+   schema changes; anything else stops the run for human review, because
+   application-image rollback cannot reverse destructive schema evolution.
+   The only way forward is a valid operator approval manifest (see
+   "Operator migration approval" below): a root-owned strictly parsed file
+   binding the exact release SHA, the exact API image digest, the exact
+   complete pending migration set and the SHA-256 of every individual
+   migration file as it exists inside the target image. A missing, stale,
+   incomplete or mismatched approval rejects the deployment whenever
+   flagged migrations are present. There is no bypass flag, no force
+   option, no wildcard and no environment variable that skips the scan.
 7. **Migrations** — `prisma migrate deploy` in an ephemeral container on
    the internal network, using the provisioning connection delivered via a
    root-owned temporary env file. Forward-only, exactly as in the canonical
@@ -104,8 +113,9 @@ operator independently.
 - **Exactly two valid inputs total**: `--deploy` or `--rollback`. No
   defaults, no other flags, no environment-dependent behavior.
 - **No user-controlled configuration reaches execution.** `.env`,
-  `api.env`, `release.env` and the compose definitions are read from fixed
-  root-owned paths only, parsed line-by-line as data — never `source`d,
+  `api.env`, `release.env`, the optional migration approval manifest and
+  the compose definitions are read from fixed root-owned paths only,
+  parsed line-by-line as data — never `source`d,
   never `eval`'d. Every file is verified not to be a symlink, to be
   root-owned, and to be non-writable by group or other — and every parent
   directory in the chain is verified root-owned, because a writable parent
@@ -120,7 +130,11 @@ operator independently.
   verified, not assumed.
 - **Secrets never appear on command lines or in logs.** The provisioning
   DSN travels in a `mktemp` env file under the root-only state directory;
-  the dump/restore password travels in per-exec `-e` flags; all captured
+  database passwords travel through stdin into the container shell where
+  they are read into `PGPASSWORD` — never as `docker exec` arguments or
+  environment flags visible in the process table; psql invocations use a
+  passwordless DSN plus `PGPASSWORD` in the container environment rather
+  than embedding credentials in the connection string; all captured
   command output is sanitized before reaching the log. Nothing rotates
   secrets automatically.
 - **sudo's default `env_reset` applies**, and the script additionally sets
@@ -155,13 +169,69 @@ Automatic rollback is **application-image rollback only**. Whether the
 previous images run correctly against the migrated schema depends on the
 release contents, which is why the migration-compatibility assessment
 blocks destructive migrations from unattended deployment in the first
-place. For the current consolidated release the pending migrations are
-additive; the cart uniqueness index replacement was already part of the
-published release's risk assessment.
+place. For the upgrade to `be7cbc6` the pending set (assuming DIGA's
+applied inventory matches the running release `fa7a692`) is nine
+migrations, five of which legitimately replace CHECK constraints or unique
+indexes — flagged operations that require your explicit approval manifest.
+None of the five drops removes a table, a business-data column or business
+records; they relax constraints or replace indexes within the same
+migration. Review them yourself before approving — the approval exists to
+force exactly that review.
 
 If you would rather the script NOT auto-rollback (leave the failed release
 running for diagnosis), say so before installation — it is a two-line
 change.
+
+## Operator migration approval
+
+When flagged migrations are pending, the deployment stops with
+`no operator approval manifest` until you install one at
+`/opt/marketplace/deploy/migration-approval.manifest`. The format:
+
+```
+approval_version=1
+release_sha=<40-hex source commit of the target release>
+api_image=<exact target API image digest reference>
+approved_by=<your identity — replace the placeholder>
+approved_at=<ISO-8601 time of YOUR review>
+migration_count=<n>
+<64-hex sha256>  <migration_name>/migration.sql     (one line per migration)
+```
+
+Rules that make this a real attestation rather than a bypass:
+
+- The manifest is valid for exactly one release and one API image digest.
+  A manifest left over from a previous release is stale and rejects the
+  deployment — it can never silently authorize a later release.
+- The checksum lines must cover the exact complete pending migration set:
+  no missing entries, no extra entries. An unexpected additional pending
+  migration invalidates the approval, so a release that grows new
+  migrations after your review cannot deploy on the old approval.
+- Every checksum is recalculated by the script from the actual migration
+  files inside the pulled target image at deployment time. If the image
+  content differs from what you reviewed, the deployment rejects.
+- The file must be root-owned and not writable by group/other, like every
+  other trusted input. The approval identity, review time and per-migration
+  checksum evidence are written to the protected deployment log.
+
+A proposed manifest for the reviewed nine-migration upgrade ships in the
+operator bundle as `migration-approval.manifest`. **Verify it yourself
+before installing**: recalculate the SHA-256 of each migration file in the
+release source tree or the target image, compare against the listed
+values, then replace the `approved_by` placeholder with your identity and
+`approved_at` with your review time, and install:
+
+```bash
+sudo install -o root -g root -m 0644 migration-approval.manifest \
+  /opt/marketplace/deploy/migration-approval.manifest
+```
+
+After the successful upgrade, remove it — it is bound to that one release
+and becomes inert, but keeping the trusted surface small is good hygiene:
+
+```bash
+sudo rm /opt/marketplace/deploy/migration-approval.manifest
+```
 
 ## Installation procedure (operator only, requires full root)
 

@@ -84,6 +84,58 @@ EOF
 }
 
 flag() { touch "$STUB_STATE/fail/$1"; }
+
+# Replicates the stub's migration_sql byte content so approval checksums
+# bind exactly what the stub will serve at runtime.
+hash_for() {
+  local mname="$1"
+  if [ -f "$STUB_STATE/fail/sqltamper" ]; then
+    printf 'ALTER TABLE x DROP COLUMN tampered;\n'
+  elif [ -f "$STUB_STATE/fail/destructive-split" ]; then
+    printf 'ALTER TABLE x DROP\n  COLUMN y;\n'
+  elif [ -f "$STUB_STATE/fail/destructive" ] || { [ -f "$STUB_STATE/db/destructive" ] && grep -qx "$mname" "$STUB_STATE/db/destructive"; }; then
+    printf 'ALTER TABLE x DROP COLUMN y;\n'
+  else
+    printf 'CREATE TABLE t(id int);\n'
+  fi | sha256sum | cut -d' ' -f1
+}
+
+# Writes a strictly valid approval manifest covering the current pending
+# fixture set. APPR_RELEASE/APPR_IMAGE override the binding for negative
+# scenarios.
+mk_approval() {
+  local release_sha="${APPR_RELEASE:-$SHA}" api_image="${APPR_IMAGE:-$API_REF}"
+  local m n=0 entries=""
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    entries="${entries}$(hash_for "$m")  ${m}/migration.sql
+"
+    n=$((n+1))
+  done < "$STUB_STATE/db/pending"
+  {
+    echo 'approval_version=1'
+    echo "release_sha=${release_sha}"
+    echo "api_image=${api_image}"
+    echo 'approved_by=op.review@diga.lan'
+    echo 'approved_at=2026-01-15T10:00:00Z'
+    echo "migration_count=${n}"
+    printf '%s' "$entries"
+  } > /opt/marketplace/deploy/migration-approval.manifest
+  chmod 600 /opt/marketplace/deploy/migration-approval.manifest
+}
+
+appr_success() { flag destructive; mk_approval; }
+appr_wrong_release() { flag destructive; APPR_RELEASE=0000000000000000000000000000000000000000 mk_approval; }
+appr_stale() { flag destructive; APPR_RELEASE=ffffffffffffffffffffffffffffffffffffffff mk_approval; }
+appr_wrong_digest() { flag destructive; APPR_IMAGE="$OLD_API_REF" mk_approval; }
+appr_changed_sql() { flag destructive; mk_approval; flag sqltamper; }
+appr_additional() { flag destructive; mk_approval; printf '20261223000000_extra\n' >> "$STUB_STATE/db/pending"; }
+appr_missing() {
+  flag destructive; two_pending; mk_approval
+  sed -i '/20261223000000_b\/migration\.sql/d' /opt/marketplace/deploy/migration-approval.manifest
+  sed -i 's/^migration_count=2/migration_count=1/' /opt/marketplace/deploy/migration-approval.manifest
+}
+appr_tampered_file() { flag destructive; mk_approval; chmod 666 /opt/marketplace/deploy/migration-approval.manifest; }
 no_release() { rm /opt/marketplace/deploy/release.env; }
 no_apienv() { rm /opt/marketplace/deploy/api.env; }
 symlink_env() { rm /opt/marketplace/deploy/api.env; ln -s /etc/hostname /opt/marketplace/deploy/api.env; }
@@ -171,6 +223,15 @@ expect 'D41 multiline DROP COLUMN blocked'        1 flag destructive-split
 expect 'D42 empty migration dir blocked'          1 empty_dir
 expect 'D43 migration dir unreadable blocked'     1 ls_fail
 expect 'D44 db connectivity failure not fresh'    1 flag dbdown
+expect 'D45 operator approval success'            0 appr_success
+expect 'D46 approval wrong release rejected'      1 appr_wrong_release
+expect 'D47 approval wrong digest rejected'       1 appr_wrong_digest
+expect 'D48 approval changed SQL rejected'        1 appr_changed_sql
+expect 'D49 approval additional migration'        1 appr_additional
+expect 'D50 approval missing migration'           1 appr_missing
+expect 'D51 absent approval still blocked'        1 flag destructive
+expect 'D52 stale approval rejected'              1 appr_stale
+expect 'D53 writable approval manifest rejected'  1 appr_tampered_file
 
 MODE=--rollback
 expect 'R01 successful compatible rollback'       0 prev_release
