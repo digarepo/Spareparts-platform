@@ -5,15 +5,15 @@ of the approved release to DIGA. Nothing here is installed yet.
 
 ## Contents
 
-| File                        | Purpose                                                             |
-| --------------------------- | ------------------------------------------------------------------- |
-| `diga-deploy`               | The consolidated deployment script (review it before running)       |
-| `DIGA-DEPLOY-INSTALL.md`    | Full security design, install/transition procedure, revocation      |
-| `docker-compose.deploy.yml` | Deployment topology reference (matches what is already on DIGA)     |
-| `release.env`               | The approved release manifest — four immutable digests + source SHA |
-| `release.env.example`       | Manifest format reference                                           |
+| File                          | Purpose                                                             |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `diga-deploy`                 | The consolidated deployment script (review it before running)       |
+| `DIGA-DEPLOY-INSTALL.md`      | Full security design, install/transition procedure, revocation      |
+| `docker-compose.deploy.yml`   | Deployment topology reference (matches what is already on DIGA)     |
+| `release.env`                 | The approved release manifest — four immutable digests + source SHA |
+| `release.env.example`         | Manifest format reference                                           |
 | `migration-approval.manifest` | PROPOSED migration approval — review, personalize, then install     |
-| `SHA256SUMS`                | Checksums of every file in this bundle                              |
+| `SHA256SUMS`                  | Checksums of every file in this bundle                              |
 
 ## Approved release
 
