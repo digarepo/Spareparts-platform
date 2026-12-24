@@ -17,6 +17,11 @@ import {
   OrderPaymentCollection,
 } from '@prisma/client';
 import { decimalStringToMinorUnits } from '@spareparts/contracts/payments';
+import {
+  ORDER_EVENT_SCHEMA_VERSION,
+  OrderEventPayloadSchema,
+  type OrderEventType,
+} from '@spareparts/contracts/checkout';
 import type { RecordOrderCollectionRequest } from '@spareparts/contracts/checkout';
 import { ORDER_RESERVATION_HOLD_MS } from '../../../policy/operational-policies';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -97,6 +102,44 @@ export class OrderRepository {
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
     await tx.$executeRaw`SELECT set_config('app.account_id', ${context.accountId}, true)`;
     await tx.$executeRaw`SELECT set_config('app.current_customer_id', ${context.scope === 'customer' ? context.accountId : ''}, true)`;
+  }
+
+  /**
+   * Appends the minimal transactional order event inside an already-open
+   * order mutation transaction. The database trigger independently verifies
+   * the transition reference, aggregate version, exact payload shape, and
+   * actor boundary before allowing the row.
+   */
+  private async recordOrderEventInTransaction(
+    client: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      orderId: string;
+      aggregateVersion: number;
+      transitionId: string;
+      eventType: OrderEventType;
+      previousStatus: string | null;
+      newStatus: string;
+    },
+  ): Promise<void> {
+    const payload = OrderEventPayloadSchema.parse({
+      previousStatus: input.previousStatus,
+      newStatus: input.newStatus,
+    });
+    await client.orderEvent.create({
+      data: {
+        id: this.generateULID(),
+        tenantId: input.tenantId,
+        aggregateType: 'order',
+        aggregateId: input.orderId,
+        aggregateVersion: input.aggregateVersion,
+        transitionId: input.transitionId,
+        eventType: input.eventType,
+        schemaVersion: ORDER_EVENT_SCHEMA_VERSION,
+        payload,
+        occurredAt: new Date(),
+      },
+    });
   }
 
   private async createOrderFromCartInTransaction(
@@ -283,10 +326,11 @@ export class OrderRepository {
       },
     });
 
-    // Create initial status history entry
+    // Create initial status history entry and its transactional outbox fact.
+    const creationStatusHistoryId = this.generateULID();
     await client.orderStatusHistory.create({
       data: {
-        id: this.generateULID(),
+        id: creationStatusHistoryId,
         orderId: order.id,
         tenantId: data.tenantId,
         previousStatus: null,
@@ -295,6 +339,15 @@ export class OrderRepository {
         actorType: 'system',
         reason: 'Order created from cart',
       },
+    });
+    await this.recordOrderEventInTransaction(client, {
+      tenantId: data.tenantId,
+      orderId: order.id,
+      aggregateVersion: order.version,
+      transitionId: creationStatusHistoryId,
+      eventType: 'order_created',
+      previousStatus: null,
+      newStatus: 'pending',
     });
 
     this.logger.log(`Successfully created order: ${order.id} from cart: ${data.cartId}`);
@@ -473,9 +526,21 @@ export class OrderRepository {
    */
   async updateOrderStatus(
     data: UpdateOrderStatusData,
-    tx?: PrismaClient,
+    tx?: Prisma.TransactionClient,
   ): Promise<Order & { items: OrderItem[] }> {
-    const client = tx || this.prisma;
+    if (tx) {
+      return this.updateOrderStatusInTransaction(data, tx);
+    }
+    return this.prisma.$transaction(async (transaction) => {
+      await this.applyTransactionAuthContext(transaction);
+      return this.updateOrderStatusInTransaction(data, transaction);
+    });
+  }
+
+  private async updateOrderStatusInTransaction(
+    data: UpdateOrderStatusData,
+    client: Prisma.TransactionClient,
+  ): Promise<Order & { items: OrderItem[] }> {
     this.logger.log(`Updating order status: ${data.orderId} to ${data.newStatus}`);
 
     const order = await client.order.findFirst({
@@ -483,39 +548,50 @@ export class OrderRepository {
         id: data.orderId,
         tenantId: data.tenantId,
       },
+      include: { items: true },
     });
 
     if (!order) {
       throw new NotFoundException(`Order not found: ${data.orderId}`);
     }
 
-    // Validate status transition (business rule enforcement)
     this.validateStatusTransition(order.status, data.newStatus);
-
-    // Update order status
-    const updatedOrder = await client.order.update({
-      where: { id: data.orderId },
+    const nextVersion = order.version + 1;
+    const updatedAt = new Date();
+    const nextMetadata = {
+      ...((order.metadata as Record<string, unknown>) || {}),
+      lastStatusUpdate: {
+        previousStatus: order.status,
+        newStatus: data.newStatus,
+        changedBy: data.changedBy,
+        reason: data.reason,
+        timestamp: updatedAt.toISOString(),
+      },
+    } as Prisma.InputJsonValue;
+    const guarded = await client.order.updateMany({
+      where: {
+        id: data.orderId,
+        tenantId: data.tenantId,
+        status: order.status,
+        version: order.version,
+      },
       data: {
         status: data.newStatus,
-        updatedAt: new Date(),
-        metadata: {
-          ...((order.metadata as Record<string, unknown>) || {}),
-          lastStatusUpdate: {
-            previousStatus: order.status,
-            newStatus: data.newStatus,
-            changedBy: data.changedBy,
-            reason: data.reason,
-            timestamp: new Date().toISOString(),
-          },
-        },
+        version: nextVersion,
+        updatedAt,
+        metadata: nextMetadata,
       },
-      include: { items: true },
     });
+    if (guarded.count !== 1) {
+      throw new ConflictException(
+        `Order ${data.orderId} changed concurrently; status update not applied`,
+      );
+    }
 
-    // Create status history entry
+    const statusHistoryId = this.generateULID();
     await client.orderStatusHistory.create({
       data: {
-        id: this.generateULID(),
+        id: statusHistoryId,
         orderId: data.orderId,
         tenantId: data.tenantId,
         previousStatus: order.status,
@@ -525,10 +601,24 @@ export class OrderRepository {
         reason: data.reason,
       },
     });
+    await this.recordOrderEventInTransaction(client, {
+      tenantId: data.tenantId,
+      orderId: data.orderId,
+      aggregateVersion: nextVersion,
+      transitionId: statusHistoryId,
+      eventType: 'order_status_changed',
+      previousStatus: order.status,
+      newStatus: data.newStatus,
+    });
 
     this.logger.log(`Successfully updated order status: ${data.orderId} to ${data.newStatus}`);
-
-    return updatedOrder;
+    return Object.assign({}, order, {
+      status: data.newStatus,
+      version: nextVersion,
+      updatedAt,
+      metadata: nextMetadata,
+      items: order.items,
+    });
   }
 
   /**
@@ -581,21 +671,30 @@ export class OrderRepository {
 
     // Guarded write: cancellation commits only if the order is still in the
     // validated state, so a concurrent confirmation cannot be overwritten.
+    const nextVersion = order.version + 1;
+    const updatedAt = new Date();
+    const nextMetadata = {
+      ...((order.metadata as Record<string, unknown>) || {}),
+      lastStatusUpdate: {
+        previousStatus: order.status,
+        newStatus: 'cancelled',
+        changedBy: data.changedBy,
+        reason: data.reason,
+        timestamp: updatedAt.toISOString(),
+      },
+    } as Prisma.InputJsonValue;
     const guarded = await client.order.updateMany({
-      where: { id: data.orderId, tenantId: data.tenantId, status: order.status },
+      where: {
+        id: data.orderId,
+        tenantId: data.tenantId,
+        status: order.status,
+        version: order.version,
+      },
       data: {
         status: 'cancelled',
-        updatedAt: new Date(),
-        metadata: {
-          ...((order.metadata as Record<string, unknown>) || {}),
-          lastStatusUpdate: {
-            previousStatus: order.status,
-            newStatus: 'cancelled',
-            changedBy: data.changedBy,
-            reason: data.reason,
-            timestamp: new Date().toISOString(),
-          },
-        },
+        version: nextVersion,
+        updatedAt,
+        metadata: nextMetadata,
       },
     });
     if (guarded.count !== 1) {
@@ -605,12 +704,15 @@ export class OrderRepository {
     }
     const updatedOrder = Object.assign({}, order, {
       status: 'cancelled',
-      updatedAt: new Date(),
+      version: nextVersion,
+      updatedAt,
+      metadata: nextMetadata,
     });
 
+    const statusHistoryId = this.generateULID();
     await client.orderStatusHistory.create({
       data: {
-        id: this.generateULID(),
+        id: statusHistoryId,
         orderId: data.orderId,
         tenantId: data.tenantId,
         previousStatus: order.status,
@@ -619,6 +721,15 @@ export class OrderRepository {
         actorType: data.actorType || 'user',
         reason: data.reason,
       },
+    });
+    await this.recordOrderEventInTransaction(client, {
+      tenantId: data.tenantId,
+      orderId: data.orderId,
+      aggregateVersion: nextVersion,
+      transitionId: statusHistoryId,
+      eventType: 'order_status_changed',
+      previousStatus: order.status,
+      newStatus: 'cancelled',
     });
 
     for (const item of order.items) {
@@ -809,24 +920,33 @@ export class OrderRepository {
       }
 
       const statusHistoryId = this.generateULID();
+      const nextVersion = order.version + 1;
+      const updatedAt = new Date();
       // Guarded write: the transition commits only if the order is still in
       // the state this transaction validated. Concurrent transitions fail
       // closed instead of silently overwriting each other.
+      const nextMetadata = {
+        ...((order.metadata as Record<string, unknown>) || {}),
+        lastStatusUpdate: {
+          previousStatus: order.status,
+          newStatus: data.targetStatus,
+          changedBy: data.changedBy,
+          reason: data.reason,
+          timestamp: updatedAt.toISOString(),
+        },
+      } as Prisma.InputJsonValue;
       const guarded = await client.order.updateMany({
-        where: { id: order.id, tenantId: data.tenantId, status: order.status },
+        where: {
+          id: order.id,
+          tenantId: data.tenantId,
+          status: order.status,
+          version: order.version,
+        },
         data: {
           status: data.targetStatus,
-          updatedAt: new Date(),
-          metadata: {
-            ...((order.metadata as Record<string, unknown>) || {}),
-            lastStatusUpdate: {
-              previousStatus: order.status,
-              newStatus: data.targetStatus,
-              changedBy: data.changedBy,
-              reason: data.reason,
-              timestamp: new Date().toISOString(),
-            },
-          },
+          version: nextVersion,
+          updatedAt,
+          metadata: nextMetadata,
         },
       });
       if (guarded.count !== 1) {
@@ -836,7 +956,9 @@ export class OrderRepository {
       }
       const updatedOrder = Object.assign({}, order, {
         status: data.targetStatus,
-        updatedAt: new Date(),
+        version: nextVersion,
+        updatedAt,
+        metadata: nextMetadata,
       });
 
       await client.orderStatusHistory.create({
@@ -850,6 +972,15 @@ export class OrderRepository {
           actorType: 'tenant',
           reason: data.reason,
         },
+      });
+      await this.recordOrderEventInTransaction(client, {
+        tenantId: data.tenantId,
+        orderId: order.id,
+        aggregateVersion: nextVersion,
+        transitionId: statusHistoryId,
+        eventType: 'order_status_changed',
+        previousStatus: order.status,
+        newStatus: data.targetStatus,
       });
 
       if (data.targetStatus === 'cancelled') {

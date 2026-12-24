@@ -33,6 +33,7 @@ for (const name of [
   'RATE_LIMIT_STAFF_PASSWORD_RESET_PER_MINUTE',
   'RATE_LIMIT_STAFF_MFA_RESET_PER_MINUTE',
   'RATE_LIMIT_STAFF_SESSION_REVOKE_PER_MINUTE',
+  'RATE_LIMIT_ORDER_EVENT_REPLAY_PER_MINUTE',
 ]) {
   process.env[name] ??= '10000';
 }
@@ -155,6 +156,11 @@ const CLEANUP_TABLES = [
   'payment_session_splits',
   'payment_session_orders',
   'payment_sessions',
+  'platform_audit_events',
+  'merchant_notification_entries',
+  'order_event_deliveries',
+  'order_events',
+  'order_event_worker_heartbeats',
   'order_status_history',
   'order_items',
   'orders',

@@ -173,7 +173,8 @@ export type OperationalAbuseRoute =
   | 'payment_attempt'
   | 'staff_password_reset'
   | 'staff_mfa_reset'
-  | 'staff_session_revoke';
+  | 'staff_session_revoke'
+  | 'order_event_replay';
 
 const DEFAULT_OPERATIONAL_ABUSE_POLICIES: Record<OperationalAbuseRoute, RateLimitPolicyConfig> = {
   search_read: { limit: 60, windowSeconds: 60 },
@@ -186,6 +187,7 @@ const DEFAULT_OPERATIONAL_ABUSE_POLICIES: Record<OperationalAbuseRoute, RateLimi
   staff_password_reset: { limit: 5, windowSeconds: 60 },
   staff_mfa_reset: { limit: 5, windowSeconds: 60 },
   staff_session_revoke: { limit: 10, windowSeconds: 60 },
+  order_event_replay: { limit: 10, windowSeconds: 60 },
 };
 
 const OPERATIONAL_ABUSE_RATE_LIMIT_ENV: Record<OperationalAbuseRoute, string> = {
@@ -196,6 +198,7 @@ const OPERATIONAL_ABUSE_RATE_LIMIT_ENV: Record<OperationalAbuseRoute, string> = 
   staff_password_reset: 'RATE_LIMIT_STAFF_PASSWORD_RESET_PER_MINUTE',
   staff_mfa_reset: 'RATE_LIMIT_STAFF_MFA_RESET_PER_MINUTE',
   staff_session_revoke: 'RATE_LIMIT_STAFF_SESSION_REVOKE_PER_MINUTE',
+  order_event_replay: 'RATE_LIMIT_ORDER_EVENT_REPLAY_PER_MINUTE',
 };
 
 /**
@@ -240,6 +243,9 @@ export function operationalAbuseRateLimitRouteForPath(
   }
   if (upper === 'POST' && /^\/admin\/staff\/[^/]+\/sessions\/revoke$/.test(normalized)) {
     return 'staff_session_revoke';
+  }
+  if (upper === 'POST' && /^\/admin\/order-event-deliveries\/[^/]+\/replay$/.test(normalized)) {
+    return 'order_event_replay';
   }
   return undefined;
 }

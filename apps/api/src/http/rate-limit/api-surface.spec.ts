@@ -154,6 +154,15 @@ describe('operational abuse lanes (SEC13-040/041/042)', () => {
         RATE_LIMIT_STAFF_PASSWORD_RESET_PER_MINUTE: '3',
       } as NodeJS.ProcessEnv),
     ).toEqual({ limit: 3, windowSeconds: 60 });
+    expect(
+      operationalAbuseRateLimitRouteForPath(
+        '/admin/order-event-deliveries/01JAW0SJ9Z8G5M5T8B0Y6Z4R6N/replay',
+        'POST',
+      ),
+    ).toBe('order_event_replay');
+    expect(
+      operationalAbuseRateLimitPolicyForRoute('order_event_replay', {} as NodeJS.ProcessEnv),
+    ).toEqual({ limit: 10, windowSeconds: 60 });
   });
 
   it('uses strict defaults and operational env overrides', () => {
