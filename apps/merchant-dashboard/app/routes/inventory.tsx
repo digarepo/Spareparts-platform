@@ -16,13 +16,23 @@ import {
 } from '@spareparts/ui/components/ui/select';
 import { Textarea } from '@spareparts/ui/components/ui/textarea';
 import type { Route } from './+types/inventory';
-import type { InventoryUntrackedVariant } from '@spareparts/contracts/inventory';
+import type {
+  InventoryStockCountRecord,
+  InventoryUntrackedVariant,
+  PhysicalInventorySaleRecord,
+} from '@spareparts/contracts/inventory';
 import { MerchantFilterBar } from '../components/filter-bar';
 import {
   GovernanceActionDialog,
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import { MerchantInventoryListTable, UntrackedInventoryList } from '../components/inventory';
+import {
+  InventoryStockCountDialog,
+  parseWholeQuantityInput,
+  PhysicalSaleReversalDialog,
+  PhysicalSaleWorkflowDialog,
+} from '../components/inventory/physical-inventory-workflows';
 import {
   MerchantButton,
   MerchantLastRefreshed,
@@ -38,6 +48,7 @@ import {
   useMerchantInventoryInitializationMutation,
   useMerchantInventorySellabilityMutation,
   useMerchantUntrackedVariantsQuery,
+  createMerchantStockCountAdjustmentPrefill,
   merchantInventoryListQueryOptions,
   parseMerchantInventoryListSearchParams,
   useMerchantInventoryAdjustmentMutation,
@@ -116,6 +127,10 @@ export default function InventoryRoute() {
     useState<InventoryUntrackedVariant | null>(null);
   const [selectedSellabilityItem, setSelectedSellabilityItem] =
     useState<MerchantInventoryItem | null>(null);
+  const [selectedSaleItem, setSelectedSaleItem] = useState<MerchantInventoryItem | null>(null);
+  const [selectedCountItem, setSelectedCountItem] = useState<MerchantInventoryItem | null>(null);
+  const [selectedSaleReversal, setSelectedSaleReversal] =
+    useState<PhysicalInventorySaleRecord | null>(null);
   const [sellabilityTarget, setSellabilityTarget] = useState(false);
   const [adjustmentType, setAdjustmentType] = useState<'increase' | 'decrease'>('increase');
   const [quantityInput, setQuantityInput] = useState('');
@@ -144,16 +159,16 @@ export default function InventoryRoute() {
   );
   const hasInventoryPermission =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
-  const canAdjust = hasInventoryPermission && degradation.mode === 'none';
-  const quantity = Number.parseInt(quantityInput, 10);
+  const canMutateInventory = hasInventoryPermission && degradation.mode === 'none';
+  const quantity = parseWholeQuantityInput(quantityInput);
   const adjustmentValid =
     Boolean(selectedItem) &&
     Number.isInteger(quantity) &&
     quantity > 0 &&
     reasonInput.trim().length >= 3;
-  const openingQuantity = Number.parseInt(openingQuantityInput, 10);
+  const openingQuantity = parseWholeQuantityInput(openingQuantityInput);
   const lowStockThreshold = lowStockThresholdInput.trim()
-    ? Number.parseInt(lowStockThresholdInput, 10)
+    ? parseWholeQuantityInput(lowStockThresholdInput)
     : undefined;
   const initializationValid =
     Boolean(selectedUntrackedItem) &&
@@ -175,13 +190,21 @@ export default function InventoryRoute() {
     setSearchParams(next);
   }
 
-  function openAdjustment(item: MerchantInventoryItem) {
+  function openAdjustment(
+    item: MerchantInventoryItem,
+    prefill?: {
+      adjustmentType: 'increase' | 'decrease';
+      quantity: number;
+      reason: string;
+      notes?: string;
+    },
+  ) {
     setSelectedItem(item);
-    setAdjustmentType('increase');
-    setQuantityInput('');
-    setReasonCode('restock');
-    setReasonInput('');
-    setNotesInput('');
+    setAdjustmentType(prefill?.adjustmentType ?? 'increase');
+    setQuantityInput(prefill ? String(prefill.quantity) : '');
+    setReasonCode(prefill ? 'correction' : 'restock');
+    setReasonInput(prefill?.reason ?? '');
+    setNotesInput(prefill?.notes ?? '');
     setOutcome(null);
     adjustmentMutation.reset();
   }
@@ -259,13 +282,60 @@ export default function InventoryRoute() {
     );
   }
 
-  function openSellability(item: MerchantInventoryItem) {
+  function openPhysicalSale(item: MerchantInventoryItem) {
+    setSelectedSaleItem(item);
+  }
+
+  function closePhysicalSale(open: boolean) {
+    if (open) return;
+    setSelectedSaleItem(null);
+  }
+
+  function openStockCount(item: MerchantInventoryItem) {
+    setSelectedCountItem(item);
+  }
+
+  function closeStockCount(open: boolean) {
+    if (open) return;
+    setSelectedCountItem(null);
+  }
+
+  function openSaleReversal(sale: PhysicalInventorySaleRecord) {
+    setSelectedSaleItem(null);
+    setSelectedSaleReversal(sale);
+  }
+
+  function closeSaleReversal(open: boolean) {
+    if (open) return;
+    setSelectedSaleReversal(null);
+  }
+
+  function openSellability(item: MerchantInventoryItem, prefilledReason?: string) {
     setSelectedSellabilityItem(item);
     setSellabilityTarget(!item.status.isSellable);
-    setSellabilityReasonInput('');
+    setSellabilityReasonInput(prefilledReason ?? '');
     setSellabilityNotesInput('');
     setSellabilityOutcome(null);
     sellabilityMutation.reset();
+  }
+
+  function openCountCorrectionAdjustment(
+    item: MerchantInventoryItem,
+    count: InventoryStockCountRecord,
+  ) {
+    setSelectedCountItem(null);
+    openAdjustment(item, createMerchantStockCountAdjustmentPrefill(count));
+  }
+
+  function markUncertainCountNotSellable(
+    item: MerchantInventoryItem,
+    count: InventoryStockCountRecord,
+  ) {
+    setSelectedCountItem(null);
+    openSellability(
+      item,
+      `Physical count uncertainty requires investigation. Counted ${count.countedQuantity.toLocaleString()} while the system showed ${count.systemOnHandQuantity.toLocaleString()} on hand.`,
+    );
   }
 
   function closeSellability(open: boolean) {
@@ -349,7 +419,7 @@ export default function InventoryRoute() {
       <MerchantPageHeader
         eyebrow="Operations"
         title="Inventory"
-        description="Track stock controlled by your store and record explicit quantity adjustments."
+        description="Track stock controlled by your store, record completed walk-in sales, verify physical counts, and record explicit quantity adjustments."
         metadata={
           <>
             <Badge variant="secondary">Store scope</Badge>
@@ -386,11 +456,12 @@ export default function InventoryRoute() {
           />
           {degradation.mode !== 'none' && hasInventoryPermission ? (
             <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground">
-              Stock adjustments are unavailable until current inventory data is verified again.
+              Physical sales, stock counts, and stock adjustments are unavailable until current
+              inventory data is verified again.
             </p>
           ) : null}
           <MerchantInventoryListTable
-            canAdjust={canAdjust}
+            canMutateInventory={canMutateInventory}
             data={inventoryQuery.data}
             dataUpdatedAt={inventoryQuery.dataUpdatedAt}
             error={inventoryQuery.error}
@@ -398,6 +469,8 @@ export default function InventoryRoute() {
             isError={inventoryQuery.isError}
             isPending={inventoryQuery.isPending}
             onAdjust={openAdjustment}
+            onRecordCount={openStockCount}
+            onRecordSale={openPhysicalSale}
             onSetSellability={openSellability}
             onPaginationChange={updatePagination}
             onRetry={() => void inventoryQuery.refetch()}
@@ -418,6 +491,30 @@ export default function InventoryRoute() {
           onInitialize={openInitialization}
         />
       </MerchantSection>
+      {selectedSaleItem ? (
+        <PhysicalSaleWorkflowDialog
+          item={selectedSaleItem}
+          onOpenChange={closePhysicalSale}
+          onReverseSale={openSaleReversal}
+          open
+        />
+      ) : null}
+      {selectedSaleReversal ? (
+        <PhysicalSaleReversalDialog
+          onOpenChange={closeSaleReversal}
+          open
+          sale={selectedSaleReversal}
+        />
+      ) : null}
+      {selectedCountItem ? (
+        <InventoryStockCountDialog
+          item={selectedCountItem}
+          onAdjustStock={openCountCorrectionAdjustment}
+          onMarkNotSellable={markUncertainCountNotSellable}
+          onOpenChange={closeStockCount}
+          open
+        />
+      ) : null}
       {selectedItem ? (
         <GovernanceActionDialog
           actionLabel="Adjust stock"

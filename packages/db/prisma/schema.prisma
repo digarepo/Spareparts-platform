@@ -936,6 +936,7 @@ model InventoryItem {
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   stockMovements StockMovement[]
+  stockCounts    InventoryStockCount[]
   reservations   InventoryReservation[]
   allocations    InventoryAllocation[]
   auditEvents    InventoryAuditEvent[]
@@ -1016,24 +1017,66 @@ model InventoryAllocation {
 ///  * - Maintains complete change history
 ///  *
 model StockMovement {
-  id           String   @id @default(cuid())
-  tenantId     String   @map("tenant_id")
-  inventoryId  String   @map("inventory_id")
-  movementType String   @map("movement_type")
-  quantity     Int
-  reason       String
-  reasonCode   String?  @map("reason_code")
-  referenceId  String?  @map("reference_id")
-  initiatedBy  String   @map("initiated_by")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                   String   @id @default(cuid())
+  tenantId             String   @map("tenant_id")
+  inventoryId          String   @map("inventory_id")
+  catalogVariantId     String?  @map("catalog_variant_id")
+  movementType         String   @map("movement_type")
+  quantity             Int
+  reason               String
+  reasonCode           String?  @map("reason_code")
+  referenceId          String?  @map("reference_id")
+  operationId          String?  @map("operation_id")
+  requestFingerprint   String?  @map("request_fingerprint")
+  channel              String?  @map("channel")
+  reversalOfMovementId String?  @unique @map("reversal_of_movement_id")
+  initiatedBy          String   @map("initiated_by")
+  createdAt            DateTime @default(now()) @map("created_at")
 
-  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventory  InventoryItem   @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  reversalOf StockMovement?  @relation("StockMovementReversal", fields: [reversalOfMovementId], references: [id], onDelete: Restrict)
+  reversals  StockMovement[] @relation("StockMovementReversal")
 
+  @@unique([tenantId, operationId])
   @@index([tenantId, inventoryId])
+  @@index([tenantId, catalogVariantId, createdAt])
   @@index([createdAt])
   @@index([movementType])
   @@index([referenceId])
   @@map("stock_movements")
+}
+
+/// *
+///  * Represents a merchant physical stock-count verification.
+///  *
+///  * Notes:
+///  * - Count evidence is append-only and does not itself change quantity authority
+///  * - Stores the system snapshot observed when the count was recorded
+///  * - committedShortfall exposes risk to buyer reservations/allocations without erasing them
+///  *
+model InventoryStockCount {
+  id                      String   @id @default(cuid())
+  tenantId                String   @map("tenant_id")
+  inventoryId             String   @map("inventory_id")
+  catalogVariantId        String   @map("catalog_variant_id")
+  operationId             String   @map("operation_id")
+  requestFingerprint      String   @map("request_fingerprint")
+  countedQuantity         Int      @map("counted_quantity")
+  systemOnHandQuantity    Int      @map("system_on_hand_quantity")
+  systemReservedQuantity  Int      @map("system_reserved_quantity")
+  systemAllocatedQuantity Int      @map("system_allocated_quantity")
+  discrepancy             Int
+  committedShortfall      Int      @map("committed_shortfall")
+  notes                   String?
+  countedByAccountId      String   @map("counted_by_account_id")
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  inventory InventoryItem @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, operationId])
+  @@index([tenantId, catalogVariantId, createdAt, id], map: "inventory_stock_counts_tenant_variant_created_id_idx")
+  @@index([tenantId, inventoryId, createdAt])
+  @@map("inventory_stock_counts")
 }
 
 /// *

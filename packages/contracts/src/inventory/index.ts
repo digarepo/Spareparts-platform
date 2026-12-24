@@ -15,3 +15,4 @@ export * from './events';
 export * from './sellability';
 export * from './allocations';
 export * from './movement-types';
+export * from './physical-inventory';

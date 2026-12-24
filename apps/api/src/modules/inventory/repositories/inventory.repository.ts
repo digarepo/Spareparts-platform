@@ -1,13 +1,9 @@
 import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import type { RequestContext } from '@spareparts/contracts';
-import type {
-  InventoryAllocation,
-  InventoryItem,
-  InventoryReservation,
-  StockMovement,
-} from '@prisma/client';
+import type { InventoryAllocation, InventoryItem, InventoryReservation } from '@prisma/client';
 import { generateULID, StockMovementType } from '@spareparts/contracts';
 
 /**
@@ -859,88 +855,146 @@ export class InventoryRepository {
       throw new Error('Tenant context mismatch or missing');
     }
 
-    const search = options.search?.trim();
-    let searchVariantIds: string[] | undefined = undefined;
-    if (search) {
-      const matchingVariants = await (this.prisma.db as any).variant.findMany({
-        where: {
-          tenantId,
-          OR: [
-            { sku: { contains: search, mode: 'insensitive' } },
-            { name: { contains: search, mode: 'insensitive' } },
-            { product: { name: { contains: search, mode: 'insensitive' } } },
-          ],
-        },
-        select: { id: true },
-      });
-      const matchedIds = matchingVariants.map((variant: { id: string }) => variant.id);
-      if (matchedIds.length === 0) {
-        return { items: [], total: 0, page: options.page, limit: options.limit };
+    return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
+      const client = txUnknown as any;
+      const search = options.search?.trim();
+      let searchVariantIds: string[] | undefined = undefined;
+      if (search) {
+        const matchingVariants = await (client as any).variant.findMany({
+          where: {
+            tenantId,
+            OR: [
+              { sku: { contains: search, mode: 'insensitive' } },
+              { name: { contains: search, mode: 'insensitive' } },
+              { product: { name: { contains: search, mode: 'insensitive' } } },
+            ],
+          },
+          select: { id: true },
+        });
+        const matchedIds = matchingVariants.map((variant: { id: string }) => variant.id);
+        if (matchedIds.length === 0) {
+          return { items: [], total: 0, page: options.page, limit: options.limit };
+        }
+        searchVariantIds = matchedIds;
       }
-      searchVariantIds = matchedIds;
-    }
 
-    const where: Record<string, unknown> = { tenantId };
-    if (searchVariantIds) where['catalogVariantId'] = { in: searchVariantIds };
+      const where: Record<string, unknown> = { tenantId };
+      if (searchVariantIds) where['catalogVariantId'] = { in: searchVariantIds };
 
-    const rows = await this.prisma.db.inventoryItem.findMany({
-      where,
-      orderBy: { updatedAt: 'desc' },
-      skip: (options.page - 1) * options.limit,
-      take: options.limit,
-    });
-    // Avoid aggregate count here for the same reason as catalog list pagination:
-    // count operations bypass per-operation RLS context installation in the current extension.
-    const totalRows = await this.prisma.db.inventoryItem.findMany({
-      where,
-      select: { id: true },
-    });
+      const rows = await client.inventoryItem.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        skip: (options.page - 1) * options.limit,
+        take: options.limit,
+      });
+      const total = await client.inventoryItem.count({ where });
 
-    const variantIds: string[] = rows.map((row) => row.catalogVariantId);
-    const variants = variantIds.length
-      ? await (this.prisma.db as any).variant.findMany({
-          where: { tenantId, id: { in: variantIds } },
-          include: { product: true },
-        })
-      : [];
-    const variantsById = new Map<string, any>(
-      variants.map((variant: any) => [variant.id, variant]),
-    );
+      const variantIds: string[] = rows.map((row: any) => row.catalogVariantId);
+      const variants = variantIds.length
+        ? await (client as any).variant.findMany({
+            where: { tenantId, id: { in: variantIds } },
+            include: { product: true },
+          })
+        : [];
+      const variantsById = new Map<string, any>(
+        variants.map((variant: any) => [variant.id, variant]),
+      );
 
-    const items = rows.flatMap((row) => {
-      const variant = variantsById.get(row.catalogVariantId);
-      if (!variant?.product) return [];
-      const available = row.onHandQuantity - row.reservedQuantity - row.allocatedQuantity;
-      return [
+      const latestCountsByVariant = new Map<
+        string,
         {
-          inventoryId: row.id,
-          catalogVariantId: row.catalogVariantId,
-          productId: variant.productId,
-          productName: variant.product.name,
-          variantName: variant.name,
-          sku: variant.sku,
-          quantities: {
-            onHand: row.onHandQuantity,
-            reserved: row.reservedQuantity,
-            allocated: row.allocatedQuantity,
-            available,
-          },
-          status: {
-            isActive: row.isActive,
-            isSellable: row.isSellable,
-            lowStockThreshold: row.lowStockThreshold ?? null,
-          },
-          updatedAt: row.updatedAt.toISOString(),
-        },
-      ];
-    });
+          countedQuantity: number;
+          discrepancy: number;
+          committedShortfall: number;
+          createdAt: Date;
+        }
+      >();
+      if (variantIds.length) {
+        const variantValues = Prisma.join(
+          variantIds.map((variantId) => Prisma.sql`(${variantId})`),
+        );
+        const countRows = await client.$queryRaw<
+          Array<{
+            catalog_variant_id: string;
+            counted_quantity: number;
+            discrepancy: number;
+            committed_shortfall: number;
+            created_at: Date;
+          }>
+        >`
+          SELECT
+            latest.catalog_variant_id,
+            latest.counted_quantity,
+            latest.discrepancy,
+            latest.committed_shortfall,
+            latest.created_at
+          FROM (VALUES ${variantValues}) AS page_variants(catalog_variant_id)
+          CROSS JOIN LATERAL (
+            SELECT
+              counts.catalog_variant_id,
+              counts.counted_quantity,
+              counts.discrepancy,
+              counts.committed_shortfall,
+              counts.created_at
+            FROM inventory_stock_counts AS counts
+            WHERE counts.tenant_id = ${tenantId}
+              AND counts.catalog_variant_id = page_variants.catalog_variant_id
+            ORDER BY counts.created_at DESC, counts.id DESC
+            LIMIT 1
+          ) AS latest
+        `;
+        for (const count of countRows) {
+          latestCountsByVariant.set(count.catalog_variant_id, {
+            countedQuantity: count.counted_quantity,
+            discrepancy: count.discrepancy,
+            committedShortfall: count.committed_shortfall,
+            createdAt: count.created_at,
+          });
+        }
+      }
 
-    return {
-      items,
-      total: totalRows.length,
-      page: options.page,
-      limit: options.limit,
-    };
+      const items = rows.flatMap((row: any) => {
+        const variant = variantsById.get(row.catalogVariantId);
+        if (!variant?.product) return [];
+        const available = row.onHandQuantity - row.reservedQuantity - row.allocatedQuantity;
+        const latestCount = latestCountsByVariant.get(row.catalogVariantId);
+        return [
+          {
+            inventoryId: row.id,
+            catalogVariantId: row.catalogVariantId,
+            productId: variant.productId,
+            productName: variant.product.name,
+            variantName: variant.name,
+            sku: variant.sku,
+            quantities: {
+              onHand: row.onHandQuantity,
+              reserved: row.reservedQuantity,
+              allocated: row.allocatedQuantity,
+              available,
+            },
+            status: {
+              isActive: row.isActive,
+              isSellable: row.isSellable,
+              lowStockThreshold: row.lowStockThreshold ?? null,
+            },
+            physicalVerification: {
+              lastVerifiedAt: latestCount ? latestCount.createdAt.toISOString() : null,
+              lastCountedQuantity: latestCount?.countedQuantity ?? null,
+              lastDiscrepancy: latestCount?.discrepancy ?? null,
+              lastCommittedShortfall: latestCount?.committedShortfall ?? null,
+            },
+            updatedAt: row.updatedAt.toISOString(),
+          },
+        ];
+      });
+
+      return {
+        items,
+        total,
+        page: options.page,
+        limit: options.limit,
+      };
+    });
   }
 
   /**
