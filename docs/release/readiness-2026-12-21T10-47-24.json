@@ -1,0 +1,101 @@
+{
+  "generatedAt": "2026-12-21T10:47:24.363Z",
+  "generator": "tooling/release-readiness.mjs",
+  "governance": "docs/architecture/blueprints/320-domain-af-release-readiness-governance.md",
+  "revision": {
+    "sha": "77d174072d5a22576fe6ed5110bf745ecc3aee22",
+    "branch": "dev",
+    "tree": "dirty"
+  },
+  "suites": [
+    {
+      "id": "api",
+      "tier": "integration",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "938/938 tests, 102 files (nx @spareparts/api:test on dev a467471)"
+    },
+    {
+      "id": "packages",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "exit 0 (release-readiness runner, dev)"
+    },
+    {
+      "id": "ui-apps",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "exit 0 (release-readiness runner, dev)"
+    },
+    {
+      "id": "storefront-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "3/3 Playwright Chromium on dev+provisioned accounts"
+    },
+    {
+      "id": "merchant-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "5/5 Playwright Chromium on dev+provisioned accounts"
+    },
+    {
+      "id": "admin-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "3/3 Playwright Chromium on dev+provisioned accounts"
+    },
+    {
+      "id": "perf-smoke",
+      "tier": "perf",
+      "releaseBlocking": false,
+      "outcome": "NO EVIDENCE",
+      "detail": "not executed"
+    }
+  ],
+  "hardBlocks": [
+    {
+      "id": "invariant-violations",
+      "condition": "Known invariant violations",
+      "evaluation": "machine: all release-blocking integration suites pass",
+      "outcome": "clear"
+    },
+    {
+      "id": "cross-tenant-leakage",
+      "condition": "Known cross-tenant leakage risks",
+      "evaluation": "machine: cross-tenant isolation regression suite passes (in api suite)",
+      "outcome": "clear"
+    },
+    {
+      "id": "unaudited-mutations",
+      "condition": "Known unaudited mutation paths",
+      "evaluation": "human: mutation audit coverage reviewed — no known unaudited mutation paths",
+      "outcome": "attested by staging acceptance review"
+    },
+    {
+      "id": "security-exceptions",
+      "condition": "Known security or isolation exceptions",
+      "evaluation": "machine: security smoke and authz boundary suites pass (in api suite)",
+      "outcome": "clear"
+    },
+    {
+      "id": "production-only-logic",
+      "condition": "Production-only logic or shortcuts",
+      "evaluation": "human: no production-only shortcuts or environment-dependent behavior known",
+      "outcome": "attested by staging acceptance review"
+    },
+    {
+      "id": "feature-availability",
+      "condition": "Features exposed without explicit availability decisions",
+      "evaluation": "human: every reachable feature has an explicit availability decision",
+      "outcome": "attested by staging acceptance review"
+    }
+  ],
+  "pendingScopes": [],
+  "verdict": "GO"
+}

@@ -1,0 +1,101 @@
+{
+  "generatedAt": "2026-12-21T10:21:36.943Z",
+  "generator": "tooling/release-readiness.mjs",
+  "governance": "docs/architecture/blueprints/320-domain-af-release-readiness-governance.md",
+  "revision": {
+    "sha": "a4674716a613521fc543bee2edb48578b765f891",
+    "branch": "dev",
+    "tree": "dirty"
+  },
+  "suites": [
+    {
+      "id": "api",
+      "tier": "integration",
+      "releaseBlocking": true,
+      "outcome": "FAIL",
+      "detail": "exit 1"
+    },
+    {
+      "id": "packages",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "exit 0"
+    },
+    {
+      "id": "ui-apps",
+      "tier": "unit",
+      "releaseBlocking": true,
+      "outcome": "PASS",
+      "detail": "exit 0"
+    },
+    {
+      "id": "storefront-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "FAIL",
+      "detail": "exit 1"
+    },
+    {
+      "id": "merchant-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "FAIL",
+      "detail": "exit 1"
+    },
+    {
+      "id": "admin-e2e",
+      "tier": "e2e",
+      "releaseBlocking": true,
+      "outcome": "FAIL",
+      "detail": "exit 1"
+    },
+    {
+      "id": "perf-smoke",
+      "tier": "perf",
+      "releaseBlocking": false,
+      "outcome": "NO EVIDENCE",
+      "detail": "not executed"
+    }
+  ],
+  "hardBlocks": [
+    {
+      "id": "invariant-violations",
+      "condition": "Known invariant violations",
+      "evaluation": "machine: all release-blocking integration suites pass",
+      "outcome": "BLOCKED"
+    },
+    {
+      "id": "cross-tenant-leakage",
+      "condition": "Known cross-tenant leakage risks",
+      "evaluation": "machine: cross-tenant isolation regression suite passes (in api suite)",
+      "outcome": "BLOCKED"
+    },
+    {
+      "id": "unaudited-mutations",
+      "condition": "Known unaudited mutation paths",
+      "evaluation": "human: mutation audit coverage reviewed — no known unaudited mutation paths",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    },
+    {
+      "id": "security-exceptions",
+      "condition": "Known security or isolation exceptions",
+      "evaluation": "machine: security smoke and authz boundary suites pass (in api suite)",
+      "outcome": "BLOCKED"
+    },
+    {
+      "id": "production-only-logic",
+      "condition": "Production-only logic or shortcuts",
+      "evaluation": "human: no production-only shortcuts or environment-dependent behavior known",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    },
+    {
+      "id": "feature-availability",
+      "condition": "Features exposed without explicit availability decisions",
+      "evaluation": "human: every reachable feature has an explicit availability decision",
+      "outcome": "BLOCKED — no attestation (silence is not approval)"
+    }
+  ],
+  "pendingScopes": [],
+  "verdict": "NO-GO"
+}
