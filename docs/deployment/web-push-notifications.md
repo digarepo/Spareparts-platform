@@ -136,10 +136,10 @@ per device per recipient.
 
 ## 6. Failure states and their evidence
 
-| State | Behavior | Evidence boundary |
-| --- | --- | --- |
-| Provider returns subscription gone | subscription revoked server-side; future sends suppressed | integration-tested |
-| Subscription expired | expiry timestamp honored; re-enrollment required | integration-tested |
-| Employee permission revoked | recipient no longer resolves; no further deliveries | integration-tested |
-| Push service unavailable | transient retry with backoff; inbox unaffected | integration-tested |
-| Device offline | provider holds or drops per its policy; inbox authoritative | not measurable without real device; covered by acceptance procedure |
+| State                              | Behavior                                                    | Evidence boundary                                                   |
+| ---------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| Provider returns subscription gone | subscription revoked server-side; future sends suppressed   | integration-tested                                                  |
+| Subscription expired               | expiry timestamp honored; re-enrollment required            | integration-tested                                                  |
+| Employee permission revoked        | recipient no longer resolves; no further deliveries         | integration-tested                                                  |
+| Push service unavailable           | transient retry with backoff; inbox unaffected              | integration-tested                                                  |
+| Device offline                     | provider holds or drops per its policy; inbox authoritative | not measurable without real device; covered by acceptance procedure |
