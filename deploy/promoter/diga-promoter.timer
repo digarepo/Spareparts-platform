@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll the release channel for approved DIGA releases
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

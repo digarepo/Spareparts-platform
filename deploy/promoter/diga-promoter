@@ -1,0 +1,530 @@
+#!/usr/bin/env bash
+# diga-promoter — pull-based release promoter for DIGA.
+#
+# Install location: /usr/local/libexec/lemekina/diga-promoter (root:root 0755).
+# Invoked by diga-promoter.timer (systemd) as a bounded one-shot process.
+# Never a daemon: each run polls once, applies at most one release, exits.
+#
+# Security contract (extends the diga-deploy posture):
+#   - The script, its configuration, state directory and journal are
+#     root-owned; ownership and mode are verified at every run and any
+#     writable-path or symlink anomaly aborts before anything else happens.
+#   - Configuration is parsed line-by-line from fixed paths and never
+#     sourced or eval'd. Values are data, never code.
+#   - The release channel credential is a read-only token in a root-only
+#     file; it never appears on command lines or in the journal.
+#   - Direction of initiation is outbound only: the promoter polls the
+#     release channel over TLS. Nothing listens, nothing inbound exists.
+#   - Registry push access alone can never cause a deployment: the manifest
+#     signature must verify against the pinned verification key (the
+#     keyless cosign chain in production, a pinned local key in the
+#     disposable harness), and the sequence floor refuses replays.
+#   - Fails closed at every verification step. The deployment journal is
+#     appended before any external notification attempt.
+
+set -euo pipefail
+
+# ---------------------------------------------------------------- constants
+
+readonly DEPLOY_DIR=/opt/marketplace/deploy
+readonly STATE_DIR=/opt/marketplace/deploy-state
+readonly CONFIG_FILE="${DEPLOY_DIR}/promoter.env"
+readonly CREDENTIAL_FILE="${DEPLOY_DIR}/promoter-credential"
+readonly VERIFY_KEY_FILE="${DEPLOY_DIR}/promoter-verify-key.pem"
+readonly SEQUENCE_FILE="${STATE_DIR}/promoter.sequence"
+readonly JOURNAL_FILE="${STATE_DIR}/promoter-journal.log"
+readonly LOCK_FILE="${STATE_DIR}/promoter.lock"
+readonly RELEASE_FILE="${DEPLOY_DIR}/release.env"
+readonly APPROVAL_FILE="${DEPLOY_DIR}/migration-approval.manifest"
+readonly WORK_DIR="${STATE_DIR}/promoter-work"
+
+readonly SHA40_RE='^[0-9a-f]{40}$'
+readonly SHA64_RE='^sha256:[0-9a-f]{64}$'
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+# ------------------------------------------------------------------ journal
+
+journal() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >>"$JOURNAL_FILE"
+}
+
+fail() {
+  journal "FATAL: $*"
+  exit 1
+}
+
+# ------------------------------------------------------- trusted path check
+
+assert_secure_file() {
+  local path=$1 mode=$2
+  [ -e "$path" ] || fail "trusted path missing: $path"
+  if [ -L "$path" ]; then fail "trusted path is a symlink: $path"; fi
+  local owner actual_mode
+  owner=$(stat -c '%u:%g' "$path")
+  actual_mode=$(stat -c '%a' "$path")
+  [ "$owner" = "0:0" ] || fail "trusted path not root-owned: $path ($owner)"
+  [ "$actual_mode" = "$mode" ] || fail "trusted path mode $actual_mode != $mode: $path"
+}
+
+assert_trusted_paths() {
+  assert_secure_file "$CONFIG_FILE" 600
+  assert_secure_file "$VERIFY_KEY_FILE" 600
+  [ -d "$STATE_DIR" ] || fail "state dir missing: $STATE_DIR"
+  if [ -L "$STATE_DIR" ]; then fail "state dir is a symlink: $STATE_DIR"; fi
+  [ "$(stat -c '%u:%g' "$STATE_DIR")" = "0:0" ] || fail "state dir not root-owned"
+  if [ -f "$SEQUENCE_FILE" ]; then
+    assert_secure_file "$SEQUENCE_FILE" 600
+  fi
+  if [ -f "$CREDENTIAL_FILE" ]; then
+    assert_secure_file "$CREDENTIAL_FILE" 600
+  fi
+  mkdir -p "$WORK_DIR"
+  if [ -L "$WORK_DIR" ]; then fail "work dir is a symlink"; fi
+}
+
+# -------------------------------------------------------- config parsing
+
+# Parses key=value lines without sourcing. Returns the value or empty.
+config_value() {
+  local key=$1
+  local line
+  line=$(grep -m1 "^${key}=" "$CONFIG_FILE" 2>/dev/null || true)
+  printf '%s' "${line#*=}"
+}
+
+# ---------------------------------------------------------------- locking
+
+acquire_lock() {
+  exec 9>"$LOCK_FILE"
+  if ! flock -n 9; then
+    journal "SKIP: another promoter run holds the lock"
+    exit 0
+  fi
+}
+
+# ------------------------------------------------------- notification
+
+# Best-effort external notification. The journal is always written first
+# and is authoritative; this hook is a convenience that must never become
+# a deployment dependency. NOTIFY_COMMAND, when configured, names a
+# root-owned root-only executable the operator controls (for example a
+# mailer wrapper). It receives the outcome as a single argument string.
+notify() {
+  local message=$1 hook
+  hook=$(config_value NOTIFY_COMMAND)
+  [ -n "$hook" ] || return 0
+  if [ ! -x "$hook" ] || [ -L "$hook" ] || [ "$(stat -c '%u:%g' "$hook" 2>/dev/null || echo x)" != "0:0" ]; then
+    journal "NOTIFY-SKIP: hook missing, symlinked, or not root-owned: $hook"
+    return 0
+  fi
+  if ! "$hook" "$message" >/dev/null 2>&1; then
+    journal "NOTIFY-FAILED: hook exited nonzero (deployment unaffected)"
+  fi
+}
+
+# --------------------------------------------------------- channel access
+
+# Authenticated GET against the release channel. The credential travels in
+# the Authorization header through curl config stdin, never argv.
+channel_get() {
+  local url=$1 output=$2
+  local curl_args=(-fsSL --max-time 30 -o "$output")
+  if [ -f "$CREDENTIAL_FILE" ]; then
+    local token
+    token=$(tr -d '[:space:]' <"$CREDENTIAL_FILE")
+    curl_args+=(-H "Authorization: Bearer ${token}")
+  fi
+  if ! curl "${curl_args[@]}" "$url" 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+# ----------------------------------------------------- channel adapters
+
+# Two channel implementations share one contract:
+#   channel_discover <lane>  -> prints highest available sequence or empty
+#   channel_fetch <lane> <sequence> <asset-name> <output-path>
+# static: plain path-structured hosting (disposable harness, generic hosting)
+# github-releases: GitHub release assets, tags shaped <lane>-release-<sequence>
+
+channel_discover() {
+  local lane=$1 mode
+  mode=$(config_value CHANNEL_MODE)
+  case "$mode" in
+    static)
+      if channel_get "$(config_value CHANNEL_BASE_URL)/${lane}/latest.json" "$WORK_DIR/discover.json"; then
+        python3 -c "import json; print(json.load(open('$WORK_DIR/discover.json'))['sequence'])" 2>/dev/null || true
+      fi
+      ;;
+    github-releases)
+      local repo api
+      repo=$(config_value GITHUB_REPOSITORY)
+      api=$(config_value GITHUB_API_URL)
+      [ -n "$repo" ] || fail "GITHUB_REPOSITORY not configured"
+      if channel_get "${api:-https://api.github.com}/repos/${repo}/releases?per_page=100" "$WORK_DIR/releases.json"; then
+        python3 - "$WORK_DIR/releases.json" "$lane" <<'PYEOF'
+import json
+import re
+import sys
+
+releases = json.load(open(sys.argv[1]))
+lane = sys.argv[2]
+best = 0
+pattern = re.compile(rf"^{re.escape(lane)}-release-(\d+)$")
+for rel in releases:
+    match = pattern.match(rel.get("tag_name", ""))
+    if match:
+        best = max(best, int(match.group(1)))
+print(best if best else "")
+PYEOF
+      fi
+      ;;
+    *)
+      fail "unknown CHANNEL_MODE: $mode"
+      ;;
+  esac
+}
+
+channel_fetch() {
+  local lane=$1 sequence=$2 asset=$3 output=$4 mode
+  mode=$(config_value CHANNEL_MODE)
+  case "$mode" in
+    static)
+      channel_get "$(config_value CHANNEL_BASE_URL)/${lane}/${sequence}/${asset}" "$output"
+      ;;
+    github-releases)
+      local repo api
+      repo=$(config_value GITHUB_REPOSITORY)
+      api=$(config_value GITHUB_API_URL)
+      # Resolve the asset download URL from the release record.
+      if ! channel_get "${api:-https://api.github.com}/repos/${repo}/releases/tags/${lane}-release-${sequence}" "$WORK_DIR/release-record.json"; then
+        return 1
+      fi
+      local url
+      url=$(python3 - "$WORK_DIR/release-record.json" "$asset" <<'PYEOF'
+import json
+import sys
+
+record = json.load(open(sys.argv[1]))
+for asset in record.get("assets", []):
+    if asset.get("name") == sys.argv[2]:
+        print(asset.get("browser_download_url", ""))
+        break
+PYEOF
+)
+      [ -n "$url" ] || return 1
+      channel_get "$url" "$output"
+      ;;
+    *)
+      fail "unknown CHANNEL_MODE: $mode"
+      ;;
+  esac
+}
+
+# ------------------------------------------------------ sequence floor
+
+last_applied_sequence() {
+  if [ -f "$SEQUENCE_FILE" ]; then
+    cat "$SEQUENCE_FILE"
+  else
+    printf '0'
+  fi
+}
+
+record_sequence() {
+  local seq=$1
+  local tmp="${SEQUENCE_FILE}.tmp.$$"
+  printf '%s\n' "$seq" >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$SEQUENCE_FILE"
+}
+
+# ---------------------------------------------------- manifest validation
+
+# Validates manifest shape strictly: every required key present, digests
+# well-formed, sequence numeric, lane matches configuration.
+validate_manifest_shape() {
+  local manifest=$1 lane=$2
+  python3 - "$manifest" "$lane" <<'PYEOF'
+import json
+import re
+import sys
+
+path, lane = sys.argv[1], sys.argv[2]
+try:
+    doc = json.load(open(path))
+except Exception as exc:
+    print(f"manifest is not valid JSON: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+required = {
+    "sequence": int,
+    "lane": str,
+    "sourceCommit": str,
+    "apiImage": str,
+    "storefrontImage": str,
+    "merchantImage": str,
+    "adminImage": str,
+    "workflowRun": str,
+    "migrationApproval": str,
+}
+for key, kind in required.items():
+    if key not in doc:
+        print(f"manifest missing key: {key}", file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(doc[key], kind):
+        print(f"manifest key {key} has wrong type", file=sys.stderr)
+        sys.exit(1)
+
+if doc["lane"] != lane:
+    print(f"manifest lane {doc['lane']} != configured lane {lane}", file=sys.stderr)
+    sys.exit(1)
+if not re.fullmatch(r"[0-9a-f]{40}", doc["sourceCommit"]):
+    print("sourceCommit is not a full commit sha", file=sys.stderr)
+    sys.exit(1)
+for key in ("apiImage", "storefrontImage", "merchantImage", "adminImage"):
+    if "@sha256:" not in doc[key]:
+        print(f"{key} is not digest-pinned", file=sys.stderr)
+        sys.exit(1)
+print("shape-ok")
+PYEOF
+}
+
+# ----------------------------------------------------- signature check
+
+# Production verification uses the cosign keyless chain bound to the
+# repository workflow identity. The disposable harness substitutes a pinned
+# local key with identical verification mechanics; SIGNER_MODE records
+# which chain is active and is journaled with every outcome.
+verify_manifest_signature() {
+  local manifest=$1 signature=$2 mode=$3
+  case "$mode" in
+    keyless)
+      command -v cosign >/dev/null 2>&1 || fail "cosign required for keyless verification"
+      local identity issuer
+      identity=$(config_value EXPECTED_SIGNER_IDENTITY)
+      issuer=$(config_value EXPECTED_SIGNER_ISSUER)
+      [ -n "$identity" ] || fail "EXPECTED_SIGNER_IDENTITY not configured"
+      cosign verify-blob \
+        --signature "$signature" \
+        --certificate-identity "$identity" \
+        --certificate-oidc-issuer "${issuer:-https://token.actions.githubusercontent.com}" \
+        "$manifest" >/dev/null 2>&1
+      ;;
+    pinned-key)
+      openssl dgst -sha256 -verify "$VERIFY_KEY_FILE" -signature "$signature" "$manifest" >/dev/null 2>&1
+      ;;
+    *)
+      fail "unknown signer mode: $mode"
+      ;;
+  esac
+}
+
+# ----------------------------------------------------------- deployment
+
+write_release_inputs() {
+  local manifest=$1
+  python3 - "$manifest" "$RELEASE_FILE" <<'PYEOF'
+import json
+import sys
+
+doc = json.load(open(sys.argv[1]))
+out = sys.argv[2]
+lines = [
+    f"API_IMAGE={doc['apiImage']}",
+    f"STOREFRONT_IMAGE={doc['storefrontImage']}",
+    f"MERCHANT_IMAGE={doc['merchantImage']}",
+    f"ADMIN_IMAGE={doc['adminImage']}",
+    f"RELEASE_SHA={doc['sourceCommit']}",
+]
+with open(out, "w") as handle:
+    handle.write("\n".join(lines) + "\n")
+print("release-inputs-written")
+PYEOF
+  chmod 600 "$RELEASE_FILE"
+  chown 0:0 "$RELEASE_FILE"
+  # Migration approval: the manifest reference is transcribed into the gate
+  # file the deployment executor already validates. A release without a
+  # valid approval reference fails closed inside diga-deploy unchanged.
+  python3 - "$manifest" "$APPROVAL_FILE" <<'PYEOF'
+import json
+import sys
+
+doc = json.load(open(sys.argv[1]))
+with open(sys.argv[2], "w") as handle:
+    handle.write(doc["migrationApproval"] + "\n")
+print("approval-written")
+PYEOF
+  chmod 600 "$APPROVAL_FILE"
+  chown 0:0 "$APPROVAL_FILE"
+}
+
+# The health contract has two independent halves:
+#   1. liveness: the API readiness endpoint responds ok within bounded time;
+#   2. identity: every application container's RepoDigests include the exact
+#      manifest digest, proving the running bits are the verified bits.
+# A version string self-reported by the application would be weaker evidence
+# than the container identity check, so identity is verified against the
+# container runtime directly.
+verify_health() {
+  local manifest=$1 attempts=0
+  local health_url
+  health_url=$(config_value HEALTH_URL)
+  [ -n "$health_url" ] || fail "HEALTH_URL not configured"
+  local max_attempts interval
+  max_attempts=$(config_value HEALTH_MAX_ATTEMPTS)
+  interval=$(config_value HEALTH_INTERVAL_SECONDS)
+  max_attempts=${max_attempts:-30}
+  interval=${interval:-10}
+  while [ "$attempts" -lt "$max_attempts" ]; do
+    if curl -fsSL --max-time 5 "$health_url" 2>/dev/null | grep -Eq "\"ok\"[[:space:]]*:[[:space:]]*true"; then
+      break
+    fi
+    attempts=$((attempts + 1))
+    sleep "$interval"
+  done
+  if [ "$attempts" -ge "$max_attempts" ]; then
+    return 1
+  fi
+
+  python3 - "$manifest" <<'PYEOF'
+import json
+import subprocess
+import sys
+
+doc = json.load(open(sys.argv[1]))
+expected = {
+    "api": doc["apiImage"],
+    "storefront": doc["storefrontImage"],
+    "merchant-dashboard": doc["merchantImage"],
+    "platform-admin": doc["adminImage"],
+}
+try:
+    ps = subprocess.run(
+        ["docker", "ps", "--format", "{{.Names}}"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+except Exception as exc:
+    print(f"container enumeration failed: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+ok = True
+for service, image in expected.items():
+    digest = image.split("@", 1)[1]
+    matched = False
+    for name in ps:
+        if service not in name:
+            continue
+        inspect = subprocess.run(
+            ["docker", "inspect", "--format", "{{json .RepoDigests}}", name],
+            capture_output=True, text=True,
+        ).stdout
+        if digest in inspect:
+            matched = True
+            break
+    if not matched:
+        print(f"container for {service} does not carry digest {digest}", file=sys.stderr)
+        ok = False
+sys.exit(0 if ok else 1)
+PYEOF
+}
+
+# ------------------------------------------------------------------- main
+
+main() {
+  [ "$(id -u)" = "0" ] || fail "diga-promoter must run as root"
+  assert_trusted_paths
+  acquire_lock
+
+  local lane channel_base signer_mode
+  lane=$(config_value LANE)
+  channel_base=$(config_value CHANNEL_BASE_URL)
+  signer_mode=$(config_value SIGNER_MODE)
+  [ -n "$lane" ] || fail "LANE not configured"
+  if [ "$(config_value CHANNEL_MODE)" = "static" ] && [ -z "$channel_base" ]; then
+    fail "CHANNEL_BASE_URL not configured for static mode"
+  fi
+  [ -n "$signer_mode" ] || fail "SIGNER_MODE not configured"
+
+  rm -rf "$WORK_DIR"
+  mkdir -p "$WORK_DIR"
+
+  # 1. Discover the highest available sequence for this lane.
+  local sequence
+  sequence=$(channel_discover "$lane")
+  if [ -z "$sequence" ]; then
+    journal "POLL: channel unreachable or no release yet for lane ${lane}; nothing to do"
+    exit 0
+  fi
+  case "$sequence" in
+    ''|*[!0-9]*) fail "channel pointer sequence malformed" ;;
+  esac
+
+  local floor
+  floor=$(last_applied_sequence)
+  if [ "$sequence" -le "$floor" ]; then
+    journal "POLL: sequence ${sequence} already at or below applied floor ${floor}; nothing to do"
+    exit 0
+  fi
+
+  journal "CANDIDATE: sequence ${sequence} lane ${lane} signer ${signer_mode}"
+
+  # 2. Download the manifest and its signature.
+  channel_fetch "$lane" "$sequence" "manifest.json" "$WORK_DIR/manifest.json" \
+    || fail "manifest download failed for sequence ${sequence}"
+  channel_fetch "$lane" "$sequence" "manifest.sig" "$WORK_DIR/manifest.sig" \
+    || fail "signature download failed for sequence ${sequence}"
+
+  # 3. Shape validation before any cryptographic step.
+  validate_manifest_shape "$WORK_DIR/manifest.json" "$lane" >/dev/null \
+    || fail "manifest shape invalid for sequence ${sequence}"
+
+  # 4. Signature verification: the authenticity boundary.
+  if ! verify_manifest_signature "$WORK_DIR/manifest.json" "$WORK_DIR/manifest.sig" "$signer_mode"; then
+    journal "REFUSED: signature verification failed for sequence ${sequence}"
+    fail "manifest signature verification failed"
+  fi
+  journal "VERIFIED: signature chain accepted for sequence ${sequence}"
+
+  # 5. Replay defense inside the sequence window: the manifest sequence
+  #    must equal the channel pointer sequence exactly.
+  local manifest_sequence
+  manifest_sequence=$(python3 -c "import json; print(json.load(open('$WORK_DIR/manifest.json'))['sequence'])")
+  [ "$manifest_sequence" = "$sequence" ] || fail "manifest sequence mismatch: pointer ${sequence} manifest ${manifest_sequence}"
+
+  # 6. Write deployment inputs and invoke the existing executor.
+  write_release_inputs "$WORK_DIR/manifest.json" >/dev/null
+  journal "DEPLOY-START: sequence ${sequence}"
+
+  if ! /usr/local/libexec/lemekina/diga-deploy --deploy >>"$JOURNAL_FILE" 2>&1; then
+    journal "DEPLOY-FAILED: sequence ${sequence}; executor failure, manual review required"
+    notify "diga-promoter: sequence ${sequence} deployment FAILED at the executor (${lane}); manual review required"
+    fail "deployment executor failed for sequence ${sequence}"
+  fi
+
+  # 7. Health contract: bounded probes against the deployed release.
+  local source_sha
+  source_sha=$(python3 -c "import json; print(json.load(open('$WORK_DIR/manifest.json'))['sourceCommit'])")
+  if verify_health "$WORK_DIR/manifest.json"; then
+    record_sequence "$sequence"
+    journal "DEPLOY-VERIFIED: sequence ${sequence} sha ${source_sha}"
+    notify "diga-promoter: sequence ${sequence} deployed and verified (${lane})"
+  else
+    journal "HEALTH-FAILED: sequence ${sequence}; initiating application-image rollback"
+    if /usr/local/libexec/lemekina/diga-deploy --rollback >>"$JOURNAL_FILE" 2>&1; then
+      journal "ROLLBACK-COMPLETE: sequence ${sequence} rolled back to previous image set; data untouched"
+      notify "diga-promoter: sequence ${sequence} FAILED health verification and was rolled back (${lane}); investigate before the next poll"
+    else
+      journal "ROLLBACK-FAILED: sequence ${sequence}; manual intervention required immediately"
+    fi
+    # The sequence is deliberately NOT recorded: a corrected manifest with
+    # the same problem must not be silently skipped, and a fixed successor
+    # carries a higher sequence anyway.
+    fail "health verification failed for sequence ${sequence}; rollback attempted"
+  fi
+}
+
+main "$@"

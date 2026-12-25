@@ -1,0 +1,18 @@
+[Unit]
+Description=DIGA pull-based release promoter (one-shot)
+Documentation=file:/opt/marketplace/deploy/promoter-INSTALL.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/lemekina/diga-promoter
+TimeoutStartSec=1800
+# Hardening consistent with the deployment executor posture: the promoter
+# needs exactly the deploy paths and nothing else.
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=no
+PrivateTmp=yes
