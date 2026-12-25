@@ -21,6 +21,9 @@ import {
 
 import { AuthContextManager, type AuthContext } from '../../prisma/auth-context.extension';
 import { PrismaService } from '../../prisma/prisma.service';
+import { createMediaStorage } from '../tenant-catalog/media/media-storage';
+
+const logoStorage = createMediaStorage();
 
 /** Tenant-owned fields readable through the settings surface. */
 const TENANT_SELECT = {
@@ -39,7 +42,13 @@ const TENANT_SELECT = {
   city: true,
   subcity: true,
   verificationStatus: true,
+  logoMediaAssetId: true,
   updatedAt: true,
+} as const;
+
+/** Nested projection resolving the active logo object key in the same read. */
+const LOGO_INCLUDE = {
+  logoMediaAsset: { select: { objectKey: true, status: true } },
 } as const;
 
 type TenantRow = {
@@ -97,12 +106,12 @@ export class TenantSettingsService {
     const tenantId = this.requireTenantId(auth);
     const tenant = await this.prisma.db.tenant.findUnique({
       where: { id: tenantId },
-      select: TENANT_SELECT,
+      select: { ...TENANT_SELECT, ...LOGO_INCLUDE },
     });
     if (!tenant) {
       throw new NotFoundException('Tenant not found');
     }
-    return TenantSettingsSchema.parse(projectSettings(tenant));
+    return TenantSettingsSchema.parse(projectSettings(tenant, tenant.logoMediaAsset));
   }
 
   /**
@@ -223,7 +232,7 @@ export class TenantSettingsService {
       const updated = await tx.tenant.update({
         where: { id: tenantId },
         data,
-        select: TENANT_SELECT,
+        select: { ...TENANT_SELECT, ...LOGO_INCLUDE },
       });
 
       const auditId = generateULID();
@@ -243,7 +252,7 @@ export class TenantSettingsService {
       });
 
       return TenantSettingsMutationResponseSchema.parse({
-        settings: projectSettings(updated),
+        settings: projectSettings(updated, updated.logoMediaAsset),
         auditReference: auditId,
         correlationId,
       });
@@ -258,8 +267,12 @@ function nullableValue(row: TenantRow, key: string): string | null {
   return String(value);
 }
 
-function projectSettings(row: TenantRow): TenantSettings {
+function projectSettings(
+  row: TenantRow,
+  logo?: { objectKey: string; status: string } | null,
+): TenantSettings {
   return {
+    logoUrl: logo && logo.status === 'active' ? logoStorage.readUrl(logo.objectKey) : null,
     status: row.status as TenantSettings['status'],
     name: row.name as string,
     description: (row.description as string | null) ?? null,

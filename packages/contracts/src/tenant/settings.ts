@@ -67,6 +67,13 @@ export const TenantSettingsSchema = z.object({
   subcity: z.string().max(120).nullable(),
   /** Platform-governed licensing verification state. */
   verificationStatus: VerificationStatusSchema,
+  /**
+   * Public read URL of the active brand logo, or null when no logo exists.
+   * The dashboard falls back to brand initials in that case. Active media
+   * objects are publicly readable by design; the unguessable object key is
+   * the read capability.
+   */
+  logoUrl: z.string().nullable(),
   /** Last modification timestamp. */
   updatedAt: z.string().datetime(),
 });
@@ -262,3 +269,61 @@ export const TenantComplianceDocumentListResponseSchema = z.object({
 export type TenantComplianceDocumentListResponse = z.infer<
   typeof TenantComplianceDocumentListResponseSchema
 >;
+
+/** Content types accepted for merchant brand logos. SVG is deliberately
+ * excluded: it can carry active content and active media objects are
+ * publicly served. */
+export const TENANT_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+/** Brand logos are small assets; 2 MB is generous for a 512px mark. */
+export const TENANT_LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Merchant logo upload intent declaration.
+ *
+ * @remarks The content digest makes repeated submission of the same file
+ * converge on one incomplete asset instead of accumulating duplicates.
+ */
+export const TenantLogoUploadIntentInputSchema = z.object({
+  fileName: z.string().trim().min(1).max(200),
+  contentType: z.enum(TENANT_LOGO_TYPES),
+  byteSize: z.number().int().min(1).max(TENANT_LOGO_MAX_BYTES),
+  contentSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/, 'contentSha256 must be a lowercase hex SHA-256 digest'),
+});
+export type TenantLogoUploadIntentInput = z.infer<typeof TenantLogoUploadIntentInputSchema>;
+
+/** Signed direct-to-storage target for one logo upload intent. */
+export const TenantLogoUploadIntentResponseSchema = z.object({
+  assetId: z.string().min(1),
+  uploadUrl: z.string().min(1),
+  uploadMethod: z.literal('PUT'),
+  uploadHeaders: z.record(z.string(), z.string()),
+  expiresAt: z.iso.datetime(),
+  correlationReference: z.string().min(1),
+});
+export type TenantLogoUploadIntentResponse = z.infer<typeof TenantLogoUploadIntentResponseSchema>;
+
+/** Completion declaration after the logo bytes are stored. */
+export const TenantLogoCompleteInputSchema = z.object({
+  assetId: z.string().min(1),
+  /** Audit reason required for every governed branding mutation. */
+  reason: z.string().trim().min(3).max(500),
+});
+export type TenantLogoCompleteInput = z.infer<typeof TenantLogoCompleteInputSchema>;
+
+/** Removal declaration for the current logo. */
+export const TenantLogoRemoveInputSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+export type TenantLogoRemoveInput = z.infer<typeof TenantLogoRemoveInputSchema>;
+
+/** Mutation receipt carrying durable audit evidence. */
+export const TenantLogoMutationResponseSchema = z.object({
+  logoUrl: z.string().nullable(),
+  /** Null when the call replayed an already-active state without mutation. */
+  auditReference: z.string().min(1).nullable(),
+  correlationReference: z.string().min(1),
+});
+export type TenantLogoMutationResponse = z.infer<typeof TenantLogoMutationResponseSchema>;

@@ -33,6 +33,10 @@ model Tenant {
   subcity                      String?
   /// Platform-governed licensing verification state. Tenants never write it.
   verificationStatus           String                  @default("unverified")
+  /// Tenant-owned brand logo. References the shared media pipeline; objects
+  /// are immutable and replacement means a new asset row. Null falls back to
+  /// brand initials in the merchant dashboard.
+  logoMediaAssetId             String?
   /// *
   ///    * Platform-governed tenant lifecycle status.
   ///    *
@@ -48,8 +52,10 @@ model Tenant {
   searchRelevanceConfigs       SearchRelevanceConfig[]
   governanceEvents             TenantGovernanceEvent[]
   governanceFlags              TenantGovernanceFlag[]
+  logoMediaAsset               MediaAsset?             @relation("TenantLogo", fields: [logoMediaAssetId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
+  @@index([logoMediaAssetId])
 }
 
 model PolicyDeploymentSnapshot {
@@ -2454,6 +2460,7 @@ model MediaAsset {
   deletedAt   DateTime? @map("deleted_at")
 
   productMedia ProductMedia[]
+  tenantLogo   Tenant[]       @relation("TenantLogo")
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
