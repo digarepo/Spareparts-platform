@@ -16,6 +16,7 @@ const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 // explicit service/scheduler construction in the dedicated suites, which
 // re-set this variable per test after the guard has run.
 process.env.ORDER_EVENT_DELIVERY_WORKER_ENABLED = 'false';
+process.env.ORDER_CONFIRMATION_POLICY_MODE = 'off';
 
 // Integration suites intentionally exercise many requests through shared
 // loopback actors. Keep abuse controls enabled, but use high operational

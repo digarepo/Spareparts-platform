@@ -2324,6 +2324,39 @@ model TenantOperatingHours {
   @@map("tenant_operating_hours")
 }
 
+/// Tenant opt-in for automatic order confirmation. The shadow policy records
+/// decisions regardless of opt-in state; enforcement would require this flag.
+model TenantConfirmationPreferences {
+  id                         String   @id
+  tenantId                   String   @unique @map("tenant_id")
+  automaticConfirmationOptIn Boolean  @default(false) @map("automatic_confirmation_opt_in")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  @@map("tenant_confirmation_preferences")
+}
+
+/// Append-only shadow evidence of what the confirmation policy would have
+/// decided for an order. Written only by the internal system actor; never
+/// read by tenant or platform actors in release 1.
+model OrderConfirmationDecision {
+  id            String   @id
+  orderId       String   @map("order_id")
+  tenantId      String   @map("tenant_id")
+  mode          String
+  decision      String
+  reasonCodes   Json     @map("reason_codes")
+  factSnapshot  Json     @map("fact_snapshot")
+  policyVersion String   @map("policy_version")
+  evaluatedAt   DateTime @map("evaluated_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([orderId])
+  @@index([tenantId, evaluatedAt], map: "order_confirmation_decisions_tenant_evaluated")
+  @@index([decision, evaluatedAt], map: "order_confirmation_decisions_decision")
+  @@map("order_confirmation_decisions")
+}
+
 /// *
 ///  * Tenant-owned binary media artifact (image or video).
 ///  *
