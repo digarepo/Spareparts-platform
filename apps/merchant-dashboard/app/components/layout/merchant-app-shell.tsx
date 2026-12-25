@@ -57,9 +57,8 @@ function emptyNavigationMessageFor(state: MerchantAuthState): string {
  * Derives one or two brand initials from the store display name.
  *
  * @remarks
- * The initials fallback is the current reality for every merchant because
- * tenant logo upload does not exist yet; the slot is logo-shaped so a future
- * media asset can replace it without restructuring the header.
+ * Initials are the governed fallback whenever the tenant has no active logo
+ * asset; the sidebar slot accepts either form without restructuring.
  */
 function brandInitials(storeName?: string): string {
   if (!storeName) return 'S';
@@ -69,7 +68,13 @@ function brandInitials(storeName?: string): string {
   return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
 }
 
-function MerchantSidebarBrand({ storeName }: { storeName?: string }) {
+function MerchantSidebarBrand({
+  storeName,
+  logoUrl,
+}: {
+  storeName?: string;
+  logoUrl?: string | null;
+}) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   return (
@@ -80,12 +85,20 @@ function MerchantSidebarBrand({ storeName }: { storeName?: string }) {
       }}
       className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
-      >
-        {brandInitials(storeName)}
-      </span>
+      {logoUrl ? (
+        <img
+          src={logoUrl}
+          alt={storeName ? `${storeName} logo` : 'Store logo'}
+          className="size-8 shrink-0 rounded-md border border-border bg-background object-contain"
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
+        >
+          {brandInitials(storeName)}
+        </span>
+      )}
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold" title={storeName}>
           {storeName ?? 'Spareparts'}
@@ -135,7 +148,10 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
         mobileDescription="Navigate store operational areas."
       >
         <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border px-4 py-4 pr-14 lg:h-14 lg:py-0 lg:pr-4">
-          <MerchantSidebarBrand storeName={settingsQuery.data?.name} />
+          <MerchantSidebarBrand
+            storeName={settingsQuery.data?.name}
+            logoUrl={settingsQuery.data?.logoUrl}
+          />
           <div className="space-y-2 pt-2 lg:hidden">
             <p className="text-xs text-muted-foreground">Navigate store operational areas.</p>
             <TenantScopeBadge />

@@ -311,3 +311,85 @@ export function useMerchantUpdateProfileMutation() {
     },
   });
 }
+
+/* -------------------------------------------------------------------------
+ * Merchant brand logo lifecycle (Release 1).
+ * The logo uses the same single-use direct-to-storage pipeline as catalog
+ * media; completion atomically swaps the tenant brand reference server-side.
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Uploads and activates one brand logo file.
+ *
+ * @remarks The upload is a three-step governed pipeline: declare intent with
+ * the content digest, transfer bytes direct-to-storage, then confirm. The
+ * server activates the asset and retires any replaced logo in one commit.
+ */
+export async function uploadMerchantLogo(input: {
+  file: File;
+  reason: string;
+  onProgress?: (fraction: number) => void;
+}): Promise<{ logoUrl: string | null; correlationReference: string }> {
+  const { TenantLogoUploadIntentResponseSchema, TenantLogoMutationResponseSchema } =
+    await import('@spareparts/contracts/tenant');
+
+  const intent = await apiClient.post(
+    '/tenant/settings/logo/upload-intents',
+    {
+      fileName: input.file.name,
+      contentType: input.file.type,
+      byteSize: input.file.size,
+      contentSha256: await sha256Hex(input.file),
+    },
+    { schema: TenantLogoUploadIntentResponseSchema, auth: 'required' },
+  );
+
+  try {
+    await uploadFileWithProgress({
+      uploadUrl: intent.uploadUrl,
+      uploadMethod: intent.uploadMethod,
+      uploadHeaders: intent.uploadHeaders,
+      file: input.file,
+      onProgress: input.onProgress ?? (() => undefined),
+      signal: new AbortController().signal,
+    });
+  } catch {
+    throw new Error(
+      `The logo transfer did not finish. Nothing was activated. Reference ${intent.correlationReference}.`,
+    );
+  }
+
+  const receipt = await apiClient.post(
+    '/tenant/settings/logo/complete',
+    { assetId: intent.assetId, reason: input.reason },
+    { schema: TenantLogoMutationResponseSchema, auth: 'required' },
+  );
+  return { logoUrl: receipt.logoUrl, correlationReference: receipt.correlationReference };
+}
+
+export function useMerchantLogoUploadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: uploadMerchantLogo,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.settings() });
+    },
+  });
+}
+
+export function useMerchantLogoRemoveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { reason: string }) => {
+      const { TenantLogoMutationResponseSchema } = await import('@spareparts/contracts/tenant');
+      return await apiClient.delete('/tenant/settings/logo', {
+        schema: TenantLogoMutationResponseSchema,
+        auth: 'required',
+        body: input,
+      });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.settings() });
+    },
+  });
+}

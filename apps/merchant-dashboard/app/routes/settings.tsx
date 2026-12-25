@@ -32,6 +32,7 @@ import type { UploadQueueItem, UploadPipelineCallbacks } from '@spareparts/ui/li
 
 import { GovernanceActionDialog, type GovernanceActionOutcome } from '../components/governance';
 import { MerchantButton } from '../components/page/merchant-button';
+import { MerchantLogoSection } from '../components/page/merchant-logo-section';
 import {
   DetailItem,
   MerchantLastRefreshed,
@@ -292,6 +293,12 @@ export default function SettingsRoute() {
               <DetailItem label="Description" value={settings.description ?? 'Not set'} />
             </dl>
           </MerchantSection>
+
+          <MerchantLogoSection
+            logoUrl={settings.logoUrl}
+            storeName={settings.name}
+            canAct={canAct}
+          />
 
           <MerchantSection
             title="Legal identity"
