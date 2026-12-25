@@ -10,7 +10,7 @@ import {
   withAuthContext,
   type AuthContext,
 } from '../../../prisma/auth-context.extension';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderRepository } from '../../orders/repositories/order.repository';
 import { cartQuoteFingerprint } from '../../orders/services/order-totals';
 import { InventoryRepository } from '../repositories/inventory.repository';
@@ -59,6 +59,7 @@ describe('Physical inventory integration', () => {
   let service: PhysicalInventoryService;
   let inventoryRepository: InventoryRepository;
   let orderRepository: OrderRepository;
+  let orderPrismaService: PrismaService;
 
   beforeAll(async () => {
     if (!ADMIN_DATABASE_URL) {
@@ -72,11 +73,17 @@ describe('Physical inventory integration', () => {
     restricted = withAuthContext(restrictedBase) as unknown as PrismaService['db'];
     const prismaService = { db: restricted } as PrismaService;
     inventoryRepository = new InventoryRepository(prismaService);
-    orderRepository = new OrderRepository({ db: privileged } as unknown as PrismaService);
+    const originalDatabaseUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = TEST_DATABASE_URL;
+    orderPrismaService = new PrismaService();
+    await orderPrismaService.onModuleInit();
+    process.env.DATABASE_URL = originalDatabaseUrl;
+    orderRepository = new OrderRepository(orderPrismaService);
     service = new PhysicalInventoryService(new PhysicalInventoryRepository(prismaService));
   });
 
   afterAll(async () => {
+    await orderPrismaService?.onModuleDestroy();
     await privileged?.$disconnect();
     await restrictedBase?.$disconnect();
   });
@@ -407,7 +414,9 @@ describe('Physical inventory integration', () => {
   it('hides physical movement evidence from customer actors and rejects customer insertion', async () => {
     const fixture = await seedInventory({ onHand: 5 });
     const cart = await seedOnlineCart(fixture);
-    await orderRepository.createOrderFromCart(cart.checkout);
+    await AuthContextManager.withContext(customerAuthContext(cart.customerId), () =>
+      orderRepository.createOrderFromCart(cart.checkout),
+    );
     const sale = await asTenant(fixture.tenantId, fixture.actorAccountId, (context) =>
       service.recordPhysicalSale(
         {
@@ -542,7 +551,9 @@ describe('Physical inventory integration', () => {
           context,
         ),
       ),
-      orderRepository.createOrderFromCart(online.checkout),
+      AuthContextManager.withContext(customerAuthContext(online.customerId), () =>
+        orderRepository.createOrderFromCart(online.checkout),
+      ),
     ]);
 
     expect([saleResult.status, checkoutResult.status].sort()).toEqual(['fulfilled', 'rejected']);
