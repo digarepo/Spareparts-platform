@@ -128,6 +128,7 @@ export interface MetricLabels {
   status_class?: string;
   dependency?: string;
   result?: string;
+  stage?: string;
 }
 
 export interface MetricsSnapshot {

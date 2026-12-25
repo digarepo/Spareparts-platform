@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 export interface E2ECredentials {
   merchantEmail: string;
+  merchantOpsEmail?: string;
   adminEmail: string;
   password: string;
   adminTotpSecret: string;
@@ -29,6 +30,7 @@ export function loadE2ECredentials(): E2ECredentials | null {
     if (!entries.E2E_PASSWORD) return null;
     return {
       merchantEmail: entries.E2E_MERCHANT_EMAIL,
+      merchantOpsEmail: entries.E2E_MERCHANT_OPS_EMAIL || undefined,
       adminEmail: entries.E2E_ADMIN_EMAIL,
       password: entries.E2E_PASSWORD,
       adminTotpSecret: entries.E2E_ADMIN_TOTP_SECRET,

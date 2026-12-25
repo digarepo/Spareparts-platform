@@ -896,7 +896,7 @@ describe('Fulfillment and delivery E2E', () => {
       .expect(200);
   });
 
-  it('restores consumed stock when a shipment fails after handoff and re-consumes on re-shipment', async () => {
+  it('keeps consumed stock with the carrier on failure until explicit return recording', async () => {
     const fixture = await createOrderFixture(2);
     const sellerToken = await tenantToken(fixture.tenantId);
     const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
@@ -908,8 +908,10 @@ describe('Fulfillment and delivery E2E', () => {
       reserved: 0,
     });
 
-    // Transport failure returns the goods to merchant custody: on-hand and
-    // allocated increase together, and the consumption unwinds quantity-precisely.
+    // Transport failure is a custody declaration only: the goods remain with
+    // the carrier (lost, damaged, or in return transit), so the consumed
+    // quantities must stay out of on-hand and allocated stock. Failure alone
+    // must never restore sellable or reshippable inventory.
     await request(server)
       .patch(`/shipments/${first.id}/status`)
       .set('authorization', `Bearer ${sellerToken}`)
@@ -918,8 +920,54 @@ describe('Fulfillment and delivery E2E', () => {
     await request(server)
       .patch(`/shipments/${first.id}/status`)
       .set('authorization', `Bearer ${sellerToken}`)
-      .send({ status: 'failed', reason: 'recipient unreachable, goods returned' })
+      .send({ status: 'failed', reason: 'recipient unreachable, return to sender' })
       .expect(200);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+    expect(
+      await prisma.stockMovement.count({
+        where: { tenantId: fixture.tenantId, movementType: 'increase' },
+      }),
+    ).toBe(0);
+
+    // While the goods are still with the carrier, a replacement shipment can
+    // be staged but dispatch fails closed: there is nothing to hand over.
+    const premature = await request(server)
+      .post('/shipments')
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        fulfillmentId: fulfillment.id,
+        carrier: 'Test Carrier',
+        items: [{ fulfillmentItemId: fulfillment.items[0].id, quantity: 2 }],
+      })
+      .expect(201);
+    await request(server)
+      .patch(`/shipments/${premature.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'handed_to_carrier', reason: 'premature dispatch attempt' })
+      .expect(409);
+    await request(server)
+      .patch(`/shipments/${premature.body.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'cancelled before pickup' })
+      .expect(200);
+
+    // Physical return is an explicit per-item receipt: inspected goods come
+    // back into allocated stock quantity-precisely and become reshippable.
+    const shipmentItemId = first.items[0].id as string;
+    const receipt = await request(server)
+      .post(`/shipments/${first.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId, quantity: 2, disposition: 'restocked' }],
+        reason: 'goods received back and inspected',
+      })
+      .expect(201);
+    expect(receipt.body.items[0].returns).toHaveLength(1);
+    expect(receipt.body.items[0].returns[0].disposition).toBe('restocked');
     expect(await inventoryState(fixture.inventoryId)).toEqual({
       onHand: 10,
       allocated: 2,
@@ -960,6 +1008,120 @@ describe('Fulfillment and delivery E2E', () => {
       .expect(200);
   });
 
+  it('records partial restock and writeoff dispositions with cumulative caps', async () => {
+    const fixture = await createOrderFixture(4);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 4);
+    const shipment = await createAndDispatchShipment(fulfillment, sellerToken, 4);
+    const shipmentItemId = shipment.items[0].id as string;
+
+    await request(server)
+      .patch(`/shipments/${shipment.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'vehicle recovered, partial goods' })
+      .expect(200);
+
+    // Two inspected units physically return to allocated stock; two more are
+    // confirmed gone and stay consumed permanently.
+    await request(server)
+      .post(`/shipments/${shipment.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId, quantity: 2, disposition: 'restocked' }],
+        reason: 'partial return received',
+      })
+      .expect(201);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 2,
+      reserved: 0,
+    });
+
+    await request(server)
+      .post(`/shipments/${shipment.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId, quantity: 1, disposition: 'damaged' }],
+        reason: 'one unit destroyed in transit',
+      })
+      .expect(201);
+    await request(server)
+      .post(`/shipments/${shipment.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId, quantity: 1, disposition: 'lost' }],
+        reason: 'one unit unrecoverable',
+      })
+      .expect(201);
+
+    // Writeoffs change no stock buckets: the units never re-entered custody.
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 2,
+      reserved: 0,
+    });
+    const allocation = await prisma.inventoryAllocation.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(allocation.consumedQuantity).toBe(2);
+
+    // The cumulative cap is enforced across recordings: nothing remains
+    // returnable on this shipment item.
+    await request(server)
+      .post(`/shipments/${shipment.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId, quantity: 1, disposition: 'restocked' }],
+        reason: 'over-return attempt',
+      })
+      .expect(409);
+    expect(await prisma.shipmentItemReturn.count({ where: { shipmentItemId } })).toBe(3);
+
+    // The restocked units are reshippable; the written-off remainder keeps the
+    // allocation partially consumed until the order obligation resolves.
+    const replacement = await createAndDispatchShipment(fulfillment, sellerToken, 2);
+    expect(replacement.id).not.toBe(shipment.id);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 6,
+      allocated: 0,
+      reserved: 0,
+    });
+  });
+
+  it('rejects return recording on non-failed shipments and cross-tenant access', async () => {
+    const fixture = await createOrderFixture(1);
+    const sellerToken = await tenantToken(fixture.tenantId);
+    const otherFixture = await createOrderFixture(1);
+    const otherTenantToken = await tenantToken(otherFixture.tenantId);
+    const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 1);
+
+    // A shipment still moving cannot record returns.
+    const dispatched = await createAndDispatchShipment(fulfillment, sellerToken, 1);
+    await request(server)
+      .post(`/shipments/${dispatched.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [{ shipmentItemId: dispatched.items[0].id, quantity: 1, disposition: 'restocked' }],
+      })
+      .expect(409);
+
+    await request(server)
+      .patch(`/shipments/${dispatched.id}/status`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({ status: 'failed', reason: 'return to sender' })
+      .expect(200);
+
+    // Cross-tenant recording is denied at the boundary: the shipment does not
+    // exist for the other tenant's context.
+    await request(server)
+      .post(`/shipments/${dispatched.id}/returns`)
+      .set('authorization', `Bearer ${otherTenantToken}`)
+      .send({
+        items: [{ shipmentItemId: dispatched.items[0].id, quantity: 1, disposition: 'restocked' }],
+      })
+      .expect(404);
+  });
+
   it('failure directly from creation consumes and restores nothing', async () => {
     const fixture = await createOrderFixture(1);
     const sellerToken = await tenantToken(fixture.tenantId);
@@ -986,15 +1148,25 @@ describe('Fulfillment and delivery E2E', () => {
       reserved: 0,
     });
     // The only pre-existing movement is the checkout reservation; failure of
-    // an undispatched shipment must add neither consumption nor restoration.
+    // an undispatched shipment must add neither consumption nor restoration,
+    // and return recording is rejected because nothing ever left the building.
     expect(
       await prisma.stockMovement.count({
         where: { tenantId: fixture.tenantId, movementType: { in: ['decrease', 'increase'] } },
       }),
     ).toBe(0);
+    await request(server)
+      .post(`/shipments/${shipment.body.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [
+          { shipmentItemId: shipment.body.items[0].id, quantity: 1, disposition: 'restocked' },
+        ],
+      })
+      .expect(409);
   });
 
-  it('cancelled fulfillment after failure restoration releases the full allocation', async () => {
+  it('returns goods to plain on-hand stock when the fulfillment was cancelled after failure', async () => {
     const fixture = await createOrderFixture(2);
     const sellerToken = await tenantToken(fixture.tenantId);
     const fulfillment = await createAndPackFulfillment(fixture, sellerToken, 2);
@@ -1003,25 +1175,48 @@ describe('Fulfillment and delivery E2E', () => {
     await request(server)
       .patch(`/shipments/${shipment.id}/status`)
       .set('authorization', `Bearer ${sellerToken}`)
-      .send({ status: 'failed', reason: 'goods returned to sender' })
+      .send({ status: 'failed', reason: 'return to sender' })
       .expect(200);
     expect(await inventoryState(fixture.inventoryId)).toEqual({
-      onHand: 10,
-      allocated: 2,
+      onHand: 8,
+      allocated: 0,
       reserved: 0,
     });
 
-    // With every shipment failed, cancellation is possible again; the
-    // restored allocation reverses back into the order's reservation.
+    // With every shipment failed, cancellation is possible. The fully consumed
+    // allocation has nothing left in allocated state, so nothing reverses: the
+    // units physically remain with the carrier.
     await request(server)
       .patch(`/fulfillments/${fulfillment.id}/status`)
       .set('authorization', `Bearer ${sellerToken}`)
       .send({ status: 'cancelled', reason: 'customer withdrew after failed delivery' })
       .expect(200);
     expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 8,
+      allocated: 0,
+      reserved: 0,
+    });
+
+    // When the goods later arrive back, they return to plain on-hand stock —
+    // the fulfillment obligation is dead, so nothing re-enters allocation.
+    await request(server)
+      .post(`/shipments/${shipment.id}/returns`)
+      .set('authorization', `Bearer ${sellerToken}`)
+      .send({
+        items: [
+          {
+            shipmentItemId: shipment.items[0].id,
+            quantity: 2,
+            disposition: 'restocked',
+          },
+        ],
+        reason: 'goods finally received back',
+      })
+      .expect(201);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
       onHand: 10,
       allocated: 0,
-      reserved: 2,
+      reserved: 0,
     });
   });
 

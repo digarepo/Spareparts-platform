@@ -2,7 +2,7 @@ import { Injectable, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 
-import type { RequestContext } from '@spareparts/contracts';
+import { CorrelationIdSchema, type RequestContext } from '@spareparts/contracts';
 
 import { runWithRequestContext } from '../infrastructure/request-context';
 
@@ -26,8 +26,13 @@ export class RequestContextMiddleware implements NestMiddleware {
    * @param next - Next middleware.
    */
   use(req: Request, res: Response, next: NextFunction): void {
+    const suppliedCorrelationId = req.header('x-correlation-id');
+    const correlationId =
+      suppliedCorrelationId && CorrelationIdSchema.safeParse(suppliedCorrelationId).success
+        ? suppliedCorrelationId
+        : randomUUID();
     const ctx: RequestContext = {
-      correlationId: req.header('x-correlation-id') ?? randomUUID(),
+      correlationId,
       actor: { kind: 'anonymous', scope: 'customer' },
       tenantId: undefined,
     };

@@ -15,7 +15,7 @@
 
 BEGIN;
 
--- Complete canonical platform permission catalog (24 codes). Scope-composite
+-- Complete canonical platform permission catalog (26 codes). Scope-composite
 -- identity: (code, scopeCode). Tenant-scope permissions with identical code
 -- strings are intentionally separate rows, provisioned by
 -- tenant-staff-roles.sql. The catalog is staged once in a temporary table so
@@ -38,6 +38,8 @@ INSERT INTO expected_catalog (code, expected_action, description) VALUES
   ('view:search-governance', 'view', 'View search governance configuration and index status'),
   ('act:search-governance', 'act', 'Mutate search governance configuration and run reindex'),
   ('view:system-health', 'view', 'View platform system health'),
+  ('view:order-event-operations', 'view', 'View durable order-event delivery operations'),
+  ('act:order-event-replay', 'act', 'Replay dead-letter order-event deliveries with audit'),
   ('view:fulfillment', 'view', 'Read-only cross-tenant fulfillment and shipment observability'),
   ('view:fitment-reference', 'view', 'View shared vehicle reference definitions (Domain AO)'),
   ('act:fitment-reference', 'act', 'Create and refine shared vehicle reference definitions (Domain AO)'),
@@ -101,7 +103,7 @@ ON CONFLICT (code) DO UPDATE SET
 -- catalog later must be granted deliberately.
 CREATE TEMPORARY TABLE expected_grants (role_code text, permission_code text, PRIMARY KEY (role_code, permission_code)) ON COMMIT DROP;
 INSERT INTO expected_grants (role_code, permission_code) VALUES
-  -- platform_admin: full platform control (all 24 catalog codes).
+  -- platform_admin: full platform control (all 26 catalog codes).
   ('platform_admin', 'view:dashboard'),
   ('platform_admin', 'view:tenants'),
   ('platform_admin', 'act:tenants'),
@@ -118,6 +120,8 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_admin', 'view:search-governance'),
   ('platform_admin', 'act:search-governance'),
   ('platform_admin', 'view:system-health'),
+  ('platform_admin', 'view:order-event-operations'),
+  ('platform_admin', 'act:order-event-replay'),
   ('platform_admin', 'view:fulfillment'),
   ('platform_admin', 'view:fitment-reference'),
   ('platform_admin', 'act:fitment-reference'),
@@ -138,6 +142,7 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_auditor', 'view:payment-event-detail'),
   ('platform_auditor', 'view:search-governance'),
   ('platform_auditor', 'view:system-health'),
+  ('platform_auditor', 'view:order-event-operations'),
   ('platform_auditor', 'view:fulfillment'),
   ('platform_auditor', 'act:audit'),
   ('platform_auditor', 'view:fitment-reference'),
@@ -152,6 +157,7 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_support', 'view:payments'),
   ('platform_support', 'view:payment-events'),
   ('platform_support', 'view:system-health'),
+  ('platform_support', 'view:order-event-operations'),
   ('platform_support', 'view:fulfillment'),
   ('platform_support', 'act:support-tools'),
   ('platform_support', 'view:profile'),
@@ -164,6 +170,8 @@ INSERT INTO expected_grants (role_code, permission_code) VALUES
   ('platform_operations', 'view:policies'),
   ('platform_operations', 'view:search-governance'),
   ('platform_operations', 'view:system-health'),
+  ('platform_operations', 'view:order-event-operations'),
+  ('platform_operations', 'act:order-event-replay'),
   ('platform_operations', 'act:tenants'),
   ('platform_operations', 'act:search-governance'),
   ('platform_operations', 'view:fitment-reference'),

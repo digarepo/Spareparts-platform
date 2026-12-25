@@ -45,7 +45,7 @@ export type CustomerId = z.infer<typeof CustomerIdSchema>;
  *  - must be safe to log
  *  - must not contain secrets
  */
-export const CorrelationIdSchema = z.string().min(8);
+export const CorrelationIdSchema = z.string().min(8).max(100);
 
 export type CorrelationId = z.infer<typeof CorrelationIdSchema>;
 

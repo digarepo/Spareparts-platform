@@ -4,6 +4,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
+import { createPrivilegedOrderRepository } from './order-event-test-support';
 import { OrderService } from '../services/order.service';
 import { cartQuoteFingerprint } from '../services/order-totals';
 
@@ -37,9 +38,7 @@ describe('Order inventory integration', () => {
     }
     prisma = createPrismaClient(ADMIN_DATABASE_URL);
     await prisma.$connect();
-    repository = new OrderRepository({
-      db: prisma,
-    } as unknown as ConstructorParameters<typeof OrderRepository>[0]);
+    repository = createPrivilegedOrderRepository(prisma);
   });
 
   beforeEach(async () => {
@@ -277,6 +276,34 @@ describe('Order inventory integration', () => {
     expect(cancelled.items[0]?.quantity).toBe(2);
     expect(cancelled.totalItems).toBe(2);
     expect(cancelled.lineCount).toBe(1);
+  });
+
+  it('returns fresh status metadata from the guarded status update response', async () => {
+    const fixture = await seedInventoryCart({ stock: 3, quantity: 1 });
+    const order = await repository.createOrderFromCart(
+      await checkoutData(fixture.cartId, fixture.customerId, fixture.tenantId),
+    );
+
+    const updated = await repository.updateOrderStatus({
+      orderId: order.id,
+      tenantId: fixture.tenantId,
+      newStatus: 'confirmed',
+      changedBy: fixture.customerId,
+      actorType: 'user',
+      reason: 'metadata regression coverage',
+    });
+
+    expect((updated.metadata as Record<string, any>).lastStatusUpdate).toMatchObject({
+      previousStatus: 'pending',
+      newStatus: 'confirmed',
+      changedBy: fixture.customerId,
+      reason: 'metadata regression coverage',
+    });
+    const persisted = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect((persisted.metadata as Record<string, any>).lastStatusUpdate).toMatchObject({
+      previousStatus: 'pending',
+      newStatus: 'confirmed',
+    });
   });
 
   it('rolls back the complete conversion when sellable stock is insufficient', async () => {

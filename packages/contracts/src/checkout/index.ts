@@ -15,4 +15,5 @@ export * from './events';
 export * from './checkout-quote.schema';
 export * from './tenant-order.schema';
 export * from './order-collection';
+export * from './order-event-outbox';
 export * from './checkout-quote.schema';

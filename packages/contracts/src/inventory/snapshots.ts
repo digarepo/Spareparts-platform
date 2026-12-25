@@ -104,6 +104,12 @@ export const InventoryOperationalListItemSchema = z.object({
     isSellable: z.boolean(),
     lowStockThreshold: z.number().int().nonnegative().nullable(),
   }),
+  physicalVerification: z.object({
+    lastVerifiedAt: z.iso.datetime().nullable(),
+    lastCountedQuantity: z.number().int().nonnegative().nullable(),
+    lastDiscrepancy: z.number().int().nullable(),
+    lastCommittedShortfall: z.number().int().nonnegative().nullable(),
+  }),
   updatedAt: z.iso.datetime(),
 });
 export type InventoryOperationalListItem = z.infer<typeof InventoryOperationalListItemSchema>;

@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
 import { OrderRepository } from '../repositories/order.repository';
+import { createPrivilegedOrderRepository } from './order-event-test-support';
 import { OrderReservationExpiryScheduler } from '../order-reservation-expiry.scheduler';
 import { cartQuoteFingerprint } from '../services/order-totals';
 
@@ -37,9 +38,7 @@ describe('Order reservation expiry sweep', () => {
     }
     prisma = createPrismaClient(ADMIN_DATABASE_URL);
     await prisma.$connect();
-    repository = new OrderRepository({
-      db: prisma,
-    } as unknown as ConstructorParameters<typeof OrderRepository>[0]);
+    repository = createPrivilegedOrderRepository(prisma);
     scheduler = new OrderReservationExpiryScheduler(
       { db: prisma } as unknown as ConstructorParameters<typeof OrderReservationExpiryScheduler>[0],
       repository,

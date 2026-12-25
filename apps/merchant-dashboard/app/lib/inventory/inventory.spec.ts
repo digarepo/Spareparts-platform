@@ -4,6 +4,10 @@ import {
   createMerchantInventoryAdjustmentRequestBody,
   createMerchantInventoryInitializationRequestBody,
   createMerchantInventorySellabilityRequestBody,
+  createMerchantPhysicalSaleRequestBody,
+  createMerchantPhysicalSaleReversalRequestBody,
+  createMerchantInventoryStockCountRequestBody,
+  createMerchantStockCountAdjustmentPrefill,
   parseMerchantInventoryListSearchParams,
 } from './index';
 
@@ -77,6 +81,90 @@ describe('merchant inventory composition', () => {
     });
     expect(body).not.toHaveProperty('tenantId');
     expect(body.metadata.initiatedBy).toBe('merchant-dashboard');
+  });
+
+  it('builds physical sale retry payloads without client-controlled tenant or actor identity', () => {
+    const body = createMerchantPhysicalSaleRequestBody({
+      catalogVariantId: '01K00000000000000000000023',
+      operationId: '01K00000000000000000000024',
+      quantity: 2,
+      channel: 'walk_in',
+      reference: 'COUNTER-1001',
+    });
+
+    expect(body).toEqual({
+      catalogVariantId: '01K00000000000000000000023',
+      operationId: '01K00000000000000000000024',
+      quantity: 2,
+      channel: 'walk_in',
+      reference: 'COUNTER-1001',
+    });
+    expect(body).not.toHaveProperty('tenantId');
+    expect(body).not.toHaveProperty('staffAccountId');
+  });
+
+  it('omits empty physical sale references while retaining the retry operation identity', () => {
+    const body = createMerchantPhysicalSaleRequestBody({
+      catalogVariantId: '01K00000000000000000000023',
+      operationId: '01K00000000000000000000024',
+      quantity: 1,
+      channel: 'walk_in',
+    });
+
+    expect(body.operationId).toBe('01K00000000000000000000024');
+    expect(body).not.toHaveProperty('reference');
+  });
+
+  it('builds reversal and stock-count payloads with fresh operation identity only', () => {
+    const reversal = createMerchantPhysicalSaleReversalRequestBody({
+      operationId: '01K00000000000000000000025',
+      reason: 'Incorrect item was scanned at the counter',
+    });
+    expect(reversal).toEqual({
+      operationId: '01K00000000000000000000025',
+      reason: 'Incorrect item was scanned at the counter',
+    });
+    expect(reversal).not.toHaveProperty('tenantId');
+
+    const count = createMerchantInventoryStockCountRequestBody({
+      catalogVariantId: '01K00000000000000000000023',
+      operationId: '01K00000000000000000000026',
+      countedQuantity: 0,
+      notes: 'Shelf empty during physical verification',
+    });
+    expect(count).toEqual({
+      catalogVariantId: '01K00000000000000000000023',
+      operationId: '01K00000000000000000000026',
+      countedQuantity: 0,
+      notes: 'Shelf empty during physical verification',
+    });
+    expect(count).not.toHaveProperty('tenantId');
+    expect(count).not.toHaveProperty('countedByAccountId');
+  });
+
+  it('derives editable count corrections without treating count evidence as a stock mutation', () => {
+    const shortage = createMerchantStockCountAdjustmentPrefill({
+      countedQuantity: 1,
+      systemOnHandQuantity: 4,
+      discrepancy: -3,
+      operationId: '01K00000000000000000000027',
+    });
+    expect(shortage).toEqual({
+      adjustmentType: 'decrease',
+      quantity: 3,
+      reason:
+        'Physical count correction after verification. Counted 1 while the system showed 4 on hand.',
+      notes: 'Physical count operation 01K00000000000000000000027',
+    });
+
+    const surplus = createMerchantStockCountAdjustmentPrefill({
+      countedQuantity: 6,
+      systemOnHandQuantity: 4,
+      discrepancy: 2,
+      operationId: '01K00000000000000000000028',
+    });
+    expect(surplus.adjustmentType).toBe('increase');
+    expect(surplus.quantity).toBe(2);
   });
 
   it('builds sellability payloads without client-controlled tenant or actor identity', () => {

@@ -10,3 +10,6 @@ apps/platform-admin/public/web-streams-polyfill.js
 apps/merchant-dashboard/public/web-streams-polyfill.js
 /.devin/skills
 deploy/operator/migration-approval.manifest
+
+# Imported external blueprint retained byte-identical to its source
+docs/architecture/blueprints/lemekina-blueprint-v1.0.md

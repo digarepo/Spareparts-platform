@@ -15,41 +15,65 @@ import { loadE2ECredentials } from './e2e-env';
 
 const API_BASE = process.env.E2E_API_BASE ?? 'http://localhost:3000';
 
-let memoizedTokens: Promise<{ accessToken: string; refreshToken?: string }> | undefined;
+export type MerchantSessionRole = 'owner' | 'operations';
 
-/** Authenticates once per worker process through the real login API. */
-export function merchantApiTokens(): Promise<{ accessToken: string; refreshToken?: string }> {
-  if (!memoizedTokens) {
-    const credentials = loadE2ECredentials();
-    if (!credentials) {
-      throw new Error('e2e credentials not provisioned — run tooling/provision-e2e-accounts.mjs');
-    }
-    memoizedTokens = fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: credentials.merchantEmail,
-        password: credentials.password,
-        scopeCode: 'tenant',
-      }),
-    }).then(async (response) => {
-      const body = (await response.json()) as { accessToken?: string; refreshToken?: string };
-      if (!response.ok || !body.accessToken) {
-        memoizedTokens = undefined;
-        throw new Error(`merchant login failed with status ${response.status}`);
-      }
-      return { accessToken: body.accessToken, refreshToken: body.refreshToken };
-    });
+const memoizedTokens = new Map<
+  MerchantSessionRole,
+  Promise<{ accessToken: string; refreshToken?: string }>
+>();
+
+/**
+ * Authenticates once per worker process through the real login API.
+ *
+ * The operations role matters for notification coverage: initial and
+ * reminder alerts interrupt the frontline pool by design, so the owner
+ * session would legitimately see an empty inbox on tenants that have
+ * operations staff.
+ */
+export function merchantApiTokens(
+  role: MerchantSessionRole = 'owner',
+): Promise<{ accessToken: string; refreshToken?: string }> {
+  const existing = memoizedTokens.get(role);
+  if (existing) return existing;
+  const credentials = loadE2ECredentials();
+  if (!credentials) {
+    throw new Error('e2e credentials not provisioned — run tooling/provision-e2e-accounts.mjs');
   }
-  return memoizedTokens;
+  const email = role === 'operations' ? credentials.merchantOpsEmail : credentials.merchantEmail;
+  if (!email) {
+    throw new Error(
+      'operations e2e identity not provisioned — rerun tooling/provision-e2e-accounts.mjs',
+    );
+  }
+  const pending = fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      password: credentials.password,
+      scopeCode: 'tenant',
+    }),
+  }).then(async (response) => {
+    const body = (await response.json()) as { accessToken?: string; refreshToken?: string };
+    if (!response.ok || !body.accessToken) {
+      memoizedTokens.delete(role);
+      throw new Error(`merchant login failed with status ${response.status}`);
+    }
+    return { accessToken: body.accessToken, refreshToken: body.refreshToken };
+  });
+  memoizedTokens.set(role, pending);
+  return pending;
 }
 
 /**
  * Seeds an authenticated merchant session ahead of the application boot.
  * Navigation must happen after this call.
  */
-export async function seedMerchantSession(page: Page): Promise<string> {
-  const tokens = await merchantApiTokens();
+export async function seedMerchantSession(
+  page: Page,
+  role: MerchantSessionRole = 'owner',
+): Promise<string> {
+  const tokens = await merchantApiTokens(role);
   await page.addInitScript(
     ({ accessToken, refreshToken }) => {
       try {

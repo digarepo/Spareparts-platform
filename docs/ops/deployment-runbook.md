@@ -65,20 +65,20 @@ application connection string.
    catalog work, order operations, and settings governance fail closed without the tenant taxonomy.
    Platform administration fails closed without the platform taxonomy.
 
-   `platform-staff-roles.sql` is self-contained: it provisions the complete 22-code platform
+   `platform-staff-roles.sql` is self-contained: it provisions the complete 26-code platform
    permission catalog, the five platform roles, and the full canonical grant matrix in one
    transaction, and aborts with the offending codes if any definition or canonical grant cannot
    be established. After applying it, verify the catalog and matrix before bootstrapping:
 
    ```sql
    SELECT "scopeCode", count(*) FROM "Permission" GROUP BY 1;
-   -- expect: platform = 22, tenant = 17 (after the tenant file runs)
+   -- expect: platform = 26, tenant = 20 (after the tenant file runs)
 
    SELECT "roleCode", count(*) FROM "RolePermission" GROUP BY 1 ORDER BY 1;
-   -- expect: platform_admin = 22, platform_auditor = 16, platform_operations = 12,
-   --         platform_security_admin = 8, platform_support = 10
-   --         tenant_admin = 17, tenant_catalog_manager = 7, tenant_finance = 6,
-   --         tenant_inventory_manager = 7, tenant_operations = 10, tenant_owner = 17
+   -- expect: platform_admin = 26, platform_auditor = 18, platform_operations = 16,
+   --         platform_security_admin = 8, platform_support = 11
+   --         tenant_admin = 20, tenant_catalog_manager = 7, tenant_finance = 7,
+   --         tenant_inventory_manager = 7, tenant_operations = 12, tenant_owner = 20
 
    SELECT rp.* FROM "RolePermission" rp
      LEFT JOIN "Permission" p
@@ -171,6 +171,23 @@ production. Configure exactly one provider posture and its secrets:
 `PAYMENT_RETURN_ALLOWED_ORIGINS` must contain only the deployed storefront origins allowed for
 hosted-checkout browser returns. Production return URLs must be HTTPS.
 
+### Durable order-event worker configuration
+
+PostgreSQL is the authoritative order-event queue. The Release 1 worker runs in the existing API
+scheduler host and defaults to enabled when `NODE_ENV=production`; it is not a broker and does not
+use Redis for durable work. Set `ORDER_EVENT_DELIVERY_WORKER_ENABLED=false` only as the deliberate
+worker rollback or maintenance posture. The interval, initial delay, batch size, concurrency, and
+claim lease variables documented in `.env.example` are optional bounded tuning inputs. Do not assign
+one shared static `ORDER_EVENT_DELIVERY_WORKER_ID` to multiple replicas; the generated identity is
+unique per process start.
+
+Deployment is not complete when only the Prisma migration has run. Apply the ordered RLS batch so
+`101-order-event-delivery-policies.sql` is present, then provision the platform role taxonomy. The
+latter creates `view:order-event-operations` and `act:order-event-replay` grants for the reviewed
+platform roles. Do not start the application build containing the order-event writes before both the
+migration and RLS batch have completed: checkout and transition writes correctly fail closed if the
+restricted application role cannot write the transactional event row.
+
 ### Browser application configuration
 
 Storefront, merchant-dashboard, and platform-admin builds need the public API base URL at build time
@@ -192,7 +209,11 @@ After configuration and database provisioning:
 7. Verify media upload intent creation in a non-destructive tenant fixture or staging tenant. For
    the S3 adapter, the returned upload URL must point at object storage rather than the API's
    filesystem development transfer endpoint.
-8. If Resend delivery is enabled, send one controlled test invitation or lifecycle notification in
+8. Verify order-event delivery in a non-production or approved pilot fixture: a recent
+   `order_event_worker_heartbeats` row exists, a controlled pending order produces exactly one
+   initial merchant inbox entry per authorized recipient, and
+   `GET /admin/order-event-deliveries/metrics` returns zero backlog after the worker pass.
+9. If Resend delivery is enabled, send one controlled test invitation or lifecycle notification in
    the deployment environment and confirm the `notification_events` row is `queued`.
 
 ## Failure rules
