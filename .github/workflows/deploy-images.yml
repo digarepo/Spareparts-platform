@@ -36,6 +36,17 @@ on:
         description: 'Optional additional non-authoritative tag (for example diga-1)'
         required: false
         type: string
+  workflow_call:
+    inputs:
+      push:
+        description: 'Push images to ghcr.io (private registry)'
+        required: true
+        type: string
+      extra_tag:
+        description: 'Optional additional non-authoritative tag'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: deploy-images

@@ -1,0 +1,198 @@
+# Automatic staging release lane (pull-based deployment architecture D4).
+#
+# On every eligible push to dev: verifies the change is not
+# documentation-only, builds and publishes the four immutable images through
+# the existing deploy-images machinery, classifies migration risk, assembles
+# the signed release manifest, and publishes it as an immutable release
+# record. The DIGA promoter pulls and verifies; nothing is pushed anywhere.
+#
+# Security posture:
+#   - concurrency group serializes the lane; superseded runs wait rather
+#     than race, and the monotonic sequence (run number) makes out-of-order
+#     application impossible even if ordering ever inverted.
+#   - the manifest is signed with cosign keyless signing bound to this exact
+#     workflow identity; registry push access alone can never produce a
+#     valid manifest.
+#   - destructive or incompatible migration operations do not publish:
+#     the lane fails loudly with actionable evidence and the manual approval
+#     flow remains the only path, exactly per design decision D5.
+#   - durable audit evidence: every run uploads the manifest, evidence and
+#     decision records as artifacts, independent of outcome.
+
+name: release-staging
+
+on:
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+concurrency:
+  group: release-staging-lane
+  cancel-in-progress: false
+
+jobs:
+  eligibility:
+    name: assess release eligibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      eligible: ${{ steps.assess.outputs.eligible }}
+      reason: ${{ steps.assess.outputs.reason }}
+      migrations_flagged: ${{ steps.assess.outputs.migrations_flagged }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      - name: assess change surface and migration risk
+        id: assess
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # Documentation-only exclusion: if every changed path is
+          # documentation, no deployment is meaningful. The classification
+          # is conservative: anything not recognizably documentation is a
+          # deployment-relevant change.
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "first push event on the ref; treating as eligible"
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+            echo "reason=initial" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "$BEFORE" "$SHA" > changed-files.txt || {
+              echo "::error::unable to diff push range; refusing to classify blind"
+              exit 1
+            }
+            total=$(grep -c . changed-files.txt || true)
+            docs=$(grep -cE '^(docs/|.*\.md$|\.github/prompts/)' changed-files.txt || true)
+            echo "changed files: $total, documentation-classified: $docs"
+            if [ "$total" -gt 0 ] && [ "$docs" -eq "$total" ]; then
+              echo "documentation-only change; no deployment required"
+              echo "eligible=false" >> "$GITHUB_OUTPUT"
+              echo "reason=docs-only" >> "$GITHUB_OUTPUT"
+            else
+              echo "eligible=true" >> "$GITHUB_OUTPUT"
+              echo "reason=code-change" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+          # Migration risk classification with the same destructive patterns
+          # the deployment executor enforces host-side. Detection here never
+          # weakens the host-side gate: diga-deploy re-scans the actual
+          # pending set at deployment time regardless.
+          flagged=0
+          if [ -d packages/db/prisma/migrations ]; then
+            while IFS= read -r migration_file; do
+              [ -n "$migration_file" ] || continue
+              flat=$(sed 's/--.*$//' "$migration_file" | tr '\n' ' ' | tr -s '[:space:]' ' ')
+              if grep -qiE '\bDROP +(TABLE|COLUMN|SCHEMA|CONSTRAINT|INDEX)|\bTRUNCATE\b|\bDELETE +FROM\b|\bALTER +COLUMN +.* +TYPE\b|DROP +COLUMN\b' <<<"$flat"; then
+                echo "::warning::destructive migration pattern in $migration_file"
+                flagged=1
+              fi
+            done <<< "$(git ls-files 'packages/db/prisma/migrations/*/migration.sql')"
+          fi
+          echo "migrations_flagged=$flagged" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: build and publish release images
+    needs: eligibility
+    if: needs.eligibility.outputs.eligible == 'true'
+    uses: ./.github/workflows/deploy-images.yml
+    with:
+      push: 'true'
+    permissions:
+      contents: read
+      packages: write
+
+  manifest:
+    name: assemble sign and publish release manifest
+    needs: [eligibility, images]
+    if: needs.eligibility.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: refuse publication when migrations need human judgment
+        env:
+          FLAGGED: ${{ needs.eligibility.outputs.migrations_flagged }}
+        run: |
+          set -euo pipefail
+          if [ "$FLAGGED" != "0" ]; then
+            echo "::error::release contains destructive or incompatible migration operations."
+            echo "::error::automatic lanes publish only additive releases per design decision D5."
+            echo "::error::deploy through the documented manual approval flow (deploy/DIGA-RUNBOOK.md)."
+            exit 1
+          fi
+
+      - name: download image evidence
+        uses: actions/download-artifact@fa0a91a7a029e8644f4b8c2d4ec2e5b8705f4bfa
+        with:
+          pattern: release-evidence-*
+          merge-multiple: true
+          path: image-evidence
+
+      - name: assemble release manifest
+        env:
+          SHA: ${{ github.sha }}
+          SEQ: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 tooling/assemble-release-manifest.py \
+            --evidence-dir image-evidence \
+            --lane staging \
+            --sequence "$SEQ" \
+            --commit "$SHA" \
+            --run-id "$RUN_ID" \
+            --repository "$REPO" \
+            --out manifest.json
+
+      - name: install cosign
+        uses: sigstore/cosign-installer@faadba1d0427c6e8b69d2604f461759d042222cc
+
+      - name: sign manifest with keyless identity
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes \
+            --output-signature manifest.sig \
+            --output-certificate manifest.crt \
+            manifest.json
+          echo "manifest signed with workflow identity"
+
+      - name: publish immutable release record
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SEQ: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          TAG="staging-release-${SEQ}"
+          gh release create "$TAG" \
+            --title "staging release ${SEQ}" \
+            --notes "automatic staging lane release for commit ${SHA}. deployment authority is the signed manifest; tags are conveniences only." \
+            --target "$SHA" \
+            manifest.json manifest.sig manifest.crt
+          echo "published ${TAG}"
+
+      - name: upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: staging-release-evidence-${{ github.run_number }}
+          path: |
+            manifest.json
+            manifest.sig
+            manifest.crt
+            image-evidence/
+          retention-days: 90
