@@ -93,6 +93,76 @@ describe('confirmation shadow evaluation integration', () => {
     expect(snapshot['factsComplete']).toBe(true);
   });
 
+  it('never mutates order, payment, inventory, or fulfillment state while deciding', async () => {
+    const repository = createPrivilegedOrderRepository(admin);
+    const seeded = await seedOrderWithEvent(admin, repository);
+
+    // Snapshot every stateful surface the evaluator must never touch. The
+    // shadow decision row itself is the only write the evaluation may
+    // produce; everything operational must be bit-identical afterward.
+    async function operationalState() {
+      const [order] = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM orders WHERE id = $1`,
+        seeded.order.id,
+      );
+      const items = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`,
+        seeded.order.id,
+      );
+      const history = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY id`,
+        seeded.order.id,
+      );
+      const inventory = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM inventory_items WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      const reservations = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM inventory_reservations WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      const movements = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM stock_movements WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      const payments = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM payments WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      const shipments = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM shipments WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      const events = await admin.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT * FROM order_events WHERE tenant_id = $1 ORDER BY id`,
+        seeded.tenantId,
+      );
+      return JSON.parse(
+        JSON.stringify({
+          order,
+          items,
+          history,
+          inventory,
+          reservations,
+          movements,
+          payments,
+          shipments,
+          events,
+        }),
+      );
+    }
+
+    const before = await operationalState();
+    expect(await evaluator.evaluatePendingOrders()).toBe(1);
+    const after = await operationalState();
+
+    expect(after).toEqual(before);
+    // The evaluation still happened: exactly one decision row exists.
+    const row = await decisionRow(admin, seeded.order.id);
+    expect(row).toBeTruthy();
+    expect(row!.mode).toBe('shadow');
+  });
+
   it('narrows reasons to the remaining gaps when the tenant has opted in', async () => {
     const repository = createPrivilegedOrderRepository(admin);
     const seeded = await seedOrderWithEvent(admin, repository);

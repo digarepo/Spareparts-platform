@@ -64,6 +64,26 @@ The design preserves the enforcement path without committing to it:
 - per-merchant independent evaluation for mixed baskets is inherent: decisions are per order, and checkout already splits orders per merchant;
 - recovery paths (pending-payment expiry, late payment, rejection after payment, refunds, pickup no-shows) are order-lifecycle transitions the guarded repository already owns; enforcement must route through them rather than around them.
 
+## Measurable outcomes and rollout review
+
+Shadow mode exists to produce evidence, not just records. The comparison harness `tooling/shadow-confirmation-outcomes.mjs` reads decision rows and joins them to the merchant actions that actually happened, producing:
+
+- the agreement matrix: eligible/confirmed, eligible/declined-or-expired, ineligible/confirmed, and their pending counterparts;
+- the reason-code histogram showing which gaps dominate;
+- merchant confirmation latency (median, p95) as the baseline automatic confirmation must beat to add value;
+- evaluation latency after order creation, confirming the event-driven path stays timely.
+
+The harness is read-only and requires a recorder-grade connection because decision rows are platform-internal evidence invisible to the web role. Run it per environment before any enforcement conversation; the decision rule is documented in the report itself: enforcement is justified only when eligible divergence is explainable and ineligible-confirmed rows are dominated by reason codes the enforcement milestone removes.
+
+Non-mutation is enforced structurally and verified explicitly: the evaluator writes exactly one append-only decision row per order and never touches order, payment, inventory, or fulfillment state. `confirmation-shadow.integration.spec.ts` snapshots every operational table before and after evaluation and asserts bit-identical state.
+
+## Outstanding gaps before enforcement
+
+1. **Terms capture.** Checkout does not snapshot the terms version the buyer accepted, so every decision carries `terms_not_snapshotted` and every order is structurally ineligible today. The enforcement milestone requires checkout-side capture first; the reason histogram measures the gap honestly in the meantime.
+2. **Order-level exceptions.** Governance input is tenant-level in release 1; per-order fraud or review flags are enforcement-milestone scope.
+3. **Re-evaluation.** Decisions evaluate once shortly after creation. Facts that change later (reservation release, late opt-in) do not revise the decision; enforcement needs either re-evaluation or point-in-time commitment semantics decided explicitly.
+4. **Prepayment evidence.** Only cash-on-delivery exists in release 1, so verified-payment inputs are structural rather than exercised.
+
 ## Data model
 
 - `tenant_confirmation_preferences`: per-tenant opt-in state, mutated through tenant settings with audit.
