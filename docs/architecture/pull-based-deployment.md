@@ -1,6 +1,6 @@
 # Pull-based deployment architecture for private DIGA
 
-Status: design proposal with disposable proof-of-concept evidence plan. Nothing in this document is active on DIGA, and no automation is enabled anywhere. Activation requires explicit approval per the workstream boundary.
+Status: implemented and verified in disposable infrastructure; see `docs/deployment/pull-based-implementation-evidence.md`. Nothing is active on DIGA. Activation requires the operator installation procedure and explicit approval per the workstream boundary.
 
 ## Current state assessment
 
