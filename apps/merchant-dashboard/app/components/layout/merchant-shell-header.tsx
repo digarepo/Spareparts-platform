@@ -33,10 +33,9 @@ export function MerchantShellHeader() {
 
         <Link
           to="/"
-          className="min-w-0 rounded-md text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
+          className="hidden min-w-0 rounded-md text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:inline lg:hidden"
         >
-          <span className="sm:hidden">Merchant</span>
-          <span className="hidden sm:inline">Merchant workspace</span>
+          Merchant workspace
         </Link>
         <div className="hidden min-w-0 text-xs text-muted-foreground lg:block">
           Store operations

@@ -64,28 +64,29 @@
 
   --radius: 0.625rem;
 
-  /* Neutrals tinted with Hue 185 */
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0.02 185);
+  /* Brand surfaces: navy-tinted hierarchy per the approved LeMekina brand
+     primitives (Midnight Navy #10243A, Amber #F59E0B, Off-white #F4F6F8). */
+  --background: oklch(0.9563 0.0069 247.9);
+  --foreground: oklch(0.2558 0.0493 252.28);
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0.02 185);
+  --card: oklch(0.9722 0.0034 247.86);
+  --card-foreground: oklch(0.2558 0.0493 252.28);
 
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0.02 185);
+  --popover: oklch(0.9876 0.0017 247.84);
+  --popover-foreground: oklch(0.2558 0.0493 252.28);
 
-  /* Brand Colors */
-  --primary: oklch(0.52 0.1 185);
-  --primary-foreground: oklch(0.98 0.01 185);
+  /* Brand Colors: navy is the primary light-theme action. */
+  --primary: oklch(0.2558 0.0493 252.28);
+  --primary-foreground: oklch(0.9722 0.0034 247.86);
 
-  --secondary: oklch(0.96 0.01 185);
-  --secondary-foreground: oklch(0.25 0.05 185);
+  --secondary: oklch(0.9191 0.0104 247.94);
+  --secondary-foreground: oklch(0.2558 0.0493 252.28);
 
-  --muted: oklch(0.96 0.01 185);
-  --muted-foreground: oklch(0.55 0.03 185);
+  --muted: oklch(0.946 0.0093 242.84);
+  --muted-foreground: oklch(0.4961 0.0389 251.3);
 
-  --accent: oklch(0.94 0.02 185);
-  --accent-foreground: oklch(0.25 0.05 185);
+  --accent: oklch(0.946 0.0093 242.84);
+  --accent-foreground: oklch(0.2558 0.0493 252.28);
 
   --destructive: oklch(0.52 0.17 25);
   --warning: oklch(0.96 0.045 92);
@@ -94,50 +95,51 @@
   --status-success: oklch(0.5 0.12 150);
   --status-warning: oklch(0.48 0.1 75);
 
-  /* Borders & Rings inherited from brand hue */
-  --border: oklch(0.92 0.01 185);
-  --input: oklch(0.92 0.01 185);
-  --ring: oklch(0.52 0.1 185);
+  /* Approved brand neutrals; input borders keep at least 3:1 contrast. */
+  --border: oklch(0.8788 0.0151 251.17);
+  --input: oklch(0.6442 0.0258 250.2);
+  --ring: oklch(0.2558 0.0493 252.28);
 
-  --chart-1: oklch(0.85 0.13 181);
-  --chart-2: oklch(0.78 0.13 182);
-  --chart-3: oklch(0.7 0.12 183);
-  --chart-4: oklch(0.6 0.1 185);
-  --chart-5: oklch(0.51 0.09 186);
+  --chart-1: oklch(0.2558 0.0493 252.28);
+  --chart-2: oklch(0.7686 0.1647 70.08);
+  --chart-3: oklch(0.4961 0.0389 251.3);
+  --chart-4: oklch(0.6442 0.0258 250.2);
+  --chart-5: oklch(0.4732 0.1247 46.2);
 
-  --sidebar: oklch(0.985 0.005 185);
-  --sidebar-foreground: oklch(0.145 0.02 185);
-  --sidebar-primary: oklch(0.52 0.1 185);
-  --sidebar-primary-foreground: oklch(0.98 0.01 181);
-  --sidebar-accent: oklch(0.96 0.01 185);
-  --sidebar-accent-foreground: oklch(0.25 0.05 185);
-  --sidebar-border: oklch(0.92 0.01 185);
-  --sidebar-ring: oklch(0.52 0.1 185);
+  --sidebar: oklch(0.9722 0.0034 247.86);
+  --sidebar-foreground: oklch(0.2558 0.0493 252.28);
+  --sidebar-primary: oklch(0.2558 0.0493 252.28);
+  --sidebar-primary-foreground: oklch(0.9722 0.0034 247.86);
+  --sidebar-accent: oklch(0.946 0.0093 242.84);
+  --sidebar-accent-foreground: oklch(0.2558 0.0493 252.28);
+  --sidebar-border: oklch(0.8788 0.0151 251.17);
+  --sidebar-ring: oklch(0.2558 0.0493 252.28);
 }
-
 .dark {
   color-scheme: dark;
 
-  --background: oklch(0.145 0.02 185);
-  --foreground: oklch(0.985 0.01 185);
+  /* Inverse navy hierarchy: deep navy surfaces with the amber brand accent
+     as the primary dark-theme action. */
+  --background: oklch(0.2441 0.0358 254.17);
+  --foreground: oklch(0.944 0.0097 252.81);
 
-  --card: oklch(0.18 0.02 185);
-  --card-foreground: oklch(0.985 0.01 185);
+  --card: oklch(0.2878 0.0396 252.09);
+  --card-foreground: oklch(0.944 0.0097 252.81);
 
-  --popover: oklch(0.18 0.02 185);
-  --popover-foreground: oklch(0.985 0.01 185);
+  --popover: oklch(0.3786 0.0428 249.01);
+  --popover-foreground: oklch(0.944 0.0097 252.81);
 
-  --primary: oklch(0.7 0.12 185);
-  --primary-foreground: oklch(0.2 0.04 185);
+  --primary: oklch(0.7686 0.1647 70.08);
+  --primary-foreground: oklch(0.2558 0.0493 252.28);
 
-  --secondary: oklch(0.25 0.03 185);
-  --secondary-foreground: oklch(0.985 0.01 185);
+  --secondary: oklch(0.3301 0.0412 250.47);
+  --secondary-foreground: oklch(0.944 0.0097 252.81);
 
-  --muted: oklch(0.22 0.03 185);
-  --muted-foreground: oklch(0.75 0.02 185);
+  --muted: oklch(0.3301 0.0412 250.47);
+  --muted-foreground: oklch(0.7757 0.0301 249.83);
 
-  --accent: oklch(0.28 0.04 185);
-  --accent-foreground: oklch(0.985 0.01 185);
+  --accent: oklch(0.3301 0.0412 250.47);
+  --accent-foreground: oklch(0.944 0.0097 252.81);
 
   --destructive: oklch(0.65 0.15 25);
   --warning: oklch(0.25 0.055 82);
@@ -146,21 +148,20 @@
   --status-success: oklch(0.72 0.13 150);
   --status-warning: oklch(0.78 0.11 85);
 
-  /* Subtle dark borders using white-alpha but with the hue shift */
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.12 185);
+  /* Approved brand dark neutrals; input borders keep at least 3:1 contrast. */
+  --border: oklch(0.3977 0.0437 250.18);
+  --input: oklch(0.5997 0.0384 252.43);
+  --ring: oklch(0.7686 0.1647 70.08);
 
-  --sidebar: oklch(0.16 0.02 185);
-  --sidebar-foreground: oklch(0.985 0.01 185);
-  --sidebar-primary: oklch(0.7 0.12 185);
-  --sidebar-primary-foreground: oklch(0.2 0.04 185);
-  --sidebar-accent: oklch(0.25 0.03 185);
-  --sidebar-accent-foreground: oklch(0.985 0.01 185);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.7 0.12 185);
+  --sidebar: oklch(0.21 0.0305 253.27);
+  --sidebar-foreground: oklch(0.944 0.0097 252.81);
+  --sidebar-primary: oklch(0.7686 0.1647 70.08);
+  --sidebar-primary-foreground: oklch(0.2558 0.0493 252.28);
+  --sidebar-accent: oklch(0.3301 0.0412 250.47);
+  --sidebar-accent-foreground: oklch(0.944 0.0097 252.81);
+  --sidebar-border: oklch(0.3977 0.0437 250.18);
+  --sidebar-ring: oklch(0.7686 0.1647 70.08);
 }
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

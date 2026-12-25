@@ -10,7 +10,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { Store } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
 import {
@@ -54,6 +53,22 @@ function emptyNavigationMessageFor(state: MerchantAuthState): string {
   return 'No accessible store areas.';
 }
 
+/**
+ * Derives one or two brand initials from the store display name.
+ *
+ * @remarks
+ * The initials fallback is the current reality for every merchant because
+ * tenant logo upload does not exist yet; the slot is logo-shaped so a future
+ * media asset can replace it without restructuring the header.
+ */
+function brandInitials(storeName?: string): string {
+  if (!storeName) return 'S';
+  const words = storeName.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'S';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
+}
+
 function MerchantSidebarBrand({ storeName }: { storeName?: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -65,8 +80,11 @@ function MerchantSidebarBrand({ storeName }: { storeName?: string }) {
       }}
       className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-        <Store aria-hidden="true" className="size-4" />
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
+      >
+        {brandInitials(storeName)}
       </span>
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold" title={storeName}>
