@@ -38,7 +38,7 @@ integrated tree:
    deterministically (P0001) — the only deterministic failure in the
    integrated suite.
 2. Worse, `allows only one winner when walk-in and online checkout race for
-   the final unit` passed *vacuously*: the checkout leg always rejected for
+the final unit` passed _vacuously_: the checkout leg always rejected for
    the actor-kind reason, so the test never exercised real contention. This
    is exactly the weakened-test class this review exists to catch.
 
@@ -150,8 +150,8 @@ requirement: real deployments must apply the complete ordered sequence.
 Commit-to-inbox wall time through the production-cadence scheduler (1s
 polling interval), 30 samples on a quiet database:
 
-| median | p95 | p99 | max |
-| --- | --- | --- | --- |
+| median | p95    | p99    | max    |
+| ------ | ------ | ------ | ------ |
 | 1033ms | 1087ms | 1161ms | 1184ms |
 
 Stage honesty: this measurement is event-commit to durable inbox
