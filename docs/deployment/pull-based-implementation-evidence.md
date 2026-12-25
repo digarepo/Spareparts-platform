@@ -80,6 +80,46 @@ CI-side logic verified locally:
   change shapes, passes additive DDL, identical patterns to the host gate;
 - both workflows parse as valid YAML with correct job topology.
 
+## First live lane activations (post-merge evidence)
+
+The limitations above anticipated that the first real dev push would be the
+activation test. Two automatic runs now exist and both behaved exactly as
+designed:
+
+### Run 1 — integrated release content (8aaaee0)
+
+- Eligibility assessment correctly classified the change as deployable.
+- All four images built and pushed for linux/amd64 with digest evidence.
+- The pre-existing trivy gate (unchanged from the approved release workflow)
+  correctly failed the publication: HIGH CVE-2026-139877 in mysql2 3.24.4,
+  a pinned transitive prisma dependency present in production images despite
+  never being used at runtime on this PostgreSQL platform.
+- No manifest was assembled, signed, or published. Fail-closed as designed.
+- Corrected by override to mysql2 3.25.0 (the scanner-indicated fix version,
+  published 2026-11-29) with transitive sql-escaper pinned at 1.10.5 rather
+  than the then-newest 1.10.6 published one day prior, inside the documented
+  supply-chain caution window.
+
+### Run 2 — scan-fixed content (8bda516)
+
+- All four images built, scan-clean (zero CRITICAL/HIGH), pushed, and the
+  api runtime verification job passed.
+- The manifest job then correctly refused publication: the release contains
+  DROP INDEX IF EXISTS statements in its index-correction migrations, which
+  match the destructive-or-incompatible classification shared with the
+  host-side diga-deploy gate. Errors were actionable and directed operators
+  to the documented manual approval flow.
+- This is the designed behavior for design decision D5: automatic lanes
+  publish only additive releases. Release 1 deployment therefore proceeds
+  through deploy/DIGA-RUNBOOK.md with explicit operator approval, which is
+  the intended conservative outcome, not a defect.
+
+### Evidence the serialization and binding properties hold
+
+- The two runs serialized through the lane concurrency group without overlap.
+- Every published image reference is digest-pinned and bound to its exact
+  source commit in the uploaded release evidence artifacts.
+
 ## Honest limitations
 
 - The keyless cosign chain itself is not exercised in the harness (cosign

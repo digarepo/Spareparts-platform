@@ -128,6 +128,22 @@ Status vocabulary:
 
 | 2026-12-25 | CI/CD pull-based deployment disposable proof of concept | five-of-five scenarios correct on fully disposable local infrastructure: authentic signed manifest promoted with health verification and journal; replay, tampered manifest, provenance-free image, and missing migration approval all refused; journal captured; infrastructure torn down; zero DIGA or real-registry contact |
 
+| 2026-12-25 | Consolidation: full PR chain integrated into dev | #162, #174-#180 merged in dependency order, then #179 (deployment architecture), #182 (pilot gaps), #181 (merchant logo), #183 (mysql2 CVE fix), #184 (test determinism); each merged only with green PR CI; final candidate e28f5c4 |
+
+| 2026-12-25 | Consolidation: migration and provisioning verification on integrated content | fresh-database rehearsal 74/74 migrations + 65/65 RLS files + 5/5 ops files clean (runtime-login-role requires its documented password-variable invocation); populated upgrade rehearsal from be7cbc6 baseline: 65/65 baseline migrations, seeded 40 orders and 20 stock movements, 9/9 release delta migrations clean over live data, 40/40 orders intact with version backfilled, 58/58 baseline RLS + 5/5 delta RLS applied in order |
+
+| 2026-12-25 | Consolidation: first live staging lane run caught a real vulnerability | lane built and pushed all four images for 8aaaee0, then correctly failed the pre-existing trivy gate on HIGH CVE-2026-139877 (mysql2 3.24.4 transitive via prisma, unused at runtime on this PostgreSQL platform but present in images); fixed by override to 3.25.0 with transitive sql-escaper pinned at 1.10.5 (newer 1.10.6 inside supply-chain caution window); rerun on 8bda516: all four images scan-clean and api runtime verification passed |
+
+| 2026-12-25 | Consolidation: migration approval gate correctly refuses automatic publication | release contains DROP INDEX IF EXISTS statements in the index-correction migrations; the lane mirrors the host-side diga-deploy destructive pattern exactly and refused manifest publication with actionable errors, directing to the documented manual approval flow; deployment of Release 1 therefore proceeds through deploy/DIGA-RUNBOOK.md with explicit operator approval, preserving every protection |
+
+| 2026-12-25 | Consolidation: test-environment determinism defect found and corrected | post-merge full regression exposed 12 failures in three suites green in CI; root cause isolated to env-driven push transport activation from workspace VAPID keys doubling fan-out delivery counts in constructions that never opted into channels; fixed by forcing WEB_PUSH_ENABLED and SMS_FALLBACK_ENABLED off in the vitest environment, matching the established payment-provider forcing pattern; all three suites green after fix (18/18 and 4/4 focused reruns) |
+
+| 2026-12-25 | Consolidation: production-shaped order lifecycle acceptance | verify-production-order-lifecycle.mjs exit 0 on the integrated commit: disposable DEP153 topology provisioned exactly per runbook, lifecycle driven through the real edge surface to terminal completion with audit evidence, infrastructure torn down |
+
+| 2026-12-25 | Consolidation: final release-candidate verification on e28f5c4 | full API suite 126/126 files 1090/1090 exit 0 in quiet conditions; dashboard 40 files 235/235; dev CI fully green (quality gates, lint, typecheck, test); env parity passed; production lifecycle acceptance exit 0; release images scan-clean with zero critical/high findings and api runtime verification passed in lane run 51818669997 |
+
+| 2026-12-25 | W2.4 final responsive and usability review | materially changed merchant workflows verified in browser matrices across Chromium and WebKit: notification surfaces 17/17 (320/375/1280px overflow, readable rows, next-action guidance, preferences explanatory copy, enrollment hints); visual consistency 24/24 (brand tokens, favicon, zero horizontal overflow at seven widths including the corrected 320px header defect); logo lifecycle 4/4 per engine including sidebar rendering, fallback, upload validation, both themes |
+
 ## Open decisions and blockers
 
 - Whether PR #162 merges before Release 1 database work determines final RLS numbering and failed-delivery custody assumptions. Current plan uses 100+ and does not depend on #162 merging.
