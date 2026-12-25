@@ -13,6 +13,7 @@ import { SidebarTrigger } from '@spareparts/ui/components/ui/sidebar';
 import { ThemeToggle } from '@spareparts/ui/components/theme-toggle';
 
 import { isAdminDevPreviewUser, useMerchantAuth } from '../../lib/auth';
+import { MerchantNotificationBell } from './merchant-notification-bell';
 import { MerchantUserMenu } from './merchant-user-menu';
 import { TenantScopeBadge } from './tenant-scope-badge';
 
@@ -51,6 +52,7 @@ export function MerchantShellHeader() {
             </Badge>
           ) : null}
           <TenantScopeBadge />
+          <MerchantNotificationBell />
           <ThemeToggle className="size-11 sm:size-8" />
           <MerchantUserMenu />
         </div>

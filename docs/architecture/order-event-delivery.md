@@ -126,6 +126,49 @@ If rolling back before the outbox-aware image, remove or ignore the worker and
 operational endpoints according to the release rollback plan; do not delete
 historical rows.
 
+## Extraction seam for an independent worker service
+
+The in-process scheduler host is a deliberate Release 1 posture, not a
+permanent coupling. The design preserves a clean extraction seam so the
+worker can move into an independently deployed service (for example a
+hardened `apps/worker` runtime) without redesigning notification contracts
+or business logic:
+
+1. **All durable coordination lives in PostgreSQL, not in the host.** Due
+   scans, claiming (SKIP LOCKED), lease expiry, claim-token fencing,
+   heartbeats, dead letters, and outcomes are database behavior. A second
+   host running the same worker class competes safely with the first; the
+   integration suite proves concurrent claims cannot overlap and stale
+   tokens cannot overwrite recovery work. Extraction is therefore a
+   deployment change, not a correctness redesign.
+2. **The worker service class has no request-scoped dependency.**
+   `OrderEventDeliveryService` depends only on the Prisma service, metrics
+   hooks, and value-injected channel configuration/transports. It never
+   reads request context, sessions, or NestJS request lifecycle state. Its
+   actor boundary is the internal system identity established inside each
+   transaction, which is host-independent.
+3. **The host adapter is thin and replaceable.** The scheduler contributes
+   only: a timer loop, one-process overlap prevention, worker identity
+   generation, graceful shutdown drain, and heartbeat stop marking. An
+   independent service reimplements these few dozen lines with its own
+   supervisor; no business logic moves or changes.
+4. **Channel executors are transport-injected.** Web push and SMS are
+   constructed from environment configuration at composition time and
+   injected as narrow interfaces. Extraction to another process changes
+   only where construction happens; executor behavior, cost evidence, and
+   outcome vocabulary are unchanged.
+5. **Notification contracts are host-neutral.** The merchant-facing API
+   reads committed inbox rows and recipient-scoped channel state. It has no
+   dependency on where the worker runs, and deep links, payload shapes, and
+   outcome semantics never reference the host.
+
+Operational notes for a future extraction: run exactly one logical worker
+deployment (multiple replicas are safe through SKIP LOCKED but unnecessary
+at pilot scale); keep worker identity unique per process; keep the database
+as the only coordination medium; do not introduce a broker as a prerequisite
+for extraction, because the durability and recovery semantics are already
+PostgreSQL-native.
+
 ## Platform operations boundary
 
 The operations surface is platform-only and classified with the other `/admin`

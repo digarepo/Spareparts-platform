@@ -18,7 +18,7 @@ export type OrderEventPayload = z.infer<typeof OrderEventPayloadSchema>;
 export const OrderEventReminderStageSchema = z.enum(['initial', 'reminder', 'escalation']);
 export type OrderEventReminderStage = z.infer<typeof OrderEventReminderStageSchema>;
 
-export const OrderEventDeliveryChannelSchema = z.enum(['merchant_inbox']);
+export const OrderEventDeliveryChannelSchema = z.enum(['merchant_inbox', 'web_push', 'sms']);
 export type OrderEventDeliveryChannel = z.infer<typeof OrderEventDeliveryChannelSchema>;
 
 export const OrderEventDeliveryMetricsResponseSchema = z

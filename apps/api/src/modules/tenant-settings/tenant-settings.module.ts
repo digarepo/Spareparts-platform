@@ -8,11 +8,13 @@ import { TenantProfileService } from './tenant-profile.service';
 import { ComplianceUploadReaperService } from './compliance-upload-reaper.service';
 import { TenantSettingsController } from './tenant-settings.controller';
 import { TenantSettingsService } from './tenant-settings.service';
+import { TenantOperatingHoursController } from './tenant-operating-hours.controller';
 
 @Module({
   imports: [AuthModule],
   controllers: [
     TenantSettingsController,
+    TenantOperatingHoursController,
     MerchantProfileController,
     TenantComplianceController,
     TenantProfileController,
