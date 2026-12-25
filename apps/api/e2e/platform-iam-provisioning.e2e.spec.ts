@@ -20,7 +20,7 @@ import { TokenService } from '../src/infrastructure/token.service';
  * Proves the canonical ops/platform-staff-roles.sql file end to end:
  *
  *   1. the real file, applied verbatim, produces exactly the reviewed
- *      24-permission catalog and 73-grant matrix (exact code-set equality
+ *      26-permission catalog and 79-grant matrix (exact code-set equality
  *      per role, both directions — count-only checks cannot catch a wrong
  *      code at a right count);
  *   2. re-application is idempotent and unexpected platform-scoped grants
@@ -64,6 +64,8 @@ const CANONICAL_CATALOG = [
   'view:search-governance',
   'act:search-governance',
   'view:system-health',
+  'view:order-event-operations',
+  'act:order-event-replay',
   'view:fulfillment',
   'view:fitment-reference',
   'act:fitment-reference',
@@ -88,6 +90,7 @@ const CANONICAL_MATRIX: Record<string, string[]> = {
     'view:payment-event-detail',
     'view:search-governance',
     'view:system-health',
+    'view:order-event-operations',
     'view:fulfillment',
     'act:audit',
     'view:fitment-reference',
@@ -102,6 +105,7 @@ const CANONICAL_MATRIX: Record<string, string[]> = {
     'view:payments',
     'view:payment-events',
     'view:system-health',
+    'view:order-event-operations',
     'view:fulfillment',
     'act:support-tools',
     'view:profile',
@@ -114,6 +118,8 @@ const CANONICAL_MATRIX: Record<string, string[]> = {
     'view:policies',
     'view:search-governance',
     'view:system-health',
+    'view:order-event-operations',
+    'act:order-event-replay',
     'act:tenants',
     'act:search-governance',
     'view:fitment-reference',
@@ -244,7 +250,7 @@ describe('Platform IAM provisioning regression', () => {
   });
 
   describe('canonical catalog and matrix', () => {
-    it('produces exactly the 24-code platform permission catalog', async () => {
+    it('produces exactly the 26-code platform permission catalog', async () => {
       const rows = await privileged.$queryRaw<{ code: string }[]>`
         SELECT code FROM "Permission" WHERE "scopeCode" = 'platform' ORDER BY code`;
       expect(rows.map((row) => code_of(row))).toEqual(CANONICAL_CATALOG);
@@ -270,12 +276,12 @@ describe('Platform IAM provisioning regression', () => {
       },
     );
 
-    it('establishes exactly 73 unique grants across the five roles', async () => {
+    it('establishes exactly 79 unique grants across the five roles', async () => {
       const [row] = await privileged.$queryRaw<{ count: bigint }[]>`
         SELECT count(*) AS count FROM "RolePermission" rp
          WHERE rp."roleCode" IN
            ('platform_admin','platform_auditor','platform_support','platform_operations','platform_security_admin')`;
-      expect(Number(row?.count)).toBe(73);
+      expect(Number(row?.count)).toBe(79);
     });
 
     it('is idempotent on re-application and reports no unexpected grants in a clean state', async () => {

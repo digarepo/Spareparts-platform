@@ -3,6 +3,11 @@ import { OrdersController } from './orders.controller';
 import { OrderService } from './services/order.service';
 import { OrderRepository } from './repositories/order.repository';
 import { OrderReservationExpiryScheduler } from './order-reservation-expiry.scheduler';
+import { OrderEventDeliveryScheduler } from './order-events/order-event-delivery.scheduler';
+import { OrderEventDeliveryService } from './order-events/order-event-delivery.service';
+import { MerchantInboxWriter } from './order-events/merchant-inbox-writer';
+import { OrderEventOperationsController } from './order-events/order-event-operations.controller';
+import { OrderEventOperationsService } from './order-events/order-event-operations.service';
 import { CartRepository } from './repositories/cart.repository';
 import { ProductCatalogService } from '../catalog/services/product-catalog.service';
 import { PasswordService } from '../../infrastructure/password.service';
@@ -29,13 +34,17 @@ import { CartsModule } from '../carts/carts.module';
  */
 @Module({
   imports: [PrismaModule, AuthModule, CatalogModule, CartsModule],
-  controllers: [OrdersController],
+  controllers: [OrdersController, OrderEventOperationsController],
   providers: [
     OrderService,
     OrderRepository,
     CartRepository,
     ProductCatalogService,
     OrderReservationExpiryScheduler,
+    OrderEventDeliveryService,
+    OrderEventDeliveryScheduler,
+    MerchantInboxWriter,
+    OrderEventOperationsService,
     PasswordService,
   ],
   exports: [OrderService, OrderRepository],
