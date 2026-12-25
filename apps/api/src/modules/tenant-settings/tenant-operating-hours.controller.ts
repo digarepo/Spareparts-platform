@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  ForbiddenException,
-  Get,
-  Put,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   ReplaceTenantOperatingHoursRequestSchema,

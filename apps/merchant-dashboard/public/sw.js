@@ -25,10 +25,12 @@ self.addEventListener('push', (event) => {
     return;
   }
   if (!payload || typeof payload !== 'object') return;
-  const title = typeof payload.title === 'string' && payload.title.length > 0 ? payload.title : 'LeMekina';
+  const title =
+    typeof payload.title === 'string' && payload.title.length > 0 ? payload.title : 'LeMekina';
   const body = typeof payload.body === 'string' ? payload.body : '';
   const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
-  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/notifications';
+  const url =
+    typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/notifications';
   const stage = typeof data.stage === 'string' ? data.stage : 'initial';
 
   event.waitUntil(
