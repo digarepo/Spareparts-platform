@@ -68,7 +68,11 @@
     },
     "@nestjs/cli": {
       "minimatch": "11.0.10"
-    }
+    },
+    "prisma": {
+      "mysql2": "3.25.0"
+    },
+    "sql-escaper": "1.10.5"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
