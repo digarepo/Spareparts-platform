@@ -8,6 +8,13 @@ process.env.JWT_ACCESS_SECRET = 'test-secret-123';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-456';
 process.env.PAYMENT_PROVIDER_DRIVER = 'sandbox';
 process.env.PAYMENT_RETURN_ALLOWED_ORIGINS = 'https://storefront.example,http://localhost:5173';
+// Web push activation is env-driven: a developer workspace with VAPID keys
+// configured (required for browser evidence) would silently add push channel
+// deliveries to every service constructed without an explicit transport,
+// doubling fan-out counts in suites that never opted into channels. Force the
+// channel off; channel coverage injects explicit recording transports.
+process.env.WEB_PUSH_ENABLED = 'false';
+process.env.SMS_FALLBACK_ENABLED = 'false';
 
 import * as swc from '@swc/core';
 
