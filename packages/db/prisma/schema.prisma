@@ -197,9 +197,15 @@ model NotificationEvent {
   providerMessageId String?  @map("provider_message_id") @db.VarChar(128)
   failureReason     String?  @map("failure_reason") @db.VarChar(255)
   correlationId     String?  @map("correlation_id") @db.VarChar(64)
+  /// Nullable delivery cost evidence for metered channels (SMS in the pilot).
+  /// Amounts are provider-reported or configuration estimates, never billing
+  /// truth; the pilot fake provider records its configured per-send estimate.
+  costAmount        Decimal? @map("cost_amount") @db.Decimal(12, 4)
+  costCurrency      String?  @map("cost_currency") @db.VarChar(3)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([template, createdAt])
+  @@index([channel, createdAt])
   @@map("notification_events")
 }
 
@@ -2241,6 +2247,81 @@ model OrderEventWorkerHeartbeat {
 
   @@index([workerKind, heartbeatAt])
   @@map("order_event_worker_heartbeats")
+}
+
+/// *
+///  * Account-scoped web push subscription for merchant staff devices.
+///  *
+///  * Notes:
+///  * - One browser admits one subscription per origin, so endpoint ownership
+///    follows the most recent subscribing account on shared devices
+///  * - Endpoint URLs and keys are device credentials, never exposed to other
+///    accounts or embedded in payloads/logs
+///  * - Disabled rows keep diagnostic evidence; owners may hard-delete their own
+model MerchantPushSubscription {
+  id             String    @id
+  accountId      String    @map("account_id")
+  endpoint       String    @unique
+  p256dhKey      String    @map("p256dh_key")
+  authKey        String    @map("auth_key")
+  deviceLabel    String?   @map("device_label")
+  userAgent      String?   @map("user_agent")
+  expirationTime DateTime? @map("expiration_time") @db.Timestamptz(6)
+  disabledAt     DateTime? @map("disabled_at") @db.Timestamptz(6)
+  disableReason  String?   @map("disable_reason")
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([accountId])
+  @@map("merchant_push_subscriptions")
+}
+
+/// *
+///  * Per-account merchant notification preferences.
+///  *
+///  * Notes:
+///  * - One row per account, lazily created with safe defaults
+///  * - Operational order alerts have no master off switch; preferences govern
+///    interruption channels and stages only. Inbox history always exists
+///  * - smsPhone is recipient-provided staff contact data for the opt-in SMS
+///    fallback, validated E.164 before persistence
+model MerchantNotificationPreference {
+  accountId          String   @id @map("account_id")
+  pushEnabled        Boolean  @default(true) @map("push_enabled")
+  remindersEnabled   Boolean  @default(true) @map("reminders_enabled")
+  escalationEnabled  Boolean  @default(true) @map("escalation_enabled")
+  smsFallbackEnabled Boolean  @default(false) @map("sms_fallback_enabled")
+  smsPhone           String?  @map("sms_phone")
+  marketingEnabled   Boolean  @default(false) @map("marketing_enabled")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("merchant_notification_preferences")
+}
+
+/// *
+///  * Tenant operating hours in the fixed pilot timezone Africa/Addis_Ababa.
+///  *
+///  * Notes:
+///  * - One row per ISO weekday (1 Monday through 7 Sunday) per tenant
+///  * - openMinute/closeMinute are minutes since local midnight; close may not
+///    cross midnight in Release 1 (validation rejects overnight windows)
+///  * - A tenant with no rows is treated as always open so alerts are never
+///    silently delayed by missing configuration
+///  * - Gating applies to interruption channels (web push, SMS) only, never to
+///    the silent durable inbox history
+model TenantOperatingHours {
+  tenantId   String   @map("tenant_id")
+  weekday    Int
+  openMinute Int?     @map("open_minute")
+  closeMinute Int?    @map("close_minute")
+  closed     Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([tenantId, weekday])
+  @@map("tenant_operating_hours")
 }
 
 /// *

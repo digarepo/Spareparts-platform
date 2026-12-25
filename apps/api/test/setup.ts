@@ -10,6 +10,13 @@ const TEST_DATABASE_URL =
 const REDIS_TEST_DB = parseInt(process.env.REDIS_TEST_DB || '15', 10);
 const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 
+// The delivery worker scheduler must never activate inside test application
+// boots: background passes would race fixture control and produce
+// nondeterministic interference. Worker behavior is exercised through
+// explicit service/scheduler construction in the dedicated suites, which
+// re-set this variable per test after the guard has run.
+process.env.ORDER_EVENT_DELIVERY_WORKER_ENABLED = 'false';
+
 // Integration suites intentionally exercise many requests through shared
 // loopback actors. Keep abuse controls enabled, but use high operational
 // ceilings unless a test explicitly overrides them.
@@ -158,6 +165,9 @@ const CLEANUP_TABLES = [
   'payment_sessions',
   'platform_audit_events',
   'merchant_notification_entries',
+  'merchant_push_subscriptions',
+  'merchant_notification_preferences',
+  'tenant_operating_hours',
   'order_event_deliveries',
   'order_events',
   'order_event_worker_heartbeats',

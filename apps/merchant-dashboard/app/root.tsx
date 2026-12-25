@@ -1,5 +1,6 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
+import { useEffect } from 'react';
 import type { Route } from './+types/root';
 import './app.css';
 import { ThemeProvider } from '@spareparts/ui/providers/theme-provider';
@@ -31,6 +32,7 @@ export const links: Route.LinksFunction = () => [
   { rel: 'icon', href: '/icons/favicon-32.png', type: 'image/png', sizes: '32x32' },
   { rel: 'icon', href: '/icons/favicon-48.png', type: 'image/png', sizes: '48x48' },
   { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png', sizes: '180x180' },
+  { rel: 'manifest', href: '/manifest.webmanifest' },
 ];
 
 /**
@@ -50,6 +52,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="LeMekina" />
+        <meta name="theme-color" content="#0a1628" />
         <script src="/web-streams-polyfill.js" />
         <script src="/streams-activate.js" />
         <script src="/theme-init.js" />
@@ -78,6 +85,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
  * @returns The admin shell containing the current React Router outlet.
  */
 export default function App() {
+  useEffect(() => {
+    // Register the minimal push service worker early. It performs no fetch
+    // caching, so no asset or API cache behavior changes; enrollment itself
+    // stays strictly opt-in through the notification preferences surface.
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+    }
+  }, []);
   return (
     <>
       <OfflineBanner />

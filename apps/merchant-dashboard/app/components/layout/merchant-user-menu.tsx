@@ -23,6 +23,7 @@ import {
 } from '@spareparts/ui/components/ui/dropdown-menu';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../lib/api';
+import { currentBrowserPushEndpoint, unsubscribeBrowserPush } from '../../lib/push';
 import { getStoredRefreshToken } from '../../lib/auth/session-storage';
 import { useMerchantAuth } from '../../lib/auth/merchant-auth-context';
 import { MerchantButton } from '../page/merchant-button';
@@ -101,6 +102,23 @@ function MerchantUserMenuInner() {
     if (signingOut) return;
     setSigningOut(true);
     try {
+      // Best-effort push disentanglement for shared devices: remove the
+      // server-side row matching this browser's subscription slot, then
+      // release the browser subscription so the next account never inherits
+      // alerts addressed to this one. Failures never block sign-out.
+      try {
+        const endpoint = await currentBrowserPushEndpoint();
+        if (endpoint) {
+          await apiClient.post(
+            '/tenant/push-subscriptions/unsubscribe',
+            { endpoint },
+            { auth: 'required', schema: z.object({ deleted: z.boolean() }) },
+          );
+        }
+        await unsubscribeBrowserPush();
+      } catch {
+        // best effort only
+      }
       const refreshToken = getStoredRefreshToken();
       if (refreshToken) {
         await apiClient.post(

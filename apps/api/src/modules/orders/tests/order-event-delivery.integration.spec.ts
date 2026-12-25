@@ -485,6 +485,40 @@ describe('order event delivery worker integration', () => {
     ).toBe(1);
   });
 
+  it('isolates a poisoned event so healthy backlog events still fan out', async () => {
+    // Replicate the only orphan shape that can exist: an event written
+    // validly whose order row later disappears (impossible in production
+    // append-only operation, but exactly what cross-suite truncation produces
+    // in the shared test database). The worker must never let one poisoned
+    // row starve the healthy backlog.
+    const poisonSeed = await seedOrderWithEvent(admin, repository);
+    const poisonTenantId = poisonSeed.tenantId;
+    await admin.$executeRaw`DELETE FROM order_items WHERE order_id = ${poisonSeed.order.id}`;
+    await admin.$executeRaw`DELETE FROM order_status_history WHERE order_id = ${poisonSeed.order.id}`;
+    await admin.$executeRaw`DELETE FROM orders WHERE id = ${poisonSeed.order.id}`;
+    // Requeue the event so the scan encounters it as unresolved work.
+    await admin.orderEvent.updateMany({
+      where: { tenantId: poisonTenantId },
+      data: { fanoutCompletedAt: null },
+    });
+
+    const fixture = await seedOrderWithEvent(admin, repository);
+    await seedAuthorizedOrderStaff(admin, fixture.tenantId);
+
+    const fanned = await service.fanoutPendingEvents(10);
+    expect(fanned).toBeGreaterThanOrEqual(1);
+
+    // The healthy event fanned out; the poisoned one did not complete.
+    const healthyEvent = await admin.orderEvent.findFirstOrThrow({
+      where: { tenantId: fixture.tenantId },
+    });
+    expect(healthyEvent.fanoutCompletedAt).not.toBeNull();
+    const poisonEvent = await admin.orderEvent.findFirstOrThrow({
+      where: { tenantId: poisonTenantId },
+    });
+    expect(poisonEvent.fanoutCompletedAt).toBeNull();
+  });
+
   it('uses the durable due-time scan to deliver a missed reminder after restart', async () => {
     const fixture = await seedOrderWithEvent(admin, repository);
     const staff = await seedAuthorizedOrderStaff(admin, fixture.tenantId);

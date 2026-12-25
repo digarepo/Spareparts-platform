@@ -132,6 +132,7 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
       '/inventory',
       '/orders',
       '/fulfillment',
+      '/notifications',
       '/payments',
       '/products',
     ]);
@@ -165,6 +166,7 @@ describe('TENANTUI11-200 navigation and permissions smoke', () => {
       '/inventory',
       '/orders',
       '/fulfillment',
+      '/notifications',
       '/payments',
       '/products',
       '/audit',

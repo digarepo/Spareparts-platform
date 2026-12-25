@@ -39,6 +39,8 @@ export class OrderEventDeliveryScheduler implements OnModuleInit, OnModuleDestro
   private timer?: NodeJS.Timeout;
   private initialTimer?: NodeJS.Timeout;
   private running = false;
+  private inFlight?: Promise<OrderEventWorkerPassResult | undefined>;
+  private stopping = false;
 
   constructor(private readonly worker: OrderEventDeliveryService) {}
 
@@ -65,8 +67,19 @@ export class OrderEventDeliveryScheduler implements OnModuleInit, OnModuleDestro
   }
 
   async onModuleDestroy(): Promise<void> {
+    this.stopping = true;
     if (this.timer) clearInterval(this.timer);
     if (this.initialTimer) clearTimeout(this.initialTimer);
+    // Graceful shutdown: no new passes start, and an in-flight pass is
+    // awaited briefly so its completions commit before the process exits.
+    // Anything still unfinished after the wait is recovered through normal
+    // lease expiry, exactly as a crash would be.
+    if (this.inFlight) {
+      await Promise.race([
+        this.inFlight,
+        new Promise((resolve) => setTimeout(resolve, 10_000)),
+      ]).catch(() => undefined);
+    }
     await this.worker.markWorkerStopped(this.workerId).catch((error) => {
       this.logger.warn('Could not mark order event worker stopped during shutdown', {
         diagnosticRef: orderEventDiagnosticReference(error),
@@ -76,6 +89,7 @@ export class OrderEventDeliveryScheduler implements OnModuleInit, OnModuleDestro
 
   /** Runs one bounded pass, never overlapping another pass in this process. */
   async runScheduledPass(): Promise<OrderEventWorkerPassResult | undefined> {
+    if (this.stopping) return undefined;
     if (this.running) {
       this.logger.warn(
         'Skipping order event delivery tick because the local worker is still running',
@@ -83,6 +97,17 @@ export class OrderEventDeliveryScheduler implements OnModuleInit, OnModuleDestro
       return undefined;
     }
     this.running = true;
+    const pass = this.executePass();
+    this.inFlight = pass;
+    try {
+      return await pass;
+    } finally {
+      this.running = false;
+      if (this.inFlight === pass) this.inFlight = undefined;
+    }
+  }
+
+  private async executePass(): Promise<OrderEventWorkerPassResult | undefined> {
     try {
       return await this.worker.runWorkerPass({
         workerId: this.workerId,
@@ -95,8 +120,6 @@ export class OrderEventDeliveryScheduler implements OnModuleInit, OnModuleDestro
         diagnosticRef: orderEventDiagnosticReference(error),
       });
       return undefined;
-    } finally {
-      this.running = false;
     }
   }
 }

@@ -50,6 +50,52 @@ describe('OrderEventDeliveryScheduler', () => {
     expect(runWorkerPass).toHaveBeenCalledTimes(2);
   });
 
+  it('stops accepting new passes during shutdown and awaits the in-flight pass', async () => {
+    let finishInFlight: ((value: OrderEventWorkerPassResult) => void) | undefined;
+    const runWorkerPass = vi.fn().mockImplementation(
+      () =>
+        new Promise<OrderEventWorkerPassResult>((resolve) => {
+          finishInFlight = resolve;
+        }),
+    );
+    const markWorkerStopped = vi.fn().mockResolvedValue(undefined);
+    const scheduler = new OrderEventDeliveryScheduler({
+      runWorkerPass,
+      markWorkerStopped,
+    } as never);
+
+    const pass = scheduler.runScheduledPass();
+    expect(runWorkerPass).toHaveBeenCalledTimes(1);
+
+    let destroyed = false;
+    const destruction = scheduler.onModuleDestroy().then(() => {
+      destroyed = true;
+    });
+    // Destruction waits for the in-flight pass rather than abandoning it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(destroyed).toBe(false);
+
+    finishInFlight?.(result);
+    await pass;
+    await destruction;
+    expect(destroyed).toBe(true);
+    expect(markWorkerStopped).toHaveBeenCalledTimes(1);
+
+    // No new passes start after shutdown begins.
+    await expect(scheduler.runScheduledPass()).resolves.toBeUndefined();
+    expect(runWorkerPass).toHaveBeenCalledTimes(1);
+  });
+
+  it('shutdown without an in-flight pass completes immediately', async () => {
+    const markWorkerStopped = vi.fn().mockResolvedValue(undefined);
+    const scheduler = new OrderEventDeliveryScheduler({
+      runWorkerPass: vi.fn().mockResolvedValue(result),
+      markWorkerStopped,
+    } as never);
+    await expect(scheduler.onModuleDestroy()).resolves.toBeUndefined();
+    expect(markWorkerStopped).toHaveBeenCalledTimes(1);
+  });
+
   describe('environment enablement', () => {
     const originalEnabled = process.env.ORDER_EVENT_DELIVERY_WORKER_ENABLED;
     const originalNodeEnv = process.env.NODE_ENV;

@@ -49,6 +49,16 @@ export const merchantQueryKeys = {
     [...merchantQueryKeys.all, 'payments', 'detail', paymentId] as const,
   paymentSummary: () => [...merchantQueryKeys.all, 'payments', 'summary'] as const,
   settings: () => [...merchantQueryKeys.all, 'settings'] as const,
+  notificationsAll: () => [...merchantQueryKeys.all, 'notifications'] as const,
+  notifications: (filters: QueryFilters = {}) =>
+    [...merchantQueryKeys.all, 'notifications', 'list', stableFilters(filters)] as const,
+  notificationUnreadCount: () =>
+    [...merchantQueryKeys.all, 'notifications', 'unread-count'] as const,
+  notificationPreferences: () =>
+    [...merchantQueryKeys.all, 'notifications', 'preferences'] as const,
+  pushVapidKey: () => [...merchantQueryKeys.all, 'push', 'vapid-key'] as const,
+  pushSubscriptions: () => [...merchantQueryKeys.all, 'push', 'subscriptions'] as const,
+  operatingHours: () => [...merchantQueryKeys.all, 'settings', 'operating-hours'] as const,
   auditEvents: (filters: QueryFilters = {}) =>
     [...merchantQueryKeys.all, 'audit', 'list', stableFilters(filters)] as const,
   auditEvent: (eventRef: string) =>

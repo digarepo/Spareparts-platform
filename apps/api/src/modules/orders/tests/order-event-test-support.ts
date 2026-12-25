@@ -198,6 +198,10 @@ export async function truncateOrderEventFixtureTables(admin: PrismaClient): Prom
     TRUNCATE TABLE
       platform_audit_events,
       merchant_notification_entries,
+      merchant_push_subscriptions,
+      merchant_notification_preferences,
+      tenant_operating_hours,
+      notification_events,
       order_event_deliveries,
       order_events,
       order_event_worker_heartbeats,

@@ -31,6 +31,7 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module';
 import { TenantStaffModule } from './modules/tenant-staff/tenant-staff.module';
 import { FitmentModule } from './modules/fitment/fitment.module';
 import { TenantSettingsModule } from './modules/tenant-settings/tenant-settings.module';
+import { MerchantNotificationsModule } from './modules/merchant-notifications/merchant-notifications.module';
 import { TenantAuditModule } from './modules/tenant-audit/tenant-audit.module';
 import { TenantDashboardModule } from './modules/tenant-dashboard/tenant-dashboard.module';
 import { TenantCatalogModule } from './modules/tenant-catalog/tenant-catalog.module';
@@ -71,6 +72,7 @@ import { CustomerModule } from './modules/customer/customer.module';
     TenantStaffModule,
     FitmentModule,
     TenantSettingsModule,
+    MerchantNotificationsModule,
     TenantAuditModule,
     TenantDashboardModule,
     TenantCatalogModule,
