@@ -140,6 +140,10 @@ Status vocabulary:
 
 | 2026-12-25 | Consolidation: production-shaped order lifecycle acceptance | verify-production-order-lifecycle.mjs exit 0 on the integrated commit: disposable DEP153 topology provisioned exactly per runbook, lifecycle driven through the real edge surface to terminal completion with audit evidence, infrastructure torn down |
 
+| 2026-12-25 | Consolidation: final release-candidate verification on e28f5c4 | full API suite 126/126 files 1090/1090 exit 0 in quiet conditions; dashboard 40 files 235/235; dev CI fully green (quality gates, lint, typecheck, test); env parity passed; production lifecycle acceptance exit 0; release images scan-clean with zero critical/high findings and api runtime verification passed in lane run 51818669997 |
+
+| 2026-12-25 | W2.4 final responsive and usability review | materially changed merchant workflows verified in browser matrices across Chromium and WebKit: notification surfaces 17/17 (320/375/1280px overflow, readable rows, next-action guidance, preferences explanatory copy, enrollment hints); visual consistency 24/24 (brand tokens, favicon, zero horizontal overflow at seven widths including the corrected 320px header defect); logo lifecycle 4/4 per engine including sidebar rendering, fallback, upload validation, both themes |
+
 ## Open decisions and blockers
 
 - Whether PR #162 merges before Release 1 database work determines final RLS numbering and failed-delivery custody assumptions. Current plan uses 100+ and does not depend on #162 merging.

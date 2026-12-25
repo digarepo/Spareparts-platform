@@ -1,6 +1,6 @@
 # Release 1 publication evidence
 
-Status: final candidate verification complete; deployment requires the
+Status: verification complete; deployment requires the
 documented manual migration-approval path. Nothing in this document is a
 production deployment authorization.
 
@@ -35,7 +35,9 @@ commit (see "CI and runtime verification" below):
 
 ## Full regression evidence on the exact release commit
 
-- full API suite: PENDING-FINAL-SUITE
+- full API suite: 126 files, 1090/1090 tests passed, exit 0 in quiet
+  conditions on the exact release commit; dev CI fully green on the same
+  commit (quality gates, lint, typecheck, test)
 - merchant dashboard suite: 40 files, 235/235 passed
 - production-shaped order lifecycle acceptance: exit 0 on the integrated
   content, terminal lifecycle with audit evidence, disposable topology
