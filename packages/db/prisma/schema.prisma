@@ -1508,14 +1508,43 @@ model ShipmentItem {
   quantity          Int
   createdAt         DateTime @default(now()) @map("created_at")
 
-  shipment        Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-  fulfillmentItem FulfillmentItem @relation(fields: [fulfillmentItemId], references: [id], onDelete: Restrict)
+  shipment        Shipment             @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  fulfillmentItem FulfillmentItem      @relation(fields: [fulfillmentItemId], references: [id], onDelete: Restrict)
+  returns         ShipmentItemReturn[]
 
   @@unique([shipmentId, fulfillmentItemId])
   @@index([tenantId, shipmentId])
   @@index([tenantId, fulfillmentItemId])
   @@index([fulfillmentItemId])
   @@map("shipment_items")
+}
+
+/// *
+///  * Append-only physical return receipt for goods on a failed shipment.
+///  *
+///  * Notes:
+///  * - A failed shipment records only the transport outcome; goods stay
+///    consumed while they remain in carrier custody. Each row here is the
+///    explicit declaration that units physically came back (restocked) or are
+///    confirmed gone (damaged, lost).
+///  * - Cumulative quantity per shipment item never exceeds shipped quantity.
+model ShipmentItemReturn {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  shipmentItemId String   @map("shipment_item_id")
+  quantity       Int
+  disposition    String
+  actorId        String?  @map("actor_id")
+  actorType      String   @default("tenant") @map("actor_type")
+  reason         String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  shipmentItem ShipmentItem @relation(fields: [shipmentItemId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, shipmentItemId])
+  @@index([shipmentItemId])
+  @@index([tenantId, createdAt])
+  @@map("shipment_item_returns")
 }
 
 /// *

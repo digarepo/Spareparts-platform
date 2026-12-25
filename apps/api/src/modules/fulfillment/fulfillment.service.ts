@@ -12,6 +12,7 @@ import {
   CreateShipmentRequestSchema,
   FulfillmentViewSchema,
   RecordDeliveryConfirmationRequestSchema,
+  RecordShipmentReturnRequestSchema,
   ShipmentTrackingViewSchema,
   ShipmentViewSchema,
   TransitionFulfillmentRequestSchema,
@@ -221,6 +222,27 @@ export class FulfillmentService {
     }
   }
 
+  async recordShipmentReturn(input: {
+    tenantId: string;
+    shipmentId: string;
+    actorId: string;
+    body: unknown;
+  }): Promise<ShipmentView> {
+    const request = RecordShipmentReturnRequestSchema.parse(input.body);
+    try {
+      const updated = await this.repository.recordShipmentReturn({
+        tenantId: input.tenantId,
+        actorId: input.actorId,
+        shipmentId: input.shipmentId,
+        request,
+      });
+      if (!updated) throw new NotFoundException('Shipment not found or access denied');
+      return this.toShipmentView(updated);
+    } catch (error) {
+      this.throwMappedError(error);
+    }
+  }
+
   private toFulfillmentView(row: StoredFulfillment): FulfillmentView {
     return FulfillmentViewSchema.parse({
       id: row.id,
@@ -261,6 +283,16 @@ export class FulfillmentService {
         id: item.id,
         fulfillmentItemId: item.fulfillmentItemId,
         quantity: item.quantity,
+        returns: item.returns.map((receipt) => ({
+          id: receipt.id,
+          shipmentItemId: receipt.shipmentItemId,
+          quantity: receipt.quantity,
+          disposition: receipt.disposition,
+          actorId: receipt.actorId ?? undefined,
+          actorType: receipt.actorType,
+          reason: receipt.reason ?? undefined,
+          createdAt: receipt.createdAt.toISOString(),
+        })),
         createdAt: item.createdAt.toISOString(),
       })),
       statusHistory: row.statusHistory.map((event) => ({
@@ -288,6 +320,18 @@ export class FulfillmentService {
     }
     if (message === 'DELIVERY_CONFIRMATION_EXISTS') {
       throw new ConflictException('Delivery confirmation already exists');
+    }
+    if (message === 'SHIPMENT_NOT_RETURNABLE') {
+      throw new ConflictException('Returns can only be recorded on failed shipments');
+    }
+    if (message === 'SHIPMENT_NEVER_DISPATCHED') {
+      throw new ConflictException('Returns require the shipment to have reached carrier custody');
+    }
+    if (message === 'SHIPMENT_RETURN_EXCEEDS_SHIPPED') {
+      throw new ConflictException('Returned quantity exceeds the remaining shipped quantity');
+    }
+    if (message === 'SHIPMENT_RETURN_ITEM_NOT_FOUND') {
+      throw new BadRequestException('Return item does not belong to this shipment');
     }
     if (message === 'FULFILLMENT_METHOD_NOT_SHIPPABLE') {
       throw new ConflictException('In-store pickup fulfillments cannot have shipments');
