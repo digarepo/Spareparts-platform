@@ -197,6 +197,8 @@ export async function truncateOrderEventFixtureTables(admin: PrismaClient): Prom
   await admin.$executeRawUnsafe(`
     TRUNCATE TABLE
       platform_audit_events,
+      order_confirmation_decisions,
+      tenant_confirmation_preferences,
       merchant_notification_entries,
       merchant_push_subscriptions,
       merchant_notification_preferences,

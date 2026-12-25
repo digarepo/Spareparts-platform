@@ -3,6 +3,8 @@ import { OrdersController } from './orders.controller';
 import { OrderService } from './services/order.service';
 import { OrderRepository } from './repositories/order.repository';
 import { OrderReservationExpiryScheduler } from './order-reservation-expiry.scheduler';
+import { ConfirmationShadowEvaluatorService } from './confirmation-policy/confirmation-shadow-evaluator.service';
+import { ConfirmationShadowScheduler } from './confirmation-policy/confirmation-shadow.scheduler';
 import { OrderEventDeliveryScheduler } from './order-events/order-event-delivery.scheduler';
 import { OrderEventDeliveryService } from './order-events/order-event-delivery.service';
 import { MerchantInboxWriter } from './order-events/merchant-inbox-writer';
@@ -43,6 +45,8 @@ import { CartsModule } from '../carts/carts.module';
     OrderReservationExpiryScheduler,
     OrderEventDeliveryService,
     OrderEventDeliveryScheduler,
+    ConfirmationShadowEvaluatorService,
+    ConfirmationShadowScheduler,
     MerchantInboxWriter,
     OrderEventOperationsService,
     PasswordService,
