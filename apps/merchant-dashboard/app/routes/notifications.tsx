@@ -1,5 +1,6 @@
 /** Merchant notification center: persistent order alert history for the signed-in staff member. */
 
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Route } from './+types/notifications';
 
@@ -19,7 +20,9 @@ import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
   useMerchantNotificationsQuery,
+  usePushVapidKeyQuery,
 } from '../lib/notifications';
+import { currentBrowserPushEndpoint, detectPushSupport } from '../lib/push';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatDateTime } from '../lib/format';
 import type { MerchantNotificationItem } from '@spareparts/contracts/tenant';
@@ -124,6 +127,45 @@ function NotificationRow({ item }: { item: MerchantNotificationItem }) {
   );
 }
 
+/**
+ * Recipient-scoped enrollment guidance.
+ *
+ * @remarks Shown only when this browser can receive push, the deployment is
+ * configured, and this device is not yet enrolled. It is personal device
+ * guidance, not tenant activation state: enrollment is per device per
+ * recipient by design.
+ */
+function PushEnrollmentHint() {
+  const vapidKey = usePushVapidKeyQuery();
+  const [unenrolled, setUnenrolled] = useState(false);
+
+  useEffect(() => {
+    if (detectPushSupport() !== 'supported') return;
+    let cancelled = false;
+    void currentBrowserPushEndpoint().then((endpoint) => {
+      if (!cancelled) setUnenrolled(!endpoint);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!unenrolled || !vapidKey.data?.enabled) return null;
+
+  return (
+    <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+      This device does not receive order alert interruptions yet. Enable them in{' '}
+      <Link
+        to="/notifications/preferences"
+        className="font-medium text-foreground underline underline-offset-2"
+      >
+        alert preferences
+      </Link>
+      . Notification history always records every alert either way.
+    </div>
+  );
+}
+
 export default function NotificationsRoute() {
   const query = useMerchantNotificationsQuery();
   const markAll = useMarkAllNotificationsReadMutation();
@@ -154,6 +196,8 @@ export default function NotificationsRoute() {
           </>
         }
       />
+
+      <PushEnrollmentHint />
 
       <MerchantSection
         title="History"
