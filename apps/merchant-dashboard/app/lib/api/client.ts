@@ -79,9 +79,18 @@ export type ContractedApiRequestOptions<T> = ApiRequestOptions & {
   schema: z.ZodType<T>;
 };
 
+function errorRecordFromPayload(payload: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const envelopeError = (payload as { error?: unknown }).error;
+  if (envelopeError && typeof envelopeError === 'object' && !Array.isArray(envelopeError)) {
+    return envelopeError as Record<string, unknown>;
+  }
+  return payload as Record<string, unknown>;
+}
+
 function errorMessageFromPayload(payload: unknown, fallback: string): string {
-  if (!payload || typeof payload !== 'object') return fallback;
-  const record = payload as Record<string, unknown>;
+  const record = errorRecordFromPayload(payload);
+  if (!record) return fallback;
   if (typeof record.message === 'string') return record.message;
   if (Array.isArray(record.message)) return record.message.join(', ');
   if (typeof record.error === 'string') return record.error;
@@ -89,11 +98,14 @@ function errorMessageFromPayload(payload: unknown, fallback: string): string {
 }
 
 function errorCodeFromPayload(payload: unknown, status: number): string {
-  if (payload && typeof payload === 'object') {
-    const record = payload as Record<string, unknown>;
-    if (typeof record.code === 'string') return record.code;
-  }
+  const record = errorRecordFromPayload(payload);
+  if (record && typeof record.code === 'string') return record.code;
   return `HTTP_${status}`;
+}
+
+function errorDetailsFromPayload(payload: unknown): unknown {
+  const record = errorRecordFromPayload(payload);
+  return record && 'details' in record ? record.details : payload;
 }
 
 async function parseErrorPayload(response: Response): Promise<unknown> {
@@ -175,7 +187,7 @@ async function fetchJson<T>(
       code: errorCodeFromPayload(payload, response.status),
       message: errorMessageFromPayload(payload, response.statusText || 'Request failed'),
       correlationId: echoedCorrelationId,
-      details: payload,
+      details: errorDetailsFromPayload(payload),
     });
     reportApiRequestFailure({
       action: 'request-failed',

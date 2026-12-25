@@ -74,6 +74,33 @@ export const merchantInventoryListColumns = columnHelper.columns([
     meta: { label: 'Available', mobilePriority: 'primary', align: 'end', minWidth: '7rem' },
   }),
   columnHelper.display({
+    id: 'physicalVerification',
+    header: 'Physical count',
+    cell: ({ row }) => {
+      const verification = row.original.physicalVerification;
+      if (!verification.lastVerifiedAt) {
+        return <span className="text-xs text-muted-foreground">Never counted</span>;
+      }
+      return (
+        <div className="space-y-1">
+          <ActivityTimestamp value={verification.lastVerifiedAt} />
+          <div className="text-xs text-muted-foreground">
+            {`Counted ${verification.lastCountedQuantity?.toLocaleString() ?? '0'}`}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {verification.lastDiscrepancy !== null && verification.lastDiscrepancy !== 0 ? (
+              <Badge variant="warning">{`Discrepancy ${verification.lastDiscrepancy.toLocaleString()}`}</Badge>
+            ) : null}
+            {verification.lastCommittedShortfall ? (
+              <Badge variant="destructive">{`Shortfall ${verification.lastCommittedShortfall.toLocaleString()}`}</Badge>
+            ) : null}
+          </div>
+        </div>
+      );
+    },
+    meta: { label: 'Physical count', mobilePriority: 'secondary', minWidth: '11rem' },
+  }),
+  columnHelper.display({
     id: 'stockStatus',
     header: 'Status',
     cell: ({ row }) => {
@@ -101,8 +128,10 @@ export interface MerchantInventoryListTableProps {
   hasActiveFilters: boolean;
   onPaginationChange: (pagination: PaginationState) => void;
   onAdjust: (item: MerchantInventoryItem) => void;
+  onRecordCount: (item: MerchantInventoryItem) => void;
+  onRecordSale: (item: MerchantInventoryItem) => void;
   onSetSellability: (item: MerchantInventoryItem) => void;
-  canAdjust: boolean;
+  canMutateInventory: boolean;
 }
 
 function InventoryTableEmptyState({
@@ -153,34 +182,48 @@ export function MerchantInventoryListTable({
   hasActiveFilters,
   onPaginationChange,
   onAdjust,
+  onRecordCount,
+  onRecordSale,
   onSetSellability,
-  canAdjust,
+  canMutateInventory,
 }: MerchantInventoryListTableProps) {
   const degradation = evaluateAdminDataDegradation(isError ? error : undefined, Boolean(data));
   const actionColumn = createMerchantDataTableRowActionsColumn<MerchantInventoryItem>({
     actions: [
       {
+        id: 'record-in-store-sale',
+        label: 'Record in-store sale',
+        hidden: !canMutateInventory,
+        onSelect: onRecordSale,
+      },
+      {
+        id: 'record-stock-count',
+        label: 'Record stock count',
+        hidden: !canMutateInventory,
+        onSelect: onRecordCount,
+      },
+      {
         id: 'adjust-stock',
         label: 'Adjust stock',
-        hidden: !canAdjust,
+        hidden: !canMutateInventory,
         onSelect: onAdjust,
       },
       {
         id: 'make-sellable',
         label: 'Make sellable',
-        hidden: !canAdjust || ((item) => item.status.isSellable),
+        hidden: !canMutateInventory || ((item) => item.status.isSellable),
         onSelect: onSetSellability,
       },
       {
         id: 'make-not-sellable',
         label: 'Make not sellable',
-        hidden: !canAdjust || ((item) => !item.status.isSellable),
+        hidden: !canMutateInventory || ((item) => !item.status.isSellable),
         onSelect: onSetSellability,
       },
     ],
     triggerLabel: 'Open inventory actions',
   });
-  const columns = canAdjust
+  const columns = canMutateInventory
     ? [...merchantInventoryListColumns, actionColumn]
     : merchantInventoryListColumns;
 

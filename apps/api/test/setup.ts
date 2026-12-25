@@ -163,6 +163,7 @@ const CLEANUP_TABLES = [
   'carts',
   'auth_events',
   'inventory_audit_events',
+  'inventory_stock_counts',
   'stock_movements',
   'inventory_allocations',
   'inventory_reservations',

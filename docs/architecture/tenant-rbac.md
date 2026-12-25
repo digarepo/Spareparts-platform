@@ -87,8 +87,10 @@ can never satisfy a platform check or vice versa (migration
 ## Enforcement boundary
 
 - `@RequiresPermission(code)` + `PermissionsGuard` on tenant commerce
-  endpoints: `act:inventory` on `/inventory/adjust`; `act:fulfillment` on
-  fulfillment/shipment mutations; `view:orders` on `/orders/tenant/*`.
+  endpoints: `act:inventory` on `/inventory/adjust` and the physical
+  inventory mutations (`/inventory/physical-sales*`, `/inventory/stock-counts`);
+  `act:fulfillment` on fulfillment/shipment mutations; `view:orders` on
+  `/orders/tenant/*`.
 - Guards run before interceptors, so the guard binds its grant lookup with
   `AuthContextManager.withContext` explicitly. PrismaPromises are lazy and
   execute where awaited — ambient context is never sufficient inside guards.

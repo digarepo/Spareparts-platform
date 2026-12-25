@@ -184,6 +184,33 @@ describe('admin apiClient', () => {
     });
   });
 
+  it('normalizes canonical error envelopes with machine-readable details', async () => {
+    vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          ok: false,
+          error: {
+            code: 'CONFLICT',
+            message: 'Operation ID was already used for a different physical sale',
+            details: { reason: 'operation_id_conflict' },
+          },
+        },
+        { status: 409, correlationId: 'corr-conflict-envelope' },
+      ),
+    );
+
+    await expect(
+      apiClient.post('/inventory/physical-sales', {}, { schema: z.unknown() }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'CONFLICT',
+      message: 'Operation ID was already used for a different physical sale',
+      correlationId: 'corr-conflict-envelope',
+      details: { reason: 'operation_id_conflict' },
+    });
+  });
+
   it('fails closed on response contract mismatch', async () => {
     vi.mocked(getStoredAccessToken).mockReturnValue('token-1');
     fetchMock.mockResolvedValue(jsonResponse({ unexpected: true }, { correlationId: 'corr-2' }));

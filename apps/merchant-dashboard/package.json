@@ -23,6 +23,7 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router": "7.18.5",
+    "ulid": "3.0.2",
     "web-streams-polyfill": "^4.5.1",
     "zod": "^4.3.6"
   },

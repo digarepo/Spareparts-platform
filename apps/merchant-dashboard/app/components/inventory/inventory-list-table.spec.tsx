@@ -13,6 +13,12 @@ const item: MerchantInventoryItem = {
   sku: 'BRK-001',
   quantities: { onHand: 12, reserved: 2, allocated: 1, available: 9 },
   status: { isActive: true, isSellable: true, lowStockThreshold: 3 },
+  physicalVerification: {
+    lastVerifiedAt: '2026-12-02T08:30:00.000Z',
+    lastCountedQuantity: 10,
+    lastDiscrepancy: -2,
+    lastCommittedShortfall: 2,
+  },
   updatedAt: '2026-12-02T09:00:00.000Z',
 };
 
@@ -21,10 +27,10 @@ const response = {
   pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
 };
 
-function renderTable(canAdjust: boolean) {
+function renderTable(canMutateInventory: boolean) {
   return renderToStaticMarkup(
     <MerchantInventoryListTable
-      canAdjust={canAdjust}
+      canMutateInventory={canMutateInventory}
       data={response}
       dataUpdatedAt={Date.parse('2026-12-02T09:05:00.000Z')}
       error={null}
@@ -32,6 +38,8 @@ function renderTable(canAdjust: boolean) {
       isError={false}
       isPending={false}
       onAdjust={vi.fn()}
+      onRecordCount={vi.fn()}
+      onRecordSale={vi.fn()}
       onSetSellability={vi.fn()}
       onPaginationChange={vi.fn()}
       onRetry={vi.fn()}
@@ -42,7 +50,7 @@ function renderTable(canAdjust: boolean) {
 }
 
 describe('MerchantInventoryListTable', () => {
-  it('renders product, SKU, quantity breakdown, status, and timestamp', () => {
+  it('renders product, SKU, quantity breakdown, physical verification, status, and timestamp', () => {
     const html = renderTable(true);
 
     expect(html).toContain('Brake Pads');
@@ -51,6 +59,9 @@ describe('MerchantInventoryListTable', () => {
     expect(html).toContain('On hand');
     expect(html).toContain('Reserved');
     expect(html).toContain('Available');
+    expect(html).toContain('Physical count');
+    expect(html).toContain('Counted 10');
+    expect(html).toContain('Shortfall 2');
     expect(html).toContain('Tracked');
     expect(html).toContain('Showing 1-1 of 1');
   });
