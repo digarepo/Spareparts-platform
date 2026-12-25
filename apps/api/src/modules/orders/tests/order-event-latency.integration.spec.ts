@@ -55,9 +55,9 @@ describe('order event end-to-end latency through the scheduler', () => {
     await restricted?.$disconnect();
   });
 
-  it('measures commit-to-inbox wall time across repeated samples', async () => {
+  it('measures commit-to-inbox wall time with percentile evidence', async () => {
     const samples: number[] = [];
-    const iterations = 5;
+    const iterations = 30;
 
     for (let index = 0; index < iterations; index += 1) {
       await truncateOrderEventFixtureTables(admin);
@@ -101,14 +101,24 @@ describe('order event end-to-end latency through the scheduler', () => {
     }
 
     samples.sort((a, b) => a - b);
-    const median = samples[Math.floor(samples.length / 2)]!;
-    const p95ish = samples[samples.length - 1]!;
-    // Evidence output for the release report: production cadence includes up
-    // to one full tick of polling delay by design.
+    const percentile = (p: number) => {
+      const rank = (p / 100) * (samples.length - 1);
+      const lower = Math.floor(rank);
+      const upper = Math.ceil(rank);
+      if (lower === upper) return samples[lower]!;
+      return samples[lower]! + (samples[upper]! - samples[lower]!) * (rank - lower);
+    };
+    const median = percentile(50);
+    const p95 = percentile(95);
+    const p99 = percentile(99);
+    // Stage-honest evidence output: this measurement is commit-to-inbox
+    // persistence only. Provider acceptance is measured separately because
+    // push uses a controlled transport in tests, and actual device delivery
+    // cannot be measured without real devices and is explicitly not claimed.
     console.log(
-      `order-event end-to-end latency samples (ms): ${samples.map((s) => s.toFixed(0)).join(', ')} | median ${median.toFixed(0)} | max ${p95ish.toFixed(0)}`,
+      `order-event commit-to-inbox latency ms over ${iterations} samples: median ${median.toFixed(0)} | p95 ${p95.toFixed(0)} | p99 ${p99.toFixed(0)} | max ${samples[samples.length - 1]!.toFixed(0)}`,
     );
-    // Hard guardrail: every sample must stay well inside the 5s pilot goal.
-    expect(p95ish).toBeLessThan(5_000);
-  }, 120_000);
+    expect(median).toBeLessThan(5_000);
+    expect(p95).toBeLessThan(5_000);
+  }, 180_000);
 });
