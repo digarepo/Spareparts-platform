@@ -42,11 +42,11 @@ These four states are never conflated:
 
 `order_event_deliveries.channel` extends to three values:
 
-| Channel | Purpose | Opening-hours gated | Durable record |
-| --- | --- | --- | --- |
-| `merchant_inbox` | Persistent in-app history entry | never | yes (the entry itself) |
-| `web_push` | Active interruption on enrolled devices | yes | delivery row only |
-| `sms` | Escalation-stage fallback interruption | yes | delivery row + cost event |
+| Channel          | Purpose                                 | Opening-hours gated | Durable record            |
+| ---------------- | --------------------------------------- | ------------------- | ------------------------- |
+| `merchant_inbox` | Persistent in-app history entry         | never               | yes (the entry itself)    |
+| `web_push`       | Active interruption on enrolled devices | yes                 | delivery row only         |
+| `sms`            | Escalation-stage fallback interruption  | yes                 | delivery row + cost event |
 
 A delivery row remains unique per (event, recipient account, channel,
 stage). Push subscriptions are per device, but the `web_push` delivery row
