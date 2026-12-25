@@ -1,21 +1,11 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-} from '@spareparts/ui/components/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
-import {
-  TENANT_LOGO_TYPES,
-  TENANT_LOGO_MAX_BYTES,
-} from '@spareparts/contracts/tenant';
+import { TENANT_LOGO_TYPES, TENANT_LOGO_MAX_BYTES } from '@spareparts/contracts/tenant';
 
-import {
-  useMerchantLogoUploadMutation,
-  useMerchantLogoRemoveMutation,
-} from '../../lib/settings';
+import { useMerchantLogoUploadMutation, useMerchantLogoRemoveMutation } from '../../lib/settings';
 import { MerchantButton } from './merchant-button';
 import { MerchantSection } from './merchant-section';
 
@@ -217,7 +207,11 @@ export function MerchantLogoSection({
           </Field>
           <div className="flex flex-wrap gap-2">
             <MerchantButton type="submit" disabled={busy || !pendingFile || !reasonValid}>
-              {uploadMutation.isPending ? 'Uploading' : logoUrl ? 'Confirm replacement' : 'Confirm upload'}
+              {uploadMutation.isPending
+                ? 'Uploading'
+                : logoUrl
+                  ? 'Confirm replacement'
+                  : 'Confirm upload'}
             </MerchantButton>
             <MerchantButton type="button" variant="outline" disabled={busy} onClick={resetFlow}>
               Cancel

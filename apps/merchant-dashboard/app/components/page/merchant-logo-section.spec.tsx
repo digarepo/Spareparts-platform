@@ -108,7 +108,10 @@ describe('MerchantLogoSection', () => {
     // A reason alone is not enough; the file is still missing.
     const reasonInput = container.querySelector('#logo-reason') as HTMLInputElement;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )!.set!;
       setter.call(reasonInput, 'brand refresh');
       reasonInput.dispatchEvent(new Event('input', { bubbles: true }));
     });

@@ -303,9 +303,7 @@ export const TenantLogoUploadIntentResponseSchema = z.object({
   expiresAt: z.iso.datetime(),
   correlationReference: z.string().min(1),
 });
-export type TenantLogoUploadIntentResponse = z.infer<
-  typeof TenantLogoUploadIntentResponseSchema
->;
+export type TenantLogoUploadIntentResponse = z.infer<typeof TenantLogoUploadIntentResponseSchema>;
 
 /** Completion declaration after the logo bytes are stored. */
 export const TenantLogoCompleteInputSchema = z.object({
