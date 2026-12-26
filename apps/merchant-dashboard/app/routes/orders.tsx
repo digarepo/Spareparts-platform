@@ -5,6 +5,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/orders';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantOrderListTable } from '../components/orders';
+import { OrderMobileCardList } from '../components/orders/order-mobile-card-list';
 import {
   MerchantLastRefreshed,
   MerchantPage,
@@ -85,7 +86,7 @@ export default function OrdersRoute() {
       <MerchantSection title="Orders">
         <div className="space-y-3">
           <MerchantFilterBar
-            search={{ key: 'q', label: 'Search orders', placeholder: 'Search by order ID' }}
+            search={{ key: 'q', label: 'Search orders', placeholder: 'Search by reference' }}
             filters={[
               {
                 type: 'select',
@@ -97,21 +98,67 @@ export default function OrdersRoute() {
               { type: 'date-range', key: 'created', label: 'Created' },
             ]}
           />
-          <MerchantOrderListTable
-            data={query.data}
-            dataUpdatedAt={query.dataUpdatedAt}
-            error={query.error}
-            hasActiveFilters={Boolean(
-              listState.search ?? listState.status ?? listState.dateFrom ?? listState.dateTo,
-            )}
-            isError={query.isError}
-            isPending={query.isPending}
-            onOpenOrder={(order) => void navigate(`/orders/${order.id}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void query.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <OrderMobileCardList
+              data={query.data}
+              hasActiveFilters={Boolean(
+                listState.search ?? listState.status ?? listState.dateFrom ?? listState.dateTo,
+              )}
+              isError={query.isError}
+              isPending={query.isPending}
+              onRetry={() => void query.refetch()}
+            />
+            {query.data && query.data.pagination.totalPages > 1 ? (
+              <nav aria-label="Order pages" className="mt-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  disabled={listState.pageIndex === 0}
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex - 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-muted-foreground">
+                  {`Page ${listState.pageIndex + 1} of ${query.data.pagination.totalPages}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={listState.pageIndex + 1 >= query.data.pagination.totalPages}
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex + 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantOrderListTable
+              data={query.data}
+              dataUpdatedAt={query.dataUpdatedAt}
+              error={query.error}
+              hasActiveFilters={Boolean(
+                listState.search ?? listState.status ?? listState.dateFrom ?? listState.dateTo,
+              )}
+              isError={query.isError}
+              isPending={query.isPending}
+              onOpenOrder={(order) => void navigate(`/orders/${order.id}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void query.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
     </MerchantPage>
