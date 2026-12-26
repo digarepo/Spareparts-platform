@@ -230,12 +230,12 @@ export function MerchantDashboardHome({
         <QuickAction
           icon={<PackageOpen aria-hidden="true" className="size-5" />}
           label="Receive stock"
-          onClick={() => navigate('/inventory?action=receive')}
+          onClick={() => navigate('/inventory/receive')}
         />
         <QuickAction
           icon={<ClipboardCheck aria-hidden="true" className="size-5" />}
           label="Count stock"
-          onClick={() => navigate('/inventory?action=count')}
+          onClick={() => navigate('/inventory/count')}
         />
       </div>
 

@@ -289,6 +289,16 @@ export default function InventoryRoute() {
     void navigate(`/sell?variant=${item.catalogVariantId}`);
   }
 
+  // Mobile receive and count entries converge on the guided task workspaces;
+  // desktop keeps its dense dialogs through the separate table wiring.
+  function openReceiveWorkspace(item: MerchantInventoryItem) {
+    void navigate(`/inventory/receive?variant=${item.catalogVariantId}`);
+  }
+
+  function openCountWorkspace(item: MerchantInventoryItem) {
+    void navigate(`/inventory/count?variant=${item.catalogVariantId}`);
+  }
+
   function openSaleHistory(item: MerchantInventoryItem) {
     setSelectedSaleItem(item);
   }
@@ -469,8 +479,8 @@ export default function InventoryRoute() {
               hasActiveFilters={Boolean(listState.search)}
               isError={inventoryQuery.isError}
               isPending={inventoryQuery.isPending}
-              onReceiveStock={(item) => openAdjustment(item)}
-              onRecordCount={openStockCount}
+              onReceiveStock={openReceiveWorkspace}
+              onRecordCount={openCountWorkspace}
               onRecordSale={openPhysicalSale}
               onReverseSale={openSaleReversal}
               onRetry={() => void inventoryQuery.refetch()}
