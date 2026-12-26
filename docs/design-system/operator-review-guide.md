@@ -63,6 +63,27 @@ What changed since the first review round, with what to check:
 9. Failure recovery: if any section fails to load, it must offer Try
    again. Settings specifically dead-ended in the first round; it now
    recovers.
+
+## Overnight-program additions
+
+10. VAT price entry: open any product, edit pricing. The amount field now
+    has Includes VAT and Before VAT segments with a live breakdown.
+    Enter 200 in Includes VAT mode: you should see before-VAT 173.91,
+    VAT 26.09, customer 200.00. Switch to Before VAT: the entry converts
+    to 173.91 and the customer price stays 200.00 (no double tax). The
+    same entry appears when adding a product.
+11. Branding: the LM monogram (navy L, amber M) appears on sign-in, the
+    sidebar footer and the bottom of the More page. The browser tab
+    icon is the amber mark. Everything says LeMekina; nothing should
+    say Spareparts.
+12. Order financial truth: open order M7E8BM (total 276.09). Its
+    breakdown must carry an inconsistency note instead of pretending
+    the arithmetic is clean. Newer orders show merchandise, included
+    VAT and delivery lines that add up exactly.
+13. Storefront at `/` on port 3402 (same device URLs, different port):
+    search now shows real products instead of endless placeholders, and
+    products without photos show a clean package placeholder instead of
+    broken image icons.
 10. Appearance: More page has the appearance selector. Toggle dark mode
     and move through the main surfaces.
 

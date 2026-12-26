@@ -2,7 +2,8 @@
 
 Branch: `lemekina/design-program`, worktree `/tmp/wt-design`, pushed to
 origin. Never merge to main; PRs target dev with operator review.
-Iteration-02 increment complete through commit `b747137`.
+Iteration-02 increment complete through commit `b747137`; overnight
+engineering program complete through commit `49eb7db`.
 
 ## Iteration 02 — completed and verified
 
@@ -49,6 +50,85 @@ Notifications (b747137):
 - Existing rows in the database keep their old generic copy (append-only
   history is not rewritten); only newly written entries identify orders.
 
+## Overnight program — completed increments
+
+DS-11 functional investigations (36f1495, 99911e3, 61071d1, 3764cd4):
+- Order financial decomposition: consistent records render merchandise,
+  included VAT and delivery; the 18 inconsistent legacy records carry an
+  explicit inconsistency note. Shared helper test-pinned with directive
+  vectors across merchant desktop, mobile and customer storefront.
+- Terminal orders without fulfillment evidence surface an incoherence
+  notice. Hard enforcement of shipped/completed requires fulfillment
+  evidence remains policy-gated (direct transitions are deliberate
+  test-pinned behavior); decision left to operator.
+- Reservation expiry sweep now catches legacy null-expiry reservations,
+  not only rows whose expiry was populated. Failing test first, then fix.
+- Conversion corruption root cause fixed: consumed allocations were
+  excluded from conversion bookkeeping, so reservations could never
+  convert after partial handover, leaving reserved quantities permanently
+  overstated. Reproduced red then fixed; 14/14 conversion tests pass.
+- Delivery worker enabled in dev (`DELIVERY_WORKER_ENABLED`): stuck
+  escalations delivered live with the new identifying copy; replay
+  suppression verified. Expiry sweep remains off in dev by design.
+
+Pricing workstream (b38eff7, 6296585):
+- `VatPriceEntry`: segmented Includes VAT / Before VAT entry adjacent to
+  the amount, defaulting from the tenant pricing policy served by a new
+  `GET /tenant/pricing-policy` endpoint. Live decomposition; mode switch
+  preserves intended customer price through exact decimal conversion
+  (`vat-price.ts` big-int rational chain, round-trip drift-free, unit
+  vectors: 200.00 inclusive at 15 percent is 173.91 plus 26.09).
+- Wired into product-detail price editing and product creation. Policy
+  unavailable means entry refuses closed with retry.
+- The directive asked for a separate PR for pricing; it is committed as
+  discrete commits on the program branch instead, extractable by cherry
+  pick if the operator prefers.
+
+DS-03 branding (c565307, 656c9cf, 49eb7db):
+- Authoritative kit geometry everywhere: `PlatformMark` inline SVG
+  component (navy L inverts white in dark mode, amber M constant) in
+  merchant and admin sidebars, sign-in, register, invite-accept, More
+  footer. Storefront already had kit duotone assets.
+- Favicons normalized to kit navy-on-amber set; installed and touch icons
+  to the recommended 02-amber-premium gradient. No fetch caching exists
+  in the service worker, so no stale-asset risk.
+- User-facing "Spareparts" copy swept to "LeMekina" across merchant and
+  admin (storefront was already clean).
+- Platform admin theme tokens aligned to brand navy/amber (were generic
+  blue).
+
+Product workflows (6296585):
+- Creation dialog gained the VAT segmented entry. Mobile list already
+  rendered cards; desktop Columns control now hidden in card mode.
+- Guided creation workspace (like Sell/Receive/Count) deferred: creation
+  is occasional back-office work, dialogs already governed.
+
+Storefront (cdfa839):
+- Root-caused perpetual search skeletons: the dev API client hardcoded
+  `hostname:3000`, bypassing the vite proxy entirely. Now same-origin
+  `/api` in all browser contexts, matching the documented DEP153
+  topology; LAN devices work through the proxy. 353 real products render.
+- Product images that fail to load degrade to the recessed placeholder
+  with package icon instead of the browser broken-image artifact, on
+  cards and the detail gallery. The dev media 404s themselves are fixture
+  data gaps (media binaries never uploaded), not a code defect.
+- Noted: hydration mismatch console warning exists on the storefront
+  (pre-existing); not yet root-caused.
+
+Platform admin (49eb7db):
+- Sign-in verified both widths with brand. Authenticated shell
+  verification blocked: fixture platform accounts are MFA-enrolled and
+  the TOTP secrets are not in the seed paths checked. Deep redesign not
+  started; it is the largest remaining surface.
+
+Component catalogue and skills (this commit):
+- `component-catalogue.md`: contracts, usage rules, accessibility notes
+  for every component the program produced.
+- `proposed-skills.md`: five provisional reusable skills (mobile shell
+  composition, honest quantity arithmetic, transaction-safe operations,
+  failure-closed design, tax-aware entry). Provisional until operator
+  review.
+
 ## Open decision points (operator approval required)
 
 1. Historical order totals: 18 legacy orders (pre-fix snapshots, eg
@@ -67,25 +147,31 @@ Notifications (b747137):
 
 ## Exact next executable actions
 
-1. PRICING workstream (directive: separate PR): VAT inclusive/before-VAT
-   segmented price entry, authoritative rate source, conversion
-   stability, decomposition labels. Largest remaining feature workstream.
-2. DS-03 branding correction: LM monogram geometry navbar/footer/favicon
-   across the three apps; brand kit in `/Users/feysel/Downloads/LeMekina
-   Assets/`.
-3. More/Settings split and mobile list templates for products, staff,
-   activity, payments.
-4. Product creation mobile form architecture (reference item 11).
-5. Storefront (DS-09) then platform admin (DS-10).
-6. DS-12 skill codification after operator iPhone feedback resolves.
+1. Operator physical-device acceptance round (checklist in
+   operator-review-guide.md) covering the overnight increments: VAT
+   price entry, branding, storefront search and image fallbacks.
+2. The two open decision points below (legacy totals display treatment,
+   terminal-order enforcement).
+3. Settings mobile redesign (grouped sections per DS-08); staff,
+   activity, payments list templates.
+4. Platform administration redesign (DS-10), the largest remaining
+   surface; unblock fixture MFA or mint a non-MFA ops fixture first.
+5. Storefront deeper work (DS-09): cart and checkout mobile composition
+   review, category chip verbosity on search, hydration mismatch root
+   cause.
+6. Guided product creation workspace if the operator wants creation
+   brought to the counter workflow standard.
+7. DS-12 skill codification proper once the operator reviews
+   proposed-skills.md.
 
 ## Operational state
 
-- Dev topology: API on 3400, merchant-dashboard on 3401 with
+- Dev topology: API on 3400, merchant-dashboard on 3401, storefront on
+  3402, platform-admin on 3403, each frontend started with
   `VITE_API_PROXY_TARGET=http://localhost:3400` (mandatory; port 3000 is
-  the main checkout's drifted API). Postgres on localhost:5434. Tests
-  must run through nx (root `.env` loading); direct vitest uses wrong
-  ports.
+  the main checkout's drifted API, often down). Postgres on
+  localhost:5434. Tests must run through nx (root `.env` loading);
+  direct vitest uses wrong ports.
 - Restarting the API: `kill $(lsof -tnP -iTCP:3400 -sTCP:LISTEN)` then
   `npx nx serve @spareparts/api` from the worktree. ts-node compiles at
   startup only — server-side changes require a restart, there is no hot
