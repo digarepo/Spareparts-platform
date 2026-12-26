@@ -65,3 +65,4 @@ playwright-report/
 e2e/.env.local
 bench-results.jsonl
 image-manifest-*.json
+probe-*.mjs
