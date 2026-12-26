@@ -37,8 +37,16 @@ On the development machine, in the design worktree:
 cd /tmp/wt-design
 docker compose up -d postgres redis elastic   # if not already running
 PORT=3400 npx nx run @spareparts/api:dev &    # API on port 3400
-npx nx run @spareparts/merchant-dashboard:dev -- --port 3401 &
+VITE_API_PROXY_TARGET=http://localhost:3400 npx nx run @spareparts/merchant-dashboard:dev -- --port 3401 &
 ```
+
+IMPORTANT: `VITE_API_PROXY_TARGET` is mandatory in the worktree
+topology. Without it the dashboard proxies `/api` to port 3000, which is
+the main checkout's older API instance. Contract drift between the two
+API processes then surfaces as fail-closed error states on valid data
+(the settings page failure of 26 December was exactly this: the older
+serializer omits the `logoUrl` key entirely, failing the nullable-but-required
+contract key).
 
 Then on the iPhone, connected to the same Wi-Fi network:
 

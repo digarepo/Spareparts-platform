@@ -39,8 +39,16 @@ pushed to origin. Never merge to main; PRs target dev with operator review.
 ## Operational state
 
 - Dev servers used during verification: api on 3400, merchant-dashboard
-  on 3401, LAN URL `http://192.168.1.3:3401/`. Docker infra in the main
-  checkout (postgres localhost:5434). `.env` copied into the worktree.
+  on 3401 with `VITE_API_PROXY_TARGET=http://localhost:3400` (mandatory —
+  the default proxy target port 3000 is the main checkout's older API
+  instance and silently serves drifted contracts). LAN URL
+  `http://192.168.1.3:3401/`. Docker infra in the main checkout (postgres
+  localhost:5434). `.env` copied into the worktree.
+- Verification caveat: browser verification before 26 December 14:30 ran
+  through the port-3000 API (shared database, mostly identical contracts,
+  so mutation evidence stands, but contract-drifted endpoints like
+  settings were untestable). Re-verify sensitive surfaces if their
+  contracts changed recently.
 - Probe scripts live in the worktree root (`probe-*.mjs`), untracked or
   committed as needed; screenshots in `/tmp/ev-*.png`.
 - The operator review guide is `docs/design-system/operator-review-guide.md`.
