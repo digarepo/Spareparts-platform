@@ -44,11 +44,11 @@ export function orderDisplayReference(id: string): string {
 const STATUS_COPY: Record<string, string> = {
   pending: 'Awaiting confirmation',
   confirmed: 'Confirmed',
-  processing: 'Being prepared',
+  in_progress: 'Being prepared',
   shipped: 'On the way',
-  delivered: 'Delivered',
   completed: 'Completed',
   cancelled: 'Cancelled',
+  failed: 'Failed',
 };
 
 export function orderStatusCopy(status: string): string {
@@ -170,7 +170,7 @@ export function MerchantDashboardHome({
   const { orders, inventory, fulfillment, revenue } = data;
   const todayRevenue = revenue.today[0];
   const lowStockCount = inventory.lowStockCount + inventory.outOfStockCount;
-  const awaitingCount = orders.openCount + fulfillment.awaitingProcessingCount;
+  const awaitingCount = orders.toConfirmCount + fulfillment.awaitingProcessingCount;
 
   return (
     <div className="flex min-w-0 flex-col gap-5 [&>*]:min-w-0">
@@ -250,10 +250,10 @@ export function MerchantDashboardHome({
               Nothing waiting. New orders and low stock appear here.
             </p>
           ) : null}
-          {orders.openCount > 0 ? (
+          {orders.toConfirmCount > 0 ? (
             <AttentionRow
               icon={<ClipboardList aria-hidden="true" className="size-5" />}
-              title={`${orders.openCount} ${orders.openCount === 1 ? 'order' : 'orders'} to confirm`}
+              title={`${orders.toConfirmCount} ${orders.toConfirmCount === 1 ? 'order' : 'orders'} to confirm`}
               description="Review new orders"
               onClick={() => navigate('/orders?status=pending')}
             />

@@ -43,7 +43,7 @@ export default function PaymentDetailRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Payment detail"
-        description="Payment outcome and attempt history. Payment method details and customer information are never shown."
+        description="Payment outcome and attempt history. Method types are shown; account details and customer information are never shown."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !payment ? (

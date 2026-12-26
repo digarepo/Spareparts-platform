@@ -776,15 +776,51 @@ export class OrderService {
     });
   }
 
+  /**
+   * Rolls every non-cancelled fulfillment up to one honest list chip.
+   *
+   * @remarks
+   * - No live fulfillment rows: preparation has not started.
+   * - Any live row short of completed: open preparation work exists.
+   * - Every live row completed: coverage decides fulfilled versus partial.
+   * Cancelled fulfillments never count; they are dead records by definition.
+   */
+  private rollupFulfillmentStatus(
+    fulfillments: { status: string; items?: { quantity: number }[] }[] | undefined,
+    orderedUnits: number,
+  ): string {
+    const live = (fulfillments ?? []).filter((fulfillment) => fulfillment.status !== 'cancelled');
+    if (live.length === 0) return 'not_started';
+    if (live.some((fulfillment) => fulfillment.status !== 'completed')) return 'in_progress';
+    const fulfilledUnits = live.reduce(
+      (sum, fulfillment) =>
+        sum + (fulfillment.items ?? []).reduce((itemSum, item) => itemSum + item.quantity, 0),
+      0,
+    );
+    return fulfilledUnits >= orderedUnits ? 'fulfilled' : 'partially_fulfilled';
+  }
+
   private mapTenantOrderSummary(order: any) {
     const authoritativeItems = order.items as { quantity: number }[];
+    const orderedUnits = authoritativeItems.reduce((sum, item) => sum + item.quantity, 0);
+    const firstItem = authoritativeItems[0] as
+      | { productName?: string; variantName?: string; quantity: number }
+      | undefined;
     return {
       id: order.id,
       status: order.status,
       createdAt: order.createdAt.toISOString(),
       totalAmount: order.totalAmount,
-      totalItems: authoritativeItems.reduce((sum, item) => sum + item.quantity, 0),
+      totalItems: orderedUnits,
       lineCount: authoritativeItems.length,
+      firstLine:
+        firstItem?.productName && firstItem.variantName
+          ? {
+              productName: firstItem.productName,
+              variantName: firstItem.variantName,
+              quantity: firstItem.quantity,
+            }
+          : null,
       paymentStatus:
         order.paymentCoverageProjection?.coverageStatus ??
         order.payments?.[0]?.status ??
@@ -793,7 +829,7 @@ export class OrderService {
           : order.paymentCollections?.[0]?.status === 'reversed'
             ? 'collection_reversed'
             : 'not_recorded'),
-      fulfillmentStatus: order.fulfillments?.[0]?.status ?? 'not_started',
+      fulfillmentStatus: this.rollupFulfillmentStatus(order.fulfillments, orderedUnits),
     };
   }
 

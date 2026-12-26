@@ -26,6 +26,23 @@ function utcDateString(date: Date): string {
 }
 
 /**
+ * Africa/Addis_Ababa business-day boundary arithmetic. Ethiopia is fixed UTC+3
+ * with no daylight-saving variation, so the offset arithmetic is exact. Tenant
+ * reporting days follow the merchant's business day, not UTC calendar days.
+ */
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+function eatDayStartUtc(date: Date): Date {
+  const shifted = new Date(date.getTime() + EAT_OFFSET_MS);
+  const eatCalendarMidnightAsUtc = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  return new Date(eatCalendarMidnightAsUtc - EAT_OFFSET_MS);
+}
+
+/**
  * Computes the tenant dashboard snapshot server-side for exactly one tenant.
  *
  * @remarks
@@ -50,9 +67,7 @@ export class TenantDashboardService {
     }
     const tenantId = auth.tenantId;
     const now = new Date();
-    const startOfToday = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const startOfToday = eatDayStartUtc(now);
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * 24 * 60 * 60 * 1000);
 
     const [
@@ -91,7 +106,7 @@ export class TenantDashboardService {
         _count: { _all: true },
       }),
       this.prisma.db.order.count({
-        where: { tenantId, status: 'delivered', createdAt: { gte: sevenDaysAgo } },
+        where: { tenantId, status: 'completed', createdAt: { gte: sevenDaysAgo } },
       }),
       this.prisma.db.fulfillment.groupBy({
         by: ['status'],
@@ -108,16 +123,40 @@ export class TenantDashboardService {
           lowStockThreshold: true,
         },
       }),
-      this.prisma.db.$queryRaw<Array<{ currency: string; bucket: string; total: bigint }>>`
-        SELECT s.currency,
-               CASE WHEN p.updated_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
-               SUM(s.amount_minor) AS total
-        FROM payment_session_splits s
-        JOIN payment_sessions p ON p.id = s.payment_session_id
-        WHERE s.tenant_id = ${tenantId}
-          AND p.status = 'succeeded'
-          AND p.updated_at >= ${sevenDaysAgo}
-        GROUP BY s.currency, bucket
+      // Revenue unions the two disjoint settled-cash evidence sources: online
+      // provider settlements and merchant-recorded cash collections. The
+      // anti-join guards against double counting if an order ever carries both
+      // evidences; the online settlement then owns the order.
+      this.prisma.db.$queryRaw<Array<{ currency: string; bucket: string; total: bigint | string }>>`
+        SELECT currency, bucket, SUM(total) AS total
+        FROM (
+          SELECT s.currency,
+                 CASE WHEN p.updated_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
+                 SUM(s.amount_minor) AS total
+          FROM payment_session_splits s
+          JOIN payment_sessions p ON p.id = s.payment_session_id
+          WHERE s.tenant_id = ${tenantId}
+            AND p.status = 'succeeded'
+            AND p.updated_at >= ${sevenDaysAgo}
+          GROUP BY s.currency, bucket
+          UNION ALL
+          SELECT c.currency,
+                 CASE WHEN c.collected_at >= ${startOfToday} THEN 'today' ELSE 'week' END AS bucket,
+                 SUM(c.collected_amount_minor) AS total
+          FROM order_payment_collections c
+          WHERE c.tenant_id = ${tenantId}
+            AND c.status = 'recorded'
+            AND c.collected_at >= ${sevenDaysAgo}
+            AND NOT EXISTS (
+              SELECT 1
+              FROM payment_session_splits s2
+              JOIN payment_sessions p2 ON p2.id = s2.payment_session_id
+              WHERE s2.order_id = c.order_id
+                AND p2.status = 'succeeded'
+            )
+          GROUP BY c.currency, bucket
+        ) settled
+        GROUP BY currency, bucket
       `,
       this.prisma.db.$queryRaw<Array<{ status: string; count: bigint }>>`
         SELECT p.status, COUNT(DISTINCT p.id) AS count
@@ -136,7 +175,8 @@ export class TenantDashboardService {
     const openCount =
       (byOrderStatus['pending'] ?? 0) +
       (byOrderStatus['confirmed'] ?? 0) +
-      (byOrderStatus['processing'] ?? 0);
+      (byOrderStatus['in_progress'] ?? 0);
+    const toConfirmCount = byOrderStatus['pending'] ?? 0;
     const inTransitCount = byOrderStatus['shipped'] ?? 0;
     const totalCount = orderGroups.reduce((sum, group) => sum + group._count._all, 0);
 
@@ -174,9 +214,10 @@ export class TenantDashboardService {
     const revenueToday = new Map<string, bigint>();
     const revenueWeek = new Map<string, bigint>();
     for (const row of revenueRows) {
-      revenueWeek.set(row.currency, (revenueWeek.get(row.currency) ?? BigInt(0)) + row.total);
+      const total = BigInt(row.total);
+      revenueWeek.set(row.currency, (revenueWeek.get(row.currency) ?? BigInt(0)) + total);
       if (row.bucket === 'today') {
-        revenueToday.set(row.currency, (revenueToday.get(row.currency) ?? BigInt(0)) + row.total);
+        revenueToday.set(row.currency, (revenueToday.get(row.currency) ?? BigInt(0)) + total);
       }
     }
     const toArray = (map: Map<string, bigint>) =>
@@ -227,6 +268,7 @@ export class TenantDashboardService {
       },
       orders: {
         openCount,
+        toConfirmCount,
         inTransitCount,
         deliveredLast7dCount: deliveredLast7d,
         totalCount,
@@ -257,8 +299,8 @@ export class TenantDashboardService {
   /**
    * Aggregates bounded daily trend series for one tenant.
    *
-   * @remarks Dates use UTC calendar boundaries because tenant-local reporting
-   * timezones are not yet part of tenant settings. Missing days are returned as
+   * @remarks Dates use Africa/Addis_Ababa business-day boundaries, the
+   * merchant's operating day. Missing days are returned as
    * explicit zero points; the client never interpolates or fabricates activity.
    * Revenue remains separated by currency.
    *
@@ -277,29 +319,50 @@ export class TenantDashboardService {
 
     const tenantId = auth.tenantId;
     const now = new Date();
-    const endOfToday = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const endOfToday = eatDayStartUtc(now);
     const dayCount = TREND_WINDOW_DAYS[parsed.data.window];
     const start = new Date(endOfToday.getTime() - (dayCount - 1) * DAY_MS);
     const endExclusive = new Date(endOfToday.getTime() + DAY_MS);
+    const eatDateString = (date: Date) =>
+      utcDateString(new Date(date.getTime() + EAT_OFFSET_MS));
     const dates = Array.from({ length: dayCount }, (_, index) =>
-      utcDateString(new Date(start.getTime() + index * DAY_MS)),
+      eatDateString(new Date(start.getTime() + index * DAY_MS)),
     );
 
     const [revenueRows, orderRows, paymentOutcomeRows] = await Promise.all([
-      this.prisma.db.$queryRaw<Array<{ date: string; currency: string; total: bigint }>>`
-        SELECT TO_CHAR(p.updated_at::date, 'YYYY-MM-DD') AS date,
-               s.currency,
-               SUM(s.amount_minor) AS total
-        FROM payment_session_splits s
-        JOIN payment_sessions p ON p.id = s.payment_session_id
-        WHERE s.tenant_id = ${tenantId}
-          AND p.status = 'succeeded'
-          AND p.updated_at >= ${start}
-          AND p.updated_at < ${endExclusive}
-        GROUP BY p.updated_at::date, s.currency
-        ORDER BY p.updated_at::date ASC, s.currency ASC
+      this.prisma.db.$queryRaw<Array<{ date: string; currency: string; total: bigint | string }>>`
+        SELECT date, currency, SUM(total) AS total
+        FROM (
+          SELECT TO_CHAR((p.updated_at AT TIME ZONE 'Africa/Addis_Ababa')::date, 'YYYY-MM-DD') AS date,
+                 s.currency,
+                 SUM(s.amount_minor) AS total
+          FROM payment_session_splits s
+          JOIN payment_sessions p ON p.id = s.payment_session_id
+          WHERE s.tenant_id = ${tenantId}
+            AND p.status = 'succeeded'
+            AND p.updated_at >= ${start}
+            AND p.updated_at < ${endExclusive}
+          GROUP BY (p.updated_at AT TIME ZONE 'Africa/Addis_Ababa')::date, s.currency
+          UNION ALL
+          SELECT TO_CHAR((c.collected_at AT TIME ZONE 'Africa/Addis_Ababa')::date, 'YYYY-MM-DD') AS date,
+                 c.currency,
+                 SUM(c.collected_amount_minor) AS total
+          FROM order_payment_collections c
+          WHERE c.tenant_id = ${tenantId}
+            AND c.status = 'recorded'
+            AND c.collected_at >= ${start}
+            AND c.collected_at < ${endExclusive}
+            AND NOT EXISTS (
+              SELECT 1
+              FROM payment_session_splits s2
+              JOIN payment_sessions p2 ON p2.id = s2.payment_session_id
+              WHERE s2.order_id = c.order_id
+                AND p2.status = 'succeeded'
+            )
+          GROUP BY (c.collected_at AT TIME ZONE 'Africa/Addis_Ababa')::date, c.currency
+        ) settled
+        GROUP BY date, currency
+        ORDER BY date ASC, currency ASC
       `,
       this.prisma.db.$queryRaw<Array<{ date: string; count: bigint }>>`
         SELECT TO_CHAR(o.created_at::date, 'YYYY-MM-DD') AS date,
@@ -329,7 +392,7 @@ export class TenantDashboardService {
     const currencies = new Set<string>();
     for (const row of revenueRows) {
       currencies.add(row.currency);
-      revenueByDateAndCurrency.set(`${row.date}:${row.currency}`, row.total);
+      revenueByDateAndCurrency.set(`${row.date}:${row.currency}`, BigInt(row.total));
     }
     const revenueDaily = dates.flatMap((date) =>
       [...currencies].sort().map((currency) => ({

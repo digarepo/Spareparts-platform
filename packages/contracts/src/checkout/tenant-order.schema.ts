@@ -21,6 +21,18 @@ export const TenantOrderSummarySchema = z.object({
   lineCount: z.number().int().nonnegative(),
   paymentStatus: z.string().min(1),
   fulfillmentStatus: z.string().min(1),
+  /**
+   * Product-first identification anchor: the order's first line snapshot.
+   * Merchants recognize orders by what was bought, never by identifiers.
+   * Null only for corrupt orders with no lines, which fail closed elsewhere.
+   */
+  firstLine: z
+    .object({
+      productName: z.string().min(1),
+      variantName: z.string().min(1),
+      quantity: z.number().int().positive(),
+    })
+    .nullable(),
 });
 export type TenantOrderSummary = z.infer<typeof TenantOrderSummarySchema>;
 

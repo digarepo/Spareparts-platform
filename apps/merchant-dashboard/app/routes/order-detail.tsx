@@ -166,8 +166,13 @@ export default function OrderDetailRoute() {
   const canFulfill =
     state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const canConfirm = order?.status === 'pending';
+  const hasActiveFulfillment = (order?.fulfillments ?? []).some(
+    (fulfillment) => !['cancelled', 'completed'].includes(fulfillment.status),
+  );
   const canCancel = Boolean(
-    order && ['pending', 'confirmed', 'in_progress'].includes(order.status),
+    order &&
+    ['pending', 'confirmed', 'in_progress'].includes(order.status) &&
+    !hasActiveFulfillment,
   );
   const fulfillableLines = (order?.items ?? []).filter((item) => remainingQuantity(item) > 0);
   const hasFulfillableRemainder = fulfillableLines.length > 0;
@@ -721,7 +726,7 @@ export default function OrderDetailRoute() {
                     <TableHead>Product</TableHead>
                     <TableHead>Variant</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Fulfilled</TableHead>
+                    <TableHead className="text-right">In fulfillment</TableHead>
                     <TableHead className="text-right">Unit price</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                   </TableRow>

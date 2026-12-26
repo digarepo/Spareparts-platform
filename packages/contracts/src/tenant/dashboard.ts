@@ -14,11 +14,13 @@ import { z } from 'zod';
 
 /** Orders grouped for action-first display. `byStatus` exposes exact counts per raw status. */
 export const TenantDashboardOrdersSchema = z.object({
-  /** Orders needing merchant action: pending + confirmed + processing. */
+  /** Orders needing merchant action: pending + confirmed + in_progress. */
   openCount: z.number().int().nonnegative(),
-  /** Shipped orders not yet delivered. */
+  /** Pending orders waiting for the merchant's accept decision. */
+  toConfirmCount: z.number().int().nonnegative(),
+  /** Shipped orders not yet completed. */
   inTransitCount: z.number().int().nonnegative(),
-  /** Orders delivered in the last 7 days. */
+  /** Orders completed in the last 7 days. */
   deliveredLast7dCount: z.number().int().nonnegative(),
   /** All orders ever placed with the tenant. */
   totalCount: z.number().int().nonnegative(),
@@ -26,16 +28,20 @@ export const TenantDashboardOrdersSchema = z.object({
   byStatus: z.record(z.string(), z.number().int().nonnegative()),
 });
 
-/** Revenue totals in minor units grouped by currency. */
+/**
+ * Settled-sales totals in minor units grouped by currency. Sales evidence is
+ * the union of successful online payment settlements and merchant-recorded
+ * cash-on-delivery collections, without double counting.
+ */
 export const TenantDashboardRevenueSchema = z.object({
-  /** Per-currency totals for calendar today in the tenant's timezone context. */
+  /** Per-currency totals for the current Africa/Addis_Ababa business day. */
   today: z.array(
     z.object({
       currency: z.string().length(3),
       amountMinor: z.string(),
     }),
   ),
-  /** Per-currency totals for the last 7 days including today. */
+  /** Per-currency totals for the last 7 business days including today. */
   last7d: z.array(
     z.object({
       currency: z.string().length(3),

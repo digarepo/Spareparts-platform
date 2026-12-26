@@ -81,7 +81,7 @@ export default function PaymentsRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Payments"
-        description="Payment outcomes for your orders. Payment method details and customer information are never shown."
+        description="Payment outcomes for your orders. Method types are shown; account details and customer information are never shown."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <MerchantSection title="Outcomes summary">

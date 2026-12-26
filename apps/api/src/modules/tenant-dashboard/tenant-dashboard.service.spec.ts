@@ -16,6 +16,7 @@ function serviceWith(params: {
   tenantProfile: Record<string, unknown> | null;
   activeDocuments: number;
   productGroups: Array<{ status: string; _count: { _all: number } }>;
+  orderGroups?: Array<{ status: string; _count: { _all: number } }>;
 }) {
   const tenantFindUnique = vi.fn().mockResolvedValue(params.tenantProfile);
   const documentCount = vi.fn().mockResolvedValue(params.activeDocuments);
@@ -26,7 +27,7 @@ function serviceWith(params: {
       tenantComplianceDocument: { count: documentCount },
       product: { groupBy: productGroupBy },
       order: {
-        groupBy: vi.fn().mockResolvedValue([]),
+        groupBy: vi.fn().mockResolvedValue(params.orderGroups ?? []),
         count: vi.fn().mockResolvedValue(0),
       },
       fulfillment: { groupBy: vi.fn().mockResolvedValue([]) },
@@ -127,6 +128,40 @@ describe('TenantDashboardService activation state', () => {
     expect(result.activation.productCount).toBe(1);
     expect(result.activation.publishedProductCount).toBe(0);
     expect(result.activation.setupComplete).toBe(false);
+  });
+});
+
+describe('TenantDashboardService order attention counts', () => {
+  const fullProfile = {
+    legalName: 'Merchants PLC',
+    businessForm: 'private_limited_company',
+    tinNumber: '1234567890',
+    commercialRegistrationNumber: 'CR-1',
+    businessLicenseNumber: 'BL-1',
+    licenseRenewedUntil: new Date('2027-01-01T00:00:00.000Z'),
+  };
+
+  it('counts open orders across pending, confirmed and in_progress using real lifecycle keys', async () => {
+    const { service } = serviceWith({
+      tenantProfile: fullProfile,
+      activeDocuments: 1,
+      productGroups: [{ status: 'published', _count: { _all: 1 } }],
+      orderGroups: [
+        { status: 'pending', _count: { _all: 3 } },
+        { status: 'confirmed', _count: { _all: 2 } },
+        { status: 'in_progress', _count: { _all: 4 } },
+        { status: 'shipped', _count: { _all: 5 } },
+        { status: 'completed', _count: { _all: 9 } },
+        { status: 'cancelled', _count: { _all: 1 } },
+      ],
+    });
+
+    const result = await service.getDashboard(tenantAuth);
+
+    expect(result.orders.openCount).toBe(9);
+    expect(result.orders.toConfirmCount).toBe(3);
+    expect(result.orders.inTransitCount).toBe(5);
+    expect(result.orders.byStatus).toMatchObject({ in_progress: 4, completed: 9 });
   });
 });
 

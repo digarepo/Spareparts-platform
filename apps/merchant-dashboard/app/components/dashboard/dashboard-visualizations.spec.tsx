@@ -48,10 +48,11 @@ const dashboard: TenantDashboardResponse = {
   },
   orders: {
     openCount: 4,
+    toConfirmCount: 2,
     inTransitCount: 1,
     deliveredLast7dCount: 3,
     totalCount: 8,
-    byStatus: { pending: 2, confirmed: 2, delivered: 3, cancelled: 1 },
+    byStatus: { pending: 2, confirmed: 2, completed: 3, cancelled: 1 },
   },
   revenue: {
     today: [{ currency: 'ETB', amountMinor: '12500' }],

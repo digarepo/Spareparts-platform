@@ -15,7 +15,7 @@
 
 import { Link } from 'react-router';
 
-import { ClipboardList, SearchX } from 'lucide-react';
+import { ClipboardList, Package, SearchX } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import type { TenantOrderListResponse, TenantOrderSummary } from '@spareparts/contracts/checkout';
@@ -56,29 +56,47 @@ function itemsLabel(order: TenantOrderSummary): string {
 }
 
 function OrderMobileCard({ order }: { order: TenantOrderSummary }) {
+  const line = order.firstLine;
+  const moreCount = order.lineCount - 1;
+  const anchor = line ? line.productName : `Order ${orderShortReference(order.id)}`;
+  const summary = line
+    ? `${line.variantName} · ×${line.quantity.toLocaleString()}${moreCount > 0 ? ` · +${moreCount} more ${moreCount === 1 ? 'line' : 'lines'}` : ''}`
+    : itemsLabel(order);
+
   return (
     <li>
       <Link
         to={`/orders/${order.id}`}
         className="block rounded-xl border border-border bg-card p-4 outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
-        aria-label={`Order ${orderShortReference(order.id)}, ${formatStatusLabel(order.status)}, ${itemsLabel(order)}, total ${formatMoney(order.totalAmount, 'ETB')}`}
+        aria-label={`${anchor}, ${formatStatusLabel(order.status)}, ${itemsLabel(order)}, total ${formatMoney(order.totalAmount, 'ETB')}`}
       >
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold tracking-tight">
-            {`Order ${orderShortReference(order.id)}`}
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-10 flex-none items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
+          >
+            <Package className="size-4" />
           </span>
-          <Badge variant={statusVariant(order.status)}>{formatStatusLabel(order.status)}</Badge>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <span className="min-w-0 truncate text-sm font-semibold tracking-tight">
+                {anchor}
+              </span>
+              <Badge variant={statusVariant(order.status)}>{formatStatusLabel(order.status)}</Badge>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{summary}</p>
+          </div>
         </div>
-        <div className="mt-1.5 flex items-baseline justify-between gap-3">
+        <div className="mt-2.5 flex items-baseline justify-between gap-3">
           <span className="text-xs text-muted-foreground">
+            {`#${orderShortReference(order.id)} · `}
             <ActivityTimestamp value={order.createdAt} />
           </span>
           <span className="text-base font-semibold tabular-nums">
             {formatMoney(order.totalAmount, 'ETB')}
           </span>
         </div>
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="text-xs text-muted-foreground">{itemsLabel(order)}</span>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Badge variant={statusVariant(order.paymentStatus)}>
             {`Payment: ${formatStatusLabel(order.paymentStatus)}`}
           </Badge>

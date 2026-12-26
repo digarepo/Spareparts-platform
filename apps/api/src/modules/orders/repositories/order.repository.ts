@@ -669,6 +669,25 @@ export class OrderRepository {
 
     this.validateStatusTransition(order.status, 'cancelled');
 
+    // Active fulfillment work holds allocated stock. Cancelling underneath it
+    // would strand that allocation permanently, because the release below only
+    // covers reservations never committed to a fulfillment. The fulfillment is
+    // cancelled first so its reversal returns allocations honestly. This holds
+    // for customer cancels, merchant cancels and automated expiry alike: an
+    // order in active preparation is never silently voided.
+    const activeFulfillmentCount = await client.fulfillment.count({
+      where: {
+        orderId: order.id,
+        tenantId: data.tenantId,
+        status: { notIn: ['cancelled', 'completed'] },
+      },
+    });
+    if (activeFulfillmentCount > 0) {
+      throw new ConflictException(
+        'This order has active preparation work. Cancel the fulfillment first so allocated stock returns, then cancel the order.',
+      );
+    }
+
     // Guarded write: cancellation commits only if the order is still in the
     // validated state, so a concurrent confirmation cannot be overwritten.
     const nextVersion = order.version + 1;
@@ -833,7 +852,11 @@ export class OrderRepository {
             payments: { orderBy: { createdAt: 'desc' }, take: 1 },
             paymentCoverageProjection: true,
             paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
-            fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+            fulfillments: {
+              where: { status: { not: 'cancelled' } },
+              orderBy: { createdAt: 'desc' },
+              include: { items: true },
+            },
           },
           orderBy: { createdAt: 'desc' },
           skip: (page - 1) * limit,
@@ -917,6 +940,25 @@ export class OrderRepository {
       this.validateStatusTransition(order.status, data.targetStatus);
       if (data.targetStatus === 'completed') {
         await this.assertCollectionRecordedForCompletion(client, order);
+      }
+      if (data.targetStatus === 'cancelled') {
+        // Active fulfillment work holds allocated stock. Cancelling the order
+        // underneath it would strand that allocation permanently, because the
+        // reservation release below only covers stock never committed to a
+        // fulfillment. The operator cancels the fulfillments first; their
+        // reversal path returns allocations honestly.
+        const activeFulfillmentCount = await client.fulfillment.count({
+          where: {
+            orderId: order.id,
+            tenantId: data.tenantId,
+            status: { notIn: ['cancelled', 'completed'] },
+          },
+        });
+        if (activeFulfillmentCount > 0) {
+          throw new ConflictException(
+            'This order has active preparation work. Cancel the fulfillment first so allocated stock returns, then cancel the order.',
+          );
+        }
       }
 
       const statusHistoryId = this.generateULID();

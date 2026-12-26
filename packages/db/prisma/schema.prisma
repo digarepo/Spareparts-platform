@@ -1333,7 +1333,7 @@ model Order {
   ///    * Immutable for financial compliance.
   shippingAmount  String    @map("shipping_amount")
   /// *
-  ///    * Total order amount (subtotal + tax + shipping).
+  ///    * Total order amount: subtotal + shipping, plus tax only under exclusive tax treatment.
   ///    * Immutable for financial compliance and audit.
   totalAmount     String    @map("total_amount")
   /// *

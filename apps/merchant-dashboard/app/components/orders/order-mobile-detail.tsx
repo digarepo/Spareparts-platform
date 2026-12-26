@@ -144,7 +144,7 @@ export function OrderMobileDetail(props: OrderMobileDetailProps) {
                 </span>
                 {item.fulfilledQuantity > 0 ? (
                   <span>
-                    {`${item.fulfilledQuantity.toLocaleString()} of ${item.quantity.toLocaleString()} fulfilled`}
+                    {`${item.fulfilledQuantity.toLocaleString()} of ${item.quantity.toLocaleString()} in fulfillment`}
                   </span>
                 ) : null}
               </div>
