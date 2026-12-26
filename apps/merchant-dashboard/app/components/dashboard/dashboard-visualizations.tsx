@@ -87,8 +87,8 @@ interface ChartCardProps {
 
 function ChartCard({ title, period, icon, children, className = '' }: ChartCardProps) {
   return (
-    <section className={`rounded-xl border bg-card p-4 sm:p-5 ${className}`} aria-label={title}>
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <section className={`min-w-0 overflow-hidden rounded-xl border bg-card p-4 sm:p-5 ${className}`} aria-label={title}>
+      <div className="mb-3 flex min-w-0 items-center justify-between gap-2 [&>*]:min-w-0">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           {icon}
           {title}
@@ -430,7 +430,7 @@ export function MerchantDashboardVisualizations({ data }: { data: MerchantDashbo
 
   return (
     <section aria-labelledby="merchant-dashboard-analytics" className="grid gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="merchant-dashboard-analytics" className="text-base font-semibold">
             Business analytics

@@ -24,6 +24,7 @@ import {
   type MerchantInventoryItem,
 } from '../lib/inventory';
 import { useMerchantPhysicalSaleMutation } from '../lib/inventory/physical-inventory';
+import { usePersistentOperationId } from '../lib/inventory/operation-identity';
 import {
   physicalSaleFailure,
   physicalSaleSuccessOutcome,
@@ -48,11 +49,14 @@ export default function SellWorkspaceRoute() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MerchantInventoryItem | null>(null);
   const [quantityInput, setQuantityInput] = useState('1');
-  const [operationId, setOperationId] = useState(() => crypto.randomUUID());
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
 
   const listQuery = useMerchantInventoryListQuery({ pageSize: 100 });
   const saleMutation = useMerchantPhysicalSaleMutation();
+  const { clearOperationId, operationId, startNewOperationId } = usePersistentOperationId(
+    'sale',
+    selected?.catalogVariantId ?? 'unselected',
+  );
 
   const items = useMemo(() => {
     const all = listQuery.data?.items ?? [];
@@ -74,7 +78,7 @@ export default function SellWorkspaceRoute() {
     setQuantityInput('1');
     setSearch('');
     setOutcome(null);
-    setOperationId(crypto.randomUUID());
+    startNewOperationId();
     setStep('select');
   };
 
@@ -90,6 +94,7 @@ export default function SellWorkspaceRoute() {
       },
       {
         onSuccess: (result) => {
+          clearOperationId();
           setOutcome(physicalSaleSuccessOutcome(result));
           setStep('done');
         },
@@ -288,8 +293,8 @@ export default function SellWorkspaceRoute() {
             </div>
           ) : null}
           <p className="mt-3 text-xs text-muted-foreground">
-            Stock is reduced once when you confirm. If the connection fails, retry from this screen
-            — the same sale can never be recorded twice.
+            Stock is reduced once when you confirm. If the connection fails, retry from this screen.
+            The same sale can never be recorded twice.
           </p>
           <MerchantMobileFooter>
             <ContextActionBar

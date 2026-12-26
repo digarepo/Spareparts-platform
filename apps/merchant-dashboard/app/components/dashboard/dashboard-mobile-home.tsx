@@ -69,7 +69,7 @@ function QuickAction({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card px-2 py-3.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card px-2 py-3.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
     >
       <span
         aria-hidden="true"
@@ -81,7 +81,7 @@ function QuickAction({
       >
         {icon}
       </span>
-      {label}
+      <span className="max-w-full truncate">{label}</span>
     </button>
   );
 }
@@ -162,7 +162,7 @@ export function MerchantDashboardHome({ data }: { data: MerchantDashboardRespons
   const awaitingCount = orders.openCount + fulfillment.awaitingProcessingCount;
 
   return (
-    <div className="grid gap-5">
+    <div className="flex min-w-0 flex-col gap-5 [&>*]:min-w-0">
       {/* Today: the store's performance at a glance. */}
       <section
         aria-label="Sales today"
@@ -174,7 +174,7 @@ export function MerchantDashboardHome({ data }: { data: MerchantDashboardRespons
             ? formatMoney(minorUnitsToDecimal(todayRevenue.amountMinor), todayRevenue.currency)
             : 'ETB 0.00'}
         </p>
-        <div className="mt-4 flex justify-between border-t border-white/20 pt-3 text-sm">
+        <div className="mt-4 flex justify-between gap-3 border-t border-white/20 pt-3 text-sm [&>span]:min-w-0 [&>span]:truncate">
           <span>
             <b className="font-semibold tabular-nums">{orders.openCount}</b> open{' '}
             {orders.openCount === 1 ? 'order' : 'orders'}
@@ -186,7 +186,7 @@ export function MerchantDashboardHome({ data }: { data: MerchantDashboardRespons
       </section>
 
       {/* Quick actions: the merchant's frequent daily operations. */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 [grid-template-columns:repeat(3,minmax(0,1fr))]">
         <QuickAction
           icon={<Plus aria-hidden="true" className="size-5" />}
           label="Record sale"

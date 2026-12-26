@@ -1,7 +1,6 @@
 /** Controlled workflows for physical in-store sales, reversals, and stock counts. */
 
-import { useCallback, useEffect, useState } from 'react';
-import { ulid } from 'ulid';
+import { useState } from 'react';
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
@@ -22,7 +21,7 @@ import type {
 } from '@spareparts/contracts/inventory';
 
 import { ApiError } from '../../lib/api';
-import { useMerchantAuth } from '../../lib/auth';
+import { usePersistentOperationId } from '../../lib/inventory/operation-identity';
 import {
   useMerchantInventoryStockCountHistoryQuery,
   useMerchantInventoryStockCountMutation,
@@ -92,81 +91,17 @@ function browserIsOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-const operationIdPattern = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-
 /** Parses quantity input without truncating decimal or otherwise non-integer text. */
 export function parseWholeQuantityInput(value: string): number {
   const normalized = value.trim();
   return /^\d+$/.test(normalized) ? Number.parseInt(normalized, 10) : Number.NaN;
 }
 
-type OperationStorage = Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>;
+export {
+  clearPersistentOperationId,
+  resolvePersistentOperationId,
+} from '../../lib/inventory/operation-identity';
 
-/** Reads or creates the durable retry identity for one operator operation draft. */
-export function resolvePersistentOperationId(
-  storage: OperationStorage,
-  key: string,
-  createId: () => string = ulid,
-): string {
-  try {
-    const existing = storage.getItem(key);
-    if (existing && operationIdPattern.test(existing)) return existing;
-    const created = createId();
-    storage.setItem(key, created);
-    return created;
-  } catch {
-    return createId();
-  }
-}
-
-/** Clears retry identity only after the server confirms the operation outcome. */
-export function clearPersistentOperationId(storage: OperationStorage, key: string): void {
-  try {
-    storage.removeItem(key);
-  } catch {
-    // Storage may be unavailable in hardened or private browsing contexts.
-  }
-}
-
-function usePersistentOperationId(kind: string, targetId: string) {
-  const { state } = useMerchantAuth();
-  const actorScope =
-    state.status === 'authenticated'
-      ? `${state.user.tenantId ?? 'tenant'}:${state.user.accountId}`
-      : 'unauthenticated';
-  const storageKey = `spareparts:merchant:physical-inventory-operation:${kind}:${actorScope}:${targetId}`;
-  const readOperationId = useCallback(
-    () =>
-      typeof window === 'undefined'
-        ? ulid()
-        : resolvePersistentOperationId(window.localStorage, storageKey),
-    [storageKey],
-  );
-  const [operationId, setOperationId] = useState(readOperationId);
-
-  useEffect(() => {
-    setOperationId(readOperationId());
-  }, [readOperationId]);
-
-  const clearOperationId = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      clearPersistentOperationId(window.localStorage, storageKey);
-    }
-  }, [storageKey]);
-  const startNewOperationId = useCallback(() => {
-    const nextOperationId = ulid();
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(storageKey, nextOperationId);
-      } catch {
-        // Storage may be unavailable in hardened or private browsing contexts.
-      }
-    }
-    setOperationId(nextOperationId);
-  }, [storageKey]);
-
-  return { clearOperationId, operationId, startNewOperationId };
-}
 
 /** Recognizes only operation-identity conflicts, leaving stock-state conflicts retryable. */
 export function isPhysicalOperationConflictError(error: unknown): boolean {
