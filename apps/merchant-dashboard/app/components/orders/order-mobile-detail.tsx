@@ -21,7 +21,8 @@ import { Badge } from '@spareparts/ui/components/ui/badge';
 import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
 import type { TenantOrderDetailResponse } from '@spareparts/contracts/checkout';
 
-import { formatDateTime, formatMoney } from '../../lib/format';
+import { decomposeOrderFinancials, formatDateTime, formatMoney } from '../../lib/format';
+import type { OrderFinancialTreatment } from '../../lib/format';
 import { formatStatusLabel, statusVariant } from '../../lib/status';
 import { CopyableId } from '../page';
 import { MerchantMobileFooter } from '../layout/mobile-shell-footer';
@@ -75,6 +76,92 @@ function primaryAction(
  * @param props - Component props.
  * @returns The mobile-first order detail composition.
  */
+function orderTreatment(order: TenantOrderDetailResponse): OrderFinancialTreatment {
+  if (order.priceTaxTreatment) return order.priceTaxTreatment;
+  if (order.vatIncluded === true) return 'inclusive';
+  if (order.vatIncluded === false) return 'exclusive';
+  return 'unknown';
+}
+
+/**
+ * Financial breakdown that never presents misleading arithmetic. Consistent
+ * records decompose into rows that sum exactly to the recorded total.
+ * Inconsistent legacy records keep their recorded total as the authoritative
+ * amount and show the components as written, flagged for review. Records
+ * without a known tax treatment are ambiguous: the total is shown with an
+ * explanation instead of an unverifiable decomposition.
+ */
+function OrderFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }) {
+  const decomposition = decomposeOrderFinancials({
+    subtotalAmount: order.subtotalAmount,
+    taxAmount: order.taxAmount,
+    shippingAmount: order.shippingAmount,
+    totalAmount: order.totalAmount,
+    treatment: orderTreatment(order),
+  });
+
+  if (decomposition.kind === 'consistent') {
+    return (
+      <>
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">Subtotal before VAT</dt>
+          <dd className="tabular-nums">
+            {formatMoney(decomposition.subtotalBeforeVat, order.currency)}
+          </dd>
+        </div>
+        <div className="mt-1.5 flex justify-between">
+          <dt className="text-muted-foreground">VAT</dt>
+          <dd className="tabular-nums">{formatMoney(decomposition.vatAmount, order.currency)}</dd>
+        </div>
+        <div className="mt-1.5 flex justify-between">
+          <dt className="text-muted-foreground">Delivery fee</dt>
+          <dd className="tabular-nums">
+            {formatMoney(decomposition.deliveryAmount, order.currency)}
+          </dd>
+        </div>
+        <div className="mt-2.5 flex justify-between border-t border-border pt-2.5 font-semibold">
+          <dt>Total</dt>
+          <dd className="tabular-nums">{formatMoney(decomposition.totalAmount, order.currency)}</dd>
+        </div>
+      </>
+    );
+  }
+
+  const isInconsistent = decomposition.kind === 'inconsistent';
+  return (
+    <>
+      <div className="flex justify-between font-semibold">
+        <dt>Total</dt>
+        <dd className="tabular-nums">{formatMoney(order.totalAmount, order.currency)}</dd>
+      </div>
+      <div className="mt-2.5 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-foreground">
+        <p className="font-medium">
+          {isInconsistent
+            ? 'Recorded breakdown does not add up to the total'
+            : 'Tax treatment is not recorded for this order'}
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          {isInconsistent
+            ? 'The total is the amount the customer agreed to pay. The components below are preserved exactly as recorded and are flagged for review.'
+            : 'The total is the amount the customer agreed to pay. Because the tax treatment is unknown, the VAT breakdown cannot be verified and is shown as recorded.'}
+        </p>
+      </div>
+      <div className="mt-2.5 flex justify-between text-muted-foreground">
+        <dt>Subtotal as recorded</dt>
+        <dd className="tabular-nums">{formatMoney(order.subtotalAmount, order.currency)}</dd>
+      </div>
+      <div className="mt-1.5 flex justify-between text-muted-foreground">
+        <dt>VAT as recorded</dt>
+        <dd className="tabular-nums">{formatMoney(order.taxAmount, order.currency)}</dd>
+      </div>
+      <div className="mt-1.5 flex justify-between text-muted-foreground">
+        <dt>Delivery fee as recorded</dt>
+        <dd className="tabular-nums">{formatMoney(order.shippingAmount, order.currency)}</dd>
+      </div>
+    </>
+  );
+}
+
 export function OrderMobileDetail(props: OrderMobileDetailProps) {
   const {
     order,
@@ -156,25 +243,8 @@ export function OrderMobileDetail(props: OrderMobileDetailProps) {
       <section aria-label="Financial summary">
         <h2 className="text-sm font-semibold">Payment</h2>
         <dl className="mt-2 rounded-xl border border-border bg-card p-3.5 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Subtotal</dt>
-            <dd className="tabular-nums">{formatMoney(order.subtotalAmount, order.currency)}</dd>
-          </div>
-          <div className="mt-1.5 flex justify-between">
-            <dt className="text-muted-foreground">
-              {order.vatIncluded ? 'VAT included' : 'VAT'}
-            </dt>
-            <dd className="tabular-nums">{formatMoney(order.taxAmount, order.currency)}</dd>
-          </div>
-          <div className="mt-1.5 flex justify-between">
-            <dt className="text-muted-foreground">Delivery fee</dt>
-            <dd className="tabular-nums">{formatMoney(order.shippingAmount, order.currency)}</dd>
-          </div>
-          <div className="mt-2.5 flex justify-between border-t border-border pt-2.5 font-semibold">
-            <dt>Total</dt>
-            <dd className="tabular-nums">{formatMoney(order.totalAmount, order.currency)}</dd>
-          </div>
-          <div className="mt-2.5 flex items-center justify-between">
+          <OrderFinancialBreakdown order={order} />
+          <div className="mt-2.5 flex items-center justify-between border-t border-border pt-2.5">
             <dt className="text-muted-foreground">Payment status</dt>
             <dd>
               <Badge variant={statusVariant(order.paymentStatus)}>

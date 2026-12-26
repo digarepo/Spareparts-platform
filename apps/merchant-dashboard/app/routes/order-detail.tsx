@@ -28,7 +28,7 @@ import {
 } from '../components/page';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
-import { formatDateTime, formatMoney } from '../lib/format';
+import { decomposeOrderFinancials, formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import {
@@ -106,6 +106,91 @@ function OrderFulfillmentTable({ order }: { order: TenantOrderDetailResponse }) 
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+function desktopOrderTreatment(order: TenantOrderDetailResponse) {
+  if (order.priceTaxTreatment) return order.priceTaxTreatment;
+  if (order.vatIncluded === true) return 'inclusive' as const;
+  if (order.vatIncluded === false) return 'exclusive' as const;
+  return 'unknown' as const;
+}
+
+/**
+ * Desktop financial breakdown with truthful arithmetic. Consistent records
+ * decompose into rows summing exactly to the recorded total; inconsistent
+ * legacy records preserve the recorded total as authoritative and flag the
+ * components as written; unknown-treatment records are shown as recorded
+ * with an explanation rather than an unverifiable decomposition.
+ */
+function DesktopFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }) {
+  const decomposition = decomposeOrderFinancials({
+    subtotalAmount: order.subtotalAmount,
+    taxAmount: order.taxAmount,
+    shippingAmount: order.shippingAmount,
+    totalAmount: order.totalAmount,
+    treatment: desktopOrderTreatment(order),
+  });
+
+  if (decomposition.kind === 'consistent') {
+    return (
+      <>
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <DetailItem
+            label="Subtotal before VAT"
+            value={formatMoney(decomposition.subtotalBeforeVat, order.currency)}
+          />
+          <DetailItem label="VAT" value={formatMoney(decomposition.vatAmount, order.currency)} />
+          <DetailItem
+            label="Delivery fee"
+            value={formatMoney(decomposition.deliveryAmount, order.currency)}
+          />
+          <DetailItem
+            label="Order total"
+            value={formatMoney(decomposition.totalAmount, order.currency)}
+          />
+        </dl>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Subtotal before VAT plus VAT plus delivery fee equals the order total.
+        </p>
+      </>
+    );
+  }
+
+  const isInconsistent = decomposition.kind === 'inconsistent';
+  return (
+    <>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <DetailItem label="Order total" value={formatMoney(order.totalAmount, order.currency)} />
+        <DetailItem
+          label="Subtotal as recorded"
+          value={formatMoney(order.subtotalAmount, order.currency)}
+        />
+        <DetailItem
+          label="VAT as recorded"
+          value={formatMoney(order.taxAmount, order.currency)}
+        />
+        <DetailItem
+          label="Delivery fee as recorded"
+          value={formatMoney(order.shippingAmount, order.currency)}
+        />
+      </dl>
+      <div
+        className="mt-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs"
+        role="status"
+      >
+        <p className="font-medium text-foreground">
+          {isInconsistent
+            ? 'Recorded breakdown does not add up to the total'
+            : 'Tax treatment is not recorded for this order'}
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          {isInconsistent
+            ? `The order total is the amount the customer agreed to pay. The recorded components would imply ${formatMoney(decomposition.expectedTotalAmount, order.currency)} instead, so they are preserved exactly as written and flagged for review.`
+            : 'The order total is the amount the customer agreed to pay. Because the tax treatment is unknown, the VAT breakdown cannot be verified and is shown as recorded.'}
+        </p>
+      </div>
+    </>
   );
 }
 
@@ -576,29 +661,7 @@ export default function OrderDetailRoute() {
             </div>
           ) : null}
           <MerchantSection title="Financial breakdown">
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <DetailItem
-                label="Merchandise subtotal"
-                value={formatMoney(order.subtotalAmount, order.currency)}
-              />
-              <DetailItem
-                label={order.vatIncluded ? 'VAT included in subtotal' : 'VAT added'}
-                value={formatMoney(order.taxAmount, order.currency)}
-              />
-              <DetailItem
-                label="Delivery fee"
-                value={formatMoney(order.shippingAmount, order.currency)}
-              />
-              <DetailItem
-                label="Order total"
-                value={formatMoney(order.totalAmount, order.currency)}
-              />
-            </dl>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {order.vatIncluded
-                ? 'Catalog prices are VAT-inclusive: the VAT amount is already contained in the merchandise subtotal. The total is subtotal plus delivery fee.'
-                : 'Prices are VAT-exclusive: the total is subtotal plus VAT plus delivery fee.'}
-            </p>
+            <DesktopFinancialBreakdown order={order} />
           </MerchantSection>
           {canViewCollections && (collection || isCashObligation) ? (
             <MerchantSection

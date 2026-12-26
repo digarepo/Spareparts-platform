@@ -13,6 +13,7 @@ import { queryKeys } from '../../lib/query';
 import { ROUTES } from '../../shell/nav';
 import { AppErrorState } from '../../shared/components/app-error-state';
 import { NotFoundState } from '../../shared/components/not-found-state';
+import { decomposeOrderFinancials } from '@spareparts/ui/lib/order-financials';
 import { PriceDisplay } from '../../shared/components/price-display';
 import { OrderStatusPill } from './components/order-status-pill';
 import { OrderTimeline } from './components/order-timeline';
@@ -36,6 +37,94 @@ import { AccountAccessState } from './components/account-access-state';
  * - **Invariants:** the UI shows a sign-in prompt instead of probing
  *   unauthenticated when no credential exists at all.
  */
+/**
+ * Customer-facing order totals with truthful arithmetic. Consistent records
+ * decompose into rows that sum exactly to the recorded total. Inconsistent
+ * or ambiguous legacy records keep the recorded total authoritative and
+ * explain the components as written instead of implying false arithmetic.
+ */
+function OrderTotalsBreakdown({ totals }: { totals: OrderView['totals'] }) {
+  const treatment = totals.priceTaxTreatment
+    ? totals.priceTaxTreatment
+    : totals.vatIncluded === true
+      ? ('inclusive' as const)
+      : totals.vatIncluded === false
+        ? ('exclusive' as const)
+        : ('unknown' as const);
+  const decomposition = decomposeOrderFinancials({
+    subtotalAmount: totals.subtotalAmount,
+    taxAmount: totals.taxAmount,
+    shippingAmount: totals.shippingAmount,
+    totalAmount: totals.totalAmount,
+    treatment,
+  });
+
+  if (decomposition.kind === 'consistent') {
+    return (
+      <dl className="space-y-1 border-t border-border px-4 py-3 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">Subtotal before VAT</dt>
+          <dd>
+            <PriceDisplay amount={decomposition.subtotalBeforeVat} muted />
+          </dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">VAT</dt>
+          <dd>
+            <PriceDisplay amount={decomposition.vatAmount} muted />
+          </dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-muted-foreground">Delivery</dt>
+          <dd>
+            <PriceDisplay amount={decomposition.deliveryAmount} muted />
+          </dd>
+        </div>
+        <div className="flex justify-between font-semibold text-foreground">
+          <dt>Total</dt>
+          <dd>
+            <PriceDisplay amount={decomposition.totalAmount} />
+          </dd>
+        </div>
+      </dl>
+    );
+  }
+
+  return (
+    <dl className="space-y-1 border-t border-border px-4 py-3 text-sm">
+      <div className="flex justify-between font-semibold text-foreground">
+        <dt>Total</dt>
+        <dd>
+          <PriceDisplay amount={totals.totalAmount} />
+        </dd>
+      </div>
+      <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        {decomposition.kind === 'inconsistent'
+          ? 'The detailed amounts recorded for this order do not add up to the total. The total above is the amount agreed at checkout; the recorded details are shown below exactly as written.'
+          : 'The VAT details of this order cannot be verified because of how it was recorded. The total above is the amount agreed at checkout; the recorded details are shown below exactly as written.'}
+      </div>
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">Subtotal as recorded</dt>
+        <dd>
+          <PriceDisplay amount={totals.subtotalAmount} muted />
+        </dd>
+      </div>
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">VAT as recorded</dt>
+        <dd>
+          <PriceDisplay amount={totals.taxAmount} muted />
+        </dd>
+      </div>
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">Delivery as recorded</dt>
+        <dd>
+          <PriceDisplay amount={totals.shippingAmount} muted />
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { status, isAuthenticated, session } = useCustomer();
   const customerKey = session?.accountId ?? 'guest';
@@ -189,34 +278,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </ul>
           </div>
         ))}
-        <dl className="space-y-1 border-t border-border px-4 py-3 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Subtotal</dt>
-            <dd>
-              <PriceDisplay amount={order.totals.subtotalAmount} muted />
-            </dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">
-              {order.totals.vatIncluded ? 'Included VAT' : 'VAT'}
-            </dt>
-            <dd>
-              <PriceDisplay amount={order.totals.taxAmount} muted />
-            </dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Delivery</dt>
-            <dd>
-              <PriceDisplay amount={order.totals.shippingAmount} muted />
-            </dd>
-          </div>
-          <div className="flex justify-between font-semibold text-foreground">
-            <dt>Total</dt>
-            <dd>
-              <PriceDisplay amount={order.totals.totalAmount} />
-            </dd>
-          </div>
-        </dl>
+        <OrderTotalsBreakdown totals={order.totals} />
       </section>
 
       <section className="rounded-xl border border-border">
