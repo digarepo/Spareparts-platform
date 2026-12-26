@@ -4,7 +4,6 @@ import { useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
@@ -27,6 +26,7 @@ import {
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import { MerchantInventoryListTable, UntrackedInventoryList } from '../components/inventory';
+import { InventoryMobileCardList } from '../components/inventory/inventory-mobile-card-list';
 import {
   InventoryStockCountDialog,
   parseWholeQuantityInput,
@@ -417,34 +417,29 @@ export default function InventoryRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Operations"
         title="Inventory"
-        description="Track stock controlled by your store, record completed walk-in sales, verify physical counts, and record explicit quantity adjustments."
+        description="Stock controlled by your store."
         metadata={
-          <>
-            <Badge variant="secondary">Store scope</Badge>
-            <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />
-          </>
+          <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />
         }
         actions={
-          <MerchantButton
-            disabled={inventoryQuery.isFetching}
-            onClick={() => void inventoryQuery.refetch()}
-            type="button"
-            variant="outline"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={inventoryQuery.isFetching ? 'animate-spin' : undefined}
-            />
-            {inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-          </MerchantButton>
+          <div className="hidden sm:block">
+            <MerchantButton
+              disabled={inventoryQuery.isFetching}
+              onClick={() => void inventoryQuery.refetch()}
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={inventoryQuery.isFetching ? 'animate-spin' : undefined}
+              />
+              {inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}
+            </MerchantButton>
+          </div>
         }
       />
-      <MerchantSection
-        title="Stock list"
-        description="Product, SKU, and current quantity breakdown for tracked inventory."
-      >
+      <MerchantSection title="Stock list">
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[]}
@@ -460,23 +455,76 @@ export default function InventoryRoute() {
               inventory data is verified again.
             </p>
           ) : null}
-          <MerchantInventoryListTable
-            canMutateInventory={canMutateInventory}
-            data={inventoryQuery.data}
-            dataUpdatedAt={inventoryQuery.dataUpdatedAt}
-            error={inventoryQuery.error}
-            hasActiveFilters={Boolean(listState.search)}
-            isError={inventoryQuery.isError}
-            isPending={inventoryQuery.isPending}
-            onAdjust={openAdjustment}
-            onRecordCount={openStockCount}
-            onRecordSale={openPhysicalSale}
-            onSetSellability={openSellability}
-            onPaginationChange={updatePagination}
-            onRetry={() => void inventoryQuery.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <InventoryMobileCardList
+              canMutateInventory={canMutateInventory}
+              data={inventoryQuery.data}
+              hasActiveFilters={Boolean(listState.search)}
+              isError={inventoryQuery.isError}
+              isPending={inventoryQuery.isPending}
+              onReceiveStock={(item) => openAdjustment(item)}
+              onRecordCount={openStockCount}
+              onRecordSale={openPhysicalSale}
+              onRetry={() => void inventoryQuery.refetch()}
+            />
+            {inventoryQuery.data && inventoryQuery.data.pagination.totalPages > 1 ? (
+              <nav
+                aria-label="Inventory pages"
+                className="mt-3 flex items-center justify-between"
+              >
+                <button
+                  type="button"
+                  disabled={listState.pageIndex === 0}
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex - 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-muted-foreground">
+                  {`Page ${listState.pageIndex + 1} of ${inventoryQuery.data.pagination.totalPages}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    listState.pageIndex + 1 >= inventoryQuery.data.pagination.totalPages
+                  }
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex + 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantInventoryListTable
+              canMutateInventory={canMutateInventory}
+              data={inventoryQuery.data}
+              dataUpdatedAt={inventoryQuery.dataUpdatedAt}
+              error={inventoryQuery.error}
+              hasActiveFilters={Boolean(listState.search)}
+              isError={inventoryQuery.isError}
+              isPending={inventoryQuery.isPending}
+              onAdjust={openAdjustment}
+              onRecordCount={openStockCount}
+              onRecordSale={openPhysicalSale}
+              onSetSellability={openSellability}
+              onPaginationChange={updatePagination}
+              onRetry={() => void inventoryQuery.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
       <MerchantSection
