@@ -170,6 +170,40 @@ describe('Order reservation expiry sweep', () => {
     expect(history.actorType).toBe('system');
   });
 
+  it('treats legacy null-expiry reservations older than the standard hold as expired', async () => {
+    // Reservations written before the expiry design carry no expiresAt
+    // marker. Without hold-based interpretation they leak stock forever,
+    // because the sweep's expiry filter can never match a null timestamp.
+    const fixture = await seedExpiredOrder({ expired: false });
+    await prisma.inventoryReservation.updateMany({
+      where: { referenceId: fixture.order.items[0]?.id },
+      data: {
+        expiresAt: null,
+        createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      },
+    });
+
+    const result = await scheduler.runExpiryPass();
+
+    expect(result.cancelled).toContain(fixture.order.id);
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } });
+    expect(order.status).toBe('cancelled');
+  });
+
+  it('leaves recent null-expiry reservations within the hold untouched', async () => {
+    const fixture = await seedExpiredOrder({ expired: false });
+    await prisma.inventoryReservation.updateMany({
+      where: { referenceId: fixture.order.items[0]?.id },
+      data: { expiresAt: null },
+    });
+
+    const result = await scheduler.runExpiryPass();
+
+    expect(result.cancelled).not.toContain(fixture.order.id);
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } });
+    expect(order.status).toBe('pending');
+  });
+
   it('never cancels a confirmed order even when its reservation is expired', async () => {
     const fixture = await seedExpiredOrder({ expired: true, orderStatus: 'confirmed' });
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthContextManager } from '../../prisma/auth-context.extension';
 import { OrderRepository } from './repositories/order.repository';
+import { ORDER_RESERVATION_HOLD_MS } from '../../policy/operational-policies';
 
 const SWEEP_BATCH_LIMIT = 50;
 
@@ -106,7 +107,17 @@ export class OrderReservationExpiryScheduler implements OnModuleInit, OnModuleDe
         where: {
           status: 'active',
           purpose: 'order',
-          expiresAt: { lt: new Date() },
+          OR: [
+            { expiresAt: { lt: new Date() } },
+            // Rows written before the expiry design carry no expiry marker.
+            // Interpreting the standard hold from creation keeps them inside
+            // the same abandonment policy; a null timestamp must never be a
+            // permanent exemption, or legacy stock leaks forever.
+            {
+              expiresAt: null,
+              createdAt: { lt: new Date(Date.now() - ORDER_RESERVATION_HOLD_MS) },
+            },
+          ],
         },
         select: { referenceId: true },
         take: SWEEP_BATCH_LIMIT,
