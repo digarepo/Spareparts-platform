@@ -23,15 +23,11 @@ pushed to origin. Never merge to main; PRs target dev with operator review.
 
 ## Exact next executable actions
 
-1. Fulfillment list mobile cards (currently desktop-pattern ULID cards;
-   the table lives in `components/fulfillment/fulfillment-list-table.tsx`,
-   route `app/routes/fulfillment.tsx` is only 115 lines).
-2. Notification preferences + notifications mobile pass (routes are 321
-   and 238 lines); reference item 9.
-3. Auth/service failure recovery copy per DS-07 examples (reference item
-   10): "We couldn't open your store" pattern with copyable support
-   reference.
-4. Product creation mobile form architecture (reference item 11).
+1. Product creation mobile form architecture (reference item 11) —
+   routes/products.tsx plus product-detail.tsx; preserve upload progress
+   and partial failure recovery.
+2. DS-07 remaining copy audit sweep: audit.tsx correlation labels,
+   staff/settings surface language, filter bar presentation on mobile.
 5. DS-03 branding correction: monogram assets from the brand kit in
    `/Users/feysel/Downloads/LeMekina Assets/`; audit favicons, manifests,
    touch icons across the three apps.

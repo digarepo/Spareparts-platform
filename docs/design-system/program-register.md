@@ -57,9 +57,9 @@ operator accepted.
 | 5. Receive stock | browser-verified (dialog rendering) | receive/reduce language alignment; full mobile dialog without overflow |
 | 6. Physical stock count | browser-verified (dialog rendering) | count dialog mobile rendering verified; count evidence surfaces in list cards |
 | 7. Pending order detail | browser-verified | product-first hierarchy, financial summary, contextual action bar, history/reference in progressive disclosure, destructive separated |
-| 8. Pickup and delivery fulfillment | pending | route analysis pending |
-| 9. Notification preferences | pending | |
-| 10. Auth and service failure recovery | pending | copy authority defined in DS-07 mandate |
+| 8. Pickup and delivery fulfillment | browser-verified | product-first picking workspace, contextual transition action bar, cancel separated, history in disclosure; fulfillment list mobile cards; chain verified live: confirm to fulfillment creation to picking |
+| 9. Notification preferences | partially implemented | notification center already mobile-structured; text message alerts copy per content standard; Ethiopian local phone input with authoritative normalization |
+| 10. Auth and service failure recovery | implemented, typecheck and unit suite green | concise recovery with progressive copyable support reference per mandate pattern; fail-closed behavior preserved |
 | 11. Product creation | pending | |
 | 12. Storefront product detail + checkout | pending | DS-09 |
 
