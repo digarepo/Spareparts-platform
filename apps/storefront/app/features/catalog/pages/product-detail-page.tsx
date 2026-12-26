@@ -53,6 +53,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const taxonomies = useTaxonomies();
   const { addLine } = useCart();
   const [selectedVariantId, setSelectedVariantId] = useState<string>();
+  const [failedImageUrls, setFailedImageUrls] = useState<string[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [addedVariantId, setAddedVariantId] = useState<string>();
@@ -130,7 +131,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:gap-12">
         <div className="space-y-3">
           <div className="overflow-hidden rounded-xl border border-border bg-surface-recessed">
-            {activeImage?.url ? (
+            {activeImage?.url && !failedImageUrls.includes(activeImage.url) ? (
               <img
                 src={activeImage.url}
                 alt={activeImage.alt ?? product.name}
@@ -139,6 +140,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 fetchPriority="high"
                 width={1200}
                 height={900}
+                onError={() => setFailedImageUrls((prev) => [...prev, activeImage.url ?? ''])}
               />
             ) : (
               <div className="flex aspect-[4/3] items-center justify-center text-muted-foreground">
@@ -166,6 +168,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                     className="aspect-square w-full rounded-sm object-cover"
                     loading="lazy"
                     decoding="async"
+                    onError={(event) => {
+                      event.currentTarget.style.visibility = 'hidden';
+                    }}
                     width={160}
                     height={160}
                   />

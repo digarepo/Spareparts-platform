@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Package } from 'lucide-react';
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -49,6 +50,7 @@ export function ProductCard({
 }) {
   const price = priceSummary(product);
   const image = primaryImage(product);
+  const [imageFailed, setImageFailed] = useState(false);
 
   return (
     <Link
@@ -57,7 +59,7 @@ export function ProductCard({
     >
       <Card className="h-full overflow-hidden border-border/80 py-0 shadow-none transition-colors group-hover:border-primary/50 group-hover:bg-accent/30">
         <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-surface-recessed text-muted-foreground">
-          {image?.url ? (
+          {image?.url && !imageFailed ? (
             <img
               src={image.url}
               alt={image.alt ?? product.name}
@@ -66,6 +68,7 @@ export function ProductCard({
               decoding="async"
               width={800}
               height={600}
+              onError={() => setImageFailed(true)}
             />
           ) : (
             <Package className="size-10" aria-hidden />
