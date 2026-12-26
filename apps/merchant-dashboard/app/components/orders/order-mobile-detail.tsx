@@ -162,6 +162,28 @@ function OrderFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }
   );
 }
 
+/**
+ * Detects status/fulfillment incoherence that is visible from the recorded
+ * detail. The order lifecycle is deliberately independent of fulfillment
+ * transitions (test-pinned behavior), so incoherent states are possible;
+ * they are surfaced honestly rather than silently trusted. Only cases
+ * provable from the contract data are flagged.
+ */
+function fulfillmentIncoherence(order: TenantOrderDetailResponse): string | null {
+  if (order.status !== 'shipped' && order.status !== 'completed') return null;
+  const live = order.fulfillments.filter((f) => f.status !== 'cancelled');
+  if (live.length === 0) {
+    return `This order is marked ${order.status} but has no fulfillment record. The recorded status stands; whether stock was allocated and handed over cannot be verified from fulfillment evidence.`;
+  }
+  if (order.status === 'shipped' && !live.some((f) => f.status === 'dispatched' || f.status === 'completed')) {
+    return 'This order is marked shipped but no fulfillment has been dispatched. The recorded status stands; the shipment cannot be verified from fulfillment evidence.';
+  }
+  if (order.status === 'completed' && !live.some((f) => f.status === 'completed')) {
+    return 'This order is marked completed but no fulfillment is completed. The recorded status stands; the handover cannot be verified from fulfillment evidence.';
+  }
+  return null;
+}
+
 export function OrderMobileDetail(props: OrderMobileDetailProps) {
   const {
     order,
@@ -205,6 +227,15 @@ export function OrderMobileDetail(props: OrderMobileDetailProps) {
       {terminalNote ? (
         <p className="rounded-xl border border-border bg-card p-4 text-sm" role="status">
           {terminalNote}
+        </p>
+      ) : null}
+
+      {fulfillmentIncoherence(order) ? (
+        <p
+          className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-foreground"
+          role="status"
+        >
+          {fulfillmentIncoherence(order)}
         </p>
       ) : null}
 
