@@ -565,16 +565,20 @@ export default function InventoryRoute() {
       ) : null}
       {selectedItem ? (
         <GovernanceActionDialog
-          actionLabel="Adjust stock"
+          actionLabel={adjustmentType === 'increase' ? 'Receive stock' : 'Reduce stock'}
           confirmDisabled={!adjustmentValid}
-          description="Record an explicit stock change. The quantity update and audit evidence are written together."
+          description={
+            adjustmentType === 'increase'
+              ? 'Record stock arriving at your store. The quantity update and audit evidence are written together.'
+              : 'Record stock leaving your store outside a sale. The quantity update and audit evidence are written together.'
+          }
           isSubmitting={adjustmentMutation.isPending}
           layout="columns"
           onConfirm={confirmAdjustment}
           onOpenChange={closeAdjustment}
           open
           outcome={outcome}
-          pendingLabel="Adjusting stock…"
+          pendingLabel={adjustmentType === 'increase' ? 'Receiving stock…' : 'Reducing stock…'}
           requiredPermission="act:inventory"
           scopeItems={[
             { label: 'Product', value: selectedItem.productName },
@@ -585,7 +589,7 @@ export default function InventoryRoute() {
               value: selectedItem.quantities.available.toLocaleString(),
             },
           ]}
-          title="Adjust inventory"
+          title={adjustmentType === 'increase' ? 'Receive stock' : 'Reduce stock'}
         >
           <div className="grid gap-3">
             <Field className="grid gap-2">
