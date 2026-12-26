@@ -896,6 +896,34 @@ describe('Fulfillment and delivery E2E', () => {
       .expect(200);
   });
 
+  it('converts the reservation when the remainder allocates after an earlier unit was consumed', async () => {
+    // Regression: conversion bookkeeping counted only never-consumed
+    // allocations. Once the first unit of a split fulfillment was handed to
+    // the carrier, allocating the remainder could never reach the conversion
+    // threshold and the reservation leaked in active state forever.
+    const fixture = await createOrderFixture(2);
+    const sellerToken = await tenantToken(fixture.tenantId);
+
+    const first = await createAndPackFulfillment(fixture, sellerToken, 1);
+    await createAndDispatchShipment(first, sellerToken, 1);
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 9,
+      allocated: 0,
+      reserved: 1,
+    });
+
+    await createAndPackFulfillment(fixture, sellerToken, 1);
+    const reservation = await prisma.inventoryReservation.findUniqueOrThrow({
+      where: { id: fixture.orderItem.inventoryReservationId as string },
+    });
+    expect(reservation.status).toBe('converted');
+    expect(await inventoryState(fixture.inventoryId)).toEqual({
+      onHand: 9,
+      allocated: 1,
+      reserved: 0,
+    });
+  });
+
   it('keeps consumed stock with the carrier on failure until explicit return recording', async () => {
     const fixture = await createOrderFixture(2);
     const sellerToken = await tenantToken(fixture.tenantId);

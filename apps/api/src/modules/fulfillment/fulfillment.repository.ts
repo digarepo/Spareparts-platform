@@ -885,15 +885,20 @@ export class FulfillmentRepository {
       where: { orderItemId: input.orderItemId },
       select: { id: true },
     });
-    const activeAllocations = await tx.inventoryAllocation.findMany({
+    // Conversion bookkeeping counts every non-reversed allocation, consumed
+    // or not. Consumption finalizes the reservation's backing units rather
+    // than freeing them; excluding consumed allocations both weakens the
+    // over-allocation guard and strands fully committed reservations in
+    // active state forever once an earlier split unit is handed over. Only
+    // reversed allocations return their units to the reservation side.
+    const committedAllocations = await tx.inventoryAllocation.findMany({
       where: {
         referenceId: { in: orderFulfillmentItems.map((item) => item.id) },
         reversedAt: null,
-        consumedAt: null,
       },
       select: { quantity: true },
     });
-    const allocated = activeAllocations.reduce(
+    const allocated = committedAllocations.reduce(
       (total, allocation) => total + allocation.quantity,
       0,
     );
