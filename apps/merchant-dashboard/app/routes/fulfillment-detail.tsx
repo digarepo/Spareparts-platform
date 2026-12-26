@@ -42,9 +42,11 @@ import { can, useMerchantAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { ActionPermissionNote } from '../components/states/action-permission-note';
+import { FulfillmentMobileDetail } from '../components/fulfillment/fulfillment-mobile-detail';
 import { AppErrorState } from '../components/states/app-error-state';
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
+import { useMerchantOrderQuery } from '../lib/orders';
 import { SectionQueryError } from '../components/states/section-query-error';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import {
@@ -303,6 +305,14 @@ export default function FulfillmentDetailRoute() {
   const canAct =
     state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const fulfillment = query.data;
+  // Picking identification join: fulfillment lines carry only order-line
+  // references by contract; the tenant order detail supplies product names,
+  // variants and SKUs. Merchants identify work by product, never by
+  // internal line identifier.
+  const orderQuery = useMerchantOrderQuery(fulfillment?.orderId ?? 'none');
+  const orderItemsById = new Map(
+    (orderQuery.data?.items ?? []).map((orderItem) => [orderItem.id, orderItem]),
+  );
   const shipments = shipmentsQuery.data ?? [];
 
   function openDialog(next: DialogState) {
@@ -456,13 +466,14 @@ export default function FulfillmentDetailRoute() {
 
   return (
     <MerchantPage>
+      <div className="hidden sm:contents">
       <MerchantPageHeader
         title="Fulfillment detail"
         description="Fulfillment composition, progression timeline, shipments, and governed logistics actions."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
         actions={
           fulfillment && canAct ? (
-            <>
+            <div className="hidden sm:contents">
               {transitions
                 .filter((target) => target !== 'cancelled')
                 .map((target) => (
@@ -490,10 +501,11 @@ export default function FulfillmentDetailRoute() {
                   Cancel fulfillment
                 </MerchantButton>
               ) : null}
-            </>
+            </div>
           ) : undefined
         }
       />
+      </div>
       {state.status === 'authenticated' && !canAct && fulfillment ? (
         <ActionPermissionNote area="fulfillment actions" />
       ) : null}
@@ -526,6 +538,19 @@ export default function FulfillmentDetailRoute() {
       ) : null}
       {fulfillment && detailDegradation.mode !== 'hidden' ? (
         <>
+          <div className="sm:hidden">
+            <FulfillmentMobileDetail
+              fulfillment={fulfillment}
+              transitions={transitions}
+              canAct={canAct}
+              canCreateShipment={canCreateShipment}
+              onSelectTransition={(target) =>
+                openDialog({ kind: 'fulfillment-transition', targetStatus: target })
+              }
+              onCreateShipment={() => openDialog({ kind: 'create-shipment' })}
+            />
+          </div>
+          <div className="hidden sm:contents">
           <MerchantSection title="Fulfillment summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <DetailItem
@@ -561,24 +586,62 @@ export default function FulfillmentDetailRoute() {
             </dl>
           </MerchantSection>
           <MerchantSection title="Items">
-            <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+            <ul className="flex flex-col gap-2 sm:hidden">
+              {fulfillment.items.map((item) => {
+                const orderItem = orderItemsById.get(item.orderItemId);
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium leading-snug">
+                        {orderItem ? orderItem.productName : 'Product reference unavailable'}
+                      </p>
+                      {orderItem ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {orderItem.variantName}
+                        </p>
+                      ) : (
+                        <span className="mt-1 block">
+                          <CopyableId value={item.orderItemId} label="Order item ID" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="flex-none text-lg font-semibold tabular-nums">
+                      {`× ${item.quantity.toLocaleString()}`}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-hidden rounded-xl border bg-card shadow-xs sm:block">
               <Table className="text-xs">
                 <TableCaption className="sr-only">Fulfillment line items</TableCaption>
                 <TableHeader className="bg-muted/45">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>Order line</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Variant</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {fulfillment.items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="font-medium">
-                        <CopyableId value={item.orderItemId} label="Order item ID" />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{item.quantity}</TableCell>
-                    </TableRow>
-                  ))}
+                  {fulfillment.items.map((item) => {
+                    const orderItem = orderItemsById.get(item.orderItemId);
+                    return (
+                      <TableRow key={item.id}>
+                        <TableCell className="font-medium">
+                          {orderItem ? (
+                            orderItem.productName
+                          ) : (
+                            <CopyableId value={item.orderItemId} label="Order item ID" />
+                          )}
+                        </TableCell>
+                        <TableCell>{orderItem?.variantName ?? ''}</TableCell>
+                        <TableCell className="text-right tabular-nums">{item.quantity}</TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -621,6 +684,7 @@ export default function FulfillmentDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
+          </div>
           {fulfillment.status === 'completed' ? (
             <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
               <p className="text-sm font-medium text-card-foreground">
