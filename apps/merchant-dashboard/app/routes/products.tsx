@@ -12,7 +12,6 @@ import type { PaginationState } from '@tanstack/react-table';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import { Textarea } from '@spareparts/ui/components/ui/textarea';
@@ -217,7 +216,6 @@ export default function ProductsRoute() {
         description="Your store catalog: products, pricing, and listing status."
         metadata={
           <>
-            <Badge variant="secondary">Store scope</Badge>
             <MerchantLastRefreshed refreshedAt={productsQuery.dataUpdatedAt || undefined} />
           </>
         }

@@ -12,7 +12,6 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw, UserPlus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
 import {
   Field,
@@ -218,7 +217,6 @@ export default function StaffRoute() {
         description="Manage your team’s access and account status."
         metadata={
           <>
-            <Badge variant="secondary">Store scope</Badge>
             <MerchantLastRefreshed refreshedAt={staffQuery.dataUpdatedAt || undefined} />
           </>
         }
