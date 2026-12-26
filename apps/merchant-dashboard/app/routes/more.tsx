@@ -136,10 +136,22 @@ function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean })
   const logoUrl = settingsQuery.data?.logoUrl;
   const profile = profileQuery.data?.profile;
 
+  // Identity is never fabricated: while verification is pending the card says
+  // so, and a failed load turns the card itself into the recovery action
+  // rather than showing a generic placeholder name.
+  const identityPending = settingsVisible && settingsQuery.isPending;
+  const identityFailed = settingsVisible && settingsQuery.isError && !settingsQuery.data;
+
   return (
     <button
       type="button"
-      onClick={() => navigate('/profile')}
+      onClick={() => {
+        if (identityFailed) {
+          void settingsQuery.refetch();
+        } else {
+          navigate('/profile');
+        }
+      }}
       className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring active:bg-accent"
     >
       <span aria-hidden="true" className="flex-none">
@@ -156,9 +168,19 @@ function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean })
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{storeName ?? 'Store'}</span>
+        <span className="block truncate text-sm font-semibold">
+          {identityFailed
+            ? 'Store identity unavailable'
+            : identityPending
+              ? 'Verifying store…'
+              : (storeName ?? 'Store')}
+        </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {profile ? `${profile.displayName} · ${profile.email}` : 'Your account'}
+          {identityFailed
+            ? 'Tap to try again'
+            : profile
+              ? `${profile.displayName} · ${profile.email}`
+              : 'Your account'}
         </span>
       </span>
       <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />

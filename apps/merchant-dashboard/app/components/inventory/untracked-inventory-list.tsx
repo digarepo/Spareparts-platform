@@ -13,6 +13,8 @@ export interface UntrackedInventoryListProps {
   error: unknown;
   canInitialize: boolean;
   onInitialize: (item: InventoryUntrackedVariantsResponse['items'][number]) => void;
+  /** Recovery callback re-fetching the untracked-variant query. */
+  onRetry?: () => void;
 }
 
 /** Shows untracked variants without fabricating inventory quantities or status. */
@@ -22,6 +24,7 @@ export function UntrackedInventoryList({
   error,
   canInitialize,
   onInitialize,
+  onRetry,
 }: UntrackedInventoryListProps) {
   if (isPending && !data) {
     return (
@@ -43,6 +46,17 @@ export function UntrackedInventoryList({
             {view.correlationId ? (
               <p className="text-xs">
                 Reference: <CopyableId value={view.correlationId} label="correlation ID" />
+              </p>
+            ) : null}
+            {onRetry ? (
+              <p>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-1 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                >
+                  Try again
+                </button>
               </p>
             ) : null}
           </div>

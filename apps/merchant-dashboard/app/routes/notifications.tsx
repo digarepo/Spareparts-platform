@@ -211,8 +211,17 @@ export default function NotificationsRoute() {
           </Card>
         ) : query.isError ? (
           <Card>
-            <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              Notifications could not be loaded. Check your connection and try again.
+            <CardContent className="py-8 text-center" role="alert">
+              <p className="text-sm text-muted-foreground">
+                Notifications could not be loaded. Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void query.refetch()}
+                className="mt-4 min-h-11 rounded-lg border border-border px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+              >
+                Try again
+              </button>
             </CardContent>
           </Card>
         ) : items.length === 0 ? (

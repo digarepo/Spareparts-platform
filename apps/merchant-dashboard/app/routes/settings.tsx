@@ -271,8 +271,18 @@ export default function SettingsRoute() {
         </div>
       ) : null}
       {query.isError && !settings ? (
-        <div className="rounded-xl border bg-card p-6 text-xs text-destructive" role="alert">
-          Settings are unavailable. Unverified information is not shown.
+        <div className="rounded-xl border bg-card p-6" role="alert">
+          <p className="text-sm font-medium">Settings are unavailable</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Unverified information is not shown. Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void query.refetch()}
+            className="mt-4 min-h-11 rounded-lg border border-border px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          >
+            Try again
+          </button>
         </div>
       ) : null}
       {settings ? (

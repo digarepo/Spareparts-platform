@@ -563,6 +563,7 @@ export default function InventoryRoute() {
               error={untrackedQuery.error}
               isPending={untrackedQuery.isPending}
               onInitialize={openInitialization}
+              onRetry={() => void untrackedQuery.refetch()}
             />
           </div>
         </details>
@@ -578,6 +579,7 @@ export default function InventoryRoute() {
             error={untrackedQuery.error}
             isPending={untrackedQuery.isPending}
             onInitialize={openInitialization}
+            onRetry={() => void untrackedQuery.refetch()}
           />
         </MerchantSection>
       </div>
