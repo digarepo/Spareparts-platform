@@ -70,7 +70,7 @@ describe('customer profile and address client', () => {
     const result = await fetchCustomerProfile();
 
     expect(result.profile?.phone).toBe('+251911223344');
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://localhost:3000/customer/profile');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/customer/profile');
     const init = lastInit(fetchMock);
     const headers = init.headers as Record<string, string>;
     expect(init.credentials).toBe('include');
@@ -118,13 +118,13 @@ describe('customer profile and address client', () => {
     await createCustomerAddress(input);
     await updateCustomerAddress(addressId, { city: 'Adama', recipientPhone: '0711223344' });
 
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://localhost:3000/customer/addresses');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/customer/addresses');
     expect(JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))).toMatchObject({
       recipientPhone: '+251911223344',
       country: 'ET',
     });
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
-      `http://localhost:3000/customer/addresses/${addressId}`,
+      `/api/customer/addresses/${addressId}`,
     );
     expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('PATCH');
     expect(JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body))).toEqual({
@@ -146,11 +146,11 @@ describe('customer profile and address client', () => {
     expect(defaulted.profile?.defaultAddressId).toBe(addressId);
     expect(archived.success).toBe(true);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      `http://localhost:3000/customer/addresses/${addressId}/default`,
+      `/api/customer/addresses/${addressId}/default`,
     );
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe('POST');
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
-      `http://localhost:3000/customer/addresses/${addressId}`,
+      `/api/customer/addresses/${addressId}`,
     );
     expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('DELETE');
   });

@@ -140,7 +140,7 @@ describe('customer auth forms', () => {
 
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      'http://localhost:3000/auth/email/verification/confirm',
+      '/api/auth/email/verification/confirm',
     );
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(JSON.parse(String(init.body))).toEqual({ token: 'verification-token' });
@@ -175,7 +175,7 @@ describe('customer auth forms', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
-      'http://localhost:3000/auth/email/verification/resend',
+      '/api/auth/email/verification/resend',
     );
     const init = fetchMock.mock.calls[1]?.[1] as RequestInit;
     // Cookie transport: the customer credential rides in HttpOnly cookies,

@@ -93,7 +93,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(response).toEqual({ accepted: true });
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/password/reset');
+    expect(url).toBe('/api/auth/password/reset');
     expect(JSON.parse(String(init.body))).toEqual({ email: 'buyer@example.com' });
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
@@ -105,7 +105,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(response).toEqual({ success: true });
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/password/reset/confirm');
+    expect(url).toBe('/api/auth/password/reset/confirm');
     expect(JSON.parse(String(init.body))).toEqual({
       token: 'reset-token',
       password: 'new-password-123',
@@ -120,7 +120,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(response).toEqual({ verified: true });
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/email/verification/confirm');
+    expect(url).toBe('/api/auth/email/verification/confirm');
     expect(JSON.parse(String(init.body))).toEqual({ token: 'verification-token' });
     const headers = init.headers as Record<string, string>;
     expect(headers.Authorization).toBeUndefined();
@@ -137,7 +137,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(response).toEqual({ accepted: true, emailVerified: false });
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/email/verification/resend');
+    expect(url).toBe('/api/auth/email/verification/resend');
     expect(init.body).toBeUndefined();
     expect(init.credentials).toBe('include');
     const headers = init.headers as Record<string, string>;
@@ -154,7 +154,7 @@ describe('customer authentication client (cookie transport)', () => {
     expect('accessToken' in response).toBe(false);
     expect('refreshToken' in response).toBe(false);
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/register');
+    expect(url).toBe('/api/auth/register');
     expect(init.method).toBe('POST');
     expect(init.credentials).toBe('include');
     expect(JSON.parse(String(init.body))).toEqual({
@@ -176,7 +176,7 @@ describe('customer authentication client (cookie transport)', () => {
     const response = await loginCustomer('buyer@example.com', 'password-123');
 
     expect(response.credentialTransport).toBe('cookie');
-    expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/login');
+    expect(String(requestAt(mock, 0).url)).toBe('/api/auth/login');
     expect(JSON.parse(String(requestAt(mock, 0).init.body))).toEqual({
       email: 'buyer@example.com',
       password: 'password-123',
@@ -240,7 +240,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(result).toMatchObject({ status: 'refreshed' });
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/refresh');
+    expect(url).toBe('/api/auth/refresh');
     expect(JSON.parse(String(init.body))).toEqual({ credentialTransport: 'cookie' });
     expect(init.credentials).toBe('include');
     const headers = init.headers as Record<string, string>;
@@ -339,7 +339,7 @@ describe('customer authentication client (cookie transport)', () => {
     });
     expect(mock).toHaveBeenCalledOnce();
     const { url, init } = requestAt(mock, 0);
-    expect(url).toBe('http://localhost:3000/auth/validate');
+    expect(url).toBe('/api/auth/validate');
     expect(init.credentials).toBe('include');
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(hasActiveCustomerSession()).toBe(true);
@@ -356,8 +356,8 @@ describe('customer authentication client (cookie transport)', () => {
 
     expect(resolution.status).toBe('authenticated');
     expect(mock).toHaveBeenCalledTimes(2);
-    expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/validate');
-    expect(String(requestAt(mock, 1).url)).toBe('http://localhost:3000/auth/refresh');
+    expect(String(requestAt(mock, 0).url)).toBe('/api/auth/validate');
+    expect(String(requestAt(mock, 1).url)).toBe('/api/auth/refresh');
   });
 
   it('resolves unauthenticated when validation and refresh both reject', async () => {
@@ -384,7 +384,7 @@ describe('customer authentication client (cookie transport)', () => {
 
     await expect(logoutCustomer()).resolves.toBeUndefined();
 
-    expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/logout');
+    expect(String(requestAt(mock, 0).url)).toBe('/api/auth/logout');
     expect(JSON.parse(String(requestAt(mock, 0).init.body))).toEqual({
       credentialTransport: 'cookie',
       logoutAll: false,
