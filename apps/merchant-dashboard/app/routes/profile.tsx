@@ -23,7 +23,7 @@ import { toast } from 'sonner';
 
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Profile · Spareparts merchant' },
+    { title: 'Profile · LeMekina merchant' },
     { name: 'description', content: 'Your personal staff profile.' },
   ];
 }

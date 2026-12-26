@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarHeader,
   SidebarProvider,
   useSidebar,
@@ -25,6 +26,8 @@ import { useIsMobile } from '@spareparts/ui/hooks/use-mobile';
 import { useMerchantAuth, type MerchantAuthState } from '../../lib/auth';
 import { merchantSettingsQueryOptions } from '../../lib/settings';
 import { MerchantShellHeader } from './merchant-shell-header';
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
+
 import { MerchantSidebarNav } from './merchant-sidebar-nav';
 import { MerchantMobileShell } from './merchant-mobile-shell';
 import { TenantScopeBadge } from './tenant-scope-badge';
@@ -104,10 +107,10 @@ function MerchantSidebarBrand({
       )}
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold" title={storeName}>
-          {storeName ?? 'Spareparts'}
+          {storeName ?? 'LeMekina'}
         </span>
         <span className="block truncate text-[0.625rem] text-muted-foreground">
-          {storeName ? 'Spareparts merchant' : 'Merchant workspace'}
+          {storeName ? 'LeMekina merchant' : 'Merchant workspace'}
         </span>
       </span>
     </Link>
@@ -175,6 +178,12 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
             emptyMessage={navigationEmptyMessage}
           />
         </SidebarContent>
+        <SidebarFooter className="border-t border-sidebar-border px-4 py-3">
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <PlatformMark size={16} />
+            <span>LeMekina</span>
+          </span>
+        </SidebarFooter>
       </Sidebar>
 
       <div className="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">

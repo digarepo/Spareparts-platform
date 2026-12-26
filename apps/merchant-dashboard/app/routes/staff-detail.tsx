@@ -67,7 +67,7 @@ import {
  * @returns Inventory-backed title and description metadata.
  */
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Staff detail · Spareparts merchant' }];
+  return [{ title: 'Staff detail · LeMekina merchant' }];
 }
 
 export { MerchantRouteErrorBoundary as ErrorBoundary };

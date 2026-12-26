@@ -39,7 +39,7 @@ import { merchantQueryKeys } from '../lib/query/keys';
  */
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Dashboard · Spareparts merchant' },
+    { title: 'Dashboard · LeMekina merchant' },
     { name: 'description', content: 'Store overview and operational snapshot.' },
   ];
 }

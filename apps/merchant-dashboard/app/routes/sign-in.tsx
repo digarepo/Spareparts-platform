@@ -7,6 +7,7 @@
  * - **Invariants:** the route renders outside the administrative shell — no sidebar, header, or footer chrome — and authenticated identities are redirected away immediately.
  */
 
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
 import { LockKeyhole } from 'lucide-react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 
@@ -31,8 +32,8 @@ import { useMerchantAuth } from '../lib/auth';
  */
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Sign in · Spareparts merchant' },
-    { name: 'description', content: 'Store staff sign-in for Spareparts merchants.' },
+    { title: 'Sign in · LeMekina merchant' },
+    { name: 'description', content: 'Store staff sign-in for LeMekina merchants.' },
   ];
 }
 
@@ -65,11 +66,9 @@ export default function SignInRoute() {
     <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
       <div className="flex w-full max-w-md flex-col gap-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
-            <LockKeyhole aria-hidden="true" className="size-5" />
-          </div>
+          <PlatformMark size={40} title="LeMekina" />
           <h1 className="text-lg font-semibold tracking-tight">Merchant dashboard</h1>
-          <p className="text-xs text-muted-foreground">Spareparts</p>
+          <p className="text-xs text-muted-foreground">LeMekina</p>
         </div>
         <Card>
           <CardHeader>

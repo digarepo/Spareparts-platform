@@ -11,6 +11,7 @@
  *   navigates to an existing authorized surface.
  */
 
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
 import { useNavigate } from 'react-router';
 
 import {
@@ -271,6 +272,11 @@ export default function MoreRoute() {
           </p>
         ) : null}
       </div>
+
+      <p className="flex items-center justify-center gap-2 pb-1 pt-4 text-xs text-muted-foreground">
+        <PlatformMark size={14} />
+        <span>LeMekina</span>
+      </p>
     </div>
   );
 }

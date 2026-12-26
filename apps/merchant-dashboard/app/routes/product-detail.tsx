@@ -68,7 +68,7 @@ import { VatPriceEntry } from '../components/catalog/vat-price-entry';
  * Provides document metadata for the product detail route.
  */
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Product detail · Spareparts merchant' }];
+  return [{ title: 'Product detail · LeMekina merchant' }];
 }
 
 /**
