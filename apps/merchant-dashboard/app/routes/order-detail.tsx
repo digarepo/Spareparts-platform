@@ -1,3 +1,4 @@
+import { OrderMobileDetail } from '../components/orders/order-mobile-detail';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -393,13 +394,14 @@ export default function OrderDetailRoute() {
 
   return (
     <MerchantPage>
+      <div className="hidden sm:contents">
       <MerchantPageHeader
         title="Order detail"
         description="Order lines, progress, payment, and history for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
         actions={
           order ? (
-            <>
+            <div className="hidden sm:contents">
               <MerchantButton
                 disabled={!canAct || !canConfirm}
                 onClick={() => {
@@ -444,10 +446,11 @@ export default function OrderDetailRoute() {
               >
                 Cancel order
               </MerchantButton>
-            </>
+            </div>
           ) : undefined
         }
       />
+      </div>
       {state.status === 'authenticated' && !canAct && order ? (
         <ActionPermissionNote area="order actions" />
       ) : null}
@@ -480,6 +483,25 @@ export default function OrderDetailRoute() {
       ) : null}
       {order && detailDegradation.mode !== 'hidden' ? (
         <>
+          <div className="sm:hidden">
+            <OrderMobileDetail
+              order={order}
+              canAct={canAct}
+              canConfirm={canConfirm}
+              canCancel={canCancel}
+              canPrepareFulfillment={canPrepareFulfillment}
+              collectionEligible={collectionEligible}
+              lifecycleActions={lifecycleActions}
+              onSelectAction={(next) => {
+                setAction(next);
+                setOutcome(null);
+                mutation.reset();
+              }}
+              onPrepareFulfillment={openFulfillmentDialog}
+              onRecordCollection={openCollectDialog}
+            />
+          </div>
+          <div className="hidden sm:contents">
           <MerchantSection title="Order summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <DetailItem
@@ -807,6 +829,7 @@ export default function OrderDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
+          </div>
         </>
       ) : null}
       <GovernanceActionDialog
