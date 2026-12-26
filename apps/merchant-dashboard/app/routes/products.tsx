@@ -38,7 +38,9 @@ import {
   parseMerchantProductListSearchParams,
   useMerchantProductCreateMutation,
   useMerchantProductListQuery,
+  useMerchantPricingPolicyQuery,
 } from '../lib/catalog';
+import { VatPriceEntry } from '../components/catalog/vat-price-entry';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 
@@ -89,6 +91,7 @@ export default function ProductsRoute() {
   const hasActiveFilters = Boolean(listState.search || listState.status);
   const { state: authState } = useMerchantAuth();
   const createMutation = useMerchantProductCreateMutation();
+  const pricingPolicyQuery = useMerchantPricingPolicyQuery();
   const [createOpen, setCreateOpen] = useState(false);
   const [createOutcome, setCreateOutcome] = useState<GovernanceActionOutcome | null>(null);
   const [nameInput, setNameInput] = useState('');
@@ -96,6 +99,10 @@ export default function ProductsRoute() {
   const [variantNameInput, setVariantNameInput] = useState('');
   const [skuInput, setSkuInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
+  const [priceResolution, setPriceResolution] = useState<{
+    storedPrice: string | null;
+    isValid: boolean;
+  }>({ storedPrice: null, isValid: true });
   const [stockInput, setStockInput] = useState('');
   const [reasonInput, setReasonInput] = useState('');
   const [createdProductId, setCreatedProductId] = useState<string | null>(null);
@@ -104,9 +111,10 @@ export default function ProductsRoute() {
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'catalog');
   const canInitializeInventory =
     authState.status === 'authenticated' && can(authState.user.permissions, 'act', 'inventory');
-  const priceValue = priceInput.trim() === '' ? null : Number(priceInput);
+  const priceValue = priceResolution.storedPrice === null ? null : Number(priceResolution.storedPrice);
   const stockValue = stockInput.trim() === '' ? null : Number.parseInt(stockInput, 10);
-  const priceValid = priceValue === null || (Number.isFinite(priceValue) && priceValue >= 0);
+  const priceValid =
+    priceResolution.isValid && (priceValue === null || (Number.isFinite(priceValue) && priceValue >= 0));
   const stockValid = stockValue === null || (Number.isInteger(stockValue) && stockValue >= 0);
   const createValid =
     nameInput.trim().length > 0 &&
@@ -125,6 +133,7 @@ export default function ProductsRoute() {
     setVariantNameInput('');
     setSkuInput('');
     setPriceInput('');
+    setPriceResolution({ storedPrice: null, isValid: true });
     setStockInput('');
     setReasonInput('');
     createMutation.reset();
@@ -374,20 +383,33 @@ export default function ProductsRoute() {
                     value={skuInput}
                   />
                 </Field>
-                <Field className="grid gap-2">
-                  <FieldLabel className="text-xs font-medium" htmlFor="create-variant-price">
-                    Price (ETB)
-                  </FieldLabel>
-                  <Input
-                    className="min-h-11 sm:min-h-7"
-                    disabled={createMutation.isPending}
-                    id="create-variant-price"
-                    inputMode="decimal"
-                    onChange={(event) => setPriceInput(event.target.value)}
-                    placeholder="Leave empty if not priced"
-                    value={priceInput}
-                  />
-                </Field>
+                <div className="grid gap-2 sm:col-span-2">
+                  {pricingPolicyQuery.data ? (
+                    <VatPriceEntry
+                      key="create-variant-price"
+                      policy={pricingPolicyQuery.data}
+                      disabled={createMutation.isPending}
+                      inputId="create-variant-price"
+                      onResolutionChange={setPriceResolution}
+                    />
+                  ) : pricingPolicyQuery.isError ? (
+                    <div className="rounded-lg border border-border p-3" role="alert">
+                      <p className="text-xs font-medium">Pricing policy unavailable</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Prices cannot be entered safely without knowing how tax applies.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void pricingPolicyQuery.refetch()}
+                        className="mt-2 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Loading pricing policy…</p>
+                  )}
+                </div>
                 {canInitializeInventory ? (
                   <Field className="grid gap-2">
                     <FieldLabel className="text-xs font-medium" htmlFor="create-variant-stock">

@@ -499,6 +499,7 @@ export function MerchantDataTable<TData extends object>({
           </div>
 
           {columnVisibility !== false ? (
+            <span className={useCards ? 'hidden sm:contents' : 'contents'}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <MerchantButton type="button" variant="outline">
@@ -524,6 +525,7 @@ export function MerchantDataTable<TData extends object>({
                   ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            </span>
           ) : null}
         </div>
       ) : null}
