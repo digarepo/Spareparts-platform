@@ -12,9 +12,7 @@
  */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ClipboardList, Loader2, Package, RefreshCw } from 'lucide-react';
-
-import { Badge } from '@spareparts/ui/components/ui/badge';
+import { Loader2, RefreshCw } from 'lucide-react';
 
 import type { Route } from './+types/dashboard';
 
@@ -26,6 +24,7 @@ import {
 } from '../components/page';
 import { ActivationChecklist } from '../components/dashboard/activation-checklist';
 import { MerchantDashboardVisualizations } from '../components/dashboard/dashboard-visualizations';
+import { MerchantDashboardHome } from '../components/dashboard/dashboard-mobile-home';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { useMerchantDashboardQuery, type MerchantDashboardResponse } from '../lib/dashboard';
@@ -95,94 +94,9 @@ function BigNumber({ value, label }: { value: number; label: string }) {
 }
 
 function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
-  const { orders, inventory, fulfillment } = data;
-  const hasOrderActivity = orders.totalCount > 0;
   return (
-    <div className="grid gap-4">
-      {/* Attention-needed row: what requires merchant action right now. */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <WidgetFrame
-          title="Open orders"
-          period="right now"
-          icon={<ClipboardList aria-hidden="true" className="size-4 text-muted-foreground" />}
-          tone={orders.openCount > 0 ? 'attention' : 'default'}
-        >
-          {hasOrderActivity ? (
-            <>
-              <BigNumber
-                value={orders.openCount}
-                label={orders.openCount === 1 ? 'order' : 'orders'}
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {orders.openCount > 0
-                  ? 'Waiting for confirmation or processing.'
-                  : 'Nothing waiting. New orders appear here.'}
-              </p>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              No orders yet. Orders placed in the storefront appear here the moment they arrive.
-            </p>
-          )}
-        </WidgetFrame>
-
-        <WidgetFrame
-          title="Fulfillment pipeline"
-          period="right now"
-          icon={<Package aria-hidden="true" className="size-4 text-muted-foreground" />}
-          tone={fulfillment.awaitingProcessingCount > 0 ? 'attention' : 'default'}
-        >
-          <BigNumber
-            value={fulfillment.awaitingProcessingCount}
-            label={fulfillment.awaitingProcessingCount === 1 ? 'awaiting' : 'awaiting'}
-          />
-          <p className="mt-1 text-xs text-muted-foreground">
-            {fulfillment.inProgressCount > 0
-              ? `${fulfillment.inProgressCount} more being picked or packed.`
-              : fulfillment.awaitingProcessingCount > 0
-                ? 'Ready to pick and pack.'
-                : 'The pipeline is clear.'}
-          </p>
-        </WidgetFrame>
-
-        <WidgetFrame
-          title="Inventory alerts"
-          period="right now"
-          icon={<AlertTriangle aria-hidden="true" className="size-4 text-muted-foreground" />}
-          tone={
-            inventory.lowStockCount > 0 || inventory.outOfStockCount > 0 ? 'attention' : 'default'
-          }
-        >
-          {inventory.lowStockCount === 0 && inventory.outOfStockCount === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Stock levels are healthy. Items below their low-stock threshold appear here.
-            </p>
-          ) : (
-            <>
-              <BigNumber value={inventory.lowStockCount} label="low stock" />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {inventory.outOfStockCount > 0
-                  ? `${inventory.outOfStockCount} out of stock. Restock to keep selling.`
-                  : 'Restock soon to avoid running out.'}
-              </p>
-              {inventory.lowStockItems.length > 0 ? (
-                <ul className="mt-2 space-y-1">
-                  {inventory.lowStockItems.slice(0, 3).map((item) => (
-                    <li
-                      key={item.catalogVariantId}
-                      className="flex justify-between gap-2 text-xs text-muted-foreground"
-                    >
-                      <code className="truncate">{item.catalogVariantId}</code>
-                      <span className="shrink-0 tabular-nums">{item.availableQuantity} left</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          )}
-        </WidgetFrame>
-      </div>
-
+    <div className="grid gap-6">
+      <MerchantDashboardHome data={data} />
       <MerchantDashboardVisualizations data={data} />
     </div>
   );
@@ -207,14 +121,10 @@ export default function DashboardRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Store overview"
         title="Dashboard"
-        description="How your business is doing right now."
+        description=""
         metadata={
-          <>
-            <Badge variant="secondary">Store scope</Badge>
-            <MerchantLastRefreshed refreshedAt={dashboardQuery.dataUpdatedAt || undefined} />
-          </>
+          <MerchantLastRefreshed refreshedAt={dashboardQuery.dataUpdatedAt || undefined} />
         }
         actions={
           <MerchantButton

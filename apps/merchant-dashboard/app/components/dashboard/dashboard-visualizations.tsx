@@ -436,7 +436,7 @@ export function MerchantDashboardVisualizations({ data }: { data: MerchantDashbo
             Business analytics
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Server-computed trends and distributions. Daily buckets use UTC calendar days.
+            Sales and order trends for your store.
           </p>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Trend window">

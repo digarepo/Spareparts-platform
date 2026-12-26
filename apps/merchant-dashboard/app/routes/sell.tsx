@@ -1,0 +1,347 @@
+/**
+ * Defines the merchant in-store sales workspace.
+ *
+ * @remarks
+ * - **Scope:** merchant-dashboard `/sell` — the dedicated mobile-first
+ *   walk-in sales workflow.
+ * - **Authority:** stock effects use the governed physical-sale mutation
+ *   with caller-stable operation identity only; this screen never invents
+ *   quantities, prices or accounting behavior.
+ * - **Invariants:** one submission has one stock effect; uncertain outcomes
+ *   say so honestly and retry under the same operation identity; the
+ *   workspace itself never executes anything on entry.
+ */
+
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+
+import { Loader2, Search } from 'lucide-react';
+
+import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
+
+import {
+  useMerchantInventoryListQuery,
+  type MerchantInventoryItem,
+} from '../lib/inventory';
+import { useMerchantPhysicalSaleMutation } from '../lib/inventory/physical-inventory';
+import {
+  physicalSaleFailure,
+  physicalSaleSuccessOutcome,
+} from '../components/inventory/physical-inventory-workflows';
+import { MerchantMobileFooter } from '../components/layout/mobile-shell-footer';
+import type { GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
+
+type Step = 'select' | 'quantity' | 'review' | 'done';
+
+function units(value: number): string {
+  return value.toLocaleString();
+}
+
+/**
+ * Renders the guided in-store sale workflow.
+ *
+ * @returns The step-driven sales workspace.
+ */
+export default function SellWorkspaceRoute() {
+  const navigate = useNavigate();
+  const [step, setStep] = useState<Step>('select');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<MerchantInventoryItem | null>(null);
+  const [quantityInput, setQuantityInput] = useState('1');
+  const [operationId, setOperationId] = useState(() => crypto.randomUUID());
+  const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+
+  const listQuery = useMerchantInventoryListQuery({ pageSize: 100 });
+  const saleMutation = useMerchantPhysicalSaleMutation();
+
+  const items = useMemo(() => {
+    const all = listQuery.data?.items ?? [];
+    const sellable = all.filter((item) => item.status.isActive && item.status.isSellable);
+    const term = search.trim().toLowerCase();
+    if (!term) return sellable;
+    return sellable.filter((item) =>
+      `${item.productName} ${item.variantName} ${item.sku}`.toLowerCase().includes(term),
+    );
+  }, [listQuery.data, search]);
+
+  const quantity = Number(quantityInput);
+  const quantityValid =
+    /^\d{1,7}$/.test(quantityInput) && Number.isSafeInteger(quantity) && quantity > 0;
+  const exceedsAvailable = selected !== null && quantityValid && quantity > selected.quantities.available;
+
+  const resetForNextSale = () => {
+    setSelected(null);
+    setQuantityInput('1');
+    setSearch('');
+    setOutcome(null);
+    setOperationId(crypto.randomUUID());
+    setStep('select');
+  };
+
+  const commitSale = () => {
+    if (!selected || !quantityValid) return;
+    setOutcome(null);
+    saleMutation.mutate(
+      {
+        catalogVariantId: selected.catalogVariantId,
+        operationId,
+        quantity,
+        channel: 'walk_in',
+      },
+      {
+        onSuccess: (result) => {
+          setOutcome(physicalSaleSuccessOutcome(result));
+          setStep('done');
+        },
+        onError: (error) => {
+          setOutcome(physicalSaleFailure(error));
+          setStep('review');
+        },
+      },
+    );
+  };
+
+  const effectLine = selected
+    ? quantityValid
+      ? exceedsAvailable
+        ? `Only ${units(selected.quantities.available)} available. Reduce the quantity.`
+        : `${units(selected.quantities.available - quantity)} will remain available.`
+      : 'Enter a whole number greater than zero.'
+    : '';
+
+  return (
+    <div className="flex min-h-full flex-col px-4 py-4">
+      {step === 'select' ? (
+        <>
+          <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Choose the product the customer is buying.
+          </p>
+          <label htmlFor="sell-search" className="sr-only">
+            Find a product
+          </label>
+          <div className="relative mt-4">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              id="sell-search"
+              inputMode="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Product name or SKU"
+              autoComplete="off"
+              className="min-h-12 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+          </div>
+          <div className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {listQuery.isPending ? (
+              <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Loading stock…
+              </p>
+            ) : null}
+            {listQuery.isError ? (
+              <div className="px-4 py-6" role="alert">
+                <p className="text-sm font-medium">Stock could not be loaded</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Check your connection and try again. Nothing was recorded.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void listQuery.refetch()}
+                  className="mt-3 min-h-11 rounded-lg border border-border px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
+            {items.map((item) => (
+              <button
+                key={item.inventoryId}
+                type="button"
+                onClick={() => {
+                  setSelected(item);
+                  setStep('quantity');
+                }}
+                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{item.productName}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.variantName} · {item.sku}
+                  </span>
+                </span>
+                <span className="flex-none text-right">
+                  <span className="block text-base font-semibold tabular-nums">
+                    {units(item.quantities.available)}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">available</span>
+                </span>
+              </button>
+            ))}
+            {!listQuery.isPending && !listQuery.isError && items.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
+                {search.trim()
+                  ? 'No products match. Check the name or SKU.'
+                  : 'No sellable stock yet. Add products and stock first.'}
+              </p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {step === 'quantity' && selected ? (
+        <>
+          <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>
+          <div className="mt-3 rounded-xl border border-border bg-card p-4">
+            <p className="text-sm font-medium">{selected.productName}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {selected.variantName} · {selected.sku}
+            </p>
+            <dl className="mt-3 space-y-1.5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">On hand</dt>
+                <dd className="font-medium tabular-nums">{units(selected.quantities.onHand)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Available to sell</dt>
+                <dd className="font-medium tabular-nums">
+                  {units(selected.quantities.available)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <label htmlFor="sell-quantity" className="mt-5 block text-sm font-semibold">
+            Quantity
+          </label>
+          <input
+            id="sell-quantity"
+            inputMode="numeric"
+            value={quantityInput}
+            onChange={(event) => {
+              setQuantityInput(event.target.value);
+              setOutcome(null);
+            }}
+            autoComplete="off"
+            autoFocus
+            className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+          <p
+            className={`mt-2 text-sm ${exceedsAvailable || !quantityValid ? 'text-destructive' : 'text-muted-foreground'}`}
+            role={exceedsAvailable || !quantityValid ? 'alert' : undefined}
+          >
+            {effectLine}
+          </p>
+          <MerchantMobileFooter>
+            <ContextActionBar
+              action={
+                <button
+                  type="button"
+                  disabled={!quantityValid || exceedsAvailable}
+                  onClick={() => setStep('review')}
+                  className="min-h-12 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-50"
+                >
+                  Review
+                </button>
+              }
+              hint="You confirm the sale on the next screen. Nothing is recorded yet."
+            />
+          </MerchantMobileFooter>
+        </>
+      ) : null}
+
+      {step === 'review' && selected ? (
+        <>
+          <h1 className="text-xl font-semibold tracking-tight">Check before recording</h1>
+          <div className="mt-3 rounded-xl border border-border bg-card p-4">
+            <p className="text-sm font-medium">{selected.productName}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {selected.variantName} · {selected.sku}
+            </p>
+            <dl className="mt-3 space-y-1.5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Quantity sold</dt>
+                <dd className="font-semibold tabular-nums">{units(quantity)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">On hand after</dt>
+                <dd className="font-medium tabular-nums">
+                  {units(selected.quantities.onHand - quantity)}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Available after</dt>
+                <dd className="font-medium tabular-nums">
+                  {units(selected.quantities.available - quantity)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          {outcome && outcome.status !== 'success' ? (
+            <div
+              className="mt-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4"
+              role="alert"
+            >
+              <p className="text-sm font-semibold">{outcome.title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{outcome.description}</p>
+            </div>
+          ) : null}
+          <p className="mt-3 text-xs text-muted-foreground">
+            Stock is reduced once when you confirm. If the connection fails, retry from this screen
+            — the same sale can never be recorded twice.
+          </p>
+          <MerchantMobileFooter>
+            <ContextActionBar
+              action={
+                <button
+                  type="button"
+                  disabled={saleMutation.isPending}
+                  onClick={commitSale}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-primary-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-60"
+                >
+                  {saleMutation.isPending ? (
+                    <>
+                      <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                      Recording…
+                    </>
+                  ) : outcome && outcome.status !== 'success' ? (
+                    'Try again'
+                  ) : (
+                    'Record sale'
+                  )}
+                </button>
+              }
+              hint={`Selling ${units(quantity)} × ${selected.productName}`}
+            />
+          </MerchantMobileFooter>
+        </>
+      ) : null}
+
+      {step === 'done' && outcome?.status === 'success' ? (
+        <>
+          <div className="mt-8 text-center">
+            <p className="text-lg font-semibold">{outcome.title}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{outcome.description}</p>
+          </div>
+          <div className="mt-8 space-y-3">
+            <button
+              type="button"
+              onClick={resetForNextSale}
+              className="min-h-12 w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
+            >
+              Record another sale
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/inventory')}
+              className="min-h-12 w-full rounded-xl border border-border bg-card text-base font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
+            >
+              Back to inventory
+            </button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

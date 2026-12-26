@@ -20,10 +20,13 @@ import {
   useSidebar,
 } from '@spareparts/ui/components/ui/sidebar';
 
+import { useIsMobile } from '@spareparts/ui/hooks/use-mobile';
+
 import { useMerchantAuth, type MerchantAuthState } from '../../lib/auth';
 import { merchantSettingsQueryOptions } from '../../lib/settings';
 import { MerchantShellHeader } from './merchant-shell-header';
 import { MerchantSidebarNav } from './merchant-sidebar-nav';
+import { MerchantMobileShell } from './merchant-mobile-shell';
 import { TenantScopeBadge } from './tenant-scope-badge';
 
 /**
@@ -125,6 +128,10 @@ function MerchantSidebarBrand({
  */
 export function MerchantAppShell({ children }: MerchantAppShellProps) {
   const { state } = useMerchantAuth();
+  // Below the desktop breakpoint the mobile-first shell owns the experience:
+  // bottom navigation, contextual actions and keyboard-aware layout. The
+  // desktop sidebar composition below is unchanged for large viewports.
+  const belowDesktop = useIsMobile(1024);
   const permissions = permissionsForShell(state);
   const isNavigationLoading = state.status === 'loading';
   const navigationEmptyMessage = emptyNavigationMessageFor(state);
@@ -132,6 +139,10 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
     ...merchantSettingsQueryOptions(),
     enabled: permissions?.includes('view:settings') ?? false,
   });
+
+  if (belowDesktop) {
+    return <MerchantMobileShell>{children}</MerchantMobileShell>;
+  }
 
   return (
     <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
