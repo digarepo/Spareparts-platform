@@ -42,6 +42,7 @@ import type {
   ClassificationBulkAssignResponse,
 } from '@spareparts/contracts';
 import { CatalogService } from '../../catalog/catalog.service';
+import { getCheckoutFinancialPolicy } from '../../policy/operational-policies';
 import { CurrentRequest } from '../decorators/tenant-context.decorator';
 import { OptionalAuthGuard } from '../../auth/guards/optional-auth.guard';
 import { AuthGuard } from '../../auth/guards/auth.guard';
@@ -240,6 +241,22 @@ export class CatalogController {
    * - Results are tenant-scoped and RLS-enforced
    * - Pagination uses zero-based page indexing
    */
+  @Get('pricing-policy')
+  @UseGuards(OptionalAuthGuard, CatalogReadGuard)
+  @RequiresPermission('view:catalog')
+  @ApiOperation({
+    summary: 'Read the effective pricing tax policy',
+    description:
+      'Returns the deployment pricing policy merchants operate under: how stored catalog prices are interpreted at checkout and the authoritative VAT rate. Read-only platform configuration; never merchant-editable.',
+  })
+  getPricingPolicy(): { priceTaxTreatment: string; vatRate: string } {
+    const policy = getCheckoutFinancialPolicy();
+    return {
+      priceTaxTreatment: policy.priceTaxTreatment,
+      vatRate: policy.vatRate,
+    };
+  }
+
   @Get('products')
   @UseGuards(OptionalAuthGuard, CatalogReadGuard)
   @RequiresPermission('view:catalog')

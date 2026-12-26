@@ -53,6 +53,7 @@ import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
   merchantProductDetailQueryOptions,
   useMerchantProductDetailQuery,
+  useMerchantPricingPolicyQuery,
   useMerchantProductUpdateMutation,
   useMerchantVariantCreateMutation,
   useMerchantTaxonomyListQuery,
@@ -61,6 +62,7 @@ import {
   useMerchantClassificationUnassignMutation,
   type MerchantProductDetail,
 } from '../lib/catalog';
+import { VatPriceEntry } from '../components/catalog/vat-price-entry';
 
 /**
  * Provides document metadata for the product detail route.
@@ -119,6 +121,7 @@ export default function ProductDetailRoute() {
   const productId = params['productId'] ?? '';
   const { state: authState } = useMerchantAuth();
   const detailQuery = useMerchantProductDetailQuery(productId);
+  const pricingPolicyQuery = useMerchantPricingPolicyQuery();
   const updateMutation = useMerchantProductUpdateMutation(productId);
   const createVariantMutation = useMerchantVariantCreateMutation(productId);
   const taxonomyQuery = useMerchantTaxonomyListQuery();
@@ -131,6 +134,10 @@ export default function ProductDetailRoute() {
   const [nameInput, setNameInput] = useState('');
   const [descriptionInput, setDescriptionInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
+  const [priceResolution, setPriceResolution] = useState<{
+    storedPrice: string | null;
+    isValid: boolean;
+  }>({ storedPrice: null, isValid: true });
   const [skuInput, setSkuInput] = useState('');
   const [variantNameInput, setVariantNameInput] = useState('');
   const [stockInput, setStockInput] = useState('');
@@ -165,6 +172,7 @@ export default function ProductDetailRoute() {
     setEditTarget(target);
     setReason('');
     setOutcome(null);
+    setPriceResolution({ storedPrice: null, isValid: true });
     updateMutation.reset();
     createVariantMutation.reset();
     assignClassificationMutation.reset();
@@ -221,7 +229,8 @@ export default function ProductDetailRoute() {
       );
     }
     if (editTarget.kind === 'variant') {
-      const price = priceInput.trim() === '' ? null : Number(priceInput);
+      if (!priceResolution.isValid) return;
+      const price = priceResolution.storedPrice === null ? null : Number(priceResolution.storedPrice);
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
       updateMutation.mutate(
         {
@@ -242,7 +251,8 @@ export default function ProductDetailRoute() {
       );
     }
     if (editTarget.kind === 'variant-create') {
-      const price = priceInput.trim() === '' ? null : Number(priceInput);
+      if (!priceResolution.isValid) return;
+      const price = priceResolution.storedPrice === null ? null : Number(priceResolution.storedPrice);
       const openingStock =
         canInitializeInventory && stockInput.trim() !== '' ? Number.parseInt(stockInput, 10) : null;
       if (!skuInput.trim() || !variantNameInput.trim()) return;
@@ -788,20 +798,39 @@ export default function ProductDetailRoute() {
             ) : null}
             {editTarget.kind === 'variant' || editTarget.kind === 'variant-create' ? (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field className="grid gap-2">
-                  <FieldLabel className="text-xs font-medium" htmlFor="variant-price-input">
-                    Price (ETB)
-                  </FieldLabel>
-                  <Input
-                    className="min-h-11 sm:min-h-7"
-                    disabled={catalogMutationPending}
-                    id="variant-price-input"
-                    inputMode="decimal"
-                    onChange={(event) => setPriceInput(event.target.value)}
-                    placeholder="Leave empty to mark as not priced"
-                    value={priceInput}
-                  />
-                </Field>
+                <div className="sm:col-span-2">
+                  {pricingPolicyQuery.data ? (
+                    <VatPriceEntry
+                      key={`${editTarget.kind}-${
+                        editTarget.kind === 'variant' ? editTarget.variantId : 'new'
+                      }`}
+                      policy={pricingPolicyQuery.data}
+                      initialStoredPrice={
+                        editTarget.kind === 'variant' && priceInput !== '' ? priceInput : null
+                      }
+                      disabled={catalogMutationPending}
+                      inputId="variant-price-input"
+                      onResolutionChange={setPriceResolution}
+                    />
+                  ) : pricingPolicyQuery.isError ? (
+                    <div className="rounded-lg border border-border p-3" role="alert">
+                      <p className="text-xs font-medium">Pricing policy unavailable</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Prices cannot be entered safely without knowing how tax applies. No guessed
+                        treatment is used.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void pricingPolicyQuery.refetch()}
+                        className="mt-2 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Loading pricing policy…</p>
+                  )}
+                </div>
                 {editTarget.kind === 'variant-create' && canInitializeInventory ? (
                   <Field className="grid gap-2">
                     <FieldLabel className="text-xs font-medium" htmlFor="variant-stock-input">

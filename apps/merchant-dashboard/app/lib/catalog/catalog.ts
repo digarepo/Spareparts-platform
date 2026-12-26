@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
+  TenantPricingPolicySchema,
   TenantProductDetailResponseSchema,
   TenantProductListResponseSchema,
   TenantProductMediaEntrySchema,
@@ -185,6 +186,21 @@ export function merchantProductDetailQueryOptions(productId: string) {
     },
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
+}
+
+
+/** Reads the effective platform pricing policy for VAT-aware price entry. */
+export function useMerchantPricingPolicyQuery() {
+  return useQuery({
+    queryKey: merchantQueryKeys.pricingPolicy(),
+    queryFn: async () => {
+      return apiClient.get('/catalog/pricing-policy', {
+        schema: TenantPricingPolicySchema,
+        auth: 'required',
+      });
+    },
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
 }
 
 /** Subscribes to the merchant products list. */

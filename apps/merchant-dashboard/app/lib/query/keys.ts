@@ -24,6 +24,7 @@ export const merchantQueryKeys = {
   dashboard: () => [...merchantQueryKeys.all, 'dashboard'] as const,
   products: (filters: QueryFilters = {}) =>
     [...merchantQueryKeys.all, 'catalog', 'products', 'list', stableFilters(filters)] as const,
+  pricingPolicy: () => [...merchantQueryKeys.all, 'catalog', 'pricing-policy'] as const,
   product: (productId: string) =>
     [...merchantQueryKeys.all, 'catalog', 'products', 'detail', productId] as const,
   productFitment: (productId: string) =>
