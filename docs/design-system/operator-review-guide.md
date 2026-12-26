@@ -4,32 +4,7 @@ This guide supports physical iPhone review of the mobile-first merchant
 reference implementation on the local development server. It is not a
 staging deployment and changes no infrastructure.
 
-## What is ready for review
-
-Verified end-to-end through emulated mobile Chromium at 390px, with real
-backend mutations against the local development database:
-
-1. Merchant dashboard: task-oriented hierarchy, performance hero,
-   attention queue, quick actions, recent orders.
-2. Mobile navigation: five-tab bottom navigation (Home, Orders, Sell,
-   Inventory, More) with emphasized center Sell, unread indicators,
-   permission filtering, back behavior on task screens.
-3. Inventory list: cards with prominent available quantity, full
-   on-hand/reserved/allocated reconciliation, count evidence, visible
-   Sell/Receive/Count actions.
-4. Record in-store sale: guided workflow with review before commit,
-   transaction-safe retry identity, honest failure states, next actions.
-5. Receive stock and physical count: mobile dialogs with merchant
-   language.
-6. Orders list: human short references, status, time, totals, payment
-   and fulfillment badges.
-7. Order detail: product-first hierarchy, financial summary, contextual
-   primary action pinned above the keyboard area, history and technical
-   references under progressive disclosure, destructive action separated.
-8. Fulfillment detail: picking workspace identifying products by name
-   and variant, contextual transition action, cancel separated.
-
-## Exact commands
+## Access
 
 On the development machine, in the design worktree:
 
@@ -40,52 +15,85 @@ PORT=3400 npx nx run @spareparts/api:dev &    # API on port 3400
 VITE_API_PROXY_TARGET=http://localhost:3400 npx nx run @spareparts/merchant-dashboard:dev -- --port 3401 &
 ```
 
-IMPORTANT: `VITE_API_PROXY_TARGET` is mandatory in the worktree
-topology. Without it the dashboard proxies `/api` to port 3000, which is
-the main checkout's older API instance. Contract drift between the two
-API processes then surfaces as fail-closed error states on valid data
-(the settings page failure of 26 December was exactly this: the older
-serializer omits the `logoUrl` key entirely, failing the nullable-but-required
-contract key).
+IMPORTANT: `VITE_API_PROXY_TARGET` is mandatory. Without it the dashboard
+proxies to port 3000, the main checkout's older API, and contract drift
+surfaces as fail-closed error states on valid data.
 
-Then on the iPhone, connected to the same Wi-Fi network:
+On the iPhone, pick the URL matching your network:
 
-```
-http://192.168.1.3:3401/
-```
+- Same Wi-Fi: `http://192.168.1.3:3401/`
+- iPhone hotspot: `http://172.20.10.3:3401/` (can change per session;
+  confirm with `ipconfig getifaddr en0` on the Mac)
+- Tailscale installed on the phone: `http://100.122.142.60:3401/`
+  (stable across network switches)
 
-(Confirm the machine's current LAN address with `ipconfig getifaddr en0`
-if the URL does not load. Vite binds LAN via `host: true`.)
+Sign in with `owner-1796129678@merchant-a.test` / `E2eDevPassword123!`.
+If the screen ever goes blank white during review, pull-to-refresh almost
+always recovers it (active development hot-reloads into open sessions).
+A repeated failure on one specific screen is a real defect; report it.
 
-Sign in with the development merchant credentials used for local seed
-data (the same account as the E2E merchant fixtures).
+## Iteration-02 acceptance checklist
+
+What changed since the first review round, with what to check:
+
+1. Floating navigation: the tab bar now floats above content with the
+   emphasized center Sell action. Check it does not overlap content at
+   the bottom of long lists and feels reachable one-handed.
+2. Dashboard hero: performance summary with integrated refresh (no more
+   full-width refresh control). Pull or tap refresh and confirm numbers
+   update. Revenue now counts cash-on-delivery collections: the ETB
+   1,500 you saw missing in the first round should now appear.
+3. Orders list and detail: orders lead with the product, variant and
+   quantity instead of codes. Check an order with several items.
+4. Confirm then cancel: confirm an order, start preparation, then try
+   to cancel the order. It must refuse with guidance to cancel the
+   fulfillment first. This is the new protection, not a bug.
+5. Sell from inventory: on any inventory card, tap Sell. The sale
+   workspace opens with that product already selected. Complete a sale
+   with the optional counter reference filled in.
+6. Receive stock: Dashboard quick action or inventory action opens a
+   guided flow (select product, quantity, review, done). Complete one
+   and confirm the on-hand quantity increases.
+7. Count stock: guided count flow. Enter a count that differs from the
+   recorded quantity. The discrepancy must be shown honestly; count
+   evidence never changes stock by itself.
+8. Notifications: alerts now name the order reference and the product,
+   and state the next action. Only newly arriving alerts do this; older
+   rows keep their original generic text permanently.
+9. Failure recovery: if any section fails to load, it must offer Try
+   again. Settings specifically dead-ended in the first round; it now
+   recovers.
+10. Appearance: More page has the appearance selector. Toggle dark mode
+    and move through the main surfaces.
 
 ## Suggested review path
 
-1. Open the dashboard. Note the daily performance hierarchy.
+1. Open the dashboard. Note the attention queue and performance hero.
 2. Tap Sell. Record a sale end-to-end, including the review step.
-3. Tap Inventory. Check quantity reconciliation on a card. Use Receive
-   and Count on any product.
-4. Tap Orders. Open an order. Confirm it or move it forward with the
-   bottom action. Note the reason requirement.
-5. From a confirmed order, use More actions > Prepare fulfillment, then
-   open the fulfillment and work it forward.
-6. Rotate the phone, use the keyboard in forms, scroll long lists and
+3. Tap Inventory. Check quantity reconciliation on a card. Use the
+   guided Receive and Count flows.
+4. Tap Orders. Open an order, move it forward with the bottom action.
+5. From a confirmed order, prepare a fulfillment and work it forward.
+6. Open Notifications and check whether alerts identify their orders.
+7. Rotate the phone, use the keyboard in forms, scroll long lists and
    return. Report anything that feels wrong, in any order of priority.
-
-## What to evaluate
-
-- Whether daily counter operations feel fast and obvious.
-- Whether product identification is always sufficient.
-- Whether quantities reconcile and stock movements are trustworthy.
-- Whether error and offline states are honest and recoverable.
-- Whether anything still feels like a desktop system shrunk onto a phone.
 
 ## Known gaps in this increment
 
-- Fulfillment list is still desktop-pattern cards on mobile.
-- Notification preferences, product creation, settings and the remaining
-  More modules still use the previous layout.
+- Notification entries written before this iteration keep their generic
+  copy (history is never rewritten).
+- Settings sections, product creation, staff, activity and payments
+  still use the previous desktop-oriented layout on mobile.
 - Storefront and platform administration are not yet migrated.
-- Physical-device keyboard behavior is unverified; emulated verification
-  only. This is exactly what the iPhone review is for.
+- VAT inclusive/exclusive pricing entry is a planned separate change,
+  not yet implemented.
+- Physical-device keyboard behavior remains the open question emulation
+  cannot answer.
+
+## Fixture reset
+
+If you prefer a clean database for review, ask for a fixture reset before
+starting. The current data includes real orders, sales and stock
+movements from verification, so the shop looks lived-in rather than
+empty. Resetting is destructive to that history and is only done on
+explicit request.
