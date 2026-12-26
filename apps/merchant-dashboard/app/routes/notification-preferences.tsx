@@ -119,7 +119,7 @@ export default function NotificationPreferencesRoute() {
                 : support === 'supported'
                   ? 'Enroll each device you use. Shared devices follow the most recently enrolled account.'
                   : support === 'insecure-context'
-                    ? 'Push notifications require a secure connection.'
+                    ? 'Device alerts need a secure (HTTPS) connection, and this app is open over plain HTTP. Alerts still arrive in notification history here; device alerts turn on automatically when the app is served over HTTPS.'
                     : 'This browser does not support push notifications. In-app notification history still records every alert.'}
             </CardDescription>
           </CardHeader>

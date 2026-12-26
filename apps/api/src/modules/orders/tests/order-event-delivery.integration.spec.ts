@@ -90,6 +90,13 @@ describe('order event delivery worker integration', () => {
       deliveryId: deliveries[0]?.id,
       reminderStage: 'initial',
     });
+    // The alert identifies the order the merchant must act on: the human
+    // reference rendered on order surfaces plus the first product, and states
+    // the next action in plain language.
+    const expectedRef = fixture.order.id.slice(-6).toUpperCase();
+    expect(entries[0]?.title).toBe(`New order ${expectedRef} needs confirmation`);
+    expect(entries[0]?.body).toContain('1 x Brake pads Standard');
+    expect(entries[0]?.body).toContain('Confirm the order to start preparing it.');
     expect(`${entries[0]?.title} ${entries[0]?.body}`).not.toContain(
       ORDER_EVENT_TEST_ADDRESS.phoneNumber,
     );

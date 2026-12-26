@@ -2,20 +2,41 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { ulid } from 'ulid';
 
-const STAGE_COPY = {
-  initial: {
-    title: 'New order needs confirmation',
-    body: 'A new order is waiting for merchant action.',
-  },
-  reminder: {
-    title: 'Order still needs confirmation',
-    body: 'An order is still waiting for merchant action.',
-  },
-  escalation: {
-    title: 'Order confirmation is overdue',
-    body: 'An order needs attention from authorized merchant staff.',
-  },
-} as const;
+/**
+ * Composes the alert copy for one order. Merchants act on orders they can
+ * recognize, so every stage identifies the human order reference and the
+ * first product, then states the exact next action. Unknown line detail
+ * degrades to the reference alone rather than inventing content.
+ */
+function composeCopy(
+  stage: 'initial' | 'reminder' | 'escalation',
+  orderRef: string,
+  firstLine: { productName: string; variantName: string; quantity: number } | null,
+  extraLineCount: number,
+): { title: string; body: string } {
+  const product = firstLine
+    ? `${firstLine.quantity} x ${firstLine.productName} ${firstLine.variantName}${
+        extraLineCount > 0 ? ` and ${extraLineCount} more` : ''
+      }`
+    : null;
+  const items = product ? `${product} · ` : '';
+  if (stage === 'initial') {
+    return {
+      title: `New order ${orderRef} needs confirmation`,
+      body: `${items}Confirm the order to start preparing it.`,
+    };
+  }
+  if (stage === 'reminder') {
+    return {
+      title: `Order ${orderRef} still needs confirmation`,
+      body: `${items}Confirm it soon so the customer is not kept waiting.`,
+    };
+  }
+  return {
+    title: `Order ${orderRef} confirmation is overdue`,
+    body: `${items}Confirm or cancel the order now.`,
+  };
+}
 
 /**
  * Writes the durable merchant-inbox effect for one claimed delivery.
@@ -37,7 +58,20 @@ export class MerchantInboxWriter {
       reminderStage: 'initial' | 'reminder' | 'escalation';
     },
   ): Promise<void> {
-    const copy = STAGE_COPY[input.reminderStage];
+    // The human order reference is the public suffix of the order ULID, the
+    // same reference rendered on order surfaces.
+    const orderRef = input.orderId.slice(-6).toUpperCase();
+    const lines = await tx.orderItem.findMany({
+      where: { orderId: input.orderId },
+      select: { productName: true, variantName: true, quantity: true },
+      orderBy: { id: 'asc' },
+    });
+    const copy = composeCopy(
+      input.reminderStage,
+      orderRef,
+      lines[0] ?? null,
+      Math.max(0, lines.length - 1),
+    );
     await tx.$executeRaw`
       INSERT INTO merchant_notification_entries (
         id,
