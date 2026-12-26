@@ -189,3 +189,32 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* A single gentle bell ring for genuinely new alerts. Applied only while the
+   count-increase animation runs; never re-triggers on polling or navigation.
+   Reduced-motion users never receive it because the class is only applied
+   alongside the motion-safe animation contract below. */
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(14deg);
+  }
+  35% {
+    transform: rotate(-11deg);
+  }
+  55% {
+    transform: rotate(7deg);
+  }
+  75% {
+    transform: rotate(-4deg);
+  }
+}
+
+@utility animate-bell-ring {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: bell-ring 1s ease-in-out 1;
+  }
+}

@@ -20,6 +20,7 @@ import {
   PackageOpen,
   ClipboardCheck,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 
 import { formatMoney } from '../../lib/format';
@@ -151,7 +152,17 @@ function RecentOrderRow({ order, onClick }: { order: TenantOrderSummary; onClick
  * @param props.data - Validated dashboard snapshot.
  * @returns The dashboard composition.
  */
-export function MerchantDashboardHome({ data }: { data: MerchantDashboardResponse }) {
+export function MerchantDashboardHome({
+  data,
+  onRefresh,
+  refreshing = false,
+  refreshFailed = false,
+}: {
+  data: MerchantDashboardResponse;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  refreshFailed?: boolean;
+}) {
   const navigate = useNavigate();
   const recentOrdersQuery = useMerchantOrdersQuery({ pageSize: 5 });
   const recentOrders = recentOrdersQuery.data?.orders ?? [];
@@ -163,17 +174,40 @@ export function MerchantDashboardHome({ data }: { data: MerchantDashboardRespons
 
   return (
     <div className="flex min-w-0 flex-col gap-5 [&>*]:min-w-0">
-      {/* Today: the store's performance at a glance. */}
+      {/* Today: the store's performance at a glance. The icon-only refresh
+          lives inside the hero on mobile so no header strip consumes the
+          first screen. */}
       <section
         aria-label="Sales today"
         className="overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.29_0.06_252)] to-[oklch(0.38_0.08_250)] p-5 text-primary-foreground"
       >
-        <p className="text-xs text-primary-foreground/80">Sales today</p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs text-primary-foreground/80">Sales today</p>
+          {onRefresh ? (
+            <button
+              type="button"
+              aria-label={refreshing ? 'Refreshing dashboard' : 'Refresh dashboard'}
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="-mt-1 -mr-1 flex size-9 flex-none items-center justify-center rounded-full text-primary-foreground/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={refreshing ? 'size-4 animate-spin' : 'size-4'}
+              />
+            </button>
+          ) : null}
+        </div>
         <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
           {todayRevenue
             ? formatMoney(minorUnitsToDecimal(todayRevenue.amountMinor), todayRevenue.currency)
             : 'ETB 0.00'}
         </p>
+        {refreshFailed ? (
+          <p className="mt-1 text-xs text-primary-foreground/80" role="status">
+            Could not refresh. Figures may be out of date.
+          </p>
+        ) : null}
         <div className="mt-4 flex justify-between gap-3 border-t border-white/20 pt-3 text-sm [&>span]:min-w-0 [&>span]:truncate">
           <span>
             <b className="font-semibold tabular-nums">{orders.openCount}</b> open{' '}

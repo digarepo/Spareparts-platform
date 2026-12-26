@@ -7,18 +7,24 @@
  * - **Authority:** quantities, status and verification evidence come from the
  *   operational inventory contract only; this presentation never derives or
  *   fabricates stock.
- * - **Invariants:** every displayed quantity reconciles visibly
- *   (available = on hand - reserved - allocated); frequent operations are
- *   visible actions, never hidden inside menus; empty, loading and error
- *   states are honest.
+ * - **Invariants:** compact rows lead with the product and a dominant
+ *   available count; Sell stays immediately visible with Receive and Count
+ *   compact beside it; detailed reconciliation, last count and sale history
+ *   live in the expanded view; anomalies surface on the collapsed row;
+ *   empty, loading and error states are honest.
  */
 
-import { AlertTriangle, Package, SearchX } from 'lucide-react';
+import { useState } from 'react';
+
+import { AlertTriangle, ChevronDown, Loader2, Package, SearchX } from 'lucide-react';
 
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import type { MerchantInventoryItem, MerchantInventoryListResponse } from '../../lib/inventory';
+import { useMerchantPhysicalSaleHistoryQuery } from '../../lib/inventory/physical-inventory';
+import { PhysicalSaleHistory } from './physical-inventory-panels';
+import type { PhysicalInventorySaleRecord } from '@spareparts/contracts/inventory';
 
 export interface InventoryMobileCardListProps {
   /** Tracked inventory page data. */
@@ -39,6 +45,8 @@ export interface InventoryMobileCardListProps {
   onReceiveStock: (item: MerchantInventoryItem) => void;
   /** Opens the physical count workflow for one item. */
   onRecordCount: (item: MerchantInventoryItem) => void;
+  /** Opens the governed sale reversal workflow for one recorded movement. */
+  onReverseSale: (sale: PhysicalInventorySaleRecord) => void;
 }
 
 function stockStatus(item: MerchantInventoryItem): {
@@ -54,113 +62,168 @@ function stockStatus(item: MerchantInventoryItem): {
   return null;
 }
 
-function InventoryMobileCard({
+/**
+ * Renders the expanded detail for one stock row: the reconciliation equation,
+ * last count evidence and recent sale movements with governed reversal.
+ */
+function InventoryMobileCardDetails({
   item,
-  canMutateInventory,
-  onRecordSale,
-  onReceiveStock,
-  onRecordCount,
+  onReverseSale,
 }: {
   item: MerchantInventoryItem;
-  canMutateInventory: boolean;
-  onRecordSale: (item: MerchantInventoryItem) => void;
-  onReceiveStock: (item: MerchantInventoryItem) => void;
-  onRecordCount: (item: MerchantInventoryItem) => void;
+  onReverseSale: (sale: PhysicalInventorySaleRecord) => void;
 }) {
-  const status = stockStatus(item);
+  const historyQuery = useMerchantPhysicalSaleHistoryQuery(item.catalogVariantId, 5);
   const verification = item.physicalVerification;
-  const actionClass =
-    'flex min-h-11 flex-1 items-center justify-center rounded-lg border border-border bg-card px-2 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50';
+  const { onHand, reserved, allocated, available } = item.quantities;
 
   return (
-    <article className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-11 flex-none items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
-        >
-          <Package className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium leading-snug">{item.productName}</h3>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {item.variantName}
-            {` · ${item.sku}`}
-          </p>
-        </div>
-        <div className="flex-none text-right">
-          <div className="text-2xl font-semibold tabular-nums leading-none">
-            {item.quantities.available.toLocaleString()}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">available</div>
-        </div>
-      </div>
-
-      {status ? (
-        <div className="mt-3 flex items-center gap-2">
-          <Badge variant={status.variant}>{status.label}</Badge>
-          {status.variant === 'warning' ? (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <AlertTriangle aria-hidden="true" className="size-3.5" />
-              Consider restocking
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
-      <dl className="mt-3 grid gap-2 rounded-lg [grid-template-columns:repeat(3,minmax(0,1fr))] bg-muted/50 px-3 py-2 text-xs">
-        <div>
-          <dt className="text-muted-foreground">On hand</dt>
-          <dd className="mt-0.5 font-medium tabular-nums">
-            {item.quantities.onHand.toLocaleString()}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Reserved</dt>
-          <dd className="mt-0.5 font-medium tabular-nums">
-            {item.quantities.reserved.toLocaleString()}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Allocated</dt>
-          <dd className="mt-0.5 font-medium tabular-nums">
-            {item.quantities.allocated.toLocaleString()}
-          </dd>
-        </div>
-      </dl>
-
+    <div className="mt-3 border-t border-border pt-3">
+      <p className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground tabular-nums">{onHand.toLocaleString()}</span>{' '}
+        on hand ={' '}
+        <span className="font-medium text-foreground tabular-nums">{available.toLocaleString()}</span>{' '}
+        available +{' '}
+        <span className="font-medium text-foreground tabular-nums">{reserved.toLocaleString()}</span>{' '}
+        reserved +{' '}
+        <span className="font-medium text-foreground tabular-nums">
+          {allocated.toLocaleString()}
+        </span>{' '}
+        allocated
+      </p>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        Available excludes units held for orders and units being prepared.
+      </p>
       <p className="mt-2 text-xs text-muted-foreground">
         {verification.lastVerifiedAt ? (
           <>
             Last counted {verification.lastCountedQuantity?.toLocaleString() ?? '0'}{' '}
             <ActivityTimestamp value={verification.lastVerifiedAt} />
             {verification.lastDiscrepancy !== null && verification.lastDiscrepancy !== 0
-              ? ` · discrepancy ${verification.lastDiscrepancy.toLocaleString()}`
+              ? ` · difference ${verification.lastDiscrepancy.toLocaleString()}`
               : ''}
           </>
         ) : (
           'Never physically counted'
         )}
       </p>
+      <div className="mt-3">
+        {historyQuery.isPending ? (
+          <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> Loading sales…
+          </p>
+        ) : null}
+        {historyQuery.isError ? (
+          <p className="mt-1.5 text-xs text-muted-foreground" role="alert">
+            Sale history could not be verified right now.
+          </p>
+        ) : null}
+        {historyQuery.data ? (
+          <PhysicalSaleHistory items={historyQuery.data.items} onReverseSale={onReverseSale} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function InventoryMobileCard({
+  item,
+  canMutateInventory,
+  expanded,
+  onToggleExpanded,
+  onRecordSale,
+  onReceiveStock,
+  onRecordCount,
+  onReverseSale,
+}: {
+  item: MerchantInventoryItem;
+  canMutateInventory: boolean;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  onRecordSale: (item: MerchantInventoryItem) => void;
+  onReceiveStock: (item: MerchantInventoryItem) => void;
+  onRecordCount: (item: MerchantInventoryItem) => void;
+  onReverseSale: (sale: PhysicalInventorySaleRecord) => void;
+}) {
+  const status = stockStatus(item);
+  const discrepancy = item.physicalVerification.lastDiscrepancy;
+
+  return (
+    <article className="rounded-xl border border-border bg-card px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-10 flex-none items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
+        >
+          <Package className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-medium">{item.productName}</h3>
+          <p className="truncate text-xs text-muted-foreground">
+            {item.variantName}
+            {` · ${item.sku}`}
+          </p>
+        </div>
+        <div className="flex-none text-right">
+          <div className="text-xl font-semibold tabular-nums leading-none">
+            {item.quantities.available.toLocaleString()}
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">available</div>
+        </div>
+      </div>
+
+      {status || (discrepancy !== null && discrepancy !== 0) ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {status ? <Badge variant={status.variant}>{status.label}</Badge> : null}
+          {discrepancy !== null && discrepancy !== 0 ? (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <AlertTriangle aria-hidden="true" className="size-3.5" />
+              Count difference {discrepancy.toLocaleString()}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {canMutateInventory ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-2.5 flex gap-2">
           <button
             type="button"
-            className={actionClass}
             disabled={!item.status.isSellable || !item.status.isActive}
             onClick={() => onRecordSale(item)}
+            className="flex min-h-10 flex-[2] items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-50"
           >
             Sell
           </button>
-          <button type="button" className={actionClass} onClick={() => onReceiveStock(item)}>
+          <button
+            type="button"
+            onClick={() => onReceiveStock(item)}
+            className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-border bg-card text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          >
             Receive
           </button>
-          <button type="button" className={actionClass} onClick={() => onRecordCount(item)}>
+          <button
+            type="button"
+            onClick={() => onRecordCount(item)}
+            className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-border bg-card text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          >
             Count
           </button>
         </div>
       ) : null}
+
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggleExpanded}
+        className="mt-1.5 flex min-h-9 w-full items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+      >
+        {expanded ? 'Hide details' : 'Details'}
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {expanded ? <InventoryMobileCardDetails item={item} onReverseSale={onReverseSale} /> : null}
     </article>
   );
 }
@@ -181,14 +244,17 @@ export function InventoryMobileCardList({
   onRecordSale,
   onReceiveStock,
   onRecordCount,
+  onReverseSale,
 }: InventoryMobileCardListProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
   if (isPending) {
     return (
       <div className="flex flex-col gap-3" aria-label="Inventory loading">
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-44 animate-pulse rounded-xl border border-border bg-muted/40"
+            className="h-32 animate-pulse rounded-xl border border-border bg-muted/40"
           />
         ))}
       </div>
@@ -232,15 +298,20 @@ export function InventoryMobileCardList({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       {items.map((item) => (
         <InventoryMobileCard
           key={item.inventoryId}
           item={item}
           canMutateInventory={canMutateInventory}
+          expanded={expandedId === item.inventoryId}
+          onToggleExpanded={() =>
+            setExpandedId(expandedId === item.inventoryId ? null : item.inventoryId)
+          }
           onRecordSale={onRecordSale}
           onReceiveStock={onReceiveStock}
           onRecordCount={onRecordCount}
+          onReverseSale={onReverseSale}
         />
       ))}
     </div>

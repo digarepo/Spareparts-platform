@@ -3,9 +3,10 @@
  *
  * @remarks
  * - **Scope:** merchant-dashboard `/more` — mobile root destination exposing
- *   every authorized secondary module.
+ *   merchant identity, appearance and every authorized secondary module.
  * - **Authority:** the authoritative route inventory filters items by the
- *   backend-resolved permission set; nothing renders without access.
+ *   backend-resolved permission set; nothing renders without access;
+ *   identity data comes from the validated settings and profile contracts.
  * - **Invariants:** no fictional or empty functionality appears; every row
  *   navigates to an existing authorized surface.
  */
@@ -16,24 +17,30 @@ import {
   Bell,
   ChevronRight,
   ClipboardList,
-  FileText,
+  Monitor,
+  Moon,
   Package,
   ScrollText,
   Settings,
+  Sun,
   Truck,
   User,
   Users,
   Wallet,
 } from 'lucide-react';
 
+import { useTheme } from '@spareparts/ui/providers/theme-provider';
+
 import type { MerchantResource } from '../lib/auth/permissions';
 import { can } from '../lib/auth/permissions';
 import { useMerchantAuth } from '../lib/auth';
+import { useQuery } from '@tanstack/react-query';
+
+import { merchantSettingsQueryOptions, useMerchantProfileQuery } from '../lib/settings';
 
 interface MoreItem {
   id: string;
   label: string;
-  description: string;
   path: string;
   icon: React.ReactNode;
   resource: MerchantResource;
@@ -45,7 +52,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'products',
     label: 'Products',
-    description: 'Catalog, pricing and listings',
     path: '/products',
     icon: <Package {...ICON} />,
     resource: 'catalog',
@@ -53,7 +59,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'fulfillment',
     label: 'Fulfillment',
-    description: 'Picking, packing and handover',
     path: '/fulfillment',
     icon: <Truck {...ICON} />,
     resource: 'fulfillment',
@@ -61,7 +66,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'payments',
     label: 'Payments',
-    description: 'Payment outcomes and references',
     path: '/payments',
     icon: <Wallet {...ICON} />,
     resource: 'payments',
@@ -69,7 +73,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'notifications',
     label: 'Notifications',
-    description: 'Order alerts and preferences',
     path: '/notifications',
     icon: <Bell {...ICON} />,
     resource: 'orders',
@@ -77,7 +80,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'staff',
     label: 'Staff',
-    description: 'People and permissions',
     path: '/staff',
     icon: <Users {...ICON} />,
     resource: 'staff',
@@ -85,7 +87,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'audit',
     label: 'Activity log',
-    description: 'Recorded actions in your store',
     path: '/audit',
     icon: <ScrollText {...ICON} />,
     resource: 'audit',
@@ -93,7 +94,6 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'settings',
     label: 'Settings',
-    description: 'Store profile, documents and preferences',
     path: '/settings',
     icon: <Settings {...ICON} />,
     resource: 'settings',
@@ -101,15 +101,114 @@ const MORE_ITEMS: readonly MoreItem[] = [
   {
     id: 'profile',
     label: 'Your account',
-    description: 'Sign-in and security',
     path: '/profile',
     icon: <User {...ICON} />,
     resource: 'settings',
   },
 ] as const;
 
+function brandInitials(storeName?: string): string {
+  if (!storeName) return 'S';
+  const words = storeName.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'S';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
+}
+
+const THEME_OPTIONS = [
+  { value: 'system', label: 'System', icon: <Monitor aria-hidden="true" className="size-4" /> },
+  { value: 'light', label: 'Light', icon: <Sun aria-hidden="true" className="size-4" /> },
+  { value: 'dark', label: 'Dark', icon: <Moon aria-hidden="true" className="size-4" /> },
+] as const;
+
 /**
- * Renders the More menu as large touch rows grouped by capability.
+ * Renders the merchant identity card: circular store logo or initials, store
+ * name and the signed-in account, navigating to the account surface.
+ */
+function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean }) {
+  const navigate = useNavigate();
+  const settingsQuery = useQuery({
+    ...merchantSettingsQueryOptions(),
+    enabled: settingsVisible,
+  });
+  const profileQuery = useMerchantProfileQuery();
+  const storeName = settingsQuery.data?.name;
+  const logoUrl = settingsQuery.data?.logoUrl;
+  const profile = profileQuery.data?.profile;
+
+  return (
+    <button
+      type="button"
+      onClick={() => navigate('/profile')}
+      className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring active:bg-accent"
+    >
+      <span aria-hidden="true" className="flex-none">
+        {logoUrl ? (
+          <img
+            src={logoUrl}
+            alt=""
+            className="size-11 rounded-full border border-border bg-background object-cover"
+          />
+        ) : (
+          <span className="flex size-11 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+            {brandInitials(storeName)}
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{storeName ?? 'Store'}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {profile ? `${profile.displayName} · ${profile.email}` : 'Your account'}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+    </button>
+  );
+}
+
+/**
+ * Renders the appearance preference: System, Light or Dark, persisted through
+ * the application theme provider.
+ */
+function AppearanceRow() {
+  const { theme, setTheme } = useTheme();
+
+  return (
+    <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">Appearance</span>
+        <div
+          role="group"
+          aria-label="Appearance"
+          className="flex rounded-full border border-border bg-background p-0.5"
+        >
+          {THEME_OPTIONS.map((option) => {
+            const selected = theme === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setTheme(option.value)}
+                className={`flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                  selected
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground active:bg-accent'
+                }`}
+              >
+                {option.icon}
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Renders the More menu: identity, appearance, then authorized destinations.
  *
  * @returns The authorized secondary module menu.
  */
@@ -122,15 +221,17 @@ export default function MoreRoute() {
   );
 
   return (
-    <div className="px-4 py-5">
-      <h1 className="text-xl font-semibold tracking-tight">More</h1>
-      <div className="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+    <div className="flex flex-col gap-4 px-4 py-4">
+      <h1 className="sr-only">More</h1>
+      <MerchantIdentityCard settingsVisible={Boolean(permissions?.includes('view:settings'))} />
+      <AppearanceRow />
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {items.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => navigate(item.path)}
-            className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
+            className="flex min-h-13 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
           >
             <span
               aria-hidden="true"
@@ -138,12 +239,7 @@ export default function MoreRoute() {
             >
               {item.icon}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{item.label}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {item.description}
-              </span>
-            </span>
+            <span className="min-w-0 flex-1 text-sm font-medium">{item.label}</span>
             <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
           </button>
         ))}
@@ -153,10 +249,6 @@ export default function MoreRoute() {
           </p>
         ) : null}
       </div>
-      <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
-        <FileText aria-hidden="true" className="size-3.5" />
-        Areas appear here based on the permissions your store owner granted.
-      </p>
     </div>
   );
 }

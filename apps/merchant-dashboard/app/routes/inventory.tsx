@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
@@ -30,8 +30,8 @@ import { InventoryMobileCardList } from '../components/inventory/inventory-mobil
 import {
   InventoryStockCountDialog,
   parseWholeQuantityInput,
+  PhysicalSaleHistoryDialog,
   PhysicalSaleReversalDialog,
-  PhysicalSaleWorkflowDialog,
 } from '../components/inventory/physical-inventory-workflows';
 import {
   MerchantButton,
@@ -110,6 +110,7 @@ function adjustmentFailure(error: unknown): GovernanceActionOutcome {
 }
 
 export default function InventoryRoute() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseMerchantInventoryListSearchParams(searchParams);
   const inventoryQuery = useMerchantInventoryListQuery({
@@ -282,11 +283,17 @@ export default function InventoryRoute() {
     );
   }
 
+  // Every sale entry point converges on the guided sell workspace with the
+  // exact variant preselected; there is no duplicate recording dialog.
   function openPhysicalSale(item: MerchantInventoryItem) {
+    void navigate(`/sell?variant=${item.catalogVariantId}`);
+  }
+
+  function openSaleHistory(item: MerchantInventoryItem) {
     setSelectedSaleItem(item);
   }
 
-  function closePhysicalSale(open: boolean) {
+  function closeSaleHistory(open: boolean) {
     if (open) return;
     setSelectedSaleItem(null);
   }
@@ -465,6 +472,7 @@ export default function InventoryRoute() {
               onReceiveStock={(item) => openAdjustment(item)}
               onRecordCount={openStockCount}
               onRecordSale={openPhysicalSale}
+              onReverseSale={openSaleReversal}
               onRetry={() => void inventoryQuery.refetch()}
             />
             {inventoryQuery.data && inventoryQuery.data.pagination.totalPages > 1 ? (
@@ -516,6 +524,7 @@ export default function InventoryRoute() {
               isError={inventoryQuery.isError}
               isPending={inventoryQuery.isPending}
               onAdjust={openAdjustment}
+              onOpenSaleHistory={openSaleHistory}
               onRecordCount={openStockCount}
               onRecordSale={openPhysicalSale}
               onSetSellability={openSellability}
@@ -527,22 +536,45 @@ export default function InventoryRoute() {
           </div>
         </div>
       </MerchantSection>
-      <MerchantSection
-        title="Untracked variants"
-        description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
-      >
-        <UntrackedInventoryList
-          canInitialize={hasInventoryPermission}
-          data={untrackedQuery.data}
-          error={untrackedQuery.error}
-          isPending={untrackedQuery.isPending}
-          onInitialize={openInitialization}
-        />
-      </MerchantSection>
+      <div className="sm:hidden">
+        <details className="rounded-xl border border-border bg-card">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            Untracked variants
+            <span className="text-xs font-normal text-muted-foreground">
+              {untrackedQuery.data
+                ? `${untrackedQuery.data.items.length.toLocaleString()} not yet tracked`
+                : '…'}
+            </span>
+          </summary>
+          <div className="border-t border-border px-2 py-2">
+            <UntrackedInventoryList
+              canInitialize={hasInventoryPermission}
+              data={untrackedQuery.data}
+              error={untrackedQuery.error}
+              isPending={untrackedQuery.isPending}
+              onInitialize={openInitialization}
+            />
+          </div>
+        </details>
+      </div>
+      <div className="hidden sm:block">
+        <MerchantSection
+          title="Untracked variants"
+          description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
+        >
+          <UntrackedInventoryList
+            canInitialize={hasInventoryPermission}
+            data={untrackedQuery.data}
+            error={untrackedQuery.error}
+            isPending={untrackedQuery.isPending}
+            onInitialize={openInitialization}
+          />
+        </MerchantSection>
+      </div>
       {selectedSaleItem ? (
-        <PhysicalSaleWorkflowDialog
+        <PhysicalSaleHistoryDialog
           item={selectedSaleItem}
-          onOpenChange={closePhysicalSale}
+          onOpenChange={closeSaleHistory}
           onReverseSale={openSaleReversal}
           open
         />

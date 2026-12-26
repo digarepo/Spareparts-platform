@@ -6,16 +6,17 @@
  * - **Authority:** navigation visibility derives from backend-resolved
  *   permissions through the same helpers as the desktop sidebar; the shell
  *   never fabricates access.
- * - **Invariants:** the bottom navigation appears only on the five root
- *   destinations; task screens compose their own contextual action bar
+ * - **Invariants:** the floating bottom navigation appears only on the five
+ *   root destinations; task screens compose their own contextual action bar
  *   through the footer portal; the software keyboard resizes rather than
- *   overlaps the shell; browser history remains the navigation truth.
+ *   overlaps the shell; browser history remains the navigation truth;
+ *   merchant identity lives in More, not on ordinary browsing screens;
+ *   exactly one accessible back control exists on detail screens.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { useQuery } from '@tanstack/react-query';
 import { Bell, ChevronLeft, ClipboardList, Home, Menu, Package, Plus } from 'lucide-react';
 
 import {
@@ -26,7 +27,6 @@ import { MobileShell } from '@spareparts/ui/components/ui/mobile-shell';
 
 import { useMerchantAuth } from '../../lib/auth';
 import { can } from '../../lib/auth/permissions';
-import { merchantSettingsQueryOptions } from '../../lib/settings';
 import { useMerchantUnreadCountQuery } from '../../lib/notifications';
 import { MerchantMobileFooterHostContext } from './mobile-shell-footer';
 
@@ -49,12 +49,73 @@ function rootTabForPathname(pathname: string): RootTab['id'] | null {
   return null;
 }
 
-function brandInitials(storeName?: string): string {
-  if (!storeName) return 'S';
-  const words = storeName.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'S';
-  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
-  return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
+/**
+ * Renders the notification bell with honest unread state.
+ *
+ * @param props - Component props.
+ * @param props.unreadCount - Confirmed unread count, or undefined when unknown.
+ * @param props.enabled - Whether the alerts surface is authorized.
+ * @param props.onClick - Navigation handler.
+ * @returns The circular floating bell button.
+ *
+ * @remarks
+ * Unknown is distinct from zero: while the count is unverified no badge and
+ * no zero-claim appears. A genuinely new alert (count increases during this
+ * shell session) triggers one gentle ring; polling refreshes and navigation
+ * never reanimate. The animation is absent under reduced motion.
+ */
+function NotificationBell({
+  unreadCount,
+  onClick,
+}: {
+  unreadCount: number | undefined;
+  onClick: () => void;
+}) {
+  const [ringing, setRinging] = useState(false);
+  const previousCount = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    const previous = previousCount.current;
+    if (previous !== undefined && unreadCount !== undefined && unreadCount > previous) {
+      setRinging(true);
+      const timeout = window.setTimeout(() => setRinging(false), 1100);
+      previousCount.current = unreadCount;
+      return () => window.clearTimeout(timeout);
+    }
+    if (unreadCount !== undefined) previousCount.current = unreadCount;
+    return undefined;
+  }, [unreadCount]);
+
+  const capped = unreadCount !== undefined && unreadCount > 99 ? '99+' : unreadCount;
+  const label =
+    unreadCount === undefined
+      ? 'Notifications'
+      : unreadCount > 0
+        ? `Notifications, ${unreadCount} unread ${unreadCount === 1 ? 'alert' : 'alerts'}`
+        : 'Notifications, no unread alerts';
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="relative flex size-10 flex-none items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+    >
+      <Bell
+        aria-hidden="true"
+        className={ringing ? 'size-5 animate-bell-ring' : 'size-5'}
+        style={ringing ? { transformOrigin: '50% 0.15rem' } : undefined}
+      />
+      {unreadCount !== undefined && unreadCount > 0 ? (
+        <span
+          aria-hidden="true"
+          className="absolute -top-1 -right-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.5625rem] font-bold text-white tabular-nums"
+        >
+          {capped}
+        </span>
+      ) : null}
+    </button>
+  );
 }
 
 /**
@@ -69,17 +130,11 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const permissions = state.status === 'authenticated' ? state.user.permissions : undefined;
-  const settingsQuery = useQuery({
-    ...merchantSettingsQueryOptions(),
-    enabled: Boolean(permissions?.includes('view:settings')),
-  });
   const orderVisible = Boolean(permissions && can(permissions, 'view', 'orders'));
   const unreadQuery = useMerchantUnreadCountQuery(orderVisible);
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+  const unreadCount = unreadQuery.data?.unreadCount;
 
   const activeTab = rootTabForPathname(location.pathname);
-  const storeName = settingsQuery.data?.name;
-  const logoUrl = settingsQuery.data?.logoUrl;
 
   const [footerHost, setFooterHost] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
@@ -142,58 +197,20 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
   }, [permissions]);
 
   const header = (
-    <header className="flex items-center gap-2 border-b border-border bg-card px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+    <header className="flex items-center gap-2 px-3 pt-[calc(0.375rem+env(safe-area-inset-top))] pb-1">
       {canGoBack ? (
         <button
           type="button"
           aria-label="Back"
           onClick={handleBack}
-          className="flex size-11 items-center justify-center rounded-lg text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          className="flex size-10 flex-none items-center justify-center rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
         >
           <ChevronLeft aria-hidden="true" className="size-6" />
         </button>
-      ) : (
-        <span className="flex size-11 items-center justify-center" aria-hidden="true">
-          {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt=""
-              className="size-8 rounded-md border border-border bg-background object-contain"
-            />
-          ) : (
-            <span className="flex size-8 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold text-primary-foreground">
-              {brandInitials(storeName)}
-            </span>
-          )}
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">
-          {canGoBack ? '' : (storeName ?? 'Store')}
-        </span>
-        {!canGoBack ? (
-          <span className="block truncate text-xs text-muted-foreground">LeMekina merchant</span>
-        ) : null}
-      </div>
+      ) : null}
+      <div className="min-w-0 flex-1" />
       {orderVisible ? (
-        <button
-          type="button"
-          aria-label={
-            unreadCount > 0
-              ? `Notifications, ${unreadCount} unread ${unreadCount === 1 ? 'alert' : 'alerts'}`
-              : 'Notifications, no unread alerts'
-          }
-          onClick={() => navigate('/notifications')}
-          className="relative flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
-        >
-          <Bell aria-hidden="true" className="size-5" />
-          {unreadCount > 0 ? (
-            <span
-              aria-hidden="true"
-              className="absolute right-2 top-2 size-1.5 rounded-full bg-destructive"
-            />
-          ) : null}
-        </button>
+        <NotificationBell unreadCount={unreadCount} onClick={() => navigate('/notifications')} />
       ) : null}
     </header>
   );
@@ -208,7 +225,7 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
             icon={tab.icon}
             active={activeTab === tab.id}
             emphasized={tab.emphasized}
-            indicator={tab.id === 'orders' && unreadCount > 0}
+            indicator={tab.id === 'orders' && (unreadCount ?? 0) > 0}
             onClick={() => navigate(tab.path)}
           />
         ))}

@@ -12,8 +12,8 @@
  *   workspace itself never executes anything on entry.
  */
 
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { Loader2, Search } from 'lucide-react';
 
@@ -45,11 +45,15 @@ function units(value: number): string {
  */
 export default function SellWorkspaceRoute() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const preselectVariant = searchParams.get('variant');
   const [step, setStep] = useState<Step>('select');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MerchantInventoryItem | null>(null);
   const [quantityInput, setQuantityInput] = useState('1');
+  const [referenceInput, setReferenceInput] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [preselectMiss, setPreselectMiss] = useState(false);
 
   const listQuery = useMerchantInventoryListQuery({ pageSize: 100 });
   const saleMutation = useMerchantPhysicalSaleMutation();
@@ -68,6 +72,30 @@ export default function SellWorkspaceRoute() {
     );
   }, [listQuery.data, search]);
 
+  // Inventory entry points deep-link here with the exact variant. Selection
+  // is skipped only when the variant is verifiably present and sellable;
+  // anything else falls back to honest manual selection.
+  const preselectApplied = useRef(false);
+  useEffect(() => {
+    if (!preselectVariant || preselectApplied.current) return;
+    const all = listQuery.data?.items;
+    if (!all) return;
+    preselectApplied.current = true;
+    const match = all.find(
+      (item) =>
+        item.catalogVariantId === preselectVariant && item.status.isActive && item.status.isSellable,
+    );
+    if (match) {
+      setSelected(match);
+      setStep('quantity');
+    } else {
+      setPreselectMiss(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('variant');
+    setSearchParams(next, { replace: true });
+  }, [preselectVariant, listQuery.data, searchParams, setSearchParams]);
+
   const quantity = Number(quantityInput);
   const quantityValid =
     /^\d{1,7}$/.test(quantityInput) && Number.isSafeInteger(quantity) && quantity > 0;
@@ -76,8 +104,11 @@ export default function SellWorkspaceRoute() {
   const resetForNextSale = () => {
     setSelected(null);
     setQuantityInput('1');
+    setReferenceInput('');
     setSearch('');
     setOutcome(null);
+    setPreselectMiss(false);
+    preselectApplied.current = false;
     startNewOperationId();
     setStep('select');
   };
@@ -91,6 +122,7 @@ export default function SellWorkspaceRoute() {
         operationId,
         quantity,
         channel: 'walk_in',
+        reference: referenceInput,
       },
       {
         onSuccess: (result) => {
@@ -122,6 +154,12 @@ export default function SellWorkspaceRoute() {
           <p className="mt-1 text-sm text-muted-foreground">
             Choose the product the customer is buying.
           </p>
+          {preselectMiss ? (
+            <p className="mt-3 rounded-lg border border-warning-border bg-card px-3 py-2 text-xs text-muted-foreground" role="status">
+              The product you came from is not sellable right now. Choose another product or
+              check its stock first.
+            </p>
+          ) : null}
           <label htmlFor="sell-search" className="sr-only">
             Find a product
           </label>
@@ -283,6 +321,18 @@ export default function SellWorkspaceRoute() {
               </div>
             </dl>
           </div>
+          <label htmlFor="sell-reference" className="mt-4 block text-sm font-semibold">
+            Counter reference <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <input
+            id="sell-reference"
+            value={referenceInput}
+            onChange={(event) => setReferenceInput(event.target.value)}
+            placeholder="Receipt or counter reference"
+            autoComplete="off"
+            maxLength={120}
+            className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
           {outcome && outcome.status !== 'success' ? (
             <div
               className="mt-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4"

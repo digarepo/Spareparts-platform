@@ -93,10 +93,25 @@ function BigNumber({ value, label }: { value: number; label: string }) {
   );
 }
 
-function DashboardContent({ data }: { data: MerchantDashboardResponse }) {
+function DashboardContent({
+  data,
+  onRefresh,
+  refreshing,
+  refreshFailed,
+}: {
+  data: MerchantDashboardResponse;
+  onRefresh: () => void;
+  refreshing: boolean;
+  refreshFailed: boolean;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-6 [&>*]:min-w-0">
-      <MerchantDashboardHome data={data} />
+      <MerchantDashboardHome
+        data={data}
+        onRefresh={onRefresh}
+        refreshing={refreshing}
+        refreshFailed={refreshFailed}
+      />
       <MerchantDashboardVisualizations data={data} />
     </div>
   );
@@ -118,31 +133,38 @@ export default function DashboardRoute() {
     Boolean(dashboardQuery.data),
   );
 
+  const refreshDashboard = () =>
+    void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
+
   return (
-    <MerchantPage>
-      <MerchantPageHeader
-        title="Dashboard"
-        description=""
-        metadata={
-          <MerchantLastRefreshed refreshedAt={dashboardQuery.dataUpdatedAt || undefined} />
-        }
-        actions={
-          <MerchantButton
-            type="button"
-            variant="outline"
-            onClick={() =>
-              void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() })
-            }
-            disabled={dashboardQuery.isFetching}
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={dashboardQuery.isFetching ? 'animate-spin' : undefined}
-            />
-            {dashboardQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-          </MerchantButton>
-        }
-      />
+    <MerchantPage className="max-lg:gap-4 max-lg:px-4 max-lg:pt-0">
+      {/* The visible heading, freshness line, full-width refresh and divider
+          are desktop composition. Mobile keeps an accessible heading while the
+          hero owns the first screen. */}
+      <h1 className="sr-only lg:hidden">Dashboard</h1>
+      <div className="max-lg:hidden">
+        <MerchantPageHeader
+          title="Dashboard"
+          description=""
+          metadata={
+            <MerchantLastRefreshed refreshedAt={dashboardQuery.dataUpdatedAt || undefined} />
+          }
+          actions={
+            <MerchantButton
+              type="button"
+              variant="outline"
+              onClick={refreshDashboard}
+              disabled={dashboardQuery.isFetching}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={dashboardQuery.isFetching ? 'animate-spin' : undefined}
+              />
+              {dashboardQuery.isFetching ? 'Refreshing…' : 'Refresh'}
+            </MerchantButton>
+          }
+        />
+      </div>
 
       {degradation.mode === 'stale' ? (
         <MerchantDataDegradedBanner
@@ -222,7 +244,12 @@ export default function DashboardRoute() {
       ) : null}
 
       {!operationsLocked && dashboardQuery.data ? (
-        <DashboardContent data={dashboardQuery.data} />
+        <DashboardContent
+          data={dashboardQuery.data}
+          onRefresh={refreshDashboard}
+          refreshing={dashboardQuery.isFetching}
+          refreshFailed={dashboardQuery.isError}
+        />
       ) : null}
     </MerchantPage>
   );

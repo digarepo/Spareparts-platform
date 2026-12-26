@@ -129,6 +129,7 @@ export interface MerchantInventoryListTableProps {
   onPaginationChange: (pagination: PaginationState) => void;
   onAdjust: (item: MerchantInventoryItem) => void;
   onRecordCount: (item: MerchantInventoryItem) => void;
+  onOpenSaleHistory: (item: MerchantInventoryItem) => void;
   onRecordSale: (item: MerchantInventoryItem) => void;
   onSetSellability: (item: MerchantInventoryItem) => void;
   canMutateInventory: boolean;
@@ -184,6 +185,7 @@ export function MerchantInventoryListTable({
   onAdjust,
   onRecordCount,
   onRecordSale,
+  onOpenSaleHistory,
   onSetSellability,
   canMutateInventory,
 }: MerchantInventoryListTableProps) {
@@ -195,6 +197,11 @@ export function MerchantInventoryListTable({
         label: 'Record in-store sale',
         hidden: !canMutateInventory,
         onSelect: onRecordSale,
+      },
+      {
+        id: 'sale-history',
+        label: 'Sale history',
+        onSelect: onOpenSaleHistory,
       },
       {
         id: 'record-stock-count',

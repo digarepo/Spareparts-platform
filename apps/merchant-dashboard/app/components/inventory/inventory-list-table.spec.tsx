@@ -38,6 +38,7 @@ function renderTable(canMutateInventory: boolean) {
       isError={false}
       isPending={false}
       onAdjust={vi.fn()}
+      onOpenSaleHistory={vi.fn()}
       onRecordCount={vi.fn()}
       onRecordSale={vi.fn()}
       onSetSellability={vi.fn()}

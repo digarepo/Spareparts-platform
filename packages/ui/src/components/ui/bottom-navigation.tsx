@@ -7,7 +7,9 @@
  *   state and routing; this component is presentational.
  * - **Invariants:** labels are always visible (never icon-only); touch
  *   targets meet the 44px minimum; safe-area insets are respected; the bar
- *   hides itself when the keyboard-aware shell marks an editing session.
+ *   hides itself when the keyboard-aware shell marks an editing session;
+ *   the bar is a floating rounded surface — no edge-to-edge strip, no
+ *   negative offsets, no overlapping the home indicator.
  */
 
 import type { ReactNode } from 'react';
@@ -15,7 +17,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
 /**
- * Renders the bottom navigation container fixed within the mobile shell.
+ * Renders the floating bottom navigation container within the mobile shell.
  *
  * @param props - Component props.
  * @param props.children - Destination items, typically `BottomNavigationItem` elements.
@@ -27,6 +29,10 @@ import { cn } from '../../lib/utils';
  * applies the editing state, the bar is hidden so the keyboard and contextual
  * actions own the vertical space. Applications render it only on top-level
  * destinations; task screens use the contextual action bar instead.
+ *
+ * The surface floats above the safe area with side margins and a measured
+ * bottom gap, so the shell's reserved footer space keeps the last content
+ * action fully clear of the navigation at every scroll position.
  */
 export function BottomNavigation({
   children,
@@ -39,13 +45,14 @@ export function BottomNavigation({
     <nav
       aria-label="Primary"
       className={cn(
-        'flex items-stretch border-t border-border bg-card px-1',
-        'pb-[calc(0.25rem+env(safe-area-inset-bottom))] pt-1',
+        'px-3 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]',
         'group-data-[editing=true]/shell:hidden',
         className,
       )}
     >
-      {children}
+      <div className="flex items-stretch gap-0.5 rounded-full border border-border bg-card p-1.5 shadow-md shadow-foreground/5">
+        {children}
+      </div>
     </nav>
   );
 }
@@ -57,7 +64,7 @@ export interface BottomNavigationItemProps {
   icon: ReactNode;
   /** Whether this destination is currently active. */
   active?: boolean;
-  /** Visually elevated emphasis for the primary workspace destination. */
+  /** Gold treatment for the primary workspace destination. */
   emphasized?: boolean;
   /** Optional alert dot indicator. */
   indicator?: boolean;
@@ -74,9 +81,13 @@ export interface BottomNavigationItemProps {
  * @returns The destination button.
  *
  * @remarks
- * Emphasis is a visual treatment only (elevated amber affordance for the
- * merchant sales workspace); it never implies a different navigation or
- * execution model — every destination navigates, none executes.
+ * The active destination carries a filled contrasting pill surface with a
+ * stronger icon and label, exposed as `aria-current="page"`; exactly one
+ * destination may be active at a time. The emphasized workspace destination
+ * keeps a gold surface in both states — a quiet gold icon well at rest and a
+ * filled gold pill when current — so it is never mistaken for a second
+ * current destination. Emphasis is a visual treatment only; every
+ * destination navigates, none executes.
  */
 export function BottomNavigationItem({
   label,
@@ -95,18 +106,21 @@ export function BottomNavigationItem({
       onClick={onClick}
       className={cn(
         'relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5',
-        'rounded-lg px-1 py-1 text-[0.6875rem] font-medium outline-none',
+        'rounded-full px-1 py-1.5 text-[0.6875rem] font-medium outline-none transition-colors',
         'focus-visible:ring-1 focus-visible:ring-ring',
-        'active:opacity-70',
-        active ? 'font-bold text-foreground' : 'text-muted-foreground',
+        active
+          ? emphasized
+            ? 'bg-brand-gold font-semibold text-brand-gold-foreground'
+            : 'bg-primary font-semibold text-primary-foreground'
+          : 'text-muted-foreground active:bg-accent',
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
           'flex items-center justify-center',
-          emphasized &&
-            '-mt-4 rounded-xl bg-brand-gold p-1.5 text-brand-gold-foreground shadow-sm [&>svg]:size-7',
+          emphasized && !active && 'rounded-full bg-brand-gold p-1 text-brand-gold-foreground',
+          active && '[&>svg]:stroke-[2.5]',
         )}
       >
         {icon}
@@ -115,7 +129,10 @@ export function BottomNavigationItem({
       {indicator ? (
         <span
           aria-hidden="true"
-          className="absolute right-2 top-1 size-1.5 rounded-full bg-destructive"
+          className={cn(
+            'absolute top-1 right-2 size-1.5 rounded-full',
+            active && !emphasized ? 'bg-primary-foreground' : 'bg-destructive',
+          )}
         />
       ) : null}
     </button>

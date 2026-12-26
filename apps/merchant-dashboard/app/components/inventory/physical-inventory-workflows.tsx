@@ -1,6 +1,15 @@
 /** Controlled workflows for physical in-store sales, reversals, and stock counts. */
 
 import { useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@spareparts/ui/components/ui/alert-dialog';
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
@@ -239,7 +248,12 @@ export function stockCountSuccessOutcome(
 }
 
 /** Records one immediate walk-in sale and exposes recent physical movement evidence. */
-export function PhysicalSaleWorkflowDialog({
+/**
+ * Shows recorded physical sale movements for one variant with governed
+ * reversal entry. Sale recording itself lives in the guided `/sell` flow;
+ * this dialog is evidence review and correction only.
+ */
+export function PhysicalSaleHistoryDialog({
   item,
   open,
   onOpenChange,
@@ -250,168 +264,43 @@ export function PhysicalSaleWorkflowDialog({
   onOpenChange: (open: boolean) => void;
   onReverseSale: (sale: PhysicalInventorySaleRecord) => void;
 }) {
-  const { clearOperationId, operationId, startNewOperationId } = usePersistentOperationId(
-    'physical-sale',
-    item.catalogVariantId,
-  );
-  const [operationConflict, setOperationConflict] = useState(false);
-  const [quantityInput, setQuantityInput] = useState('1');
-  const [channel, setChannel] = useState<'walk_in'>('walk_in');
-  const [referenceInput, setReferenceInput] = useState('');
-  const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
-  const saleMutation = useMerchantPhysicalSaleMutation();
   const historyQuery = useMerchantPhysicalSaleHistoryQuery(item.catalogVariantId, 8);
 
-  const quantity = parseWholeQuantityInput(quantityInput);
-  const quantityIsValid = Number.isInteger(quantity) && quantity > 0 && quantity <= 10000;
-  const availableAfterSale = quantityIsValid
-    ? item.quantities.available - quantity
-    : item.quantities.available;
-  const saleValid = quantityIsValid && availableAfterSale >= 0;
-
-  function confirmSale() {
-    if (!saleValid) return;
-    if (browserIsOffline()) {
-      setOutcome(physicalSaleFailure(browserOfflineError()));
-      return;
-    }
-    saleMutation.mutate(
-      {
-        catalogVariantId: item.catalogVariantId,
-        operationId,
-        quantity,
-        channel,
-        reference: referenceInput.trim() || undefined,
-      },
-      {
-        onSuccess: (result) => {
-          clearOperationId();
-          setOutcome(physicalSaleSuccessOutcome(result));
-        },
-        onError: (error) => {
-          setOutcome(physicalSaleFailure(error));
-          setOperationConflict(isPhysicalOperationConflictError(error));
-        },
-      },
-    );
-  }
-
-  function startNewSaleOperation() {
-    startNewOperationId();
-    setOperationConflict(false);
-    setOutcome(null);
-    saleMutation.reset();
-  }
-
   return (
-    <GovernanceActionDialog
-      actionLabel="Record sale"
-      confirmDisabled={!saleValid || operationConflict}
-      description="Record a completed walk-in sale. This records inventory evidence only and never creates a marketplace order, payment, invoice, or POS tender record."
-      isSubmitting={saleMutation.isPending}
-      layout="columns"
-      onConfirm={confirmSale}
-      onOpenChange={onOpenChange}
-      open={open}
-      outcome={outcome}
-      pendingLabel="Recording sale…"
-      requiredPermission="act:inventory"
-      scopeItems={[
-        { label: 'Product', value: item.productName },
-        { label: 'Variant', value: item.variantName },
-        { label: 'SKU', value: item.sku, mono: true },
-        { label: 'Current available', value: item.quantities.available.toLocaleString() },
-        {
-          label: 'Operation identity',
-          value: <CopyableId value={operationId} label="sale operation identity" />,
-        },
-      ]}
-      title="Record in-store sale"
-    >
-      <div className="grid gap-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-2">
-            <FieldLabel className="text-xs font-medium" htmlFor="physical-sale-quantity">
-              Quantity
-            </FieldLabel>
-            <Input
-              className="h-11 sm:h-7"
-              disabled={saleMutation.isPending || outcome?.status === 'success'}
-              id="physical-sale-quantity"
-              inputMode="numeric"
-              max="10000"
-              min="1"
-              onChange={(event) => setQuantityInput(event.target.value)}
-              placeholder="Quantity"
-              type="number"
-              value={quantityInput}
-            />
-            <FieldDescription>Only completed walk-in sales belong here.</FieldDescription>
-          </Field>
-          <Field className="grid gap-2">
-            <FieldLabel className="text-xs font-medium" htmlFor="physical-sale-channel">
-              Sale channel
-            </FieldLabel>
-            <Select
-              disabled={saleMutation.isPending || outcome?.status === 'success'}
-              value={channel}
-              onValueChange={(value) => setChannel(value as 'walk_in')}
-            >
-              <SelectTrigger className="min-h-11 w-full sm:min-h-7" id="physical-sale-channel">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="walk_in">Walk-in sale completed now</SelectItem>
-              </SelectContent>
-            </Select>
-            <FieldDescription>
-              Telephone orders awaiting collection are not final sales.
-            </FieldDescription>
-          </Field>
-        </div>
-        <Field className="grid gap-2">
-          <FieldLabel className="text-xs font-medium" htmlFor="physical-sale-reference">
-            Counter reference
-          </FieldLabel>
-          <Input
-            className="h-11 sm:h-7"
-            disabled={saleMutation.isPending || outcome?.status === 'success'}
-            id="physical-sale-reference"
-            maxLength={120}
-            onChange={(event) => setReferenceInput(event.target.value)}
-            placeholder="Optional receipt or counter reference"
-            value={referenceInput}
-          />
-        </Field>
-        <OperationRetryGuidance />
-        {operationConflict ? (
-          <OperationConflictRecovery
-            actionLabel="Start new sale operation"
-            onStartNewOperation={startNewSaleOperation}
-          />
-        ) : null}
-        <PhysicalSalePreview
-          available={item.quantities.available}
-          quantity={quantity}
-          quantityIsValid={quantityIsValid}
-        />
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Sale history</AlertDialogTitle>
+          <AlertDialogDescription>
+            {`${item.productName} · ${item.variantName}. Corrections create linked compensating movements; original records stay visible.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
         {historyQuery.isPending ? (
           <p className="rounded-lg border p-3 text-xs text-muted-foreground">
             Loading recent physical sale movements…
           </p>
         ) : historyQuery.isError ? (
-          <p className="rounded-lg border p-3 text-xs text-muted-foreground" role="alert">
-            Recent movement history could not be verified. The sale action remains available, but
-            review history before relying on it.
-          </p>
+          <div className="rounded-lg border p-3 text-xs text-muted-foreground" role="alert">
+            <p>Sale history could not be verified right now. Nothing here is acted on.</p>
+            <button
+              type="button"
+              onClick={() => void historyQuery.refetch()}
+              className="mt-2 min-h-9 rounded-md border border-border px-3 text-xs font-medium"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <PhysicalSaleHistory
             items={historyQuery.data?.items ?? []}
             onReverseSale={onReverseSale}
           />
         )}
-      </div>
-    </GovernanceActionDialog>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11 sm:min-h-9">Close</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
