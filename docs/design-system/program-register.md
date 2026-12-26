@@ -33,14 +33,63 @@ program.
 | DS-02 | Standards research + canonical docs | in progress | this branch | docs/design-system/* | source refs being compiled |
 | DS-03 | Branding + tokens | pending | | brand kit analyzed | monogram correction, icon pipeline |
 | DS-04 | Shared component architecture | pending | | prior assessment §6 | mobile shell components |
-| DS-05 | Mobile shell + navigation | pending | | prototype nav model | merchant first |
+| DS-05 | Mobile shell + navigation | implemented, browser-verified (emulated) | this branch | merchant mobile shell with 5-tab bottom nav, keyboard-aware viewport tracking, scroll memory, permission-filtered tabs | awaiting physical-device verification |
 | DS-06 | Contextual actions + keyboard | pending | | prototype fit() analysis | iOS Safari constraints |
 | DS-07 | Content design + terminology | pending | | prior assessment §8 + iPhone evidence | full copy audit |
-| DS-08 | Merchant implementation | pending | | reference workflow list | first implementation target |
+| DS-08 | Merchant implementation | in progress | this branch | see merchant reference matrix below | fulfillment, notifications, product creation pending |
 | DS-09 | Storefront implementation | pending | | | after merchant reference |
 | DS-10 | Platform admin implementation | pending | | | after storefront |
 | DS-11 | Functional investigations | pending | | see below | parallel workstream |
 | DS-12 | Skill codification | pending | | | after reference validation |
+
+## Merchant reference implementation matrix
+
+Verification levels: implemented / unit-tested / integration-tested /
+browser-verified (emulated Chromium 390px) / awaiting physical-device /
+operator accepted.
+
+| Reference item | Status | Evidence |
+| --- | --- | --- |
+| 1. Merchant dashboard | browser-verified | hero performance card, attention queue, quick actions, recent orders; zero horizontal overflow at 390px; `ev-dashboard-final.png` |
+| 2. Mobile navigation | browser-verified | bottom nav 5 tabs, Sell emphasized center, unread indicator, back behavior on task screens |
+| 3. Inventory list | browser-verified | mobile cards: prominent available, on hand/reserved/allocated reconciliation strip, count evidence, visible Sell/Receive/Count actions; desktop table retained at sm+ |
+| 4. Record in-store sale | browser-verified end-to-end | guided select/quantity/review/done with persistent ULID operation identity; real stock mutation verified (on hand 5 to 3); honest failure state with same-identity retry; next actions after success |
+| 5. Receive stock | browser-verified (dialog rendering) | receive/reduce language alignment; full mobile dialog without overflow |
+| 6. Physical stock count | browser-verified (dialog rendering) | count dialog mobile rendering verified; count evidence surfaces in list cards |
+| 7. Pending order detail | browser-verified | product-first hierarchy, financial summary, contextual action bar, history/reference in progressive disclosure, destructive separated |
+| 8. Pickup and delivery fulfillment | pending | route analysis pending |
+| 9. Notification preferences | pending | |
+| 10. Auth and service failure recovery | pending | copy authority defined in DS-07 mandate |
+| 11. Product creation | pending | |
+| 12. Storefront product detail + checkout | pending | DS-09 |
+
+## Defects corrected during implementation
+
+- Grid min-content expansion defect class: implicit single-column grid
+  tracks size to max-content, breaking mobile width containment. Systemic
+  fix rule: never use bare `grid` for single-column responsive containers;
+  use `flex flex-col` or explicit `minmax(0,1fr)` tracks. Applied to
+  dashboard, inventory cards, visualization cards.
+- Sale operation identity defect: `crypto.randomUUID()` is not a ULID; the
+  governed mutation correctly rejected it. Corrected to the existing
+  persistent-ULID pattern, now extracted to
+  `app/lib/inventory/operation-identity.ts` and shared between the sell
+  workspace and physical-inventory workflows.
+- Copy violation: em dash removed from sell review copy.
+
+## Domain capability gaps discovered (not design defects)
+
+- Orders carry no human-readable order number in the contract. The mobile
+  presentation derives a short reference from the authoritative ULID
+  (final 6 characters). A per-tenant sequential order number is a domain
+  decision; registered here as a candidate enhancement, not implemented
+  under design authority.
+- The operational inventory list contract does not carry product images.
+  Cards use a governed fallback mark. Contract extension is a candidate
+  backend enhancement.
+- The tenant order list contract is privacy-safe by design and carries no
+  line previews; identification relies on time, size and value. A compact
+  line-summary extension is a candidate backend enhancement.
 
 ## DS-11 investigation register
 
