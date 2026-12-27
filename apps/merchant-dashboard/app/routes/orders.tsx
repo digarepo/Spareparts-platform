@@ -83,7 +83,7 @@ export default function OrdersRoute() {
         description="Orders, payment outcomes, and fulfillment state for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
-      <MerchantSection title="Orders">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             search={{ key: 'q', label: 'Search orders', placeholder: 'Search by reference' }}

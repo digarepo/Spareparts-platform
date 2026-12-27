@@ -31,6 +31,8 @@ import {
   MerchantButton,
 } from '../components/page';
 import { MerchantProductListTable } from '../components/catalog';
+import { ProductMobileCardList } from '../components/catalog/product-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
@@ -237,6 +239,7 @@ export default function ProductsRoute() {
               </MerchantButton>
             ) : null}
             <MerchantButton
+              className="hidden sm:inline-flex"
               disabled={productsQuery.isFetching}
               onClick={() => void productsQuery.refetch()}
               type="button"
@@ -276,19 +279,40 @@ export default function ProductsRoute() {
               placeholder: 'Search by name or SKU',
             }}
           />
-          <MerchantProductListTable
-            data={productsQuery.data}
-            dataUpdatedAt={productsQuery.dataUpdatedAt}
-            error={productsQuery.error}
-            hasActiveFilters={hasActiveFilters}
-            isError={productsQuery.isError}
-            isPending={productsQuery.isPending}
-            onOpenProduct={(product) => navigate(`/products/${encodeURIComponent(product.id)}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void productsQuery.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <ProductMobileCardList
+              data={productsQuery.data}
+              hasActiveFilters={hasActiveFilters}
+              isError={productsQuery.isError}
+              isPending={productsQuery.isPending}
+              onRetry={() => void productsQuery.refetch()}
+            />
+            {productsQuery.data ? (
+              <MobilePagination
+                label="Product pages"
+                pageIndex={listState.pageIndex}
+                totalPages={productsQuery.data.totalPages}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantProductListTable
+              data={productsQuery.data}
+              dataUpdatedAt={productsQuery.dataUpdatedAt}
+              error={productsQuery.error}
+              hasActiveFilters={hasActiveFilters}
+              isError={productsQuery.isError}
+              isPending={productsQuery.isPending}
+              onOpenProduct={(product) => navigate(`/products/${encodeURIComponent(product.id)}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void productsQuery.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
 

@@ -467,7 +467,7 @@ export default function InventoryRoute() {
           </div>
         }
       />
-      <MerchantSection title="Stock list">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[]}

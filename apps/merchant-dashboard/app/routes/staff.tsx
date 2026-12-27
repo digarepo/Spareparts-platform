@@ -38,6 +38,8 @@ import {
   MerchantButton,
 } from '../components/page';
 import { MerchantStaffListTable } from '../components/staff';
+import { StaffMobileCardList } from '../components/staff/staff-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { getMerchantRouteMeta } from '../lib/navigation';
@@ -229,6 +231,7 @@ export default function StaffRoute() {
               </MerchantButton>
             ) : null}
             <MerchantButton
+              className="hidden sm:inline-flex"
               disabled={staffQuery.isFetching}
               onClick={() => void staffQuery.refetch()}
               type="button"
@@ -244,10 +247,7 @@ export default function StaffRoute() {
         }
       />
 
-      <MerchantSection
-        title="Staff directory"
-        description="Select a staff member to view details or manage access."
-      >
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[
@@ -278,19 +278,40 @@ export default function StaffRoute() {
               placeholder: 'Search by email or account ID',
             }}
           />
-          <MerchantStaffListTable
-            data={staffQuery.data}
-            dataUpdatedAt={staffQuery.dataUpdatedAt}
-            error={staffQuery.error}
-            hasActiveFilters={hasActiveFilters}
-            isError={staffQuery.isError}
-            isPending={staffQuery.isPending}
-            onOpenStaff={(member) => navigate(`/staff/${encodeURIComponent(member.id)}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void staffQuery.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <StaffMobileCardList
+              data={staffQuery.data}
+              hasActiveFilters={hasActiveFilters}
+              isError={staffQuery.isError}
+              isPending={staffQuery.isPending}
+              onRetry={() => void staffQuery.refetch()}
+            />
+            {staffQuery.data ? (
+              <MobilePagination
+                label="Staff pages"
+                pageIndex={listState.pageIndex}
+                totalPages={staffQuery.data.pagination.totalPages}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantStaffListTable
+              data={staffQuery.data}
+              dataUpdatedAt={staffQuery.dataUpdatedAt}
+              error={staffQuery.error}
+              hasActiveFilters={hasActiveFilters}
+              isError={staffQuery.isError}
+              isPending={staffQuery.isPending}
+              onOpenStaff={(member) => navigate(`/staff/${encodeURIComponent(member.id)}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void staffQuery.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
 

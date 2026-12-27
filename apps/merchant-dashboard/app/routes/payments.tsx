@@ -6,6 +6,7 @@ import type { Route } from './+types/payments';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantPaymentListTable } from '../components/payments';
 import { PaymentMobileCardList } from '../components/payments/payment-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 import {
   DetailItem,
   MerchantLastRefreshed,
@@ -135,7 +136,7 @@ export default function PaymentsRoute() {
           </p>
         )}
       </MerchantSection>
-      <MerchantSection title="Payments">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             search={{
@@ -161,41 +162,15 @@ export default function PaymentsRoute() {
               isPending={query.isPending}
               onRetry={() => void query.refetch()}
             />
-            {query.data && query.data.pagination.totalPages > 1 ? (
-              <nav
-                aria-label="Payment pages"
-                className="mt-3 flex items-center justify-between"
-              >
-                <button
-                  type="button"
-                  disabled={listState.pageIndex === 0}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex - 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="text-sm text-muted-foreground">
-                  {`Page ${listState.pageIndex + 1} of ${query.data.pagination.totalPages}`}
-                </span>
-                <button
-                  type="button"
-                  disabled={listState.pageIndex + 1 >= query.data.pagination.totalPages}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex + 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </nav>
+            {query.data ? (
+              <MobilePagination
+                label="Payment pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
             ) : null}
           </div>
           <div className="hidden sm:block">
