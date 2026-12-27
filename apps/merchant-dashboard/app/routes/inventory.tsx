@@ -1,6 +1,6 @@
 /** Tenant inventory list and governed stock adjustment route. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -47,6 +47,7 @@ import {
   defaultMerchantInventoryPageSize,
   useMerchantInventoryInitializationMutation,
   useMerchantInventorySellabilityMutation,
+  flattenUntrackedPages,
   useMerchantUntrackedVariantsQuery,
   createMerchantStockCountAdjustmentPrefill,
   merchantInventoryListQueryOptions,
@@ -118,7 +119,17 @@ export default function InventoryRoute() {
     pageSize: listState.pageSize,
     search: listState.search,
   });
-  const untrackedQuery = useMerchantUntrackedVariantsQuery(listState.search);
+  // The untracked list owns its search term, pagination and count entirely;
+  // the tracked list page or search never governs it.
+  const [untrackedSearchInput, setUntrackedSearchInput] = useState('');
+  const [untrackedSearch, setUntrackedSearch] = useState('');
+  useEffect(() => {
+    const handle = setTimeout(() => setUntrackedSearch(untrackedSearchInput), 300);
+    return () => clearTimeout(handle);
+  }, [untrackedSearchInput]);
+  const untrackedQuery = useMerchantUntrackedVariantsQuery(untrackedSearch);
+  const untrackedItems = flattenUntrackedPages(untrackedQuery.data?.pages);
+  const untrackedTotal = untrackedQuery.data?.pages[0]?.pagination.total;
   const adjustmentMutation = useMerchantInventoryAdjustmentMutation();
   const initializationMutation = useMerchantInventoryInitializationMutation();
   const sellabilityMutation = useMerchantInventorySellabilityMutation();
@@ -551,19 +562,36 @@ export default function InventoryRoute() {
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
             Untracked variants
             <span className="text-xs font-normal text-muted-foreground">
-              {untrackedQuery.data
-                ? `${untrackedQuery.data.items.length.toLocaleString()} not yet tracked`
+              {untrackedTotal !== undefined
+                ? `${untrackedTotal.toLocaleString()} not yet tracked`
                 : '…'}
             </span>
           </summary>
           <div className="border-t border-border px-2 py-2">
+            <label htmlFor="untracked-search-mobile" className="sr-only">
+              Search untracked variants
+            </label>
+            <input
+              id="untracked-search-mobile"
+              inputMode="search"
+              value={untrackedSearchInput}
+              onChange={(event) => setUntrackedSearchInput(event.target.value)}
+              placeholder="Search untracked variants"
+              autoComplete="off"
+              className="mb-2 min-h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
             <UntrackedInventoryList
               canInitialize={hasInventoryPermission}
-              data={untrackedQuery.data}
+              continuationFailed={untrackedQuery.isError && untrackedItems.length > 0}
               error={untrackedQuery.error}
+              hasNextPage={untrackedQuery.hasNextPage}
+              isFetchingNextPage={untrackedQuery.isFetchingNextPage}
               isPending={untrackedQuery.isPending}
+              items={untrackedItems}
               onInitialize={openInitialization}
+              onLoadMore={() => void untrackedQuery.fetchNextPage()}
               onRetry={() => void untrackedQuery.refetch()}
+              total={untrackedTotal}
             />
           </div>
         </details>
@@ -573,13 +601,31 @@ export default function InventoryRoute() {
           title="Untracked variants"
           description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
         >
+          <div className="mb-3 max-w-sm">
+            <label htmlFor="untracked-search-desktop" className="sr-only">
+              Search untracked variants
+            </label>
+            <Input
+              id="untracked-search-desktop"
+              inputMode="search"
+              value={untrackedSearchInput}
+              onChange={(event) => setUntrackedSearchInput(event.target.value)}
+              placeholder="Search untracked variants"
+              autoComplete="off"
+            />
+          </div>
           <UntrackedInventoryList
             canInitialize={hasInventoryPermission}
-            data={untrackedQuery.data}
+            continuationFailed={untrackedQuery.isError && untrackedItems.length > 0}
             error={untrackedQuery.error}
+            hasNextPage={untrackedQuery.hasNextPage}
+            isFetchingNextPage={untrackedQuery.isFetchingNextPage}
             isPending={untrackedQuery.isPending}
+            items={untrackedItems}
             onInitialize={openInitialization}
+            onLoadMore={() => void untrackedQuery.fetchNextPage()}
             onRetry={() => void untrackedQuery.refetch()}
+            total={untrackedTotal}
           />
         </MerchantSection>
       </div>

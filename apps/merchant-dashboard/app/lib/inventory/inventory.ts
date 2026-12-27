@@ -1,6 +1,6 @@
 /** Merchant inventory query composition backed by the canonical `/inventory` API. */
 
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   InventoryOperationalListResponseSchema,
   InventoryUntrackedVariantsResponseSchema,
@@ -22,6 +22,8 @@ export interface MerchantInventoryListFilters {
   page?: number;
   pageSize?: number;
   search?: string;
+  sellableOnly?: boolean;
+  catalogVariantId?: string;
 }
 
 export interface MerchantInventoryListQueryState {
@@ -38,6 +40,8 @@ function inventoryListPath(filters: MerchantInventoryListFilters): string {
   params.set('page', String(filters.page ?? 1));
   params.set('limit', String(filters.pageSize ?? defaultMerchantInventoryPageSize));
   if (filters.search) params.set('search', filters.search);
+  if (filters.sellableOnly) params.set('sellable', 'true');
+  if (filters.catalogVariantId) params.set('variantId', filters.catalogVariantId);
   return `/inventory?${params.toString()}`;
 }
 
@@ -57,7 +61,10 @@ export function parseMerchantInventoryListSearchParams(
 }
 
 /** Creates query options for the tenant inventory list. */
-export function merchantInventoryListQueryOptions(filters: MerchantInventoryListFilters = {}) {
+export function merchantInventoryListQueryOptions(
+  filters: MerchantInventoryListFilters = {},
+  options?: { enabled?: boolean },
+) {
   return {
     queryKey: merchantQueryKeys.inventory(filters as Record<string, unknown>),
     queryFn: async (): Promise<InventoryOperationalListResponse> =>
@@ -65,38 +72,115 @@ export function merchantInventoryListQueryOptions(filters: MerchantInventoryList
         schema: InventoryOperationalListResponseSchema,
         auth: 'required',
       }),
+    enabled: options?.enabled ?? true,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
 }
 
 /** Subscribes to the tenant inventory list. */
-export function useMerchantInventoryListQuery(filters: MerchantInventoryListFilters = {}) {
-  return useQuery(merchantInventoryListQueryOptions(filters));
+export function useMerchantInventoryListQuery(
+  filters: MerchantInventoryListFilters = {},
+  options?: { enabled?: boolean },
+) {
+  return useQuery(merchantInventoryListQueryOptions(filters, options));
 }
 
-function untrackedVariantsPath(search?: string): string {
+function untrackedVariantsPath(search: string | undefined, page: number, limit: number): string {
   const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('limit', String(limit));
   if (search) params.set('search', search);
-  const suffix = params.toString();
-  return `/inventory/untracked-variants${suffix ? `?${suffix}` : ''}`;
+  return `/inventory/untracked-variants?${params.toString()}`;
 }
 
-/** Creates query options for variants that do not yet have inventory records. */
-export function merchantUntrackedVariantsQueryOptions(search?: string) {
-  return {
-    queryKey: merchantQueryKeys.inventory({ untracked: true, search }),
-    queryFn: async (): Promise<InventoryUntrackedVariantsResponse> =>
-      apiClient.get(untrackedVariantsPath(search), {
+/**
+ * Subscribes to variants awaiting explicit inventory initialization as an
+ * independently paginated accumulation.
+ *
+ * @remarks
+ * The untracked list owns its search term, query key, page state, count,
+ * loading, error and retry behavior; nothing about the tracked inventory
+ * pages governs it. Loaded pages accumulate with deduplication by variant
+ * identity, and invalidation refetches exactly the loaded window so the
+ * merchant keeps their place when a variant leaves the list.
+ */
+export function useMerchantUntrackedVariantsQuery(search?: string, pageSize = 20) {
+  const term = search?.trim() || undefined;
+  return useInfiniteQuery({
+    queryKey: merchantQueryKeys.inventory({ untracked: true, search: term, pageSize }),
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }): Promise<InventoryUntrackedVariantsResponse> =>
+      apiClient.get(untrackedVariantsPath(term, pageParam, pageSize), {
         schema: InventoryUntrackedVariantsResponseSchema,
         auth: 'required',
       }),
+    getNextPageParam: (page) =>
+      page.pagination.page < page.pagination.totalPages ? page.pagination.page + 1 : undefined,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
-  };
+  });
 }
 
-/** Subscribes to variants awaiting explicit inventory initialization. */
-export function useMerchantUntrackedVariantsQuery(search?: string) {
-  return useQuery(merchantUntrackedVariantsQueryOptions(search));
+/** Flattens accumulated untracked pages, deduplicating by variant identity. */
+export function flattenUntrackedPages(
+  pages: InventoryUntrackedVariantsResponse[] | undefined,
+): InventoryUntrackedVariantsResponse['items'] {
+  if (!pages) return [];
+  const seen = new Set<string>();
+  const items: InventoryUntrackedVariantsResponse['items'] = [];
+  for (const page of pages) {
+    for (const item of page.items) {
+      if (seen.has(item.catalogVariantId)) continue;
+      seen.add(item.catalogVariantId);
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+/**
+ * Subscribes to the sellable catalog for the in-store sale workflow as a
+ * server-searched, server-paginated accumulation.
+ *
+ * @remarks
+ * Search executes on the server across product name, variant name and SKU so
+ * a term only present on the final page is still found from the first input.
+ * Ordering is stable and deterministic server-side, so appended pages never
+ * duplicate or omit rows under concurrent mutation of unrelated rows.
+ */
+export function useMerchantSellCatalogQuery(search: string, pageSize = 20) {
+  const term = search.trim() || undefined;
+  return useInfiniteQuery({
+    queryKey: merchantQueryKeys.inventory({ sell: true, search: term, pageSize }),
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }): Promise<InventoryOperationalListResponse> =>
+      apiClient.get(
+        inventoryListPath({ page: pageParam, pageSize, search: term, sellableOnly: true }),
+        {
+          schema: InventoryOperationalListResponseSchema,
+          auth: 'required',
+        },
+      ),
+    getNextPageParam: (page) =>
+      page.pagination.page < page.pagination.totalPages ? page.pagination.page + 1 : undefined,
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
+}
+
+/** Flattens accumulated sell-catalog pages, deduplicating by inventory identity. */
+export function flattenInventoryPages(
+  pages: InventoryOperationalListResponse[] | undefined,
+): InventoryOperationalListResponse['items'] {
+  if (!pages) return [];
+  const seen = new Set<string>();
+  const items: InventoryOperationalListResponse['items'] = [];
+  for (const page of pages) {
+    for (const item of page.items) {
+      if (seen.has(item.inventoryId)) continue;
+      seen.add(item.inventoryId);
+      items.push(item);
+    }
+  }
+  return items;
 }
 
 export type { InventoryOperationalListItem };

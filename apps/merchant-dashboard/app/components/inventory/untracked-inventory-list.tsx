@@ -8,25 +8,38 @@ import type { InventoryUntrackedVariantsResponse } from '@spareparts/contracts/i
 import { describeAdminError } from '../../lib/errors/error-view';
 
 export interface UntrackedInventoryListProps {
-  data?: InventoryUntrackedVariantsResponse;
+  items: InventoryUntrackedVariantsResponse['items'];
+  /** Authoritative server total across all pages, when verified. */
+  total?: number;
   isPending: boolean;
   error: unknown;
   canInitialize: boolean;
   onInitialize: (item: InventoryUntrackedVariantsResponse['items'][number]) => void;
   /** Recovery callback re-fetching the untracked-variant query. */
   onRetry?: () => void;
+  /** Continuation state and control for the independently paginated list. */
+  hasNextPage?: boolean;
+  isFetchingNextPage?: boolean;
+  onLoadMore?: () => void;
+  /** True when the continuation failed but loaded rows remain accurate. */
+  continuationFailed?: boolean;
 }
 
 /** Shows untracked variants without fabricating inventory quantities or status. */
 export function UntrackedInventoryList({
-  data,
+  items,
+  total,
   isPending,
   error,
   canInitialize,
   onInitialize,
   onRetry,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  continuationFailed,
 }: UntrackedInventoryListProps) {
-  if (isPending && !data) {
+  if (isPending && items.length === 0) {
     return (
       <p className="rounded-lg border px-3 py-4 text-xs text-muted-foreground">
         Loading untracked variants…
@@ -34,7 +47,7 @@ export function UntrackedInventoryList({
     );
   }
 
-  if (error) {
+  if (error && items.length === 0) {
     const view = describeAdminError(error);
     return (
       <div className="rounded-lg border px-3 py-4 text-xs" role="status">
@@ -65,7 +78,6 @@ export function UntrackedInventoryList({
     );
   }
 
-  const items = data?.items ?? [];
   if (items.length === 0) {
     return (
       <div className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
@@ -106,11 +118,40 @@ export function UntrackedInventoryList({
           </li>
         ))}
       </ul>
-      {data?.truncated ? (
-        <p className="text-xs text-muted-foreground">
-          Showing the first bounded set of untracked variants. Narrow the search to find a specific
-          variant.
+      {total !== undefined ? (
+        <p className="text-center text-xs text-muted-foreground" role="status">
+          {hasNextPage
+            ? `${items.length.toLocaleString()} of ${total.toLocaleString()} shown`
+            : items.length >= total
+              ? `All ${total.toLocaleString()} shown`
+              : `${items.length.toLocaleString()} of ${total.toLocaleString()} shown`}
         </p>
+      ) : null}
+      {hasNextPage && onLoadMore ? (
+        <button
+          type="button"
+          disabled={isFetchingNextPage}
+          onClick={onLoadMore}
+          className="flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-60"
+        >
+          {isFetchingNextPage ? 'Loading…' : 'Load more'}
+        </button>
+      ) : null}
+      {continuationFailed ? (
+        <div className="rounded-lg border border-border bg-card px-3 py-2" role="alert">
+          <p className="text-xs text-muted-foreground">
+            More variants could not be loaded. What you see is still accurate.
+          </p>
+          {onLoadMore ? (
+            <button
+              type="button"
+              onClick={onLoadMore}
+              className="mt-1 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+            >
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

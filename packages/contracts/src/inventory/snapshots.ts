@@ -184,10 +184,15 @@ export const InventoryUntrackedVariantSchema = z.object({
 });
 export type InventoryUntrackedVariant = z.infer<typeof InventoryUntrackedVariantSchema>;
 
-/** Bounded list of variants requiring explicit inventory initialization. */
+/** Paginated list of variants requiring explicit inventory initialization. */
 export const InventoryUntrackedVariantsResponseSchema = z.object({
   items: z.array(InventoryUntrackedVariantSchema),
-  truncated: z.boolean(),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+  }),
 });
 export type InventoryUntrackedVariantsResponse = z.infer<
   typeof InventoryUntrackedVariantsResponseSchema

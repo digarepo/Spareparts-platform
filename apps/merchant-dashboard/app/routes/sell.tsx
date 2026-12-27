@@ -15,12 +15,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Loader2, Search } from 'lucide-react';
+import { ChevronLeft, Loader2, Search } from 'lucide-react';
 
 import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
 
 import {
+  flattenInventoryPages,
   useMerchantInventoryListQuery,
+  useMerchantSellCatalogQuery,
   type MerchantInventoryItem,
 } from '../lib/inventory';
 import { useMerchantPhysicalSaleMutation } from '../lib/inventory/physical-inventory';
@@ -55,33 +57,39 @@ export default function SellWorkspaceRoute() {
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
   const [preselectMiss, setPreselectMiss] = useState(false);
 
-  const listQuery = useMerchantInventoryListQuery({ pageSize: 100 });
+  // Server-side search with debounce: a term only present on the final
+  // catalog page must still be found from the first input, which client-side
+  // filtering of a bounded page could never guarantee.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(handle);
+  }, [search]);
+
+  const listQuery = useMerchantSellCatalogQuery(debouncedSearch);
+  const items = useMemo(() => flattenInventoryPages(listQuery.data?.pages), [listQuery.data]);
+  const sellTotal = listQuery.data?.pages[0]?.pagination.total;
+  const hasNextPage = listQuery.hasNextPage;
   const saleMutation = useMerchantPhysicalSaleMutation();
   const { clearOperationId, operationId, startNewOperationId } = usePersistentOperationId(
     'sale',
     selected?.catalogVariantId ?? 'unselected',
   );
 
-  const items = useMemo(() => {
-    const all = listQuery.data?.items ?? [];
-    const sellable = all.filter((item) => item.status.isActive && item.status.isSellable);
-    const term = search.trim().toLowerCase();
-    if (!term) return sellable;
-    return sellable.filter((item) =>
-      `${item.productName} ${item.variantName} ${item.sku}`.toLowerCase().includes(term),
-    );
-  }, [listQuery.data, search]);
-
-  // Inventory entry points deep-link here with the exact variant. Selection
-  // is skipped only when the variant is verifiably present and sellable;
-  // anything else falls back to honest manual selection.
+  // Inventory entry points deep-link here with the exact variant. The lookup
+  // is a dedicated server query rather than a scan of whichever catalog pages
+  // happen to be loaded, so deep links resolve at any pagination depth.
+  const preselectQuery = useMerchantInventoryListQuery(
+    { catalogVariantId: preselectVariant ?? '', sellableOnly: true },
+    { enabled: Boolean(preselectVariant) },
+  );
   const preselectApplied = useRef(false);
   useEffect(() => {
     if (!preselectVariant || preselectApplied.current) return;
-    const all = listQuery.data?.items;
-    if (!all) return;
+    const rows = preselectQuery.data?.items;
+    if (!rows) return;
     preselectApplied.current = true;
-    const match = all.find(
+    const match = rows.find(
       (item) =>
         item.catalogVariantId === preselectVariant && item.status.isActive && item.status.isSellable,
     );
@@ -94,7 +102,7 @@ export default function SellWorkspaceRoute() {
     const next = new URLSearchParams(searchParams);
     next.delete('variant');
     setSearchParams(next, { replace: true });
-  }, [preselectVariant, listQuery.data, searchParams, setSearchParams]);
+  }, [preselectVariant, preselectQuery.data, searchParams, setSearchParams]);
 
   const quantity = Number(quantityInput);
   const quantityValid =
@@ -142,9 +150,10 @@ export default function SellWorkspaceRoute() {
     ? quantityValid
       ? exceedsAvailable
         ? `Only ${units(selected.quantities.available)} available. Reduce the quantity.`
-        : `${units(selected.quantities.available - quantity)} will remain available.`
+        : `${units(selected.quantities.available - quantity)} available after sale.`
       : 'Enter a whole number greater than zero.'
     : '';
+  const effectIsError = exceedsAvailable || !quantityValid;
 
   return (
     <div className="flex min-h-full flex-col px-4 py-4">
@@ -184,7 +193,7 @@ export default function SellWorkspaceRoute() {
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Loading stock…
               </p>
             ) : null}
-            {listQuery.isError ? (
+            {listQuery.isError && items.length === 0 ? (
               <div className="px-4 py-6" role="alert">
                 <p className="text-sm font-medium">Stock could not be loaded</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -223,7 +232,7 @@ export default function SellWorkspaceRoute() {
                 </span>
               </button>
             ))}
-            {!listQuery.isPending && !listQuery.isError && items.length === 0 ? (
+            {!listQuery.isPending && items.length === 0 && !listQuery.isError ? (
               <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
                 {search.trim()
                   ? 'No products match. Check the name or SKU.'
@@ -231,11 +240,65 @@ export default function SellWorkspaceRoute() {
               </p>
             ) : null}
           </div>
+          {items.length > 0 ? (
+            <div className="mt-3 pb-2">
+              {sellTotal !== undefined ? (
+                <p className="text-center text-xs text-muted-foreground" role="status">
+                  {hasNextPage
+                    ? `${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} shown`
+                    : sellTotal > items.length
+                      ? `${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} shown`
+                      : `All ${sellTotal.toLocaleString()} ${sellTotal === 1 ? 'product' : 'products'} shown`}
+                </p>
+              ) : null}
+              {hasNextPage ? (
+                <button
+                  type="button"
+                  disabled={listQuery.isFetchingNextPage}
+                  onClick={() => void listQuery.fetchNextPage()}
+                  className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-60"
+                >
+                  {listQuery.isFetchingNextPage ? (
+                    <>
+                      <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                      Loading…
+                    </>
+                  ) : (
+                    'Load more'
+                  )}
+                </button>
+              ) : null}
+              {listQuery.isError && items.length > 0 ? (
+                // Continuation failure never discards rows already loaded;
+                // the retry targets only the missing continuation.
+                <div className="mt-2 rounded-xl border border-border bg-card px-4 py-3" role="alert">
+                  <p className="text-xs text-muted-foreground">
+                    More stock could not be loaded. What you see is still accurate.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void listQuery.fetchNextPage()}
+                    className="mt-2 min-h-10 w-full rounded-lg border border-border text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
 
       {step === 'quantity' && selected ? (
         <>
+          <button
+            type="button"
+            onClick={() => setStep('select')}
+            className="-ml-2 mb-1 flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            Products
+          </button>
           <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>
           <div className="mt-3 rounded-xl border border-border bg-card p-4">
             <p className="text-sm font-medium">{selected.productName}</p>
@@ -270,10 +333,7 @@ export default function SellWorkspaceRoute() {
             autoFocus
             className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
-          <p
-            className={`mt-2 text-sm ${exceedsAvailable || !quantityValid ? 'text-destructive' : 'text-muted-foreground'}`}
-            role={exceedsAvailable || !quantityValid ? 'alert' : undefined}
-          >
+          <p className="sr-only" aria-live="polite">
             {effectLine}
           </p>
           <MerchantMobileFooter>
@@ -288,7 +348,14 @@ export default function SellWorkspaceRoute() {
                   Review
                 </button>
               }
-              hint="You confirm the sale on the next screen. Nothing is recorded yet."
+              hint={
+                // The projected impact rides inside the keyboard-aware bar so
+                // quantity, projection and Review stay visible together while
+                // the numeric keypad is open.
+                <span className={effectIsError ? 'font-medium text-destructive' : undefined}>
+                  {effectLine}
+                </span>
+              }
             />
           </MerchantMobileFooter>
         </>
@@ -296,6 +363,14 @@ export default function SellWorkspaceRoute() {
 
       {step === 'review' && selected ? (
         <>
+          <button
+            type="button"
+            onClick={() => setStep('quantity')}
+            className="-ml-2 mb-1 flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" />
+            Quantity
+          </button>
           <h1 className="text-xl font-semibold tracking-tight">Check before recording</h1>
           <div className="mt-3 rounded-xl border border-border bg-card p-4">
             <p className="text-sm font-medium">{selected.productName}</p>
