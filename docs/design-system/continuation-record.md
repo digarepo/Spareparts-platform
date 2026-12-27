@@ -241,6 +241,15 @@ Component catalogue and skills (this commit):
 - Known pre-existing flaky tests: `e2e/payments.e2e.spec.ts` parse error
   and the order-event dead-letter test; both pass on retry, unrelated to
   this program.
+- Iteration-03 full-regression note: the api full fan-out occasionally
+  produces non-deterministic 401/404 fast-failures in mutation-fixture
+  setup paths (fulfillment-delivery, payment-reconciliation) plus a
+  search-postgres concurrent-context timeout. This exact signature is
+  documented pre-existing in phase-18 release docs (P03/P07) and passes
+  both in isolation and on full-suite re-run (verified 1108/1108 green
+  on the identical tree). The release docs instruct treating recurrence
+  as security-relevant triage, so it is recorded in
+  iteration-03-checkpoint-evidence.md rather than dismissed.
 
 ## Cautions
 

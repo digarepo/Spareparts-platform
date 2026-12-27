@@ -86,6 +86,57 @@ No page is unexamined. Pages showing surfaces already correct (sign-in
 brand, inventory detail composition) are explicitly dispositioned as
 verified-unchanged rather than silently skipped.
 
+## Full regression verdict
+
+| Suite | Result |
+|---|---|
+| Typecheck: merchant, storefront, admin, api, contracts, ui | green |
+| merchant-dashboard tests | 241/241 |
+| storefront tests | 265/265 |
+| admin-panel tests | 313/313 |
+| ui tests | 40/40 |
+| api full fan-out (final run) | 128/128 files, 1108/1108 tests green |
+| Production builds: merchant, storefront, admin | green |
+
+### Non-deterministic flake investigation record
+
+The first full fan-out produced 3 failures; the identical tree re-run green
+at 1108/1108. Evidence that these are the platform's documented pre-existing
+flake class, not regressions in this diff:
+
+1. Both suspect specs pass in isolation on this branch (22/22).
+2. The failing paths (cart session creation, fulfillment transition mutations,
+   concurrent authorization-context propagation) have zero overlap with this
+   diff, which touches only additive read-path mappings and UI. Verified by
+   diff inspection: no changes to auth-context, RLS, guards, interceptors, or
+   transaction infrastructure anywhere in the branch.
+3. The identical failure signature (fulfillment e2e non-deterministic 401/404
+   in full-suite runs, passing in isolation) is documented as a pre-existing
+   flake in `docs/implementation/tasks/phase-18-merchant-pilot-release-1/P07-release-readiness.md`
+   and `P03-order-events.md` from a prior release investigation, with the
+   instruction that any recurrence be treated as security-relevant triage.
+4. `e2e/search-postgres.e2e.spec.ts` concurrent-context timeout was reproduced
+   on the dev baseline earlier in this program, independent of this branch.
+
+Per the release-readiness instruction, this recurrence is recorded here for
+post-release triage rather than retried away: the authorization-context
+propagation hazard deserves a dedicated root-cause investigation with
+response-body capture instrumentation.
+
+## Verification matrix evidence
+
+| Dimension | Result |
+|---|---|
+| Widths 320, 375, 390, 414, 430px | zero horizontal overflow on home, orders, products, payments, staff (Chromium) |
+| Landscape 844x390 | zero overflow, charts render |
+| Tablet 768x1024 | zero overflow, navigation intact |
+| WebKit 390px | dashboard renders, floating bell present and visible |
+| Dark theme | zero overflow on home, orders, payments, settings; dark tokens confirmed applied |
+| Keyboard focus | 8/8 tabbed elements show visible 1px ring treatment |
+| Long stress strings | catalogue fixtures and order cards wrap without overflow (320px frame specimens) |
+| Upload pipeline | real PNG verified end-to-end: bytes transferred through proxy, image loads at natural 64px width |
+| Hydration | production build zero warnings on home, search, cart; dev warning is upstream artifact with zero user impact |
+
 ## Deferred or decision-gated items, honestly stated
 
 1. Terminal-order fulfillment enforcement: proposal written, operator
