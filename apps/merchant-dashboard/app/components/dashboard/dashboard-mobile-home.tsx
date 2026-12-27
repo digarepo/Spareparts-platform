@@ -123,6 +123,14 @@ function AttentionRow({
 }
 
 function RecentOrderRow({ order, onClick }: { order: TenantOrderSummary; onClick: () => void }) {
+  // Product-first, matching the Orders list row pattern: the first snapshot
+  // product leads, the human reference and status carry context.
+  const line = order.firstLine;
+  const moreCount = order.lineCount - 1;
+  const anchor = line ? line.productName : `Order ${orderDisplayReference(order.id)}`;
+  const lineSummary = line
+    ? `×${line.quantity.toLocaleString()}${moreCount > 0 ? ` · +${moreCount} more` : ''}`
+    : `${order.totalItems} ${order.totalItems === 1 ? 'unit' : 'units'}`;
   return (
     <button
       type="button"
@@ -130,12 +138,11 @@ function RecentOrderRow({ order, onClick }: { order: TenantOrderSummary; onClick
       className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">
-          Order {orderDisplayReference(order.id)}
+        <span className="block truncate text-sm font-medium" title={line?.productName}>
+          {anchor}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {orderStatusCopy(order.status)} · {order.totalItems}{' '}
-          {order.totalItems === 1 ? 'unit' : 'units'}
+          {lineSummary} · {orderDisplayReference(order.id)} · {orderStatusCopy(order.status)}
         </span>
       </span>
       <span className="flex-none text-right text-sm font-semibold tabular-nums">
@@ -181,7 +188,7 @@ export function MerchantDashboardHome({
         aria-label="Sales today"
         className="overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.29_0.06_252)] to-[oklch(0.38_0.08_250)] p-5 text-primary-foreground"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-1.5">
           <p className="text-xs text-primary-foreground/80">Sales today</p>
           {onRefresh ? (
             <button
@@ -189,7 +196,7 @@ export function MerchantDashboardHome({
               aria-label={refreshing ? 'Refreshing dashboard' : 'Refresh dashboard'}
               onClick={onRefresh}
               disabled={refreshing}
-              className="-mt-1 -mr-1 flex size-9 flex-none items-center justify-center rounded-full text-primary-foreground/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50"
+              className="-my-1.5 flex min-h-8 min-w-8 flex-none items-center justify-center rounded-full text-primary-foreground/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50"
             >
               <RefreshCw
                 aria-hidden="true"

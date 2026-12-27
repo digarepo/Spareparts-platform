@@ -16,12 +16,19 @@ import { useVisualViewport } from '../../hooks/use-visual-viewport';
 import { cn } from '../../lib/utils';
 
 export interface MobileShellProps {
-  /** Header region — rendered fixed at the top of the shell. */
+  /** Header region — rendered fixed at the top of the shell. Null removes the strip entirely. */
   header: ReactNode;
   /** Scrollable content region. */
   children: ReactNode;
   /** Footer region — bottom navigation or contextual action bar, or neither. */
   footer?: ReactNode;
+  /**
+   * Non-scrolling overlay inside the shell positioning context, for floating
+   * controls such as the notification bell on headerless root pages. Must
+   * render only the actual interactive elements so no invisible region
+   * blocks content taps.
+   */
+  overlay?: ReactNode;
   /** Optional additional shell classes. */
   className?: string;
 }
@@ -48,7 +55,7 @@ export interface MobileShellProps {
  * navigation uses to remove itself while the keyboard is open. The contextual
  * action bar intentionally remains visible.
  */
-export function MobileShell({ header, children, footer, className }: MobileShellProps) {
+export function MobileShell({ header, children, footer, overlay, className }: MobileShellProps) {
   const viewport = useVisualViewport();
   const height = viewport.height > 0 ? viewport.height : undefined;
 
@@ -65,14 +72,18 @@ export function MobileShell({ header, children, footer, className }: MobileShell
         height: height ?? ('100dvh' as unknown as number),
       }}
     >
-      <div className="flex-none">{header}</div>
+      {header !== null && header !== undefined ? <div className="flex-none">{header}</div> : null}
       <main
         id="mobile-shell-main"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pt-4"
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pt-4',
+          (header === null || header === undefined) && 'pt-[env(safe-area-inset-top)]',
+        )}
       >
         {children}
       </main>
       {footer ? <div className="flex-none">{footer}</div> : null}
+      {overlay}
     </div>
   );
 }

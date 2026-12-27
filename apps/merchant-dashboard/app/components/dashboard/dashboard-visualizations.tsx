@@ -133,7 +133,7 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
         const totalText = formatMoney(minorToDecimal(totalMinor), entry.currency);
 
         return (
-          <div key={entry.currency}>
+          <div key={entry.currency} className="min-w-0">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs text-muted-foreground">{entry.currency} daily revenue</p>
               <p className="text-sm font-semibold tabular-nums">{totalText}</p>
@@ -153,6 +153,7 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
                   tickLine={false}
                   axisLine={false}
                   minTickGap={28}
+                  padding={{ left: 14, right: 14 }}
                 />
                 <YAxis
                   tickFormatter={(value) => compactNumber(Number(value))}
@@ -166,13 +167,19 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
                       labelFormatter={(label) => formatDate(String(label)) ?? String(label)}
                       formatter={(_value, _name, item) => {
                         const point = item.payload as { amountMinor?: string; currency?: string };
-                        return [
-                          formatMoney(
-                            minorToDecimal(point.amountMinor ?? '0'),
-                            point.currency ?? entry.currency,
-                          ) ?? '0',
-                          'Revenue',
-                        ];
+                        return (
+                          <>
+                            <span className="mr-auto text-muted-foreground">
+                              Revenue ({point.currency ?? entry.currency})
+                            </span>
+                            <span className="font-medium tabular-nums text-foreground">
+                              {formatMoney(
+                                minorToDecimal(point.amountMinor ?? '0'),
+                                point.currency ?? entry.currency,
+                              ) ?? '0'}
+                            </span>
+                          </>
+                        );
                       }}
                     />
                   }
@@ -221,6 +228,7 @@ function OrdersTrendChart({ data }: { data: TenantDashboardTrendsResponse }) {
             tickLine={false}
             axisLine={false}
             minTickGap={28}
+            padding={{ left: 14, right: 14 }}
           />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
           <ChartTooltip
@@ -264,6 +272,7 @@ function PaymentTrendChart({ data }: { data: TenantDashboardTrendsResponse }) {
           tickLine={false}
           axisLine={false}
           minTickGap={28}
+          padding={{ left: 14, right: 14 }}
         />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
         <ChartTooltip
