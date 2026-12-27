@@ -14,6 +14,7 @@ import type { TenantOrderListResponse } from '@spareparts/contracts/checkout';
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantDataTable } from '../data-table/merchant-data-table';
 import { CopyableId } from '../page';
+import { OrderFulfillmentBadge } from './order-fulfillment-badge';
 import { MerchantDataDegradedBanner } from '../states/merchant-data-degraded-banner';
 
 const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
@@ -52,8 +53,12 @@ export const merchantOrderListColumns = columnHelper.columns([
   }),
   columnHelper.accessor('fulfillmentStatus', {
     header: 'Fulfillment',
-    cell: ({ getValue }) => (
-      <Badge variant={statusVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
+    cell: ({ getValue, row }) => (
+      <OrderFulfillmentBadge
+        orderStatus={row.original.status}
+        fulfillmentStatus={getValue()}
+        liveFulfillmentCount={row.original.liveFulfillmentCount}
+      />
     ),
     meta: { label: 'Fulfillment', mobilePriority: 'secondary', minWidth: '9rem' },
   }),

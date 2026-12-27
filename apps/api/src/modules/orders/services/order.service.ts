@@ -830,6 +830,9 @@ export class OrderService {
             ? 'collection_reversed'
             : 'not_recorded'),
       fulfillmentStatus: this.rollupFulfillmentStatus(order.fulfillments, orderedUnits),
+      liveFulfillmentCount: ((order.fulfillments as { status: string }[] | undefined) ?? []).filter(
+        (fulfillment) => fulfillment.status !== 'cancelled',
+      ).length,
     };
   }
 

@@ -20,6 +20,7 @@ import { ClipboardList, Package, SearchX } from 'lucide-react';
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import type { TenantOrderListResponse, TenantOrderSummary } from '@spareparts/contracts/checkout';
 
+import { OrderFulfillmentBadge } from './order-fulfillment-badge';
 import { formatMoney } from '../../lib/format';
 import { formatStatusLabel, statusVariant } from '../../lib/status';
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
@@ -100,9 +101,11 @@ function OrderMobileCard({ order }: { order: TenantOrderSummary }) {
           <Badge variant={statusVariant(order.paymentStatus)}>
             {`Payment: ${formatStatusLabel(order.paymentStatus)}`}
           </Badge>
-          <Badge variant={statusVariant(order.fulfillmentStatus)}>
-            {formatStatusLabel(order.fulfillmentStatus)}
-          </Badge>
+          <OrderFulfillmentBadge
+            orderStatus={order.status}
+            fulfillmentStatus={order.fulfillmentStatus}
+            liveFulfillmentCount={order.liveFulfillmentCount}
+          />
         </div>
       </Link>
     </li>

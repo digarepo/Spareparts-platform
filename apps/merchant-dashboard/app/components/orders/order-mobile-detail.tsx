@@ -21,6 +21,8 @@ import { Badge } from '@spareparts/ui/components/ui/badge';
 import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
 import type { TenantOrderDetailResponse } from '@spareparts/contracts/checkout';
 
+import { terminalPresentation } from './order-terminal-presentation';
+
 import { decomposeOrderFinancials, formatDateTime, formatMoney } from '../../lib/format';
 import type { OrderFinancialTreatment } from '../../lib/format';
 import { formatStatusLabel, statusVariant } from '../../lib/status';
@@ -162,28 +164,6 @@ function OrderFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }
   );
 }
 
-/**
- * Detects status/fulfillment incoherence that is visible from the recorded
- * detail. The order lifecycle is deliberately independent of fulfillment
- * transitions (test-pinned behavior), so incoherent states are possible;
- * they are surfaced honestly rather than silently trusted. Only cases
- * provable from the contract data are flagged.
- */
-function fulfillmentIncoherence(order: TenantOrderDetailResponse): string | null {
-  if (order.status !== 'shipped' && order.status !== 'completed') return null;
-  const live = order.fulfillments.filter((f) => f.status !== 'cancelled');
-  if (live.length === 0) {
-    return `This order is marked ${order.status} but has no fulfillment record. The recorded status stands; whether stock was allocated and handed over cannot be verified from fulfillment evidence.`;
-  }
-  if (order.status === 'shipped' && !live.some((f) => f.status === 'dispatched' || f.status === 'completed')) {
-    return 'This order is marked shipped but no fulfillment has been dispatched. The recorded status stands; the shipment cannot be verified from fulfillment evidence.';
-  }
-  if (order.status === 'completed' && !live.some((f) => f.status === 'completed')) {
-    return 'This order is marked completed but no fulfillment is completed. The recorded status stands; the handover cannot be verified from fulfillment evidence.';
-  }
-  return null;
-}
-
 export function OrderMobileDetail(props: OrderMobileDetailProps) {
   const {
     order,
@@ -200,12 +180,7 @@ export function OrderMobileDetail(props: OrderMobileDetailProps) {
   const secondarySteps = lifecycleActions.filter(
     (step) => order.status !== step.from || !primary || primary.label !== step.label,
   );
-  const terminalNote =
-    order.status === 'completed'
-      ? 'This order is complete. Delivery and collection are finished.'
-      : order.status === 'cancelled'
-        ? 'This order was cancelled. Active inventory reservations were released.'
-        : null;
+  const terminal = terminalPresentation(order);
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -224,19 +199,18 @@ export function OrderMobileDetail(props: OrderMobileDetailProps) {
         </p>
       </header>
 
-      {terminalNote ? (
-        <p className="rounded-xl border border-border bg-card p-4 text-sm" role="status">
-          {terminalNote}
-        </p>
-      ) : null}
-
-      {fulfillmentIncoherence(order) ? (
-        <p
-          className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-foreground"
+      {terminal ? (
+        <div
+          className={
+            terminal.tone === 'warning'
+              ? 'rounded-xl border border-warning/30 bg-warning/10 p-4'
+              : 'rounded-xl border border-border bg-card p-4'
+          }
           role="status"
         >
-          {fulfillmentIncoherence(order)}
-        </p>
+          <p className="text-sm font-medium">{terminal.headline}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{terminal.body}</p>
+        </div>
       ) : null}
 
       <section aria-label="Ordered products">

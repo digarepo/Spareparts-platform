@@ -22,6 +22,12 @@ export const TenantOrderSummarySchema = z.object({
   paymentStatus: z.string().min(1),
   fulfillmentStatus: z.string().min(1),
   /**
+   * Number of non-cancelled fulfillment records. Zero means no delivery
+   * evidence exists, which the presentation must distinguish from work
+   * that has simply not started; the rollup alone cannot separate them.
+   */
+  liveFulfillmentCount: z.number().int().nonnegative(),
+  /**
    * Product-first identification anchor: the order's first line snapshot.
    * Merchants recognize orders by what was bought, never by identifiers.
    * Null only for corrupt orders with no lines, which fail closed elsewhere.

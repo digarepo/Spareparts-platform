@@ -1,4 +1,5 @@
 import { OrderMobileDetail } from '../components/orders/order-mobile-detail';
+import { terminalPresentation } from '../components/orders/order-terminal-presentation';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -123,20 +124,34 @@ function desktopOrderTreatment(order: TenantOrderDetailResponse) {
  * components as written; unknown-treatment records are shown as recorded
  * with an explanation rather than an unverifiable decomposition.
  */
-/** Same incoherence detection as the mobile detail; see OrderMobileDetail. */
-function desktopFulfillmentIncoherence(order: TenantOrderDetailResponse): string | null {
-  if (order.status !== 'shipped' && order.status !== 'completed') return null;
-  const live = order.fulfillments.filter((f) => f.status !== 'cancelled');
-  if (live.length === 0) {
-    return `This order is marked ${order.status} but has no fulfillment record. The recorded status stands; whether stock was allocated and handed over cannot be verified from fulfillment evidence.`;
-  }
-  if (order.status === 'shipped' && !live.some((f) => f.status === 'dispatched' || f.status === 'completed')) {
-    return 'This order is marked shipped but no fulfillment has been dispatched. The recorded status stands; the shipment cannot be verified from fulfillment evidence.';
-  }
-  if (order.status === 'completed' && !live.some((f) => f.status === 'completed')) {
-    return 'This order is marked completed but no fulfillment is completed. The recorded status stands; the handover cannot be verified from fulfillment evidence.';
-  }
-  return null;
+/**
+ * Renders the single reconciled terminal banner for the desktop detail.
+ * Delivery claims come only from fulfillment evidence; payment is always
+ * shown in its own section.
+ */
+function TerminalOrderBanner({ order }: { order: TenantOrderDetailResponse }) {
+  const terminal = terminalPresentation(order);
+  if (!terminal) return null;
+  return (
+    <div
+      className={
+        terminal.tone === 'warning'
+          ? 'rounded-xl border border-warning/30 bg-warning/10 p-4 sm:p-5'
+          : 'rounded-xl border border-border bg-card p-4 sm:p-5'
+      }
+      role="status"
+    >
+      <p className="text-sm font-medium text-card-foreground">{terminal.headline}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{terminal.body}</p>
+      {terminal.tone === 'neutral' ? (
+        <p className="mt-3 text-sm">
+          <Link to="/orders" className="font-medium text-primary underline underline-offset-4">
+            Return to the order list
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function DesktopFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }) {
@@ -644,46 +659,7 @@ export default function OrderDetailRoute() {
               <DetailItem label="Order lines" value={String(order.lineCount)} />
             </dl>
           </MerchantSection>
-          {order.status === 'completed' ? (
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
-              <p className="text-sm font-medium text-card-foreground">This order is complete.</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Delivery and collection are finished. No further status changes are possible.
-              </p>
-              <p className="mt-3 text-sm">
-                <Link
-                  to="/orders"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Return to the order list
-                </Link>
-              </p>
-            </div>
-          ) : null}
-          {order.status === 'cancelled' ? (
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
-              <p className="text-sm font-medium text-card-foreground">This order was cancelled.</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Active inventory reservations were released. No further status changes are possible.
-              </p>
-              <p className="mt-3 text-sm">
-                <Link
-                  to="/orders"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Return to the order list
-                </Link>
-              </p>
-            </div>
-          ) : null}
-          {desktopFulfillmentIncoherence(order) ? (
-            <div
-              className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-foreground"
-              role="status"
-            >
-              {desktopFulfillmentIncoherence(order)}
-            </div>
-          ) : null}
+          <TerminalOrderBanner order={order} />
           <MerchantSection title="Financial breakdown">
             <DesktopFinancialBreakdown order={order} />
           </MerchantSection>
