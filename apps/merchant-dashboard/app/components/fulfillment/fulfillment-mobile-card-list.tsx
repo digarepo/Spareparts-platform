@@ -22,6 +22,7 @@ import type {
 } from '@spareparts/contracts/fulfillment-delivery';
 
 import { formatStatusLabel, statusVariant } from '../../lib/status';
+import { fulfillmentNextAction } from './fulfillment-transitions';
 
 export interface FulfillmentMobileCardListProps {
   /** Fulfillment page data. */
@@ -37,27 +38,62 @@ export interface FulfillmentMobileCardListProps {
 }
 
 function FulfillmentMobileCard({ fulfillment }: { fulfillment: TenantFulfillmentListItem }) {
+  const firstLine = fulfillment.firstLine;
+  const extraLines = fulfillment.itemCount - 1;
+  const isSplit = fulfillment.orderFulfillmentCount > 1;
+  const nextAction = fulfillmentNextAction(fulfillment.method, fulfillment.status);
+  const orderRef = fulfillment.orderId.slice(-6).toUpperCase();
+
   return (
     <li>
       <Link
         to={`/fulfillment/${fulfillment.id}`}
-        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
+        className="block rounded-xl border border-border bg-card p-4 outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
       >
-        <span className="min-w-0">
-          <span className="flex items-center gap-2">
-            <span className="text-sm font-semibold">
-              {formatStatusLabel(fulfillment.method)}
+        <span className="flex items-start justify-between gap-3">
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold leading-snug">
+                {firstLine ? firstLine.productName : `Order ${orderRef}`}
+              </span>
             </span>
-            <Badge variant={statusVariant(fulfillment.status)}>
-              {formatStatusLabel(fulfillment.status)}
-            </Badge>
+            {firstLine ? (
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {firstLine.variantName}
+                {` · \u00d7${firstLine.quantity.toLocaleString()}`}
+                {extraLines > 0 ? ` · +${extraLines} more ${extraLines === 1 ? 'line' : 'lines'}` : ''}
+              </span>
+            ) : null}
           </span>
-          <span className="mt-1 block text-xs text-muted-foreground">
-            {`Order ${fulfillment.orderId.slice(-6).toUpperCase()} · ${fulfillment.itemCount.toLocaleString()} ${fulfillment.itemCount === 1 ? 'line' : 'lines'} · `}
-            <ActivityTimestamp value={fulfillment.createdAt} />
-          </span>
+          <Badge variant={statusVariant(fulfillment.status)} className="flex-none">
+            {formatStatusLabel(fulfillment.status)}
+          </Badge>
         </span>
-        <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span>{`Order ${orderRef}`}</span>
+          <span aria-hidden="true">·</span>
+          <span>{formatStatusLabel(fulfillment.method)}</span>
+          {isSplit ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-foreground">
+                {`Split across ${fulfillment.orderFulfillmentCount} jobs`}
+              </span>
+            </>
+          ) : null}
+          <span aria-hidden="true">·</span>
+          <ActivityTimestamp value={fulfillment.createdAt} />
+        </span>
+        {nextAction ? (
+          <span className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-primary">{nextAction}</span>
+            <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+          </span>
+        ) : (
+          <span className="mt-2 flex justify-end">
+            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+          </span>
+        )}
       </Link>
     </li>
   );

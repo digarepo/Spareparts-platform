@@ -43,6 +43,12 @@ import { formatDateTime } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { ActionPermissionNote } from '../components/states/action-permission-note';
 import { FulfillmentMobileDetail } from '../components/fulfillment/fulfillment-mobile-detail';
+import {
+  CARRIER_TRANSITIONS,
+  PICKUP_TRANSITIONS,
+  fulfillmentActionLabel,
+} from '../components/fulfillment/fulfillment-transitions';
+import { ShipmentCard } from '../components/fulfillment/shipment-card';
 import { AppErrorState } from '../components/states/app-error-state';
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
@@ -63,28 +69,6 @@ import {
 export function meta() {
   return getMerchantRouteMeta('fulfillment-detail');
 }
-
-/** Explicit carrier-delivery fulfillment transitions per the state machine. */
-const CARRIER_TRANSITIONS: Record<string, string[]> = {
-  created: ['processing', 'cancelled'],
-  processing: ['packed', 'cancelled'],
-  packed: ['dispatched', 'cancelled'],
-  dispatched: ['completed'],
-};
-/** Explicit in-store-pickup fulfillment transitions. */
-const PICKUP_TRANSITIONS: Record<string, string[]> = {
-  created: ['processing', 'cancelled'],
-  processing: ['packed', 'cancelled'],
-  packed: ['ready_for_pickup', 'cancelled'],
-  ready_for_pickup: ['completed', 'cancelled'],
-};
-/** Explicit shipment transitions per the state machine. */
-const SHIPMENT_TRANSITIONS: Record<string, string[]> = {
-  created: ['handed_to_carrier', 'failed'],
-  handed_to_carrier: ['in_transit', 'failed'],
-  in_transit: ['out_for_delivery', 'failed'],
-  out_for_delivery: ['delivered', 'failed'],
-};
 
 const TRACKING_EVENT_OPTIONS = [
   ['shipment_accepted', 'Shipment accepted'],
@@ -118,160 +102,6 @@ function errorOutcome(title: string, error: unknown): GovernanceActionOutcome {
         : 'The action could not be completed. No change should be assumed.',
     correlationId: error instanceof ApiError ? error.correlationId : undefined,
   };
-}
-
-/** One shipment card with composition, governed transitions, and the tracking timeline. */
-function ShipmentCard({
-  shipment,
-  canAct,
-  onTransition,
-  onAppendTracking,
-  onRecordDelivery,
-}: {
-  shipment: ShipmentView;
-  canAct: boolean;
-  onTransition: (targetStatus: string) => void;
-  onAppendTracking: () => void;
-  onRecordDelivery: () => void;
-}) {
-  const trackingQuery = useMerchantShipmentTrackingQuery(shipment.id);
-  const transitions = SHIPMENT_TRANSITIONS[shipment.status] ?? [];
-  const tracking = trackingQuery.data;
-  const delivery = tracking?.deliveryConfirmation;
-  const isFinal = shipment.status === 'delivered' || shipment.status === 'failed';
-  const canRecordDelivery = shipment.status === 'delivered' && !delivery;
-  const hasActions = transitions.length > 0 || !isFinal || canRecordDelivery;
-
-  return (
-    <div className="space-y-4 rounded-xl border bg-card p-4 shadow-xs sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <CopyableId value={shipment.id} label="Shipment ID" />
-        <Badge variant={statusVariant(shipment.status)}>{formatStatusLabel(shipment.status)}</Badge>
-      </div>
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <DetailItem label="Carrier" value={shipment.carrier} />
-        <DetailItem
-          label="Tracking number"
-          value={
-            shipment.trackingNumber ? (
-              <CopyableId value={shipment.trackingNumber} label="Tracking number" />
-            ) : (
-              'Not recorded'
-            )
-          }
-        />
-        <DetailItem label="Service" value={shipment.shippingService ?? 'Not recorded'} />
-        <DetailItem label="Created" value={formatDateTime(shipment.createdAt)} />
-      </dl>
-      {shipment.statusHistory.length ? (
-        <div>
-          <h4 className="text-xs font-medium text-muted-foreground">Shipment timeline</h4>
-          <ol className="mt-2 space-y-3">
-            {shipment.statusHistory.map((entry) => (
-              <li key={entry.id} className="border-l pl-3">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                  {entry.fromStatus ? (
-                    <>
-                      <Badge variant={statusVariant(entry.fromStatus)}>
-                        {formatStatusLabel(entry.fromStatus)}
-                      </Badge>
-                      <span className="text-muted-foreground">to</span>
-                      <Badge variant={statusVariant(entry.toStatus)}>
-                        {formatStatusLabel(entry.toStatus)}
-                      </Badge>
-                    </>
-                  ) : (
-                    <>
-                      <Badge variant={statusVariant(entry.toStatus)}>
-                        {formatStatusLabel(entry.toStatus)}
-                      </Badge>
-                      <span className="text-xs font-normal text-muted-foreground">
-                        initial state
-                      </span>
-                    </>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {formatDateTime(entry.occurredAt)}. Actor type: {entry.actorType}.
-                </div>
-                {entry.reason ? <div className="text-xs">{entry.reason}</div> : null}
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
-      <div>
-        <h4 className="text-xs font-medium text-muted-foreground">Tracking events</h4>
-        {trackingQuery.isPending ? (
-          <p className="mt-2 text-xs text-muted-foreground" role="status">
-            Loading tracking events.
-          </p>
-        ) : trackingQuery.isError ? (
-          <SectionQueryError
-            section="Tracking events"
-            error={trackingQuery.error}
-            onRetry={() => void trackingQuery.refetch()}
-          />
-        ) : tracking?.events.length ? (
-          <ol className="mt-2 space-y-3">
-            {tracking.events.map((event) => (
-              <li key={event.id} className="border-l pl-3">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                  <Badge variant={statusVariant(event.eventType)}>
-                    {formatStatusLabel(event.eventType)}
-                  </Badge>
-                  <span className="text-muted-foreground">{formatDateTime(event.eventTime)}</span>
-                </div>
-                {event.location ? (
-                  <div className="text-xs text-muted-foreground">{event.location}</div>
-                ) : null}
-                {event.description ? <div className="text-xs">{event.description}</div> : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="mt-2 text-xs text-muted-foreground">No tracking events recorded yet.</p>
-        )}
-        {delivery ? (
-          <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-              <Badge variant="success">Delivery confirmed</Badge>
-              <span className="text-muted-foreground">{formatDateTime(delivery.deliveredAt)}</span>
-            </div>
-            {delivery.recipientName ? (
-              <div className="mt-1 text-xs">Received by {delivery.recipientName}.</div>
-            ) : null}
-            <div className="mt-1 text-xs text-muted-foreground">
-              Delivery confirmation is immutable and cannot be changed.
-            </div>
-          </div>
-        ) : null}
-      </div>
-      {canAct && hasActions ? (
-        <div className="flex flex-wrap gap-2 border-t pt-3">
-          {transitions.map((target) => (
-            <MerchantButton
-              key={target}
-              variant={target === 'failed' ? 'destructive' : 'outline'}
-              onClick={() => onTransition(target)}
-            >
-              Mark {formatStatusLabel(target)}
-            </MerchantButton>
-          ))}
-          {!isFinal ? (
-            <MerchantButton variant="outline" onClick={onAppendTracking}>
-              Add tracking event
-            </MerchantButton>
-          ) : null}
-          {canRecordDelivery ? (
-            <MerchantButton variant="outline" onClick={onRecordDelivery}>
-              Record delivery confirmation
-            </MerchantButton>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 export default function FulfillmentDetailRoute() {
@@ -483,7 +313,7 @@ export default function FulfillmentDetailRoute() {
                       openDialog({ kind: 'fulfillment-transition', targetStatus: target })
                     }
                   >
-                    Mark {formatStatusLabel(target)}
+                    {fulfillmentActionLabel(target)}
                   </MerchantButton>
                 ))}
               {canCreateShipment ? (
@@ -544,10 +374,23 @@ export default function FulfillmentDetailRoute() {
               transitions={transitions}
               canAct={canAct}
               canCreateShipment={canCreateShipment}
+              shipments={shipments}
+              shipmentsPending={shipmentsQuery.isPending}
+              shipmentsError={shipmentsQuery.isError}
+              onRetryShipments={() => void shipmentsQuery.refetch()}
               onSelectTransition={(target) =>
                 openDialog({ kind: 'fulfillment-transition', targetStatus: target })
               }
               onCreateShipment={() => openDialog({ kind: 'create-shipment' })}
+              onShipmentTransition={(shipmentId, target) =>
+                openDialog({ kind: 'shipment-transition', shipmentId, targetStatus: target })
+              }
+              onAppendTracking={(shipmentId) =>
+                openDialog({ kind: 'append-tracking', shipmentId })
+              }
+              onRecordDelivery={(shipmentId) =>
+                openDialog({ kind: 'record-delivery', shipmentId })
+              }
             />
           </div>
           <div className="hidden sm:contents">
@@ -684,7 +527,6 @@ export default function FulfillmentDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
-          </div>
           {fulfillment.status === 'completed' ? (
             <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
               <p className="text-sm font-medium text-card-foreground">
@@ -749,6 +591,7 @@ export default function FulfillmentDetailRoute() {
               </div>
             )}
           </MerchantSection>
+          </div>
         </>
       ) : null}
       <GovernanceActionDialog
