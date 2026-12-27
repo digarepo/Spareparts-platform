@@ -131,6 +131,44 @@ Storefront (cdfa839):
   `API_PUBLIC_URL` validation requirement was removed with its spec
   updated; operators need one fewer env.
 
+## Iteration 03 closing increments (27 Dec)
+
+Branch `lemekina/design-program` continues from the overnight program.
+Commits `f24cb53` through `e6d5ef9` implement the second physical
+acceptance round directive in full; the checkpoint evidence document
+(`iteration-03-checkpoint-evidence.md`) maps every workstream and all 54
+evidence pages to dispositions with commit references.
+
+Closing increments after the morning report:
+- Transition matrix proposal (`987f350`): order/fulfillment lifecycle
+  documented as-enforced, eligibility derivation designed test-first,
+  dead OrderTransitionGuard matrix identified, operator decision pending.
+  Nothing enforced.
+- Guided product workflow (`e67ee6a`): publishing readiness derivation
+  with honest required/optional split on the product detail; unsaved-work
+  protection arms a discard confirmation on close attempts with dirty
+  input, verified with no false positives on untouched dialogs.
+- Media upload topology (`ea00b0e`): filesystem upload URLs same-origin
+  through the `/api` proxy, fixing dead-port uploads in dev and enabling
+  physical-device upload review; production `API_PUBLIC_URL` requirement
+  removed as obsolete.
+- Dev platform admin fixture (`aba7e1b`): documented MFA-enrolled fixture
+  (`dev-admin@spareparts-platform.test`, deterministic TOTP secret), real
+  authentication path verified end-to-end, never bypassed.
+- Interactive component catalogue (`5cd9152`): `/dev/components` renders
+  live specimens across transaction states, 320px frames and both themes;
+  unreachable in production builds.
+- Inventory diagnostics (`9033e65`): read-only expiry sweep dry-run
+  projection (22 pending would cancel releasing 31 units, 9 confirmed
+  protected, 15 legacy null-expiry rows) and custody audit (29/34 rows
+  consistent, 5 rows with negative reserved drift, zero negative
+  availability). Drifted rows remain as recorded pending operator
+  decision.
+
+Regression at closing: typechecks green for all 7 projects; merchant
+254/254, storefront 265/265, admin 313/313; production builds succeed
+for all three apps.
+
 Platform admin (49eb7db):
 - Sign-in verified both widths with brand. Authenticated shell
   verification blocked: fixture platform accounts are MFA-enrolled and
