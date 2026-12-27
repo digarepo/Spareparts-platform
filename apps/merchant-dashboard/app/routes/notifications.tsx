@@ -57,12 +57,35 @@ function orderStatusBadgeVariant(
 }
 
 function nextActionFor(status: string | null): string {
-  if (status === 'pending') return 'Next action: review and confirm or decline this order.';
+  if (status === 'pending') return 'Next action: confirm or cancel this order.';
   if (status === 'confirmed') return 'Next action: prepare the order for handover.';
   if (status === 'preparing') return 'Next action: mark the order ready when preparation finishes.';
   if (status === 'ready') return 'Next action: complete handover when the buyer arrives.';
   if (status === null) return 'This order is no longer visible. It may have been removed.';
   return 'This order no longer needs action. No further steps are required.';
+}
+
+/**
+ * Legacy alert bodies stored imperative instructions that duplicated the
+ * action line with conflicting verbs. Stored history is never rewritten, so
+ * the presentation trims exactly those known legacy sentences when they
+ * appear at the end of a body; all other recorded content renders intact.
+ */
+const LEGACY_IMPERATIVES = [
+  'Confirm the order to start preparing it.',
+  'Confirm it soon so the customer is not kept waiting.',
+  'Confirm or cancel the order now.',
+];
+
+function presentableBody(body: string): string {
+  let text = body;
+  for (const sentence of LEGACY_IMPERATIVES) {
+    if (text.endsWith(sentence)) {
+      text = text.slice(0, -sentence.length).trimEnd();
+      if (text.endsWith('·')) text = text.slice(0, -1).trimEnd();
+    }
+  }
+  return text;
 }
 
 function stageLabel(stage: MerchantNotificationItem['reminderStage']): string {
@@ -90,7 +113,13 @@ function NotificationRow({ item }: { item: MerchantNotificationItem }) {
       <Link
         to={item.deepLink}
         onClick={recordRead}
-        className="block w-full rounded-lg border border-border bg-card px-4 py-3 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:bg-muted/60"
+        className={`block w-full rounded-lg border bg-card px-4 py-3 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:bg-muted/60 ${
+          item.reminderStage === 'escalation'
+            ? 'border-destructive/40 bg-destructive/5'
+            : item.reminderStage === 'reminder'
+              ? 'border-amber-300/60 dark:border-amber-700/60'
+              : 'border-border'
+        }`}
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge
@@ -117,7 +146,7 @@ function NotificationRow({ item }: { item: MerchantNotificationItem }) {
           ) : null}
         </div>
         <div className="mt-2 text-sm font-medium text-foreground">{item.title}</div>
-        <div className="mt-1 text-xs leading-5 text-muted-foreground">{item.body}</div>
+        <div className="mt-1 text-xs leading-5 text-muted-foreground">{presentableBody(item.body)}</div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{nextActionFor(item.orderStatus)}</span>
           <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
@@ -185,14 +214,16 @@ export default function NotificationsRoute() {
             <Button asChild variant="outline">
               <Link to="/notifications/preferences">Alert preferences</Link>
             </Button>
-            <MerchantButton
-              type="button"
-              variant="outline"
-              disabled={unreadCount === 0 || markAll.isPending}
-              onClick={() => markAll.mutate()}
-            >
-              Mark all read
-            </MerchantButton>
+            {unreadCount > 0 ? (
+              <MerchantButton
+                type="button"
+                variant="outline"
+                disabled={markAll.isPending}
+                onClick={() => markAll.mutate()}
+              >
+                Mark all read
+              </MerchantButton>
+            ) : null}
           </>
         }
       />

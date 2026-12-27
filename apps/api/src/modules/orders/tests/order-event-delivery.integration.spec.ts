@@ -91,12 +91,15 @@ describe('order event delivery worker integration', () => {
       reminderStage: 'initial',
     });
     // The alert identifies the order the merchant must act on: the human
-    // reference rendered on order surfaces plus the first product, and states
-    // the next action in plain language.
+    // reference rendered on order surfaces plus the first product. Action
+    // guidance is owned by the client presentation in one place, so the
+    // stored copy never embeds instructions that could conflict with the
+    // actual authorized actions or future workflow language.
     const expectedRef = fixture.order.id.slice(-6).toUpperCase();
     expect(entries[0]?.title).toBe(`New order ${expectedRef} needs confirmation`);
     expect(entries[0]?.body).toContain('1 x Brake pads Standard');
-    expect(entries[0]?.body).toContain('Confirm the order to start preparing it.');
+    expect(entries[0]?.body).not.toContain('Confirm');
+    expect(entries[0]?.body).not.toContain('cancel');
     expect(`${entries[0]?.title} ${entries[0]?.body}`).not.toContain(
       ORDER_EVENT_TEST_ADDRESS.phoneNumber,
     );

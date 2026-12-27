@@ -19,22 +19,27 @@ function composeCopy(
         extraLineCount > 0 ? ` and ${extraLineCount} more` : ''
       }`
     : null;
-  const items = product ? `${product} · ` : '';
+  // The body identifies the ordered products only. Action guidance is the
+  // client surface's single responsibility: duplicating instructions in the
+  // stored copy once and in the presentation again produced conflicting
+  // verbs, and stored copy can never be corrected for changed workflow
+  // language after it is written.
+  const items = product ? `${product}` : 'Order items are not recorded.';
   if (stage === 'initial') {
     return {
       title: `New order ${orderRef} needs confirmation`,
-      body: `${items}Confirm the order to start preparing it.`,
+      body: items,
     };
   }
   if (stage === 'reminder') {
     return {
       title: `Order ${orderRef} still needs confirmation`,
-      body: `${items}Confirm it soon so the customer is not kept waiting.`,
+      body: items,
     };
   }
   return {
     title: `Order ${orderRef} confirmation is overdue`,
-    body: `${items}Confirm or cancel the order now.`,
+    body: items,
   };
 }
 
