@@ -130,12 +130,12 @@ export function MerchantLogoSection({
           <img
             src={logoUrl}
             alt={storeName ? `${storeName} logo` : 'Store logo'}
-            className="size-16 rounded-lg border border-border bg-background object-contain"
+            className="size-16 rounded-full border border-border bg-background object-cover"
           />
         ) : (
           <span
             aria-hidden="true"
-            className="flex size-16 items-center justify-center rounded-lg border border-border bg-primary text-lg font-semibold tracking-wide text-primary-foreground"
+            className="flex size-16 items-center justify-center rounded-full border border-border bg-primary text-lg font-semibold tracking-wide text-primary-foreground"
           >
             {storeName
               .trim()

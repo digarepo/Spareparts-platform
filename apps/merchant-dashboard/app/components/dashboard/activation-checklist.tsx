@@ -40,8 +40,8 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
       description:
         'Add your legal identity, business form, TIN, commercial registration, license number, and license renewal date.',
       complete: activation.complianceProfileComplete,
-      href: '/settings',
-      actionLabel: 'Open settings',
+      href: '/settings/verification',
+      actionLabel: 'Open verification settings',
     },
     {
       key: 'license-documents',
@@ -51,7 +51,7 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
           ? `${activation.activeComplianceDocumentCount} active ${activation.activeComplianceDocumentCount === 1 ? 'document is' : 'documents are'} available for platform review.`
           : 'Upload scanned licensing evidence for platform verification review.',
       complete: activation.activeComplianceDocumentCount > 0,
-      href: '/settings',
+      href: '/settings/documents',
       actionLabel: 'Manage documents',
     },
     {

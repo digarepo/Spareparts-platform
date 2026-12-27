@@ -65,7 +65,7 @@ describe('ActivationChecklist', () => {
     const hrefs = Array.from(container.querySelectorAll('a')).map((link) =>
       link.getAttribute('href'),
     );
-    expect(hrefs).toEqual(['/settings', '/settings', '/products', '/products']);
+    expect(hrefs).toEqual(['/settings/verification', '/settings/documents', '/products', '/products']);
   });
 
   it('derives completed states and the next publish action from server counts', () => {

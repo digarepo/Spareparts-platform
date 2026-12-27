@@ -197,7 +197,7 @@ export default function DashboardRoute() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  window.location.href = '/settings';
+                  window.location.href = '/settings/verification';
                 }}
               >
                 Complete compliance settings

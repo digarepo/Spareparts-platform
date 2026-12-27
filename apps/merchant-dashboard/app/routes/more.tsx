@@ -37,7 +37,7 @@ import { can } from '../lib/auth/permissions';
 import { useMerchantAuth } from '../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 
-import { merchantSettingsQueryOptions, useMerchantProfileQuery } from '../lib/settings';
+import { merchantSettingsQueryOptions } from '../lib/settings';
 
 interface MoreItem {
   id: string;
@@ -132,10 +132,8 @@ function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean })
     ...merchantSettingsQueryOptions(),
     enabled: settingsVisible,
   });
-  const profileQuery = useMerchantProfileQuery();
   const storeName = settingsQuery.data?.name;
   const logoUrl = settingsQuery.data?.logoUrl;
-  const profile = profileQuery.data?.profile;
 
   // Identity is never fabricated: while verification is pending the card says
   // so, and a failed load turns the card itself into the recovery action
@@ -150,7 +148,7 @@ function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean })
         if (identityFailed) {
           void settingsQuery.refetch();
         } else {
-          navigate('/profile');
+          navigate('/settings');
         }
       }}
       className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring active:bg-accent"
@@ -179,9 +177,7 @@ function MerchantIdentityCard({ settingsVisible }: { settingsVisible: boolean })
         <span className="block truncate text-xs text-muted-foreground">
           {identityFailed
             ? 'Tap to try again'
-            : profile
-              ? `${profile.displayName} · ${profile.email}`
-              : 'Your account'}
+            : 'Store profile, verification and settings'}
         </span>
       </span>
       <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
