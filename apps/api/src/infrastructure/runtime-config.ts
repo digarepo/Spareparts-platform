@@ -96,11 +96,6 @@ function validateDeployedRuntimeConfig(env: NodeJS.ProcessEnv, issues: string[])
         'MEDIA_UPLOAD_SECRET of at least 32 characters is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
       );
     }
-    if (!env.API_PUBLIC_URL?.trim()) {
-      issues.push(
-        'API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
-      );
-    }
     if (!env.MEDIA_STORAGE_ROOT?.trim()) {
       issues.push(
         'MEDIA_STORAGE_ROOT is required when MEDIA_STORAGE_PROVIDER=filesystem outside development (must map to a persistent volume)',

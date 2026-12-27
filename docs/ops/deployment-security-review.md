@@ -14,7 +14,7 @@ implementation on `feat/phase-15x-deployment-enablement`.
 2. **Production startup hard-required S3 media (fixed).** Contradicted the
    approved lean filesystem-media profile. Validation is now provider-aware:
    explicit `MEDIA_STORAGE_PROVIDER=filesystem` requires a 32+ char
-   `MEDIA_UPLOAD_SECRET`, `API_PUBLIC_URL` and a `MEDIA_STORAGE_ROOT` that
+   `MEDIA_UPLOAD_SECRET` and a `MEDIA_STORAGE_ROOT` that
    must map to a persistent volume; absent configuration still fails closed.
 3. **No media persistence volume (fixed).** The compose API service now mounts
    `mediadata` — uploads previously vanished on container recreation.
