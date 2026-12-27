@@ -112,8 +112,24 @@ Storefront (cdfa839):
   with package icon instead of the browser broken-image artifact, on
   cards and the detail gallery. The dev media 404s themselves are fixture
   data gaps (media binaries never uploaded), not a code defect.
-- Noted: hydration mismatch console warning exists on the storefront
-  (pre-existing); not yet root-caused.
+- Hydration mismatch root-caused (ea00b0e era): the console warning is a
+  React Router 7.18.x development-only artifact. The dev critical-CSS
+  injection renders `nonce=""` on server `<link>`/`<style>` tags while the
+  client tree carries `nonce={undefined}` (upstream defect from PR 15170,
+  fixed only in v8.5.3, not backported to 7.x). It is an attribute-only
+  mismatch: React keeps the server DOM, nothing re-renders, no flash.
+  Verified empirically: the production build of the storefront shows zero
+  hydration warnings on home, search and cart. No user impact; resolution
+  is the eventual v8 framework upgrade, not application code.
+- Media upload root cause fixed (ea00b0e): filesystem storage upload URLs
+  were built from `API_PUBLIC_URL` (defaulting to localhost:3000), so
+  direct uploads hit a dead port in dev and could never work on physical
+  devices. Upload URLs are now same-origin `/api/catalog/media-upload`
+  through the same proxy topology as reads. Verified end-to-end: real PNG
+  upload through the browser pipeline, bytes transferred, image renders
+  with correct alt text at natural size. The production-only
+  `API_PUBLIC_URL` validation requirement was removed with its spec
+  updated; operators need one fewer env.
 
 Platform admin (49eb7db):
 - Sign-in verified both widths with brand. Authenticated shell

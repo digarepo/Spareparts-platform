@@ -99,6 +99,22 @@ What changed since the first review round, with what to check:
 7. Rotate the phone, use the keyboard in forms, scroll long lists and
    return. Report anything that feels wrong, in any order of priority.
 
+## Platform administration sign-in (development fixture)
+
+The platform admin app at port 3403 enforces mandatory MFA. A documented
+development fixture administrator exists with every gate satisfied:
+
+- Email: `dev-admin@spareparts-platform.test`
+- Password: `E2eDevPassword123!`
+- Authenticator secret (base32): `JBSWY3DPEHPK3PXP`
+
+Enter the secret into any authenticator app (it is the base32 encoding of
+"Hello!", the same deterministic fixture the automated end-to-end suites
+use) and sign in with the current 6-digit code. The fixture is created by
+`npm run db:seed:platform-admin --workspace=@spareparts/db`, is idempotent,
+refuses to run against non-localhost databases, and must never exist
+outside local development.
+
 ## Known gaps in this increment
 
 - Notification entries written before this iteration keep their generic
