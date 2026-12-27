@@ -133,9 +133,23 @@ describe('Merchant logo E2E', () => {
     }
   });
 
+  /**
+   * Resolves the upload target the way real deployments do. Same-origin
+   * filesystem URLs are relative to the application origin and travel
+   * through the `/api` proxy, which strips the prefix before forwarding
+   * (DEP153 Caddy topology, mirrored by the vite dev proxies). The test
+   * topology has no proxy, so the client performs the proxy's resolution
+   * and prefix stripping explicitly. Absolute URLs (presigned external
+   * storage in production) pass through unchanged except for their path.
+   */
   function uploadPath(uploadUrl: string): string {
-    const parsed = new URL(uploadUrl);
-    return `${parsed.pathname}${parsed.search}`;
+    const rawPath = uploadUrl.startsWith('http')
+      ? (() => {
+          const parsed = new URL(uploadUrl);
+          return `${parsed.pathname}${parsed.search}`;
+        })()
+      : uploadUrl;
+    return rawPath.startsWith('/api/') ? rawPath.slice(4) : rawPath;
   }
 
   async function declareAndTransfer(
