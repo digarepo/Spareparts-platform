@@ -42,17 +42,23 @@ const columnHelper = createMerchantDataTableColumnHelper<MerchantStaffListItem>(
 export const merchantStaffListColumns = columnHelper.columns([
   columnHelper.accessor('displayName', {
     header: 'Name',
-    cell: ({ getValue }) =>
+    // The authorized sign-in email is the identity fallback: a staff member
+    // who never added a name is still a recognizable person, never a filler.
+    cell: ({ row, getValue }) =>
       getValue() ? (
         <span className="font-medium">{getValue()}</span>
       ) : (
-        <span className="text-muted-foreground">Not set</span>
+        <span className="font-medium break-all">{row.original.email}</span>
       ),
     meta: { label: 'Name', mobilePriority: 'primary', minWidth: '12rem' },
   }),
   columnHelper.accessor('email', {
     header: 'Email',
-    cell: ({ getValue }) => <span className="font-medium break-all">{getValue()}</span>,
+    // Once the email already carries the identity it is not repeated.
+    cell: ({ row, getValue }) =>
+      row.original.displayName ? (
+        <span className="font-medium break-all">{getValue()}</span>
+      ) : null,
     meta: { label: 'Email', mobilePriority: 'primary', minWidth: '16rem' },
   }),
   columnHelper.accessor('id', {

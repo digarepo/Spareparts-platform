@@ -10,7 +10,6 @@
 
 import { useState } from 'react';
 import {
-  ArrowLeft,
   KeyRound,
   ShieldCheck,
   ShieldMinus,
@@ -19,7 +18,7 @@ import {
   UserX,
   UserCheck,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
@@ -199,14 +198,6 @@ export default function StaffDetailRoute() {
 
   return (
     <MerchantPage>
-      <div className="mb-2">
-        <MerchantButton asChild type="button" variant="ghost" size="sm">
-          <Link to="/staff">
-            <ArrowLeft aria-hidden="true" />
-            Back to staff
-          </Link>
-        </MerchantButton>
-      </div>
       <MerchantPageHeader
         eyebrow="Store staff"
         title={member?.displayName ?? member?.email ?? 'Staff member'}
@@ -246,7 +237,7 @@ export default function StaffDetailRoute() {
                 <DetailItem
                   label="Name"
                   value={
-                    member.displayName ?? <span className="text-muted-foreground">Not set</span>
+                    member.displayName ?? <span className="text-muted-foreground">Not recorded</span>
                   }
                 />
                 <DetailItem
@@ -284,7 +275,6 @@ export default function StaffDetailRoute() {
                     >
                       <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                         <span className="font-medium">{role.name}</span>
-                        <code className="text-xs text-muted-foreground">{role.code}</code>
                       </span>
                       {canAct ? (
                         <MerchantButton
@@ -437,7 +427,6 @@ export default function StaffDetailRoute() {
                           onCheckedChange={() => setAssignRoleCode(role.code)}
                         />
                         <span>{role.name}</span>
-                        <code className="text-muted-foreground">{role.code}</code>
                       </FieldLabel>
                     ))}
                   </div>
