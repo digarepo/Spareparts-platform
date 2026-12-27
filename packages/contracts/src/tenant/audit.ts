@@ -25,6 +25,12 @@ export const TenantAuditEventSchema = z.object({
   /** Actor account identifier, or null for system-mediated rows. */
   actorAccountId: z.string().nullable(),
   actorType: z.string(),
+  /**
+   * Human actor identity within the tenant boundary: the staff display name,
+   * the authorized sign-in email when no name exists, `System` for
+   * system-mediated rows, or null when the account no longer resolves.
+   */
+  actorDisplay: z.string().nullable().optional(),
   reason: z.string().nullable(),
   failureReason: z.string().nullable(),
   correlationId: z.string().nullable(),

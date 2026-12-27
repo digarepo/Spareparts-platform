@@ -5,6 +5,7 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/audit';
 
 import { MerchantAuditListTable } from '../components/audit';
+import { AuditMobileCardList } from '../components/audit/audit-mobile-card-list';
 import { MerchantFilterBar } from '../components/filter-bar';
 import {
   MerchantLastRefreshed,
@@ -129,19 +130,63 @@ export default function AuditRoute() {
               placeholder: 'Filter by correlation ID',
             }}
           />
-          <MerchantAuditListTable
-            data={query.data}
-            dataUpdatedAt={query.dataUpdatedAt}
-            error={query.error}
-            hasActiveFilters={hasActiveFilters}
-            isError={query.isError}
-            isPending={query.isPending}
-            onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void query.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <AuditMobileCardList
+              data={query.data}
+              hasActiveFilters={hasActiveFilters}
+              isError={query.isError}
+              isPending={query.isPending}
+              onRetry={() => void query.refetch()}
+            />
+            {query.data && query.data.pagination.totalPages > 1 ? (
+              <nav aria-label="Activity pages" className="mt-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  disabled={listState.pageIndex === 0}
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex - 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-muted-foreground">
+                  {`Page ${listState.pageIndex + 1} of ${query.data.pagination.totalPages}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={listState.pageIndex + 1 >= query.data.pagination.totalPages}
+                  onClick={() =>
+                    updatePagination({
+                      pageIndex: listState.pageIndex + 1,
+                      pageSize: listState.pageSize,
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantAuditListTable
+              data={query.data}
+              dataUpdatedAt={query.dataUpdatedAt}
+              error={query.error}
+              hasActiveFilters={hasActiveFilters}
+              isError={query.isError}
+              isPending={query.isPending}
+              onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void query.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
     </MerchantPage>

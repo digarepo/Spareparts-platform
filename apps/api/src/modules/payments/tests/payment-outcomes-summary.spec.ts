@@ -23,6 +23,7 @@ describe('PaymentsService tenant outcome derivation', () => {
       undefined as never,
       undefined as never,
       undefined as never,
+      undefined as never,
     );
     return service;
   }
