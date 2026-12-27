@@ -40,6 +40,10 @@ export default [
     route('audit/:eventRef', 'routes/audit-detail.tsx'),
     route('staff', 'routes/staff.tsx'),
     route('staff/:staffId', 'routes/staff-detail.tsx'),
+    // Development-only interactive component catalogue: the route renders
+    // the not-found surface outside development, so no specimen content or
+    // fixture data is ever reachable in production.
+    route('dev/components', 'routes/dev-components.tsx'),
     route('*', 'routes/not-found.tsx'),
   ]),
 ] satisfies RouteConfig;
