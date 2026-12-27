@@ -57,7 +57,9 @@ export const merchantPaymentListColumns = columnHelper.columns([
   }),
   columnHelper.accessor('latestFailureReason', {
     header: 'Failure reason',
-    cell: ({ getValue }) => getValue() ?? 'Not available',
+    // Failure evidence only exists on failed payments; rendering a filler
+    // row on successful payments implies a defect that never happened.
+    cell: ({ getValue }) => getValue() ?? '',
     meta: { label: 'Failure reason', mobilePriority: 'secondary', minWidth: '10rem' },
   }),
   columnHelper.accessor('createdAt', {

@@ -116,7 +116,11 @@ export class PaymentRepository {
   async listTenantPaymentsPaginated(
     tenantId: string,
     options: { status?: string; search?: string; page: number; limit: number },
-  ): Promise<{ rows: PaymentWithAttempts[]; total: number }> {
+  ): Promise<{
+    rows: PaymentWithAttempts[];
+    total: number;
+    paymentCountByOrder: Map<string, number>;
+  }> {
     const where: Record<string, unknown> = { tenantId };
     if (options.status) where.status = options.status;
     if (options.search) {
@@ -127,7 +131,7 @@ export class PaymentRepository {
     }
     // Page contents and total read inside one RLS transaction so both come
     // from a single consistent snapshot under the caller's actor context.
-    const [rows, total] = await AuthContextManager.withRlsTransaction(
+    const [rows, total, siblingCounts] = await AuthContextManager.withRlsTransaction(
       this.prisma,
       async (txUnknown) => {
         const tx = txUnknown as Prisma.TransactionClient;
@@ -142,39 +146,68 @@ export class PaymentRepository {
           take: options.limit,
         });
         const total = await tx.payment.count({ where });
-        return [rows, total];
+        // Sibling detection: payment rows per order for the page's orders,
+        // inside the same snapshot. More than one means the order has
+        // repeated payment episodes, which the presentation distinguishes.
+        const orderIds = [...new Set(rows.map((row) => row.orderId))];
+        const siblingCounts = orderIds.length
+          ? await tx.payment.groupBy({
+              by: ['orderId'],
+              where: { orderId: { in: orderIds } },
+              _count: { _all: true },
+            })
+          : [];
+        return [rows, total, siblingCounts] as const;
       },
     );
-    return { rows: rows as PaymentWithAttempts[], total };
+    return {
+      rows: rows as PaymentWithAttempts[],
+      total,
+      paymentCountByOrder: new Map(
+        (siblingCounts as Array<{ orderId: string; _count: { _all: number } }>).map((entry) => [
+          entry.orderId,
+          entry._count._all,
+        ]),
+      ),
+    };
   }
 
   /** Aggregated tenant payment outcome counts under the current tenant RLS context. */
+  /**
+   * Per-order payment rows for outcome derivation.
+   *
+   * @remarks
+   * Outcome buckets count orders, not payment rows: an order whose customer
+   * retried after a failure still has one payment outcome. Rows are light
+   * projections inside one consistent snapshot; derivation lives in the
+   * service. Payment-row volume per tenant is operationally bounded; if it
+   * ever grows unbounded this projection needs a SQL rollup instead.
+   */
   async summarizeTenantPaymentOutcomes(tenantId: string): Promise<{
-    statusCounts: Array<{ status: string; count: number }>;
+    orderPayments: Array<{ orderId: string; status: string }>;
     failureReasons: Array<{ reason: string; count: number }>;
   }> {
-    const { statusCounts, failures } = await AuthContextManager.withRlsTransaction(
+    const { orderPayments, failures } = await AuthContextManager.withRlsTransaction(
       this.prisma,
       async (txUnknown) => {
         const tx = txUnknown as Prisma.TransactionClient;
         // Sequential within the transaction: interactive transactions ride
         // one connection, and concurrent dispatch trips the pg driver's
         // single-query-at-a-time contract.
-        const txStatusCounts = await tx.payment.groupBy({
-          by: ['status'],
+        const txOrderPayments = await tx.payment.findMany({
           where: { tenantId },
-          _count: { _all: true },
+          select: { orderId: true, status: true },
         });
         const txFailures = await tx.paymentAttempt.groupBy({
           by: ['failureReason'],
           where: { status: 'failed', failureReason: { not: null }, payment: { tenantId } },
           _count: { _all: true },
         });
-        return { statusCounts: txStatusCounts, failures: txFailures };
+        return { orderPayments: txOrderPayments, failures: txFailures };
       },
     );
     return {
-      statusCounts: statusCounts.map((row) => ({ status: row.status, count: row._count._all })),
+      orderPayments,
       failureReasons: failures
         .map((row) => ({ reason: row.failureReason as string, count: row._count._all }))
         .sort((left, right) => right.count - left.count)
