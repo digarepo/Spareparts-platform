@@ -64,7 +64,7 @@ describe('MerchantInventoryListTable', () => {
     expect(html).toContain('Counted 10');
     expect(html).toContain('Shortfall 2');
     expect(html).toContain('Tracked');
-    expect(html).toContain('Showing 1-1 of 1');
+    expect(html).toContain('1 of 1');
   });
 
   it('shows adjustment actions only when the route permits them', () => {

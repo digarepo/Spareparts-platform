@@ -28,7 +28,7 @@ export const merchantFulfillmentListColumns = columnHelper.columns([
       const orderRef = row.original.orderId.slice(-6).toUpperCase();
       return (
         <div className="min-w-0">
-          <div className="truncate font-medium">
+          <div className="line-clamp-2 break-words font-medium" title={firstLine?.productName}>
             {firstLine?.productName ?? `Order ${orderRef}`}
           </div>
           <div className="truncate text-xs text-muted-foreground">
@@ -38,7 +38,13 @@ export const merchantFulfillmentListColumns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: 'Fulfillment', mobilePriority: 'primary', minWidth: '13rem', maxWidth: '18rem' },
+    meta: {
+      label: 'Fulfillment',
+      mobilePriority: 'primary',
+      minWidth: '13rem',
+      maxWidth: '18rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('method', {
     header: 'Method',

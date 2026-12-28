@@ -53,7 +53,7 @@ function FulfillmentMobileCard({ fulfillment }: { fulfillment: TenantFulfillment
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="flex items-center gap-2">
-              <span className="truncate text-sm font-semibold leading-snug">
+              <span className="line-clamp-2 break-words text-sm font-semibold leading-snug">
                 {firstLine ? firstLine.productName : `Order ${orderRef}`}
               </span>
             </span>

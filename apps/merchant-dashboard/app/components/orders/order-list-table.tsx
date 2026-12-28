@@ -27,8 +27,11 @@ export const merchantOrderListColumns = columnHelper.columns([
       const firstLine = row.original.firstLine;
       return (
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-medium">
+          <div className="flex items-start gap-2">
+            <span
+              className="line-clamp-2 min-w-0 break-words font-medium"
+              title={firstLine?.productName}
+            >
               {firstLine?.productName ?? `Order ${getValue().slice(-6).toUpperCase()}`}
             </span>
             {row.original.lastViewedAt === null ? (
@@ -45,7 +48,13 @@ export const merchantOrderListColumns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: 'Order', mobilePriority: 'primary', minWidth: '12rem', maxWidth: '16rem' },
+    meta: {
+      label: 'Order',
+      mobilePriority: 'primary',
+      minWidth: '12rem',
+      maxWidth: '16rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('status', {
     header: 'Status',

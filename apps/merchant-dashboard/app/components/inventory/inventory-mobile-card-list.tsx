@@ -16,7 +16,7 @@
 
 import { useState } from 'react';
 
-import { AlertTriangle, ChevronDown, Loader2, Package, SearchX } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Loader2, SearchX } from 'lucide-react';
 
 import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timestamp';
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -192,16 +192,10 @@ function InventoryMobileCard({
 
   return (
     <article className="rounded-xl border border-border bg-card px-4 py-3">
-      <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-10 flex-none items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
-        >
-          <Package className="size-4" />
-        </span>
+      <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-medium">{item.productName}</h3>
-          <p className="truncate text-xs text-muted-foreground">
+          <h3 className="line-clamp-2 break-words text-sm font-medium">{item.productName}</h3>
+          <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">
             {item.variantName}
             {` · ${item.sku}`}
           </p>

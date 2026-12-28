@@ -247,11 +247,17 @@ export default function SellWorkspaceRoute() {
                   className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{item.productName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {item.variantName} · {item.sku}
-                      {outOfStock ? ' · Out of stock. Receive stock to sell.' : ''}
+                    <span className="line-clamp-2 block break-words text-sm font-medium">
+                      {item.productName}
                     </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {item.variantName} · {item.sku}
+                    </span>
+                    {outOfStock ? (
+                      <span className="mt-0.5 block text-xs font-medium text-warning-foreground">
+                        Out of stock. Receive stock to sell.
+                      </span>
+                    ) : null}
                   </span>
                   <span className="flex-none text-right">
                     <span className="block text-base font-semibold tabular-nums">

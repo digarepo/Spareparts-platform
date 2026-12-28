@@ -15,7 +15,7 @@
 
 import { Link } from 'react-router';
 
-import { ClipboardList, Package, SearchX } from 'lucide-react';
+import { ClipboardList, SearchX } from 'lucide-react';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
 import type { TenantOrderListResponse, TenantOrderSummary } from '@spareparts/contracts/checkout';
@@ -74,15 +74,9 @@ function OrderMobileCard({ order }: { order: TenantOrderSummary }) {
         aria-label={`${anchor}, ${formatStatusLabel(order.status)}${order.lastViewedAt === null ? ', new' : ''}, ${itemsLabel(order)}, total ${formatMoney(order.totalAmount, 'ETB')}`}
       >
         <div className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-10 flex-none items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
-          >
-            <Package className="size-4" />
-          </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <span className="min-w-0 truncate text-sm font-semibold tracking-tight">
+              <span className="line-clamp-2 min-w-0 break-words text-sm font-semibold tracking-tight">
                 {anchor}
               </span>
               <span className="flex flex-none items-center gap-1.5">

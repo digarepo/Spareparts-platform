@@ -140,7 +140,7 @@ function RecentOrderRow({ order, onClick }: { order: TenantOrderSummary; onClick
       className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium" title={line?.productName}>
+        <span className="line-clamp-2 block break-words text-sm font-medium" title={line?.productName}>
           {anchor}
         </span>
         <span className="block truncate text-xs text-muted-foreground">

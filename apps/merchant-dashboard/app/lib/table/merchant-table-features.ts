@@ -42,6 +42,12 @@ export interface MerchantDataTableColumnMeta {
    * whole table into horizontal scroll on desktop widths.
    */
   maxWidth?: string;
+  /**
+   * Identity columns may wrap to at most two lines instead of clipping under
+   * the nowrap cell contract, so distinguishing product text stays readable
+   * without opening the record.
+   */
+  wrap?: boolean;
 }
 
 /**

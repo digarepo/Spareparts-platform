@@ -40,11 +40,21 @@ export const merchantInventoryListColumns = columnHelper.columns([
     header: 'Product',
     cell: ({ getValue, row }) => (
       <div className="min-w-0">
-        <div className="font-medium">{getValue()}</div>
-        <div className="text-xs text-muted-foreground">{row.original.variantName}</div>
+        <div className="line-clamp-2 break-words font-medium" title={getValue()}>
+          {getValue()}
+        </div>
+        <div className="truncate text-xs text-muted-foreground" title={row.original.variantName}>
+          {row.original.variantName}
+        </div>
       </div>
     ),
-    meta: { label: 'Product', mobilePriority: 'primary', minWidth: '10rem', maxWidth: '14rem' },
+    meta: {
+      label: 'Product',
+      mobilePriority: 'primary',
+      minWidth: '10rem',
+      maxWidth: '14rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('sku', {
     header: 'SKU',

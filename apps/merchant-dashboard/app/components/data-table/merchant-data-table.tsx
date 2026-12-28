@@ -754,6 +754,7 @@ export function MerchantDataTable<TData extends object>({
                           alignmentClass(cell.column.columnDef.meta),
                           compactCellClass,
                           stickyClass(stickyFirstColumn, index === 0),
+                          cell.column.columnDef.meta?.wrap ? 'whitespace-normal' : undefined,
                         )}
                         key={cell.id}
                         style={cellMinWidth(cell.column.columnDef.meta)}
