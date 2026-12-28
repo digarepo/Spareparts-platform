@@ -18,7 +18,26 @@ const headers = {
 
 const reviewHost = process.env.REVIEW_HOST || 'review-merchant.lemekina.et';
 
+// vite preview's SPA fallback otherwise swallows the extensionless harness
+// path before sirv can serve the directory index. Redirect it explicitly so
+// both /__review and /__review/ reach the harness.
+const reviewHarnessSlash = {
+  name: 'review-harness-slash',
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if ((req.url || '').split('?')[0] === '/__review') {
+        res.statusCode = 301;
+        res.setHeader('Location', '/__review/');
+        res.end();
+        return;
+      }
+      next();
+    });
+  },
+};
+
 export default {
+  plugins: [reviewHarnessSlash],
   preview: {
     host: true,
     port: 3401,
