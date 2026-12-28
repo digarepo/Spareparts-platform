@@ -56,8 +56,8 @@ function decompositionText(container: HTMLElement) {
 
 describe('VatPriceEntry literal reinterpretation', () => {
   it('decomposes an inclusive entry and never rewrites the input on mode switch', async () => {
-    // Independent review reproduction: ETB 1000 with Includes VAT shows
-    // 869.57 / 130.43 / 1000; switching to Before VAT must keep "1000"
+    // Independent review reproduction: ETB 1000 with VAT inclusive shows
+    // 869.57 / 130.43 / 1000; switching to VAT exclusive must keep "1000"
     // (previously rewrote to 869.57 and drifted the total to 1000.01).
     const { container, input, modeButton } = await render();
     await type(input, '1000');
@@ -67,7 +67,7 @@ describe('VatPriceEntry literal reinterpretation', () => {
     expect(text).toContain('130.43');
     expect(text).toContain('1,000.00');
 
-    await click(modeButton('Before VAT'));
+    await click(modeButton('VAT exclusive'));
     expect(input.value).toBe('1000');
     const after = decompositionText(container);
     expect(after).toContain('1,000.00');
@@ -80,8 +80,8 @@ describe('VatPriceEntry literal reinterpretation', () => {
     const { container, input, modeButton } = await render();
     await type(input, '1000');
     for (let i = 0; i < 10; i += 1) {
-      await click(modeButton('Before VAT'));
-      await click(modeButton('Includes VAT'));
+      await click(modeButton('VAT exclusive'));
+      await click(modeButton('VAT inclusive'));
     }
     expect(input.value).toBe('1000');
     expect(decompositionText(container)).toContain('130.43');

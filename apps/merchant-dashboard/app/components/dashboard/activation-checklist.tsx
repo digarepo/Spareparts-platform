@@ -101,8 +101,9 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
               Compliance needs attention
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Licensing verification reviews this information. Incomplete compliance can pause
-              your storefront listing.
+              Your business verification is complete. These items are separate compliance
+              obligations that keep your storefront listing active; leaving them incomplete can
+              pause it.
             </p>
           </div>
           <Badge variant="warning">

@@ -44,7 +44,7 @@ export const merchantInventoryListColumns = columnHelper.columns([
         <div className="text-xs text-muted-foreground">{row.original.variantName}</div>
       </div>
     ),
-    meta: { label: 'Product', mobilePriority: 'primary', minWidth: '12rem', maxWidth: '18rem' },
+    meta: { label: 'Product', mobilePriority: 'primary', minWidth: '10rem', maxWidth: '14rem' },
   }),
   columnHelper.accessor('sku', {
     header: 'SKU',
@@ -63,7 +63,13 @@ export const merchantInventoryListColumns = columnHelper.columns([
     id: 'reserved',
     header: 'Reserved',
     cell: ({ getValue }) => quantity(getValue()),
-    meta: { label: 'Reserved', mobilePriority: 'secondary', align: 'end', minWidth: '5.5rem' },
+    meta: { label: 'Reserved', mobilePriority: 'secondary', align: 'end', minWidth: '5rem' },
+  }),
+  columnHelper.accessor((row) => row.quantities.allocated, {
+    id: 'allocated',
+    header: 'Allocated',
+    cell: ({ getValue }) => quantity(getValue()),
+    meta: { label: 'Allocated', mobilePriority: 'secondary', align: 'end', minWidth: '5rem' },
   }),
   columnHelper.accessor((row) => row.quantities.available, {
     id: 'available',
@@ -98,7 +104,7 @@ export const merchantInventoryListColumns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: 'Physical count', mobilePriority: 'secondary', minWidth: '9rem', maxWidth: '12rem' },
+    meta: { label: 'Physical count', mobilePriority: 'secondary', minWidth: '8rem', maxWidth: '10.5rem' },
   }),
   columnHelper.display({
     id: 'stockStatus',

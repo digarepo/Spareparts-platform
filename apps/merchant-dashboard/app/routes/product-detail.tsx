@@ -939,8 +939,8 @@ export default function ProductDetailRoute() {
                       aria-describedby="variant-opening-stock-help"
                     />
                     <FieldDescription id="variant-opening-stock-help">
-                      Initializes operational inventory once with this quantity. Leave empty to keep
-                      the variant untracked. Later changes go through inventory management.
+                      Sets the starting stock on hand for this variant. Leave empty to
+                      track stock later from inventory. You can change it there at any time.
                     </FieldDescription>
                   </Field>
                 ) : null}

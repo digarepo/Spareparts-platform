@@ -84,6 +84,11 @@ export function VatPriceEntry({
 
   const decomposition =
     input.trim() === '' ? null : decomposeEntryPrice(input, mode, policy.vatRate);
+  // Configured rate rendered as a whole or trimmed percentage, for example 15.
+  const vatPercentLabel = (Number(policy.vatRate) * 100)
+    .toFixed(2)
+    .replace(/\.00$/, '')
+    .replace(/(\.\d)0$/, '$1');
 
   return (
     <div className="grid gap-2">
@@ -98,8 +103,8 @@ export function VatPriceEntry({
         >
           {(
             [
-              ['includes-vat', 'Includes VAT'],
-              ['before-vat', 'Before VAT'],
+              ['includes-vat', 'VAT inclusive'],
+              ['before-vat', 'VAT exclusive'],
             ] as const
           ).map(([value, label]) => {
             const selected = mode === value;
@@ -145,15 +150,15 @@ export function VatPriceEntry({
           className="grid gap-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
         >
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">Before VAT</dt>
+            <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="tabular-nums">{formatMoney(decomposition.beforeVatAmount, 'ETB')}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">VAT</dt>
+            <dt className="text-muted-foreground">{`VAT (${vatPercentLabel}%)`}</dt>
             <dd className="tabular-nums">{formatMoney(decomposition.vatAmount, 'ETB')}</dd>
           </div>
           <div className="flex justify-between font-medium text-foreground">
-            <dt>Customer price</dt>
+            <dt>Total</dt>
             <dd className="tabular-nums">{formatMoney(decomposition.customerPrice, 'ETB')}</dd>
           </div>
         </dl>

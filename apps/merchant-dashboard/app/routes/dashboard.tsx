@@ -237,12 +237,6 @@ export default function DashboardRoute() {
         </div>
       ) : null}
 
-      {lifecycleStatus === 'active' &&
-      dashboardQuery.data &&
-      !dashboardQuery.data.activation.setupComplete ? (
-        <ActivationChecklist activation={dashboardQuery.data.activation} />
-      ) : null}
-
       {!operationsLocked && dashboardQuery.data ? (
         <DashboardContent
           data={dashboardQuery.data}
@@ -250,6 +244,15 @@ export default function DashboardRoute() {
           refreshing={dashboardQuery.isFetching}
           refreshFailed={dashboardQuery.isError}
         />
+      ) : null}
+
+      {/* Outstanding activation or compliance items follow the operational
+          content so today's sales always leads the mobile viewport. Critical
+          restrictions still lead through the operations-locked panel above. */}
+      {lifecycleStatus === 'active' &&
+      dashboardQuery.data &&
+      !dashboardQuery.data.activation.setupComplete ? (
+        <ActivationChecklist activation={dashboardQuery.data.activation} />
       ) : null}
     </MerchantPage>
   );

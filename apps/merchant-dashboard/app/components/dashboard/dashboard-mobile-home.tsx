@@ -25,6 +25,7 @@ import {
 
 import { formatMoney } from '../../lib/format';
 import type { MerchantDashboardResponse } from '../../lib/dashboard';
+import { SalesHeroSparkline } from './sales-hero-sparkline';
 import { useMerchantOrdersQuery } from '../../lib/orders';
 import type { TenantOrderSummary } from '@spareparts/contracts/checkout/tenant-order.schema';
 
@@ -224,6 +225,7 @@ export function MerchantDashboardHome({
             <b className="font-semibold tabular-nums">{orders.totalCount}</b> total orders
           </span>
         </div>
+        <SalesHeroSparkline currency={todayRevenue?.currency} />
       </section>
 
       {/* Quick actions: the merchant's frequent daily operations. */}
