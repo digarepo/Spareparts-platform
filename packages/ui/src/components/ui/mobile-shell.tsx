@@ -51,9 +51,11 @@ export interface MobileShellProps {
  *   on transitional screens.
  *
  * Editing sessions (text input focus) are exposed on the shell as
- * `data-editing="true"` within the `group/shell` pattern, which the bottom
- * navigation uses to remove itself while the keyboard is open. The contextual
- * action bar intentionally remains visible.
+ * `data-editing="true"` within the `group/shell` pattern, but only while a
+ * real software keyboard is open (`keyboardOpen`). Focus alone never hides
+ * the bottom navigation: a pointerdown that blurs a field must not slide
+ * content out from under the still-pressed pointer mid-gesture. The
+ * contextual action bar intentionally remains visible.
  */
 export function MobileShell({ header, children, footer, overlay, className }: MobileShellProps) {
   const viewport = useVisualViewport();
@@ -61,7 +63,7 @@ export function MobileShell({ header, children, footer, overlay, className }: Mo
 
   return (
     <div
-      data-editing={viewport.editing && !viewport.zoomed ? 'true' : undefined}
+      data-editing={viewport.keyboardOpen ? 'true' : undefined}
       className={cn(
         'group/shell mx-auto flex w-full max-w-xl flex-col bg-background',
         'fixed inset-x-0',
