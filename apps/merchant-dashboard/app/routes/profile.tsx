@@ -11,7 +11,6 @@ import { Pencil } from 'lucide-react';
 import { MerchantButton } from '../components/page/merchant-button';
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -102,7 +101,6 @@ export default function ProfileRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Your account"
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
 
       {query.isPending && !profile ? (

@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import type { Route } from './+types/settings-documents';
 
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
 } from '../components/page';
@@ -40,7 +39,6 @@ export default function SettingsDocumentsRoute() {
         }
         title="License documents"
         description="Scanned licensing evidence uploaded for platform verification review. Documents are private and never shown to customers."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <div className="rounded-xl border border-border bg-card p-4 sm:p-6">
         <LicenseDocumentsPanel canAct={canAct} />

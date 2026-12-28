@@ -5,7 +5,6 @@ import type { Route } from './+types/settings-store';
 
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -58,7 +57,6 @@ export default function SettingsStoreRoute() {
         }
         title="Store profile and logo"
         description="The customer-facing store presentation shown on your public merchant profile."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !settings ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
@@ -81,29 +79,28 @@ export default function SettingsStoreRoute() {
         </div>
       ) : null}
       {settings ? (
-        <>
-          <MerchantSection
-            title="Store identity"
-            actions={
-              canAct ? (
-                <MerchantButton variant="outline" onClick={() => openDialog('identity')}>
-                  Edit
-                </MerchantButton>
-              ) : undefined
-            }
-          >
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <DetailItem label="Store name" value={settings.name} />
-              <DetailItem label="Description" value={settings.description ?? 'Not set'} />
-            </dl>
-          </MerchantSection>
-
+        <MerchantSection
+          title="Store identity"
+          description="How your store appears to customers, and the brand mark shown across your merchant workspace."
+          actions={
+            canAct ? (
+              <MerchantButton variant="outline" onClick={() => openDialog('identity')}>
+                Edit
+              </MerchantButton>
+            ) : undefined
+          }
+        >
           <MerchantLogoSection
             logoUrl={settings.logoUrl}
             storeName={settings.name}
             canAct={canAct}
-          />
-        </>
+          >
+            <dl className="grid gap-3">
+              <DetailItem label="Store name" value={settings.name} />
+              <DetailItem label="Description" value={settings.description ?? 'Not set'} />
+            </dl>
+          </MerchantLogoSection>
+        </MerchantSection>
       ) : null}
       {editorDialog}
     </MerchantPage>

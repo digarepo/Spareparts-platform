@@ -5,7 +5,6 @@ import type { Route } from './+types/settings-contact';
 
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -58,7 +57,6 @@ export default function SettingsContactRoute() {
         }
         title="Contact and location"
         description="Public business contact details customers use to reach you."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !settings ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">

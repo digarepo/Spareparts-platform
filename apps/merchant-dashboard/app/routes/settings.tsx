@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
 } from '../components/page';
@@ -110,7 +109,6 @@ export default function SettingsRoute() {
       <MerchantPageHeader
         title="Settings"
         description="Store profile, contact details, business verification and compliance documents owned by your business."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isError && !settings ? (
         <div className="mb-4 rounded-xl border bg-card p-6" role="alert">

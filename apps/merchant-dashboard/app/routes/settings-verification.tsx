@@ -8,7 +8,6 @@ import { FieldDescription } from '@spareparts/ui/components/ui/field';
 
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -67,7 +66,6 @@ export default function SettingsVerificationRoute() {
         }
         title="Business verification"
         description="Registered business identity and licensing for Ethiopian merchant compliance. Platform-governed verification state is not editable here."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       {query.isPending && !settings ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
