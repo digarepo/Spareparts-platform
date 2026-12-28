@@ -129,8 +129,10 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     badge: 'rounded-full text-[0.625rem] [&>svg]:size-2.5!',
     badgeOutline: 'bg-input/20 dark:bg-input/30',
     label: 'text-xs/relaxed font-medium',
+    // Mobile inputs stay at 16px so iOS never triggers its focus zoom; the
+    // compact density resumes at the desktop breakpoint.
     input:
-      'h-7 px-2 text-sm md:text-xs/relaxed focus-visible:ring-1 aria-invalid:ring-1 bg-input/20',
+      'h-7 px-2 text-base md:text-xs/relaxed focus-visible:ring-1 aria-invalid:ring-1 bg-input/20',
     fileInput: 'file:h-6 file:text-xs/relaxed',
     card: 'gap-4 py-4 ring-1 ring-foreground/10',
     cardSection: 'px-4 group-data-[size=sm]/card:px-3',
@@ -156,7 +158,7 @@ export const STYLE_REGISTRY: Record<UIStyle, StyleDNA> = {
     selectItem: 'rounded-md py-1 px-2 text-xs/relaxed min-h-7',
     iconSize: 'size-3.5',
     textarea:
-      'px-2 py-2 text-sm md:text-xs/relaxed focus-visible:ring-1 aria-invalid:ring-1 bg-input/20 resize-none',
+      'px-2 py-2 text-base md:text-xs/relaxed focus-visible:ring-1 aria-invalid:ring-1 bg-input/20 resize-none',
   },
   maia: {
     radius: 'rounded-4xl',

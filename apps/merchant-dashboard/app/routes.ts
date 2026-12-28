@@ -15,6 +15,7 @@ export default [
     index('routes/home.tsx'),
     route('dashboard', 'routes/dashboard.tsx'),
     route('products', 'routes/products.tsx'),
+    route('products/new', 'routes/product-new.tsx'),
     route('products/:productId', 'routes/product-detail.tsx'),
     route('inventory', 'routes/inventory.tsx'),
     route('inventory/receive', 'routes/inventory-receive.tsx'),
