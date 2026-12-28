@@ -1,4 +1,5 @@
 import { OrderMobileDetail } from '../components/orders/order-mobile-detail';
+import { OrderReceiptLines } from '../components/orders/order-receipt';
 import { terminalPresentation } from '../components/orders/order-terminal-presentation';
 import { useState } from 'react';
 import { useParams } from 'react-router';
@@ -165,26 +166,9 @@ function DesktopFinancialBreakdown({ order }: { order: TenantOrderDetailResponse
 
   if (decomposition.kind === 'consistent') {
     return (
-      <>
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <DetailItem
-            label="Subtotal before VAT"
-            value={formatMoney(decomposition.subtotalBeforeVat, order.currency)}
-          />
-          <DetailItem label="VAT" value={formatMoney(decomposition.vatAmount, order.currency)} />
-          <DetailItem
-            label="Delivery fee"
-            value={formatMoney(decomposition.deliveryAmount, order.currency)}
-          />
-          <DetailItem
-            label="Order total"
-            value={formatMoney(decomposition.totalAmount, order.currency)}
-          />
-        </dl>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Subtotal before VAT plus VAT plus delivery fee equals the order total.
-        </p>
-      </>
+      <dl className="max-w-md rounded-xl border border-border bg-card p-4 text-sm">
+        <OrderReceiptLines order={order} />
+      </dl>
     );
   }
 

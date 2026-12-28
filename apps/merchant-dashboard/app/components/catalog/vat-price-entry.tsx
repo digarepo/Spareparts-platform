@@ -4,14 +4,14 @@
  * before VAT. This is an input convenience only: the deployment treatment
  * and rate come from the platform pricing policy and are never changed here.
  *
- * Conversion carries full precision internally and rounds only at display
- * and at the storage boundary, so repeated mode switches cannot drift.
+ * Mode switching reinterprets the literal typed amount — the input value
+ * never converts — so toggling repeatedly is exact and cannot drift. The
+ * deployment representation is resolved once, at the storage boundary.
  */
 
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  convertPriceEntryMode,
   decomposeEntryPrice,
   resolveStoredPrice,
   type PriceEntryMode,
@@ -40,12 +40,6 @@ export interface VatPriceEntryProps {
   onResolutionChange: (resolution: { storedPrice: string | null; isValid: boolean }) => void;
 }
 
-function round2display(value: string): string {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return value;
-  return parsed.toFixed(2);
-}
-
 export function VatPriceEntry({
   policy,
   initialStoredPrice = null,
@@ -59,9 +53,6 @@ export function VatPriceEntry({
     policy.priceTaxTreatment === 'inclusive' ? 'includes-vat' : 'before-vat';
   const [mode, setMode] = useState<PriceEntryMode>(defaultMode);
   const [input, setInput] = useState(initialStoredPrice ?? '');
-  // Full-precision chain value. Typing resets the chain to exactly what was
-  // typed; mode switches convert the chain, never the rounded display.
-  const preciseRef = useRef<string>(initialStoredPrice ?? '');
   const [invalid, setInvalid] = useState(false);
 
   // The callback is held in a ref so upstream state updates can never
@@ -80,19 +71,14 @@ export function VatPriceEntry({
   }, [input, mode, policy.priceTaxTreatment, policy.vatRate]);
 
   function switchMode(next: PriceEntryMode) {
-    if (next === mode) return;
-    if (preciseRef.current.trim() !== '') {
-      const converted = convertPriceEntryMode(preciseRef.current, mode, next, policy.vatRate);
-      if (converted !== null) {
-        preciseRef.current = converted;
-        setInput(round2display(converted));
-      }
-    }
+    // Literal reinterpretation: the typed amount never converts. Switching
+    // mode changes what the same number means — "1000" entered including VAT
+    // stays "1000" when reinterpreted as the before-VAT amount — so repeated
+    // toggles are exact and can never drift.
     setMode(next);
   }
 
   function handleInput(value: string) {
-    preciseRef.current = value;
     setInput(value);
   }
 
