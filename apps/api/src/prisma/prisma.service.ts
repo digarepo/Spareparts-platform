@@ -74,10 +74,22 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       if (typeof callbackOrBatch !== 'function') {
         return original(callbackOrBatch, options);
       }
+      // The context is captured synchronously at invocation time. Sampling
+      // AsyncLocalStorage inside Prisma's transaction callback instead is
+      // brittle: the runtime invokes the callback after async transaction
+      // setup, and the ambient store is not guaranteed to survive that
+      // machinery. An absent context at invocation is a defect in the calling
+      // path — every request, pre-auth boundary, public read, and background
+      // worker establishes one — so the transaction fails explicitly rather
+      // than executing hollow against fail-closed RLS policies.
+      const context = this.getAuthContext();
       const callback = callbackOrBatch as (tx: never) => Promise<unknown>;
       return original(async (tx: Parameters<typeof applyRlsContextVars>[0]) => {
-        const context = this.getAuthContext();
-        if (!context) return callback(tx as never);
+        if (!context) {
+          throw new Error(
+            'Access denied: interactive transaction requires an established authentication context',
+          );
+        }
         await applyRlsContextVars(tx, context);
         return runWithBoundRlsTransaction(() => callback(tx as never));
       }, options);
