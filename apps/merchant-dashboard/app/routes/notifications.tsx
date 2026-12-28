@@ -183,14 +183,14 @@ function PushEnrollmentHint() {
 
   return (
     <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-      This device does not receive order alert interruptions yet. Enable them in{' '}
+      This device does not get order alerts yet. Turn them on in{' '}
       <Link
         to="/notifications/preferences"
         className="font-medium text-foreground underline underline-offset-2"
       >
         alert preferences
       </Link>
-      . Notification history always records every alert either way.
+      . Alerts still appear here either way.
     </div>
   );
 }

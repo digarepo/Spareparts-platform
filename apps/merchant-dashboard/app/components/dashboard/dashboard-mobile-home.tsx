@@ -186,17 +186,17 @@ export function MerchantDashboardHome({
           first screen. */}
       <section
         aria-label="Sales today"
-        className="overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.29_0.06_252)] to-[oklch(0.38_0.08_250)] p-5 text-primary-foreground"
+        className="overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.29_0.06_252)] to-[oklch(0.38_0.08_250)] p-5 text-[oklch(0.97_0.004_248)]"
       >
         <div className="flex items-center gap-1.5">
-          <p className="text-xs text-primary-foreground/80">Sales today</p>
+          <p className="text-xs text-[oklch(0.97_0.004_248)]/80">Sales today</p>
           {onRefresh ? (
             <button
               type="button"
               aria-label={refreshing ? 'Refreshing dashboard' : 'Refresh dashboard'}
               onClick={onRefresh}
               disabled={refreshing}
-              className="-my-1.5 flex min-h-8 min-w-8 flex-none items-center justify-center rounded-full text-primary-foreground/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50"
+              className="-my-1.5 flex min-h-8 min-w-8 flex-none items-center justify-center rounded-full text-[oklch(0.97_0.004_248)]/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50 lg:hidden"
             >
               <RefreshCw
                 aria-hidden="true"
@@ -211,7 +211,7 @@ export function MerchantDashboardHome({
             : 'ETB 0.00'}
         </p>
         {refreshFailed ? (
-          <p className="mt-1 text-xs text-primary-foreground/80" role="status">
+          <p className="mt-1 text-xs text-[oklch(0.97_0.004_248)]/80" role="status">
             Could not refresh. Figures may be out of date.
           </p>
         ) : null}

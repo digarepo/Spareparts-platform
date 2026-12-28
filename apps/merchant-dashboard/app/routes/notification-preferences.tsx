@@ -1,4 +1,4 @@
-/** Personal notification preferences, push enrollment, and device management. */
+/** Personal notification preferences, device alerts, and device management. */
 
 import { useState } from 'react';
 import type { Route } from './+types/notification-preferences';
@@ -76,7 +76,7 @@ export default function NotificationPreferencesRoute() {
         return;
       }
       if (result.kind !== 'enrolled') {
-        toast.error('This device could not be enrolled', {
+        toast.error('Alerts could not be turned on for this device', {
           description: 'Try again, or use a different browser if the problem continues.',
         });
         return;
@@ -89,8 +89,8 @@ export default function NotificationPreferencesRoute() {
       setBrowserEndpoint(result.enrollment.endpoint);
       toast.success('This device now receives order alerts');
     } catch {
-      toast.error('Enrollment failed', {
-        description: 'The subscription could not be saved. Check your connection and try again.',
+      toast.error('Could not turn on alerts', {
+        description: 'The alert setup could not be saved. Check your connection and try again.',
       });
     } finally {
       setEnrolling(false);
@@ -103,7 +103,7 @@ export default function NotificationPreferencesRoute() {
     <MerchantPage width="narrow">
       <MerchantPageHeader
         title="Notification preferences"
-        description="Choose how order alerts reach you. In-app notification history always records every alert even when interruptions are off."
+        description="Choose how order alerts reach you. Every alert still appears in Notifications."
       />
 
       <MerchantSection
@@ -112,12 +112,12 @@ export default function NotificationPreferencesRoute() {
       >
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Device enrollment</CardTitle>
+            <CardTitle className="text-sm">This device</CardTitle>
             <CardDescription>
               {support === 'ios-requires-installation'
                 ? 'On iPhone, install LeMekina to your Home Screen first: open the Share menu in Safari and choose Add to Home Screen. Then open the installed app and return here.'
                 : support === 'supported'
-                  ? 'Enroll each device you use. Shared devices follow the most recently enrolled account.'
+                  ? 'Turn on alerts for each device you use. Shared devices follow the account signed in most recently.'
                   : support === 'insecure-context'
                     ? 'Device alerts need a secure (HTTPS) connection, and this app is open over plain HTTP. Alerts still arrive in notification history here; device alerts turn on automatically when the app is served over HTTPS.'
                     : 'This browser does not support push notifications. In-app notification history still records every alert.'}
@@ -136,12 +136,12 @@ export default function NotificationPreferencesRoute() {
                 onClick={() => void enrollThisDevice()}
                 disabled={enrolling || enroll.isPending}
               >
-                {enrolling || enroll.isPending ? 'Enrolling…' : 'Enable alerts on this device'}
+                {enrolling || enroll.isPending ? 'Turning on…' : 'Enable alerts on this device'}
               </MerchantButton>
             ) : null}
             {browserEndpoint ? (
               <p className="text-xs text-muted-foreground">
-                This browser holds an active subscription slot.
+                This device already gets alerts.
               </p>
             ) : null}
           </CardContent>
@@ -149,7 +149,7 @@ export default function NotificationPreferencesRoute() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Your enrolled devices</CardTitle>
+            <CardTitle className="text-sm">Devices that get alerts</CardTitle>
             <CardDescription>
               Remove devices you no longer use. Devices whose push endpoint expires are disabled
               automatically and can be removed safely.
@@ -157,7 +157,7 @@ export default function NotificationPreferencesRoute() {
           </CardHeader>
           <CardContent>
             {(subscriptions.data?.items ?? []).length === 0 ? (
-              <p className="text-xs text-muted-foreground">No devices enrolled yet.</p>
+              <p className="text-xs text-muted-foreground">No devices get alerts yet.</p>
             ) : (
               <ul className="space-y-2">
                 {(subscriptions.data?.items ?? []).map((device) => (
@@ -167,7 +167,7 @@ export default function NotificationPreferencesRoute() {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">
-                        {device.deviceLabel ?? 'Enrolled device'}
+                        {device.deviceLabel ?? 'This device'}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         Added{' '}
@@ -199,8 +199,8 @@ export default function NotificationPreferencesRoute() {
       </MerchantSection>
 
       <MerchantSection
-        title="Interruption preferences"
-        description="Operational order alerts always reach your in-app history. These settings control interruptions only."
+        title="Alert preferences"
+        description="Order alerts always appear in Notifications. These settings control which ones interrupt you."
       >
         <Card>
           <CardContent className="space-y-4 py-4">
@@ -208,7 +208,7 @@ export default function NotificationPreferencesRoute() {
               <>
                 <PreferenceToggle
                   label="Push notifications"
-                  description="Device alerts for new orders that need confirmation."
+                  description="Alerts on this device for new orders that need confirmation."
                   checked={prefs.pushEnabled}
                   disabled={updatePreferences.isPending}
                   onChange={(checked) => updatePreferences.mutate({ pushEnabled: checked })}

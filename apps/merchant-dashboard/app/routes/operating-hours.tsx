@@ -57,11 +57,13 @@ function timeToMinutes(value: string): number | null {
 }
 
 function defaultDraft(): DayDraft[] {
+  // Empty open/close means the day stays open all day; hours are only
+  // written for days the merchant explicitly sets.
   return [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
     weekday,
     closed: false,
-    open: '08:00',
-    close: '18:00',
+    open: '',
+    close: '',
   }));
 }
 
@@ -83,13 +85,13 @@ export default function OperatingHoursRoute() {
       [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
         const row = byWeekday.get(weekday);
         if (!row) {
-          return { weekday, closed: false, open: '08:00', close: '18:00' };
+          return { weekday, closed: false, open: '', close: '' };
         }
         return {
           weekday,
           closed: row.closed,
-          open: minutesToTime(row.openMinute) || '08:00',
-          close: minutesToTime(row.closeMinute) || '18:00',
+          open: minutesToTime(row.openMinute) ?? '',
+          close: minutesToTime(row.closeMinute) ?? '',
         };
       }),
     );
@@ -106,10 +108,12 @@ export default function OperatingHoursRoute() {
     if (!draft) return 'Hours are still loading.';
     for (const day of draft) {
       if (day.closed) continue;
+      // Both empty means open all day; exactly one set is incomplete.
+      if (day.open === '' && day.close === '') continue;
       const open = timeToMinutes(day.open);
       const close = timeToMinutes(day.close);
       if (open === null || close === null) {
-        return `${WEEKDAY_LABELS[day.weekday]} needs valid opening and closing times.`;
+        return `${WEEKDAY_LABELS[day.weekday]} needs both opening and closing times, or neither for open all day.`;
       }
       if (open >= close) {
         return `${WEEKDAY_LABELS[day.weekday]} opening time must be before closing time. Overnight windows are not supported yet; mark the day closed instead.`;
@@ -127,17 +131,21 @@ export default function OperatingHoursRoute() {
     }
     try {
       await replace.mutateAsync(
-        draft.map((day) => ({
-          weekday: day.weekday,
-          closed: day.closed,
-          openMinute: day.closed ? null : timeToMinutes(day.open),
-          closeMinute: day.closed ? null : timeToMinutes(day.close),
-        })),
+        // Days left empty carry no row: they stay open all day instead of
+        // silently gaining fabricated 08:00 to 18:00 restrictions.
+        draft
+          .filter((day) => day.closed || day.open !== '' || day.close !== '')
+          .map((day) => ({
+            weekday: day.weekday,
+            closed: day.closed,
+            openMinute: day.closed ? null : timeToMinutes(day.open),
+            closeMinute: day.closed ? null : timeToMinutes(day.close),
+          })),
       );
       setNeverConfigured(false);
       toast.success('Operating hours saved', {
         description:
-          'Push and SMS interruptions now follow these hours in the Addis Ababa timezone.',
+          'Alerts now follow these hours in Addis Ababa time.',
       });
     } catch {
       toast.error('Hours could not be saved', {
@@ -150,7 +158,7 @@ export default function OperatingHoursRoute() {
     <MerchantPage width="narrow">
       <MerchantPageHeader
         title="Operating hours"
-        description="Opening hours in the Addis Ababa timezone. Order alerts always reach the in-app notification history immediately; push and SMS interruptions wait for opening hours."
+        description="The times your store opens, in Addis Ababa time. Order alerts always appear in Notifications; push and SMS alerts wait for opening hours."
         actions={
           <MerchantButton
             type="button"
@@ -166,16 +174,16 @@ export default function OperatingHoursRoute() {
         title="Weekly hours"
         description={
           neverConfigured
-            ? 'No hours are configured yet, so interruptions can arrive at any time. Save hours to quiet interruptions outside opening times.'
-            : 'Days without saved hours are treated as always open.'
+            ? 'No hours are set yet, so alerts can arrive at any time. Save hours to quiet alerts outside opening times.'
+            : 'Days without times stay open all day.'
         }
       >
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Store opening windows</CardTitle>
             <CardDescription>
-              Times use the Africa/Addis_Ababa timezone. Overnight windows are not supported in this
-              release.
+              Times are in Addis Ababa time. Leave a day without times to keep it open all
+              day.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -207,35 +215,58 @@ export default function OperatingHoursRoute() {
                       </label>
                     </div>
                     {!day.closed ? (
-                      <div className="flex items-center gap-2">
-                        <label className="text-xs text-muted-foreground">
-                          <span className="sr-only">
-                            {WEEKDAY_LABELS[day.weekday]} opening time
-                          </span>
-                          <Input
-                            type="time"
-                            value={day.open}
-                            onChange={(event) =>
-                              updateDay(day.weekday, { open: event.target.value })
+                      day.open === '' && day.close === '' ? (
+                        <div className="flex items-center gap-3">
+                          <span className="text-sm text-muted-foreground">Open all day</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDay(day.weekday, { open: '08:00', close: '18:00' })
                             }
-                            className="min-h-11 w-auto sm:min-h-9"
-                          />
-                        </label>
-                        <span className="text-xs text-muted-foreground">to</span>
-                        <label className="text-xs text-muted-foreground">
-                          <span className="sr-only">
-                            {WEEKDAY_LABELS[day.weekday]} closing time
-                          </span>
-                          <Input
-                            type="time"
-                            value={day.close}
-                            onChange={(event) =>
-                              updateDay(day.weekday, { close: event.target.value })
-                            }
-                            className="min-h-11 w-auto sm:min-h-9"
-                          />
-                        </label>
-                      </div>
+                            className="min-h-9 rounded-md border border-border px-2.5 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                          >
+                            Set hours
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <label className="text-xs text-muted-foreground">
+                            <span className="sr-only">
+                              {WEEKDAY_LABELS[day.weekday]} opening time
+                            </span>
+                            <Input
+                              type="time"
+                              value={day.open}
+                              onChange={(event) =>
+                                updateDay(day.weekday, { open: event.target.value })
+                              }
+                              className="min-h-11 w-auto sm:min-h-9"
+                            />
+                          </label>
+                          <span className="text-xs text-muted-foreground">to</span>
+                          <label className="text-xs text-muted-foreground">
+                            <span className="sr-only">
+                              {WEEKDAY_LABELS[day.weekday]} closing time
+                            </span>
+                            <Input
+                              type="time"
+                              value={day.close}
+                              onChange={(event) =>
+                                updateDay(day.weekday, { close: event.target.value })
+                              }
+                              className="min-h-11 w-auto sm:min-h-9"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={`Keep ${WEEKDAY_LABELS[day.weekday]} open all day`}
+                            onClick={() => updateDay(day.weekday, { open: '', close: '' })}
+                            className="min-h-9 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                          >
+                            All day
+                          </button>
+                        </div>
+                      )
                     ) : null}
                   </li>
                 ))}

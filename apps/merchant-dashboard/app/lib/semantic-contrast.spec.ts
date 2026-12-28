@@ -13,7 +13,9 @@ const css = readFileSync(fileURLToPath(new URL('../app.css', import.meta.url)), 
 
 function vars(section: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of section.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out.set(m[1], m[2].trim());
+  for (const m of section.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+    if (m[1] !== undefined && m[2] !== undefined) out.set(m[1], m[2].trim());
+  }
   return out;
 }
 
@@ -23,17 +25,23 @@ const light = vars(rootBlock);
 const dark = vars(darkBlock);
 
 function resolve(map: Map<string, string>, name: string): string {
-  let v = map.get(name);
-  if (!v) throw new Error(`missing token ${name}`);
+  const v = map.get(name);
+  if (v === undefined) throw new Error(`missing token ${name}`);
   const ref = v.match(/^var\((--[\w-]+)\)$/);
-  if (ref) return resolve(map, ref[1]);
+  if (ref && ref[1] !== undefined) return resolve(map, ref[1]);
   return v;
 }
 
-function oklchLuminance(value: string): number {
+function parseOklch(value: string): [number, number, number] {
   const m = value.match(/oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
-  if (!m) throw new Error(`not an oklch color: ${value}`);
-  const [, L, C, H] = m.map(Number);
+  if (!m || m[1] === undefined || m[2] === undefined || m[3] === undefined) {
+    throw new Error(`not an oklch color: ${value}`);
+  }
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function oklchLuminance(value: string): number {
+  const [L, C, H] = parseOklch(value);
   const hr = (H * Math.PI) / 180;
   const a = C * Math.cos(hr);
   const b = C * Math.sin(hr);
@@ -48,8 +56,11 @@ function oklchLuminance(value: string): number {
 }
 
 function contrast(a: string, b: string): number {
-  const [hi, lo] = [a, b].sort((x, y) => oklchLuminance(y) - oklchLuminance(x));
-  return (oklchLuminance(hi) + 0.05) / (oklchLuminance(lo) + 0.05);
+  const [hi, lo] = [oklchLuminance(a), oklchLuminance(b)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
+  return (hi + 0.05) / (lo + 0.05);
 }
 
 const SEMANTIC_PAIRS = [
@@ -77,7 +88,7 @@ describe('semantic color tokens', () => {
   });
 
   it('keeps semantic hues independent of the brand navy and amber', () => {
-    const hue = (v: string) => Number(v.match(/oklch\([\d.]+\s+[\d.]+\s+([\d.]+)/)?.[1]);
+    const hue = (v: string) => parseOklch(v)[2];
     const brandHues = new Set([
       hue(resolve(light, '--primary')),
       hue(resolve(light, '--brand-gold')),

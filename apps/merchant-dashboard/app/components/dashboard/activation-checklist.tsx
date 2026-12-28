@@ -79,6 +79,52 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
   ];
   const completeCount = steps.filter((step) => step.complete).length;
   const nextStep = steps.find((step) => !step.complete);
+  const incompleteSteps = steps.filter((step) => !step.complete);
+  // Once the storefront carries live products, onboarding is over: any
+  // remaining items are compliance obligations, presented compactly rather
+  // than as a first-run checklist.
+  const selling = activation.productCount > 0 && activation.publishedProductCount > 0;
+
+  if (selling) {
+    return (
+      <section
+        className="rounded-xl border bg-card p-4 sm:p-5"
+        aria-labelledby="compliance-notice-title"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2
+              id="compliance-notice-title"
+              className="flex items-center gap-2 text-base font-semibold"
+            >
+              <ListChecks aria-hidden="true" className="size-5 text-status-warning" />
+              Compliance needs attention
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Licensing verification reviews this information. Incomplete compliance can pause
+              your storefront listing.
+            </p>
+          </div>
+          <Badge variant="warning">
+            {incompleteSteps.length} remaining
+          </Badge>
+        </div>
+        <ul className="mt-3 divide-y divide-border" aria-label="Outstanding compliance items">
+          {incompleteSteps.map((step) => (
+            <li key={step.key} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{step.title}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{step.description}</p>
+              </div>
+              <MerchantButton asChild type="button" variant="outline" size="sm" className="shrink-0">
+                <Link to={step.href}>{step.actionLabel}</Link>
+              </MerchantButton>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
 
   return (
     <section

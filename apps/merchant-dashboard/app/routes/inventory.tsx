@@ -603,7 +603,7 @@ export default function InventoryRoute() {
       <div className="hidden sm:block">
         <MerchantSection
           title="Untracked variants"
-          description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
+          description="Products that are not tracked in stock yet. Start tracking to count their stock."
         >
           <div className="mb-3 max-w-sm">
             <label htmlFor="untracked-search-desktop" className="sr-only">

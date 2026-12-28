@@ -75,7 +75,6 @@ export default function SettingsStoreRoute() {
         <>
           <MerchantSection
             title="Store identity"
-            description="The customer-facing store presentation shown on your public merchant profile."
             actions={
               canAct ? (
                 <MerchantButton variant="outline" onClick={() => openDialog('identity')}>

@@ -73,8 +73,7 @@ export default function SettingsContactRoute() {
       ) : null}
       {settings ? (
         <MerchantSection
-          title="Contact and location"
-          description="Public business contact details customers use to reach you."
+          title="Public contact details"
           actions={
             canAct ? (
               <MerchantButton variant="outline" onClick={() => openDialog('contact')}>
