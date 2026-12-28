@@ -84,6 +84,11 @@ export interface MerchantFilterBarProps {
   search?: MerchantFilterBarSearchConfig | false;
   /** Ordered select and date-range filters. */
   filters?: readonly MerchantFilterBarFilterConfig[];
+  /**
+   * Optional leading control consolidated into the same compact row, for
+   * example a segmented list selector, so scanning controls share one bar.
+   */
+  leading?: React.ReactNode;
   /** Optional classes applied to the filter region. */
   className?: string;
 }
@@ -137,7 +142,7 @@ function formatDateParam(date: Date | undefined): string | null {
  * date controls update immediately. All managed changes remove the conventional `page` parameter
  * so a list does not remain on an invalid page after its result set changes.
  */
-export function MerchantFilterBar({ search, filters = [], className }: MerchantFilterBarProps) {
+export function MerchantFilterBar({ search, filters = [], leading, className }: MerchantFilterBarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = search === false ? undefined : (search?.key ?? 'q');
   const searchValue = searchKey ? (searchParams.get(searchKey) ?? '') : '';
@@ -199,6 +204,9 @@ export function MerchantFilterBar({ search, filters = [], className }: MerchantF
       role="search"
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+        {leading ? (
+          <div className="min-w-0 sm:col-span-2 xl:col-span-auto xl:self-end">{leading}</div>
+        ) : null}
         {search !== false ? (
           <div
             className="min-w-0 sm:col-span-2 xl:min-w-72 xl:max-w-md xl:flex-1"

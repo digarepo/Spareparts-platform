@@ -9,7 +9,6 @@ import { FulfillmentMobileCardList } from '../components/fulfillment/fulfillment
 import { MobilePagination } from '../components/lists/mobile-pagination';
 import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -78,8 +77,6 @@ export default function FulfillmentRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Fulfillment"
-        description="Packing, shipment and delivery for your orders."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <MerchantSection>
         <div className="space-y-3">

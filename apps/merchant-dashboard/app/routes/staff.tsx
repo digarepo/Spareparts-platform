@@ -31,7 +31,6 @@ import {
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -217,12 +216,6 @@ export default function StaffRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Store staff"
-        description="Your team's access and account status."
-        metadata={
-          <>
-            <MerchantLastRefreshed refreshedAt={staffQuery.dataUpdatedAt || undefined} />
-          </>
-        }
         actions={
           <>
             {canInvite ? (

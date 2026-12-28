@@ -50,11 +50,11 @@ export function MerchantPageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-4 border-b border-border pb-4 sm:pb-5 lg:flex-row lg:items-end lg:justify-between',
+        'flex flex-col gap-3 border-b border-border pb-3 sm:pb-4 lg:flex-row lg:items-end lg:justify-between',
         className,
       )}
     >
-      <div className="min-w-0 max-w-3xl space-y-3">
+      <div className="min-w-0 max-w-3xl space-y-2">
         {eyebrow ? (
           <div className="text-xs leading-5 font-medium tracking-wide text-muted-foreground uppercase">
             {eyebrow}

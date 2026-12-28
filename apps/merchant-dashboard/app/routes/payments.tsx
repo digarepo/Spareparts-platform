@@ -10,7 +10,6 @@ import { MobilePagination } from '../components/lists/mobile-pagination';
 import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -85,8 +84,7 @@ export default function PaymentsRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Payments"
-        description="Payment outcomes for your orders. Method types are shown; account details and customer information are never shown."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+        description="Method types are shown; account details and customer information are never shown."
       />
       <MerchantSection title="Outcomes summary">
         {summaryQuery.isPending ? (

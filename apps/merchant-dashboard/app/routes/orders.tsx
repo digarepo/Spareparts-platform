@@ -7,7 +7,6 @@ import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantOrderListTable } from '../components/orders';
 import { OrderMobileCardList } from '../components/orders/order-mobile-card-list';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -84,8 +83,6 @@ export default function OrdersRoute() {
       <MerchantPageHeader
         title="Orders"
         mobileBell
-        description="Orders, payment outcomes, and fulfillment state for your store."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <MerchantSection>
         <div className="space-y-3">

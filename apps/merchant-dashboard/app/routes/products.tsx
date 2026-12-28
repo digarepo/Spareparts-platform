@@ -16,7 +16,6 @@ import type { Route } from './+types/products';
 
 import { MerchantFilterBar } from '../components/filter-bar';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -97,12 +96,6 @@ export default function ProductsRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Products"
-        description="Products, pricing, and listing status for your store."
-        metadata={
-          <>
-            <MerchantLastRefreshed refreshedAt={productsQuery.dataUpdatedAt || undefined} />
-          </>
-        }
         actions={
           <>
             {canCreate ? (

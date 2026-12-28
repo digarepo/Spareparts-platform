@@ -9,7 +9,6 @@ import { AuditMobileCardList } from '../components/audit/audit-mobile-card-list'
 import { MobilePagination } from '../components/lists/mobile-pagination';
 import { MerchantFilterBar } from '../components/filter-bar';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -97,7 +96,6 @@ export default function AuditRoute() {
       <MerchantPageHeader
         title="Audit log"
         description="Read-only record of auditable actions in your store. Audit evidence is append-only and cannot be edited or deleted."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
       <MerchantSection>
         <div className="space-y-3">

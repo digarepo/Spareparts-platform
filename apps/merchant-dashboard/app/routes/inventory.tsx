@@ -41,7 +41,6 @@ import {
 } from '../components/inventory/physical-inventory-workflows';
 import {
   MerchantButton,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -456,15 +455,29 @@ export default function InventoryRoute() {
     );
   }
 
+  const listSegmentedControl = (
+    <SegmentedControl
+      label="Inventory list"
+      value={listTab}
+      onValueChange={(value) => setListTab(value as 'tracked' | 'untracked')}
+      options={[
+        {
+          value: 'tracked',
+          label: `Tracked${inventoryQuery.data ? ` (${inventoryQuery.data.pagination.total.toLocaleString()})` : ''}`,
+        },
+        {
+          value: 'untracked',
+          label: `Untracked${untrackedTotal !== undefined ? ` (${untrackedTotal.toLocaleString()})` : ''}`,
+        },
+      ]}
+    />
+  );
+
   return (
     <MerchantPage>
       <MerchantPageHeader
         title="Inventory"
         mobileBell
-        description="Stock controlled by your store."
-        metadata={
-          <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />
-        }
         actions={
           <div className="hidden sm:block">
             <MerchantButton
@@ -482,26 +495,12 @@ export default function InventoryRoute() {
           </div>
         }
       />
-      <SegmentedControl
-        label="Inventory list"
-        value={listTab}
-        onValueChange={(value) => setListTab(value as 'tracked' | 'untracked')}
-        options={[
-          {
-            value: 'tracked',
-            label: `Tracked${inventoryQuery.data ? ` (${inventoryQuery.data.pagination.total.toLocaleString()})` : ''}`,
-          },
-          {
-            value: 'untracked',
-            label: `Untracked${untrackedTotal !== undefined ? ` (${untrackedTotal.toLocaleString()})` : ''}`,
-          },
-        ]}
-      />
       {listTab === 'tracked' ? (
       <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[]}
+            leading={listSegmentedControl}
             search={{
               key: 'q',
               label: 'Search inventory',
@@ -570,18 +569,21 @@ export default function InventoryRoute() {
       </MerchantSection>
       ) : (
       <MerchantSection>
-        <div className="mb-3 max-w-sm">
-          <label htmlFor="untracked-search" className="sr-only">
-            Search untracked variants
-          </label>
-          <Input
-            id="untracked-search"
-            inputMode="search"
-            value={untrackedSearchInput}
-            onChange={(event) => setUntrackedSearchInput(event.target.value)}
-            placeholder="Search untracked variants"
-            autoComplete="off"
-          />
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {listSegmentedControl}
+          <div className="max-w-sm sm:w-72">
+            <label htmlFor="untracked-search" className="sr-only">
+              Search untracked variants
+            </label>
+            <Input
+              id="untracked-search"
+              inputMode="search"
+              value={untrackedSearchInput}
+              onChange={(event) => setUntrackedSearchInput(event.target.value)}
+              placeholder="Search untracked variants"
+              autoComplete="off"
+            />
+          </div>
         </div>
         <UntrackedInventoryList
           canInitialize={hasInventoryPermission}
