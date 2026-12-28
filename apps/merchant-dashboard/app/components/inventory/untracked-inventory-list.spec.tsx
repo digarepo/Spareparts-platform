@@ -33,23 +33,25 @@ describe('UntrackedInventoryList', () => {
     expect(html).not.toContain('On hand');
   });
 
-  it('renders the authoritative count and load-more continuation', () => {
+  it('renders the authoritative count and replacement pagination', () => {
     const html = renderToStaticMarkup(
       <UntrackedInventoryList
         canInitialize
         error={null}
-        hasNextPage
-        isFetchingNextPage={false}
         isPending={false}
         items={items}
         onInitialize={vi.fn()}
-        onLoadMore={vi.fn()}
+        onPageChange={vi.fn()}
+        pageIndex={0}
         total={61}
+        totalPages={4}
       />,
     );
 
-    expect(html).toContain('1 of 61 shown');
-    expect(html).toContain('Load more');
+    expect(html).toContain('1 of 61 on this page');
+    expect(html).toContain('Page 1 of 4');
+    expect(html).toContain('Next');
+    expect(html).not.toContain('Load more');
   });
 
   it('hides initialization when the caller lacks inventory action permission', () => {

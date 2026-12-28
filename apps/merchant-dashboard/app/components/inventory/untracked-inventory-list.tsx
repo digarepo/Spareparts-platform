@@ -6,6 +6,7 @@ import { MerchantButton, CopyableId } from '../page';
 import type { InventoryUntrackedVariantsResponse } from '@spareparts/contracts/inventory';
 
 import { describeAdminError } from '../../lib/errors/error-view';
+import { MobilePagination } from '../lists/mobile-pagination';
 
 export interface UntrackedInventoryListProps {
   items: InventoryUntrackedVariantsResponse['items'];
@@ -17,12 +18,11 @@ export interface UntrackedInventoryListProps {
   onInitialize: (item: InventoryUntrackedVariantsResponse['items'][number]) => void;
   /** Recovery callback re-fetching the untracked-variant query. */
   onRetry?: () => void;
-  /** Continuation state and control for the independently paginated list. */
-  hasNextPage?: boolean;
-  isFetchingNextPage?: boolean;
-  onLoadMore?: () => void;
-  /** True when the continuation failed but loaded rows remain accurate. */
-  continuationFailed?: boolean;
+  /** Replacement pagination state for the independently owned list. */
+  pageIndex?: number;
+  totalPages?: number;
+  isFetching?: boolean;
+  onPageChange?: (pageIndex: number) => void;
 }
 
 /** Shows untracked variants without fabricating inventory quantities or status. */
@@ -34,10 +34,10 @@ export function UntrackedInventoryList({
   canInitialize,
   onInitialize,
   onRetry,
-  hasNextPage,
-  isFetchingNextPage,
-  onLoadMore,
-  continuationFailed,
+  pageIndex,
+  totalPages,
+  isFetching,
+  onPageChange,
 }: UntrackedInventoryListProps) {
   if (isPending && items.length === 0) {
     return (
@@ -120,38 +120,21 @@ export function UntrackedInventoryList({
       </ul>
       {total !== undefined ? (
         <p className="text-center text-xs text-muted-foreground" role="status">
-          {hasNextPage
-            ? `${items.length.toLocaleString()} of ${total.toLocaleString()} shown`
-            : items.length >= total
-              ? `All ${total.toLocaleString()} shown`
-              : `${items.length.toLocaleString()} of ${total.toLocaleString()} shown`}
+          {`${items.length.toLocaleString()} of ${total.toLocaleString()} on this page`}
         </p>
       ) : null}
-      {hasNextPage && onLoadMore ? (
-        <button
-          type="button"
-          disabled={isFetchingNextPage}
-          onClick={onLoadMore}
-          className="flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-60"
-        >
-          {isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+      {pageIndex !== undefined && totalPages !== undefined && onPageChange ? (
+        <MobilePagination
+          label="Untracked variant pages"
+          pageIndex={pageIndex}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+        />
       ) : null}
-      {continuationFailed ? (
-        <div className="rounded-lg border border-border bg-card px-3 py-2" role="alert">
-          <p className="text-xs text-muted-foreground">
-            More variants could not be loaded. What you see is still accurate.
-          </p>
-          {onLoadMore ? (
-            <button
-              type="button"
-              onClick={onLoadMore}
-              className="mt-1 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
-            >
-              Try again
-            </button>
-          ) : null}
-        </div>
+      {isFetching ? (
+        <p className="text-center text-xs text-muted-foreground" role="status">
+          Updating…
+        </p>
       ) : null}
     </div>
   );

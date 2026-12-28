@@ -47,7 +47,6 @@ import {
   defaultMerchantInventoryPageSize,
   useMerchantInventoryInitializationMutation,
   useMerchantInventorySellabilityMutation,
-  flattenUntrackedPages,
   useMerchantUntrackedVariantsQuery,
   createMerchantStockCountAdjustmentPrefill,
   merchantInventoryListQueryOptions,
@@ -123,13 +122,18 @@ export default function InventoryRoute() {
   // the tracked list page or search never governs it.
   const [untrackedSearchInput, setUntrackedSearchInput] = useState('');
   const [untrackedSearch, setUntrackedSearch] = useState('');
+  const [untrackedPage, setUntrackedPage] = useState(0);
   useEffect(() => {
-    const handle = setTimeout(() => setUntrackedSearch(untrackedSearchInput), 300);
+    const handle = setTimeout(() => {
+      setUntrackedSearch(untrackedSearchInput);
+      setUntrackedPage(0);
+    }, 300);
     return () => clearTimeout(handle);
   }, [untrackedSearchInput]);
-  const untrackedQuery = useMerchantUntrackedVariantsQuery(untrackedSearch);
-  const untrackedItems = flattenUntrackedPages(untrackedQuery.data?.pages);
-  const untrackedTotal = untrackedQuery.data?.pages[0]?.pagination.total;
+  const untrackedQuery = useMerchantUntrackedVariantsQuery(untrackedSearch, untrackedPage);
+  const untrackedItems = untrackedQuery.data?.items ?? [];
+  const untrackedTotal = untrackedQuery.data?.pagination.total;
+  const untrackedTotalPages = untrackedQuery.data?.pagination.totalPages;
   const adjustmentMutation = useMerchantInventoryAdjustmentMutation();
   const initializationMutation = useMerchantInventoryInitializationMutation();
   const sellabilityMutation = useMerchantInventorySellabilityMutation();
@@ -582,16 +586,16 @@ export default function InventoryRoute() {
             />
             <UntrackedInventoryList
               canInitialize={hasInventoryPermission}
-              continuationFailed={untrackedQuery.isError && untrackedItems.length > 0}
               error={untrackedQuery.error}
-              hasNextPage={untrackedQuery.hasNextPage}
-              isFetchingNextPage={untrackedQuery.isFetchingNextPage}
+              isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
               isPending={untrackedQuery.isPending}
               items={untrackedItems}
               onInitialize={openInitialization}
-              onLoadMore={() => void untrackedQuery.fetchNextPage()}
+              onPageChange={setUntrackedPage}
               onRetry={() => void untrackedQuery.refetch()}
+              pageIndex={untrackedPage}
               total={untrackedTotal}
+              totalPages={untrackedTotalPages}
             />
           </div>
         </details>
@@ -616,16 +620,16 @@ export default function InventoryRoute() {
           </div>
           <UntrackedInventoryList
             canInitialize={hasInventoryPermission}
-            continuationFailed={untrackedQuery.isError && untrackedItems.length > 0}
             error={untrackedQuery.error}
-            hasNextPage={untrackedQuery.hasNextPage}
-            isFetchingNextPage={untrackedQuery.isFetchingNextPage}
+            isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
             isPending={untrackedQuery.isPending}
             items={untrackedItems}
             onInitialize={openInitialization}
-            onLoadMore={() => void untrackedQuery.fetchNextPage()}
+            onPageChange={setUntrackedPage}
             onRetry={() => void untrackedQuery.refetch()}
+            pageIndex={untrackedPage}
             total={untrackedTotal}
+            totalPages={untrackedTotalPages}
           />
         </MerchantSection>
       </div>

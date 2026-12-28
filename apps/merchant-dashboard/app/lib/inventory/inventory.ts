@@ -1,6 +1,6 @@
 /** Merchant inventory query composition backed by the canonical `/inventory` API. */
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   InventoryOperationalListResponseSchema,
   InventoryUntrackedVariantsResponseSchema,
@@ -94,93 +94,59 @@ function untrackedVariantsPath(search: string | undefined, page: number, limit: 
 }
 
 /**
- * Subscribes to variants awaiting explicit inventory initialization as an
- * independently paginated accumulation.
+ * Subscribes to one page of variants awaiting explicit inventory
+ * initialization.
  *
  * @remarks
  * The untracked list owns its search term, query key, page state, count,
  * loading, error and retry behavior; nothing about the tracked inventory
- * pages governs it. Loaded pages accumulate with deduplication by variant
- * identity, and invalidation refetches exactly the loaded window so the
- * merchant keeps their place when a variant leaves the list.
+ * pages governs it. Pagination is the shared replacement contract: each
+ * page replaces the previous one and `placeholderData` keeps the last
+ * page visible while the next loads.
  */
-export function useMerchantUntrackedVariantsQuery(search?: string, pageSize = 20) {
+export function useMerchantUntrackedVariantsQuery(
+  search: string | undefined,
+  page: number,
+  pageSize = 20,
+) {
   const term = search?.trim() || undefined;
-  return useInfiniteQuery({
-    queryKey: merchantQueryKeys.inventory({ untracked: true, search: term, pageSize }),
-    initialPageParam: 1,
-    queryFn: async ({ pageParam }): Promise<InventoryUntrackedVariantsResponse> =>
-      apiClient.get(untrackedVariantsPath(term, pageParam, pageSize), {
+  return useQuery({
+    queryKey: merchantQueryKeys.inventory({ untracked: true, search: term, page, pageSize }),
+    queryFn: async (): Promise<InventoryUntrackedVariantsResponse> =>
+      apiClient.get(untrackedVariantsPath(term, page + 1, pageSize), {
         schema: InventoryUntrackedVariantsResponseSchema,
         auth: 'required',
       }),
-    getNextPageParam: (page) =>
-      page.pagination.page < page.pagination.totalPages ? page.pagination.page + 1 : undefined,
+    placeholderData: keepPreviousData,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   });
 }
 
-/** Flattens accumulated untracked pages, deduplicating by variant identity. */
-export function flattenUntrackedPages(
-  pages: InventoryUntrackedVariantsResponse[] | undefined,
-): InventoryUntrackedVariantsResponse['items'] {
-  if (!pages) return [];
-  const seen = new Set<string>();
-  const items: InventoryUntrackedVariantsResponse['items'] = [];
-  for (const page of pages) {
-    for (const item of page.items) {
-      if (seen.has(item.catalogVariantId)) continue;
-      seen.add(item.catalogVariantId);
-      items.push(item);
-    }
-  }
-  return items;
-}
-
 /**
- * Subscribes to the sellable catalog for the in-store sale workflow as a
- * server-searched, server-paginated accumulation.
+ * Subscribes to one page of the sellable catalog for the in-store sale
+ * workflow.
  *
  * @remarks
  * Search executes on the server across product name, variant name and SKU so
- * a term only present on the final page is still found from the first input.
- * Ordering is stable and deterministic server-side, so appended pages never
- * duplicate or omit rows under concurrent mutation of unrelated rows.
+ * a term only present on a later page is still found from the first input.
+ * Ordering is stable and deterministic server-side; pagination is the shared
+ * replacement contract (each page replaces the previous one).
  */
-export function useMerchantSellCatalogQuery(search: string, pageSize = 20) {
+export function useMerchantSellCatalogQuery(search: string, page: number, pageSize = 20) {
   const term = search.trim() || undefined;
-  return useInfiniteQuery({
-    queryKey: merchantQueryKeys.inventory({ sell: true, search: term, pageSize }),
-    initialPageParam: 1,
-    queryFn: async ({ pageParam }): Promise<InventoryOperationalListResponse> =>
+  return useQuery({
+    queryKey: merchantQueryKeys.inventory({ sell: true, search: term, page, pageSize }),
+    queryFn: async (): Promise<InventoryOperationalListResponse> =>
       apiClient.get(
-        inventoryListPath({ page: pageParam, pageSize, search: term, sellableOnly: true }),
+        inventoryListPath({ page: page + 1, pageSize, search: term, sellableOnly: true }),
         {
           schema: InventoryOperationalListResponseSchema,
           auth: 'required',
         },
       ),
-    getNextPageParam: (page) =>
-      page.pagination.page < page.pagination.totalPages ? page.pagination.page + 1 : undefined,
+    placeholderData: keepPreviousData,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   });
-}
-
-/** Flattens accumulated sell-catalog pages, deduplicating by inventory identity. */
-export function flattenInventoryPages(
-  pages: InventoryOperationalListResponse[] | undefined,
-): InventoryOperationalListResponse['items'] {
-  if (!pages) return [];
-  const seen = new Set<string>();
-  const items: InventoryOperationalListResponse['items'] = [];
-  for (const page of pages) {
-    for (const item of page.items) {
-      if (seen.has(item.inventoryId)) continue;
-      seen.add(item.inventoryId);
-      items.push(item);
-    }
-  }
-  return items;
 }
 
 export type { InventoryOperationalListItem };

@@ -20,7 +20,6 @@ import { ChevronLeft, Loader2, Search } from 'lucide-react';
 import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
 
 import {
-  flattenInventoryPages,
   useMerchantInventoryListQuery,
   useMerchantSellCatalogQuery,
   type MerchantInventoryItem,
@@ -32,6 +31,7 @@ import {
   physicalSaleSuccessOutcome,
 } from '../components/inventory/physical-inventory-workflows';
 import { MerchantMobileFooter } from '../components/layout/mobile-shell-footer';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 import type { GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
 
 type Step = 'select' | 'quantity' | 'review' | 'done';
@@ -61,15 +61,19 @@ export default function SellWorkspaceRoute() {
   // catalog page must still be found from the first input, which client-side
   // filtering of a bounded page could never guarantee.
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [listPage, setListPage] = useState(0);
   useEffect(() => {
-    const handle = setTimeout(() => setDebouncedSearch(search), 300);
+    const handle = setTimeout(() => {
+      setDebouncedSearch(search);
+      setListPage(0);
+    }, 300);
     return () => clearTimeout(handle);
   }, [search]);
 
-  const listQuery = useMerchantSellCatalogQuery(debouncedSearch);
-  const items = useMemo(() => flattenInventoryPages(listQuery.data?.pages), [listQuery.data]);
-  const sellTotal = listQuery.data?.pages[0]?.pagination.total;
-  const hasNextPage = listQuery.hasNextPage;
+  const listQuery = useMerchantSellCatalogQuery(debouncedSearch, listPage);
+  const items = useMemo(() => listQuery.data?.items ?? [], [listQuery.data]);
+  const sellTotal = listQuery.data?.pagination.total;
+  const sellTotalPages = listQuery.data?.pagination.totalPages;
   const saleMutation = useMerchantPhysicalSaleMutation();
   const { clearOperationId, operationId, startNewOperationId } = usePersistentOperationId(
     'sale',
@@ -249,40 +253,25 @@ export default function SellWorkspaceRoute() {
             <div className="mt-3 pb-2">
               {sellTotal !== undefined ? (
                 <p className="text-center text-xs text-muted-foreground" role="status">
-                  {hasNextPage
-                    ? `${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} shown`
-                    : sellTotal > items.length
-                      ? `${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} shown`
-                      : `All ${sellTotal.toLocaleString()} ${sellTotal === 1 ? 'product' : 'products'} shown`}
+                  {`${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} on this page`}
                 </p>
               ) : null}
-              {hasNextPage ? (
-                <button
-                  type="button"
-                  disabled={listQuery.isFetchingNextPage}
-                  onClick={() => void listQuery.fetchNextPage()}
-                  className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-60"
-                >
-                  {listQuery.isFetchingNextPage ? (
-                    <>
-                      <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                      Loading…
-                    </>
-                  ) : (
-                    'Load more'
-                  )}
-                </button>
+              {sellTotalPages !== undefined && sellTotalPages > 1 ? (
+                <MobilePagination
+                  label="Sellable product pages"
+                  pageIndex={listPage}
+                  totalPages={sellTotalPages}
+                  onPageChange={setListPage}
+                />
               ) : null}
               {listQuery.isError && items.length > 0 ? (
-                // Continuation failure never discards rows already loaded;
-                // the retry targets only the missing continuation.
                 <div className="mt-2 rounded-xl border border-border bg-card px-4 py-3" role="alert">
                   <p className="text-xs text-muted-foreground">
-                    More stock could not be loaded. What you see is still accurate.
+                    This page could not be refreshed. What you see is still accurate.
                   </p>
                   <button
                     type="button"
-                    onClick={() => void listQuery.fetchNextPage()}
+                    onClick={() => void listQuery.refetch()}
                     className="mt-2 min-h-10 w-full rounded-lg border border-border text-xs font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
                     Try again
