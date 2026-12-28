@@ -7,8 +7,8 @@
  * - **Invariants:** the scope indicator is always visible, navigation fails closed, and shell composition never fabricates access.
  */
 
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -30,6 +30,7 @@ import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
 
 import { MerchantSidebarNav } from './merchant-sidebar-nav';
 import { MerchantMobileShell } from './merchant-mobile-shell';
+import { restoreElementScroll } from '../../lib/scroll/restore-scroll';
 import { TenantScopeBadge } from './tenant-scope-badge';
 
 /**
@@ -142,6 +143,27 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
     ...merchantSettingsQueryOptions(),
     enabled: permissions?.includes('view:settings') ?? false,
   });
+
+  // Desktop scroll lifecycle for the window scroller, mirroring the mobile
+  // shell: a destination never visited starts at the top, a revisited one
+  // (detail back to list) resumes its remembered position. Keyed by
+  // path+search because list filters and pages are URL state.
+  const location = useLocation();
+  const locationKey = `${location.pathname}${location.search}`;
+  const scrollMemory = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (belowDesktop) return undefined;
+    const scroller = document.scrollingElement;
+    if (!(scroller instanceof HTMLElement)) return undefined;
+    const cancelRestore = restoreElementScroll(
+      scroller,
+      scrollMemory.current.get(locationKey) ?? 0,
+    );
+    return () => {
+      cancelRestore();
+      scrollMemory.current.set(locationKey, window.scrollY);
+    };
+  }, [locationKey, belowDesktop]);
 
   if (belowDesktop) {
     return <MerchantMobileShell>{children}</MerchantMobileShell>;

@@ -29,6 +29,7 @@ import { useMerchantAuth } from '../../lib/auth';
 import { can } from '../../lib/auth/permissions';
 import { useMerchantUnreadCountQuery } from '../../lib/notifications';
 import { useMerchantDashboardQuery } from '../../lib/dashboard';
+import { restoreElementScroll } from '../../lib/scroll/restore-scroll';
 import { MerchantMobileFooterHostContext } from './mobile-shell-footer';
 
 const ICON_PROPS = { 'aria-hidden': true as const, className: 'size-5' };
@@ -147,21 +148,34 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
   const [footerHost, setFooterHost] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
 
-  // Scroll position memory keyed by path+search so list position survives
-  // detail navigation. Entries are written on unmount and restored on mount.
+  // Scroll lifecycle keyed by path+search: a destination never visited in
+  // this shell session starts at the top, while a revisited one (detail back
+  // to list, tab round trips) resumes its remembered position. Without the
+  // explicit zero the persistent scroll container leaks the previous route's
+  // offset into the next screen.
   const scrollMemory = useRef(new Map<string, number>());
   const locationKey = `${location.pathname}${location.search}`;
   useEffect(() => {
     const node = document.getElementById('mobile-shell-main');
     if (!node) return undefined;
-    const saved = scrollMemory.current.get(locationKey);
-    if (saved !== undefined) {
-      node.scrollTop = saved;
-    }
-    return () => {
+    const cancelRestore = restoreElementScroll(node, scrollMemory.current.get(locationKey) ?? 0);
+    // Positions are captured continuously, not at cleanup time: when a
+    // shorter page replaces a longer one the container clamps scrollTop
+    // during the DOM commit, so reading it in the cleanup would already see
+    // the destroyed clamped value rather than the position the user left.
+    const record = () => {
       scrollMemory.current.set(locationKey, node.scrollTop);
     };
+    node.addEventListener('scroll', record, { passive: true });
+    return () => {
+      cancelRestore();
+      node.removeEventListener('scroll', record);
+    };
   }, [locationKey]);
+
+  const scrollMainToTop = useCallback((behavior: ScrollBehavior = 'auto') => {
+    document.getElementById('mobile-shell-main')?.scrollTo({ top: 0, behavior });
+  }, []);
 
   const canGoBack = activeTab === null;
   const handleBack = useCallback(() => {
@@ -237,7 +251,15 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
             active={activeTab === tab.id}
             emphasized={tab.emphasized}
             indicator={tab.id === 'orders' && showOrdersIndicator}
-            onClick={() => navigate(tab.path)}
+            onClick={() => {
+              // Reselecting the active destination scrolls to the top rather
+              // than dead-ending on a no-op navigation.
+              if (activeTab === tab.id) {
+                scrollMainToTop('smooth');
+                return;
+              }
+              navigate(tab.path);
+            }}
           />
         ))}
       </BottomNavigation>
