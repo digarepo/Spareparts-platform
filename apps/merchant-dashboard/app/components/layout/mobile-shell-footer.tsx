@@ -21,17 +21,20 @@ export const MerchantMobileFooterHostContext = createContext<HTMLElement | null>
  *
  * @param props - Component props.
  * @param props.children - The footer composition, typically a ContextActionBar.
- * @returns A portal into the shell footer host, or null outside the mobile shell.
+ * @returns A portal into the shell footer host, or the children inline when
+ *   no host exists (desktop shell).
  *
  * @remarks
  * The footer renders outside the scrollable content region so the primary
  * action stays put while content scrolls and rests above the software
  * keyboard through the shell's viewport tracking. Rendered output still
  * belongs to the calling route's React tree, so hooks, state and context
- * behave exactly as if the bar were inline.
+ * behave exactly as if the bar were inline. Outside the mobile shell (the
+ * desktop layout provides no footer host) the children render inline so the
+ * workflow's primary action never disappears at desktop widths.
  */
 export function MerchantMobileFooter({ children }: { children: ReactNode }) {
   const host = useContext(MerchantMobileFooterHostContext);
-  if (!host) return null;
+  if (!host) return <>{children}</>;
   return createPortal(children, host);
 }

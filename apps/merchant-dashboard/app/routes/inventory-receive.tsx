@@ -46,6 +46,7 @@ export default function InventoryReceiveWorkspaceRoute() {
   const [step, setStep] = useState<Step>('select');
   const [selected, setSelected] = useState<MerchantInventoryItem | null>(null);
   const [quantityInput, setQuantityInput] = useState('');
+  const [quantityTouched, setQuantityTouched] = useState(false);
   const [notesInput, setNotesInput] = useState('');
   const [failed, setFailed] = useState(false);
 
@@ -64,6 +65,7 @@ export default function InventoryReceiveWorkspaceRoute() {
   const resetForNext = () => {
     setSelected(null);
     setQuantityInput('');
+    setQuantityTouched(false);
     setNotesInput('');
     setFailed(false);
     selection.resetPreselection();
@@ -140,17 +142,20 @@ export default function InventoryReceiveWorkspaceRoute() {
               setQuantityInput(event.target.value);
               setFailed(false);
             }}
+            onBlur={() => setQuantityTouched(true)}
             autoComplete="off"
             autoFocus
             className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
           <p
-            className={`mt-2 text-sm ${quantityValid ? 'text-muted-foreground' : 'text-destructive'}`}
-            role={quantityValid ? undefined : 'alert'}
+            className={`mt-2 text-sm ${!quantityValid && (quantityInput !== '' || quantityTouched) ? 'text-destructive' : 'text-muted-foreground'}`}
+            role={!quantityValid && (quantityInput !== '' || quantityTouched) ? 'alert' : undefined}
           >
             {quantityValid
               ? `${units(onHandAfter ?? 0)} will be on hand.`
-              : 'Enter a whole number greater than zero.'}
+              : quantityInput !== '' || quantityTouched
+                ? 'Enter a whole number greater than zero.'
+                : ' '}
           </p>
           <label htmlFor="receive-notes" className="mt-4 block text-sm font-semibold">
             Delivery note <span className="font-normal text-muted-foreground">(optional)</span>

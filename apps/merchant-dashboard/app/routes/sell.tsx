@@ -107,11 +107,13 @@ export default function SellWorkspaceRoute() {
   const quantity = Number(quantityInput);
   const quantityValid =
     /^\d{1,7}$/.test(quantityInput) && Number.isSafeInteger(quantity) && quantity > 0;
+  const [quantityTouched, setQuantityTouched] = useState(false);
   const exceedsAvailable = selected !== null && quantityValid && quantity > selected.quantities.available;
 
   const resetForNextSale = () => {
     setSelected(null);
     setQuantityInput('1');
+    setQuantityTouched(false);
     setReferenceInput('');
     setSearch('');
     setOutcome(null);
@@ -146,14 +148,17 @@ export default function SellWorkspaceRoute() {
     );
   };
 
+  const showQuantityError = !quantityValid && (quantityInput !== '' || quantityTouched);
   const effectLine = selected
     ? quantityValid
       ? exceedsAvailable
         ? `Only ${units(selected.quantities.available)} available. Reduce the quantity.`
         : `${units(selected.quantities.available - quantity)} available after sale.`
-      : 'Enter a whole number greater than zero.'
+      : showQuantityError
+        ? 'Enter a whole number greater than zero.'
+        : ''
     : '';
-  const effectIsError = exceedsAvailable || !quantityValid;
+  const effectIsError = exceedsAvailable || showQuantityError;
 
   return (
     <div className="flex min-h-full flex-col px-4 py-4">
@@ -329,6 +334,7 @@ export default function SellWorkspaceRoute() {
               setQuantityInput(event.target.value);
               setOutcome(null);
             }}
+            onBlur={() => setQuantityTouched(true)}
             autoComplete="off"
             autoFocus
             className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"

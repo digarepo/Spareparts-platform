@@ -45,6 +45,7 @@ export default function InventoryCountWorkspaceRoute() {
   const [step, setStep] = useState<Step>('select');
   const [selected, setSelected] = useState<MerchantInventoryItem | null>(null);
   const [countedInput, setCountedInput] = useState('');
+  const [countTouched, setCountTouched] = useState(false);
   const [failed, setFailed] = useState(false);
   const [result, setResult] = useState<RecordInventoryStockCountResponse | null>(null);
 
@@ -68,6 +69,7 @@ export default function InventoryCountWorkspaceRoute() {
   const resetForNext = () => {
     setSelected(null);
     setCountedInput('');
+    setCountTouched(false);
     setFailed(false);
     setResult(null);
     selection.resetPreselection();
@@ -144,19 +146,22 @@ export default function InventoryCountWorkspaceRoute() {
               setCountedInput(event.target.value);
               setFailed(false);
             }}
+            onBlur={() => setCountTouched(true)}
             autoComplete="off"
             autoFocus
             className="mt-1.5 min-h-12 w-full rounded-xl border border-input bg-card px-3 text-lg outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
           <p
-            className={`mt-2 text-sm ${countValid ? 'text-muted-foreground' : 'text-destructive'}`}
-            role={countValid ? undefined : 'alert'}
+            className={`mt-2 text-sm ${!countValid && (countedInput !== '' || countTouched) ? 'text-destructive' : 'text-muted-foreground'}`}
+            role={!countValid && (countedInput !== '' || countTouched) ? 'alert' : undefined}
           >
             {countValid
               ? difference === 0
                 ? 'Matches the system count.'
                 : `${difference !== null && difference > 0 ? '+' : ''}${units(difference ?? 0)} difference from the system count.`
-              : 'Enter a whole number, zero or more.'}
+              : countedInput !== '' || countTouched
+                ? 'Enter a whole number, zero or more.'
+                : ' '}
           </p>
           <MerchantMobileFooter>
             <ContextActionBar
