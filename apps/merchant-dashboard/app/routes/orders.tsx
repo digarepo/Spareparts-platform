@@ -83,6 +83,7 @@ export default function OrdersRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Orders"
+        mobileBell
         description="Orders, payment outcomes, and fulfillment state for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />

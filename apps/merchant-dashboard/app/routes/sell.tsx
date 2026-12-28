@@ -31,6 +31,7 @@ import {
   physicalSaleSuccessOutcome,
 } from '../components/inventory/physical-inventory-workflows';
 import { MerchantMobileFooter } from '../components/layout/mobile-shell-footer';
+import { MobileNotificationBell } from '../components/layout/mobile-notification-bell';
 import { MobilePagination } from '../components/lists/mobile-pagination';
 import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import type { GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
@@ -170,7 +171,12 @@ export default function SellWorkspaceRoute() {
     <div className="mx-auto flex min-h-full w-full max-w-lg flex-col px-4 py-4">
       {step === 'select' ? (
         <>
-          <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>
+          {/* The browsing step composes notification access into its heading
+              row; the focused quantity and review steps deliberately omit it. */}
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>
+            <MobileNotificationBell />
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">
             Choose the product the customer is buying.
           </p>

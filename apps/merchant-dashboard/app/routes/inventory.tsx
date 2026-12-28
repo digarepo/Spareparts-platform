@@ -460,6 +460,7 @@ export default function InventoryRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Inventory"
+        mobileBell
         description="Stock controlled by your store."
         metadata={
           <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />

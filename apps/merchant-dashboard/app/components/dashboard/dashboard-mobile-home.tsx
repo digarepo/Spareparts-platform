@@ -26,6 +26,7 @@ import {
 import { formatMoney } from '../../lib/format';
 import type { MerchantDashboardResponse } from '../../lib/dashboard';
 import { SalesHeroSparkline } from './sales-hero-sparkline';
+import { MobileNotificationBell } from '../layout/mobile-notification-bell';
 import { useMerchantOrdersQuery } from '../../lib/orders';
 import type { TenantOrderSummary } from '@spareparts/contracts/checkout/tenant-order.schema';
 
@@ -205,6 +206,10 @@ export function MerchantDashboardHome({
               />
             </button>
           ) : null}
+          {/* Notification access composes into the hero rather than owning a
+              shell strip: reserved trailing position, collision-free because
+              the hero is the first element on the screen. */}
+          <MobileNotificationBell className="-my-1.5 ml-auto border-transparent bg-white/10 text-[oklch(0.97_0.004_248)] shadow-none" />
         </div>
         <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
           {todayRevenue

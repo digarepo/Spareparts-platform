@@ -38,6 +38,7 @@ import { useMerchantAuth } from '../lib/auth';
 import { useQuery } from '@tanstack/react-query';
 
 import { merchantSettingsQueryOptions } from '../lib/settings';
+import { MobileNotificationBell } from '../components/layout/mobile-notification-bell';
 
 interface MoreItem {
   id: string;
@@ -241,7 +242,10 @@ export default function MoreRoute() {
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
-      <h1 className="sr-only">More</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold tracking-tight">More</h1>
+        <MobileNotificationBell />
+      </div>
       <MerchantIdentityCard settingsVisible={Boolean(permissions?.includes('view:settings'))} />
       <AppearanceRow />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">

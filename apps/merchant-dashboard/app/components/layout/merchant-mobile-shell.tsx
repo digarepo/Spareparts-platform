@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { Bell, ChevronLeft, ClipboardList, Home, Menu, Package, Plus } from 'lucide-react';
+import { ChevronLeft, ClipboardList, Home, Menu, Package, Plus } from 'lucide-react';
 
 import {
   BottomNavigation,
@@ -27,10 +27,10 @@ import { MobileShell } from '@spareparts/ui/components/ui/mobile-shell';
 
 import { useMerchantAuth } from '../../lib/auth';
 import { can } from '../../lib/auth/permissions';
-import { useMerchantUnreadCountQuery } from '../../lib/notifications';
 import { useMerchantDashboardQuery } from '../../lib/dashboard';
 import { restoreElementScroll } from '../../lib/scroll/restore-scroll';
 import { MerchantMobileFooterHostContext } from './mobile-shell-footer';
+import { MobileNotificationBell } from './mobile-notification-bell';
 
 const ICON_PROPS = { 'aria-hidden': true as const, className: 'size-5' };
 
@@ -52,75 +52,6 @@ function rootTabForPathname(pathname: string): RootTab['id'] | null {
 }
 
 /**
- * Renders the notification bell with honest unread state.
- *
- * @param props - Component props.
- * @param props.unreadCount - Confirmed unread count, or undefined when unknown.
- * @param props.enabled - Whether the alerts surface is authorized.
- * @param props.onClick - Navigation handler.
- * @returns The circular floating bell button.
- *
- * @remarks
- * Unknown is distinct from zero: while the count is unverified no badge and
- * no zero-claim appears. A genuinely new alert (count increases during this
- * shell session) triggers one gentle ring; polling refreshes and navigation
- * never reanimate. The animation is absent under reduced motion.
- */
-function NotificationBell({
-  unreadCount,
-  onClick,
-}: {
-  unreadCount: number | undefined;
-  onClick: () => void;
-}) {
-  const [ringing, setRinging] = useState(false);
-  const previousCount = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    const previous = previousCount.current;
-    if (previous !== undefined && unreadCount !== undefined && unreadCount > previous) {
-      setRinging(true);
-      const timeout = window.setTimeout(() => setRinging(false), 1100);
-      previousCount.current = unreadCount;
-      return () => window.clearTimeout(timeout);
-    }
-    if (unreadCount !== undefined) previousCount.current = unreadCount;
-    return undefined;
-  }, [unreadCount]);
-
-  const capped = unreadCount !== undefined && unreadCount > 99 ? '99+' : unreadCount;
-  const label =
-    unreadCount === undefined
-      ? 'Notifications'
-      : unreadCount > 0
-        ? `Notifications, ${unreadCount} unread ${unreadCount === 1 ? 'alert' : 'alerts'}`
-        : 'Notifications, no unread alerts';
-
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="relative flex size-10 flex-none items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
-    >
-      <Bell
-        aria-hidden="true"
-        className={ringing ? 'size-5 animate-bell-ring' : 'size-5'}
-        style={ringing ? { transformOrigin: '50% 0.15rem' } : undefined}
-      />
-      {unreadCount !== undefined && unreadCount > 0 ? (
-        <span
-          aria-hidden="true"
-          className="absolute -top-1 -right-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-notification px-1 text-[0.625rem] font-semibold leading-none text-notification-foreground tabular-nums"
-        >
-          {capped}
-        </span>
-      ) : null}
-    </button>
-  );
-}
-
-/**
  * Renders the merchant mobile shell for small viewports.
  *
  * @param props - Component props.
@@ -133,8 +64,6 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const permissions = state.status === 'authenticated' ? state.user.permissions : undefined;
   const orderVisible = Boolean(permissions && can(permissions, 'view', 'orders'));
-  const unreadQuery = useMerchantUnreadCountQuery(orderVisible);
-  const unreadCount = unreadQuery.data?.unreadCount;
   // The Orders indicator means verified actionable work: orders awaiting
   // confirmation. It is deliberately independent of the notification bell
   // count so the two signals can be tested and trusted separately. Hidden
@@ -218,27 +147,25 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
     return list;
   }, [permissions]);
 
-  // Every screen reserves one slim top row for the bell so it never
-  // overlaps headings, values or scrolling content. Detail screens add the
-  // single back control on the same row.
-  const header = (
+  // Notification access is composed into page anatomy rather than owning a
+  // dedicated strip: root destinations integrate the bell into their own
+  // headings or hero, while detail and task screens align it with the single
+  // back control on this row. Root destinations render no shell header at
+  // all, so no empty or opaque notification band consumes the first screen.
+  const header = canGoBack ? (
     <header className="flex items-center gap-2 px-2 pt-[calc(0.125rem+env(safe-area-inset-top))]">
-      {canGoBack ? (
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={handleBack}
-          className="flex size-10 flex-none items-center justify-center rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
-        >
-          <ChevronLeft aria-hidden="true" className="size-6" />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        aria-label="Back"
+        onClick={handleBack}
+        className="flex size-10 flex-none items-center justify-center rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+      >
+        <ChevronLeft aria-hidden="true" className="size-6" />
+      </button>
       <div className="min-w-0 flex-1" />
-      {orderVisible ? (
-        <NotificationBell unreadCount={unreadCount} onClick={() => navigate('/notifications')} />
-      ) : null}
+      <MobileNotificationBell />
     </header>
-  );
+  ) : null;
 
   const footer =
     activeTab !== null ? (

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import { cn } from '@spareparts/ui/lib/utils';
 
+import { MobileNotificationBell } from '../layout/mobile-notification-bell';
+
 interface MerchantPageHeaderProps {
   title: string;
   eyebrow?: ReactNode;
@@ -9,6 +11,12 @@ interface MerchantPageHeaderProps {
   metadata?: ReactNode;
   actions?: ReactNode;
   titleAs?: 'h1' | 'h2';
+  /**
+   * Compose notification access into the title row below the desktop
+   * breakpoint. Reserved for primary destinations, which render no shell
+   * header; detail screens align the bell with the shell back row instead.
+   */
+  mobileBell?: boolean;
   className?: string;
 }
 
@@ -36,6 +44,7 @@ export function MerchantPageHeader({
   metadata,
   actions,
   titleAs: TitleComponent = 'h1',
+  mobileBell = false,
   className,
 }: MerchantPageHeaderProps) {
   return (
@@ -52,9 +61,12 @@ export function MerchantPageHeader({
           </div>
         ) : null}
         <div className="space-y-2">
-          <TitleComponent className="text-lg leading-7 font-semibold tracking-tight text-balance sm:text-xl">
-            {title}
-          </TitleComponent>
+          <div className="flex items-center justify-between gap-3">
+            <TitleComponent className="text-lg leading-7 font-semibold tracking-tight text-balance sm:text-xl">
+              {title}
+            </TitleComponent>
+            {mobileBell ? <MobileNotificationBell /> : null}
+          </div>
           {description ? (
             <div className="text-xs leading-5 text-pretty text-muted-foreground">{description}</div>
           ) : null}
