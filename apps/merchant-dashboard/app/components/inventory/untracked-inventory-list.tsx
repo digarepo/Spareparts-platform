@@ -6,6 +6,7 @@ import { MerchantButton, CopyableId } from '../page';
 import type { InventoryUntrackedVariantsResponse } from '@spareparts/contracts/inventory';
 
 import { describeAdminError } from '../../lib/errors/error-view';
+import { formatResultRange, usePagedResultsFocus } from '../../lib/pagination/paged-results';
 import { MobilePagination } from '../lists/mobile-pagination';
 
 export interface UntrackedInventoryListProps {
@@ -39,6 +40,7 @@ export function UntrackedInventoryList({
   isFetching,
   onPageChange,
 }: UntrackedInventoryListProps) {
+  const { containerProps: pagedResultsProps } = usePagedResultsFocus(pageIndex ?? 0);
   if (isPending && items.length === 0) {
     return (
       <p className="rounded-lg border px-3 py-4 text-xs text-muted-foreground">
@@ -91,6 +93,7 @@ export function UntrackedInventoryList({
 
   return (
     <div className="space-y-2">
+      <div {...pagedResultsProps} className="outline-none">
       <ul className="divide-y rounded-lg border" aria-label="Variants not tracked in inventory">
         {items.map((item) => (
           <li
@@ -118,19 +121,31 @@ export function UntrackedInventoryList({
           </li>
         ))}
       </ul>
-      {total !== undefined ? (
-        <p className="text-center text-xs text-muted-foreground" role="status">
-          {`${items.length.toLocaleString()} of ${total.toLocaleString()} on this page`}
-        </p>
-      ) : null}
-      {pageIndex !== undefined && totalPages !== undefined && onPageChange ? (
-        <MobilePagination
-          label="Untracked variant pages"
-          pageIndex={pageIndex}
-          totalPages={totalPages}
-          onPageChange={onPageChange}
-        />
-      ) : null}
+      </div>
+      {(() => {
+        const start = items.length > 0 ? (pageIndex ?? 0) * 20 + 1 : 0;
+        const end = (pageIndex ?? 0) * 20 + items.length;
+        return (
+          <>
+            {total !== undefined ? (
+              <p className="text-center text-xs text-muted-foreground" role="status">
+                {`Showing ${formatResultRange(start, end, total)}`}
+              </p>
+            ) : null}
+            {pageIndex !== undefined && totalPages !== undefined && onPageChange ? (
+              <MobilePagination
+                label="Untracked variant pages"
+                pageIndex={pageIndex}
+                totalPages={totalPages}
+                range={
+                  total !== undefined ? formatResultRange(start, end, total) : undefined
+                }
+                onPageChange={onPageChange}
+              />
+            ) : null}
+          </>
+        );
+      })()}
       {isFetching ? (
         <p className="text-center text-xs text-muted-foreground" role="status">
           Updating…

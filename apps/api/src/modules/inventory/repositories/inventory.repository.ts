@@ -902,6 +902,14 @@ export class InventoryRepository {
       page: number;
       limit: number;
       sellableOnly?: boolean;
+      /**
+       * Restricts to rows with positive sellable availability
+       * (on_hand - reserved - allocated > 0). Prisma filters cannot express
+       * a multi-column arithmetic predicate, so this flag resolves the page
+       * and total through a typed raw id query inside the same RLS
+       * transaction, keeping server-side counts authoritative.
+       */
+      inStockOnly?: boolean;
       catalogVariantId?: string;
     },
   ) {
@@ -960,13 +968,55 @@ export class InventoryRepository {
         where['isSellable'] = true;
       }
 
-      const rows = await client.inventoryItem.findMany({
-        where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      });
-      const total = await client.inventoryItem.count({ where });
+      let rows: any[];
+      let total: number;
+      if (options.inStockOnly) {
+        // available = on_hand - reserved - allocated must stay positive.
+        // The page and total resolve through the same RLS transaction so
+        // tenant isolation and snapshot consistency are unchanged.
+        const conditions = [
+          Prisma.sql`tenant_id = ${tenantId}`,
+          Prisma.sql`on_hand_quantity - reserved_quantity - allocated_quantity > 0`,
+        ];
+        if (options.sellableOnly) {
+          conditions.push(Prisma.sql`is_active AND is_sellable`);
+        }
+        if (options.catalogVariantId) {
+          conditions.push(Prisma.sql`catalog_variant_id = ${options.catalogVariantId}`);
+        }
+        if (searchVariantIds) {
+          conditions.push(
+            Prisma.sql`catalog_variant_id IN (${Prisma.join(
+              searchVariantIds.map((id) => Prisma.sql`${id}`),
+            )})`,
+          );
+        }
+        const whereSql = Prisma.join(conditions, ' AND ');
+        const pageIds = await client.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM inventory_items
+          WHERE ${whereSql}
+          ORDER BY created_at DESC, id ASC
+          LIMIT ${options.limit} OFFSET ${(options.page - 1) * options.limit}
+        `;
+        const totals = await client.$queryRaw<Array<{ total: number }>>`
+          SELECT count(*)::int AS total FROM inventory_items WHERE ${whereSql}
+        `;
+        total = totals[0]?.total ?? 0;
+        const orderedIds = pageIds.map((row) => row.id);
+        const unordered = orderedIds.length
+          ? await client.inventoryItem.findMany({ where: { id: { in: orderedIds } } })
+          : [];
+        const byId = new Map(unordered.map((row: any) => [row.id, row]));
+        rows = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+      } else {
+        rows = await client.inventoryItem.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: (options.page - 1) * options.limit,
+          take: options.limit,
+        });
+        total = await client.inventoryItem.count({ where });
+      }
 
       const variantIds: string[] = rows.map((row: any) => row.catalogVariantId);
       const variants = variantIds.length

@@ -15,6 +15,11 @@ export interface MobilePaginationProps {
   pageIndex: number;
   /** Total page count from the authoritative response. */
   totalPages: number;
+  /**
+   * Meaningful range label such as `21-40 of 81`, announced politely so the
+   * updated result set is perceptible without reading the page counter.
+   */
+  range?: string;
   /** Page change handler owned by the route. */
   onPageChange: (pageIndex: number) => void;
 }
@@ -25,7 +30,7 @@ export interface MobilePaginationProps {
  * @param props - Component props.
  * @returns The pagination nav, or null when one page or less exists.
  */
-export function MobilePagination({ label, pageIndex, totalPages, onPageChange }: MobilePaginationProps) {
+export function MobilePagination({ label, pageIndex, totalPages, range, onPageChange }: MobilePaginationProps) {
   if (totalPages <= 1) return null;
   return (
     <nav aria-label={label} className="mt-3 flex items-center justify-between">
@@ -37,8 +42,8 @@ export function MobilePagination({ label, pageIndex, totalPages, onPageChange }:
       >
         Previous
       </button>
-      <span className="text-sm text-muted-foreground">
-        {`Page ${pageIndex + 1} of ${totalPages}`}
+      <span className="text-sm text-muted-foreground" aria-live="polite">
+        {range ?? `Page ${pageIndex + 1} of ${totalPages}`}
       </span>
       <button
         type="button"

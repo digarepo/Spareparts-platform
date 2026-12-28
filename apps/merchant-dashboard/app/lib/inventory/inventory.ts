@@ -23,6 +23,8 @@ export interface MerchantInventoryListFilters {
   pageSize?: number;
   search?: string;
   sellableOnly?: boolean;
+  /** Requires positive sellable availability (on_hand - reserved - allocated). */
+  inStockOnly?: boolean;
   catalogVariantId?: string;
 }
 
@@ -41,6 +43,7 @@ function inventoryListPath(filters: MerchantInventoryListFilters): string {
   params.set('limit', String(filters.pageSize ?? defaultMerchantInventoryPageSize));
   if (filters.search) params.set('search', filters.search);
   if (filters.sellableOnly) params.set('sellable', 'true');
+  if (filters.inStockOnly) params.set('in_stock', 'true');
   if (filters.catalogVariantId) params.set('variantId', filters.catalogVariantId);
   return `/inventory?${params.toString()}`;
 }
@@ -134,11 +137,27 @@ export function useMerchantUntrackedVariantsQuery(
  */
 export function useMerchantSellCatalogQuery(search: string, page: number, pageSize = 20) {
   const term = search.trim() || undefined;
+  // Default browsing shows only variants with positive sellable availability.
+  // An explicit search widens to sellable rows regardless of stock so the
+  // merchant can see a zero-stock item exists and why it cannot be picked.
+  const inStockOnly = term === undefined;
   return useQuery({
-    queryKey: merchantQueryKeys.inventory({ sell: true, search: term, page, pageSize }),
+    queryKey: merchantQueryKeys.inventory({
+      sell: true,
+      search: term,
+      page,
+      pageSize,
+      inStockOnly,
+    }),
     queryFn: async (): Promise<InventoryOperationalListResponse> =>
       apiClient.get(
-        inventoryListPath({ page: page + 1, pageSize, search: term, sellableOnly: true }),
+        inventoryListPath({
+          page: page + 1,
+          pageSize,
+          search: term,
+          sellableOnly: true,
+          inStockOnly,
+        }),
         {
           schema: InventoryOperationalListResponseSchema,
           auth: 'required',

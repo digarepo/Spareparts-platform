@@ -26,6 +26,12 @@ import {
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import { MerchantInventoryListTable, UntrackedInventoryList } from '../components/inventory';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import {
+  formatResultRange,
+  usePagedResultsFocus,
+} from '../lib/pagination/paged-results';
+import { SegmentedControl } from '../components/lists/segmented-control';
 import { InventoryMobileCardList } from '../components/inventory/inventory-mobile-card-list';
 import {
   InventoryStockCountDialog,
@@ -113,6 +119,7 @@ export default function InventoryRoute() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseMerchantInventoryListSearchParams(searchParams);
+  const { containerProps: trackedPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const inventoryQuery = useMerchantInventoryListQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -120,6 +127,9 @@ export default function InventoryRoute() {
   });
   // The untracked list owns its search term, pagination and count entirely;
   // the tracked list page or search never governs it.
+  // Direct Tracked/Untracked switching keeps both lists one tap away
+  // instead of burying untracked variants below the tracked pages.
+  const [listTab, setListTab] = useState<'tracked' | 'untracked'>('tracked');
   const [untrackedSearchInput, setUntrackedSearchInput] = useState('');
   const [untrackedSearch, setUntrackedSearch] = useState('');
   const [untrackedPage, setUntrackedPage] = useState(0);
@@ -471,6 +481,22 @@ export default function InventoryRoute() {
           </div>
         }
       />
+      <SegmentedControl
+        label="Inventory list"
+        value={listTab}
+        onValueChange={(value) => setListTab(value as 'tracked' | 'untracked')}
+        options={[
+          {
+            value: 'tracked',
+            label: `Tracked${inventoryQuery.data ? ` (${inventoryQuery.data.pagination.total.toLocaleString()})` : ''}`,
+          },
+          {
+            value: 'untracked',
+            label: `Untracked${untrackedTotal !== undefined ? ` (${untrackedTotal.toLocaleString()})` : ''}`,
+          },
+        ]}
+      />
+      {listTab === 'tracked' ? (
       <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
@@ -487,7 +513,7 @@ export default function InventoryRoute() {
               inventory data is verified again.
             </p>
           ) : null}
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...trackedPagedProps}>
             <InventoryMobileCardList
               canMutateInventory={canMutateInventory}
               data={inventoryQuery.data}
@@ -501,42 +527,22 @@ export default function InventoryRoute() {
               onRetry={() => void inventoryQuery.refetch()}
             />
             {inventoryQuery.data && inventoryQuery.data.pagination.totalPages > 1 ? (
-              <nav
-                aria-label="Inventory pages"
-                className="mt-3 flex items-center justify-between"
-              >
-                <button
-                  type="button"
-                  disabled={listState.pageIndex === 0}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex - 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="text-sm text-muted-foreground">
-                  {`Page ${listState.pageIndex + 1} of ${inventoryQuery.data.pagination.totalPages}`}
-                </span>
-                <button
-                  type="button"
-                  disabled={
-                    listState.pageIndex + 1 >= inventoryQuery.data.pagination.totalPages
-                  }
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex + 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </nav>
+              <MobilePagination
+                label="Inventory pages"
+                pageIndex={listState.pageIndex}
+                totalPages={inventoryQuery.data.pagination.totalPages}
+                range={formatResultRange(
+                  inventoryQuery.data.items.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize +
+                    inventoryQuery.data.items.length,
+                  inventoryQuery.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
             ) : null}
           </div>
           <div className="hidden sm:block">
@@ -561,78 +567,36 @@ export default function InventoryRoute() {
           </div>
         </div>
       </MerchantSection>
-      <div className="sm:hidden">
-        <details className="rounded-xl border border-border bg-card">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            Untracked variants
-            <span className="text-xs font-normal text-muted-foreground">
-              {untrackedTotal !== undefined
-                ? `${untrackedTotal.toLocaleString()} not yet tracked`
-                : '…'}
-            </span>
-          </summary>
-          <div className="border-t border-border px-2 py-2">
-            <label htmlFor="untracked-search-mobile" className="sr-only">
-              Search untracked variants
-            </label>
-            <input
-              id="untracked-search-mobile"
-              inputMode="search"
-              value={untrackedSearchInput}
-              onChange={(event) => setUntrackedSearchInput(event.target.value)}
-              placeholder="Search untracked variants"
-              autoComplete="off"
-              className="mb-2 min-h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-            <UntrackedInventoryList
-              canInitialize={hasInventoryPermission}
-              error={untrackedQuery.error}
-              isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
-              isPending={untrackedQuery.isPending}
-              items={untrackedItems}
-              onInitialize={openInitialization}
-              onPageChange={setUntrackedPage}
-              onRetry={() => void untrackedQuery.refetch()}
-              pageIndex={untrackedPage}
-              total={untrackedTotal}
-              totalPages={untrackedTotalPages}
-            />
-          </div>
-        </details>
-      </div>
-      <div className="hidden sm:block">
-        <MerchantSection
-          title="Untracked variants"
-          description="Products that are not tracked in stock yet. Start tracking to count their stock."
-        >
-          <div className="mb-3 max-w-sm">
-            <label htmlFor="untracked-search-desktop" className="sr-only">
-              Search untracked variants
-            </label>
-            <Input
-              id="untracked-search-desktop"
-              inputMode="search"
-              value={untrackedSearchInput}
-              onChange={(event) => setUntrackedSearchInput(event.target.value)}
-              placeholder="Search untracked variants"
-              autoComplete="off"
-            />
-          </div>
-          <UntrackedInventoryList
-            canInitialize={hasInventoryPermission}
-            error={untrackedQuery.error}
-            isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
-            isPending={untrackedQuery.isPending}
-            items={untrackedItems}
-            onInitialize={openInitialization}
-            onPageChange={setUntrackedPage}
-            onRetry={() => void untrackedQuery.refetch()}
-            pageIndex={untrackedPage}
-            total={untrackedTotal}
-            totalPages={untrackedTotalPages}
+      ) : (
+      <MerchantSection>
+        <div className="mb-3 max-w-sm">
+          <label htmlFor="untracked-search" className="sr-only">
+            Search untracked variants
+          </label>
+          <Input
+            id="untracked-search"
+            inputMode="search"
+            value={untrackedSearchInput}
+            onChange={(event) => setUntrackedSearchInput(event.target.value)}
+            placeholder="Search untracked variants"
+            autoComplete="off"
           />
-        </MerchantSection>
-      </div>
+        </div>
+        <UntrackedInventoryList
+          canInitialize={hasInventoryPermission}
+          error={untrackedQuery.error}
+          isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
+          isPending={untrackedQuery.isPending}
+          items={untrackedItems}
+          onInitialize={openInitialization}
+          onPageChange={setUntrackedPage}
+          onRetry={() => void untrackedQuery.refetch()}
+          pageIndex={untrackedPage}
+          total={untrackedTotal}
+          totalPages={untrackedTotalPages}
+        />
+      </MerchantSection>
+      )}
       {selectedSaleItem ? (
         <PhysicalSaleHistoryDialog
           item={selectedSaleItem}

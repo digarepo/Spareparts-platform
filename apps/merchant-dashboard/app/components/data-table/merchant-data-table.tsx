@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { formatResultRange, usePagedResultsFocus } from '../../lib/pagination/paged-results';
 import {
   ArrowDown,
   ArrowUp,
@@ -232,8 +234,7 @@ function visibleColumnCount<TData extends object>(
 }
 
 function rowRangeCopy(start: number, end: number, total: number | undefined) {
-  if (total === undefined || total < 0) return `Showing ${start}-${end}`;
-  return total === 0 ? 'Showing 0 of 0' : `Showing ${start}-${end} of ${total}`;
+  return `Showing ${formatResultRange(start, end, total)}`;
 }
 
 function paginationStateFrom(
@@ -449,6 +450,11 @@ export function MerchantDataTable<TData extends object>({
   );
   const rowsPerPageLabelId = useId();
   const tableRegionRef = useRef<HTMLDivElement>(null);
+  // After a page replacement the results region is scrolled and focused at
+  // its beginning so the new result set is never presented off-screen.
+  const { containerProps: pagedResultsProps } = usePagedResultsFocus(
+    paginationState.pageIndex,
+  );
   const [horizontalScroll, setHorizontalScroll] = useState(initialHorizontalScrollState);
 
   useEffect(() => {
@@ -534,6 +540,7 @@ export function MerchantDataTable<TData extends object>({
         </div>
       ) : null}
 
+      <div {...pagedResultsProps} className="space-y-3 outline-none">
       {useCards ? (
         <div className="space-y-3 md:hidden" data-testid="merchant-data-table-mobile-cards">
           {isLoading
@@ -779,6 +786,7 @@ export function MerchantDataTable<TData extends object>({
             className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-card to-transparent"
           />
         ) : null}
+      </div>
       </div>
 
       {paginationEnabled ? (

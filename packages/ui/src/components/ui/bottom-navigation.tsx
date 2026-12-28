@@ -81,13 +81,13 @@ export interface BottomNavigationItemProps {
  * @returns The destination button.
  *
  * @remarks
- * The active destination carries a filled contrasting pill surface with a
- * stronger icon and label, exposed as `aria-current="page"`; exactly one
- * destination may be active at a time. The emphasized workspace destination
- * keeps a gold surface in both states — a quiet gold icon well at rest and a
- * filled gold pill when current — so it is never mistaken for a second
- * current destination. Emphasis is a visual treatment only; every
- * destination navigates, none executes.
+ * The active destination reads through a quiet accent well, a stronger icon
+ * stroke and a semibold foreground label, exposed as `aria-current="page"`;
+ * exactly one destination may be active at a time. The emphasized workspace
+ * destination keeps a gold icon well in both states so it stays identifiable
+ * without a filled capsule that competes with the current destination.
+ * Emphasis is a visual treatment only; every destination navigates, none
+ * executes.
  */
 export function BottomNavigationItem({
   label,
@@ -108,18 +108,18 @@ export function BottomNavigationItem({
         'relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5',
         'rounded-full px-1 py-1.5 text-[0.6875rem] font-medium outline-none transition-colors',
         'focus-visible:ring-1 focus-visible:ring-ring',
-        active
-          ? emphasized
-            ? 'bg-brand-gold font-semibold text-brand-gold-foreground'
-            : 'bg-primary font-semibold text-primary-foreground'
-          : 'text-muted-foreground active:bg-accent',
+        // Active reads through icon weight, semibold foreground and a quiet
+        // accent well — a filled brand capsule read as a competing button.
+        active ? 'bg-accent font-semibold text-foreground' : 'text-muted-foreground active:bg-accent',
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
           'flex items-center justify-center',
-          emphasized && !active && 'rounded-full bg-brand-gold p-1 text-brand-gold-foreground',
+          // The emphasized workspace destination keeps its gold icon well in
+          // both states so it stays identifiable without a filled capsule.
+          emphasized && 'rounded-full bg-brand-gold p-1 text-brand-gold-foreground',
           active && '[&>svg]:stroke-[2.5]',
         )}
       >
@@ -129,10 +129,7 @@ export function BottomNavigationItem({
       {indicator ? (
         <span
           aria-hidden="true"
-          className={cn(
-            'absolute top-1 right-2 size-1.5 rounded-full',
-            active && !emphasized ? 'bg-primary-foreground' : 'bg-destructive',
-          )}
+          className="absolute top-1 right-2 size-1.5 rounded-full bg-destructive"
         />
       ) : null}
     </button>

@@ -35,6 +35,7 @@ export class InventoryQueryController {
     @Query('limit') limitParam?: string,
     @Query('search') search?: string,
     @Query('sellable') sellableParam?: string,
+    @Query('in_stock') inStockParam?: string,
     @Query('variantId') variantIdParam?: string,
   ): Promise<InventoryOperationalListResponse> {
     const context: RequestContext = getRequestContext();
@@ -52,6 +53,7 @@ export class InventoryQueryController {
         limit,
         search: search?.trim() || undefined,
         sellableOnly: sellableParam === 'true',
+        inStockOnly: inStockParam === 'true',
         catalogVariantId: variantIdParam?.trim() || undefined,
       },
     );

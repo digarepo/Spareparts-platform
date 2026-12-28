@@ -32,6 +32,7 @@ import {
 } from '../components/inventory/physical-inventory-workflows';
 import { MerchantMobileFooter } from '../components/layout/mobile-shell-footer';
 import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import type { GovernanceActionOutcome } from '../components/governance/governance-action-dialog';
 
 type Step = 'select' | 'quantity' | 'review' | 'done';
@@ -71,6 +72,7 @@ export default function SellWorkspaceRoute() {
   }, [search]);
 
   const listQuery = useMerchantSellCatalogQuery(debouncedSearch, listPage);
+  const { containerProps: pagedResultsProps } = usePagedResultsFocus(listPage);
   const items = useMemo(() => listQuery.data?.items ?? [], [listQuery.data]);
   const sellTotal = listQuery.data?.pagination.total;
   const sellTotalPages = listQuery.data?.pagination.totalPages;
@@ -196,7 +198,10 @@ export default function SellWorkspaceRoute() {
               className="min-h-12 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
-          <div className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          <div
+            {...pagedResultsProps}
+            className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card outline-none"
+          >
             {listQuery.isPending ? (
               <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Loading stock…
@@ -217,30 +222,40 @@ export default function SellWorkspaceRoute() {
                 </button>
               </div>
             ) : null}
-            {items.map((item) => (
-              <button
-                key={item.inventoryId}
-                type="button"
-                onClick={() => {
-                  setSelected(item);
-                  setStep('quantity');
-                }}
-                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{item.productName}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {item.variantName} · {item.sku}
+            {items.map((item) => {
+              const outOfStock = item.quantities.available <= 0;
+              return (
+                <button
+                  key={item.inventoryId}
+                  type="button"
+                  disabled={outOfStock}
+                  aria-label={
+                    outOfStock
+                      ? `${item.productName} ${item.variantName}, out of stock. Receive stock before selling.`
+                      : undefined
+                  }
+                  onClick={() => {
+                    setSelected(item);
+                    setStep('quantity');
+                  }}
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-accent active:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{item.productName}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.variantName} · {item.sku}
+                      {outOfStock ? ' · Out of stock. Receive stock to sell.' : ''}
+                    </span>
                   </span>
-                </span>
-                <span className="flex-none text-right">
-                  <span className="block text-base font-semibold tabular-nums">
-                    {units(item.quantities.available)}
+                  <span className="flex-none text-right">
+                    <span className="block text-base font-semibold tabular-nums">
+                      {units(item.quantities.available)}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">available</span>
                   </span>
-                  <span className="block text-xs text-muted-foreground">available</span>
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
             {!listQuery.isPending && items.length === 0 && !listQuery.isError ? (
               <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
                 {search.trim()
@@ -253,7 +268,11 @@ export default function SellWorkspaceRoute() {
             <div className="mt-3 pb-2">
               {sellTotal !== undefined ? (
                 <p className="text-center text-xs text-muted-foreground" role="status">
-                  {`${items.length.toLocaleString()} of ${sellTotal.toLocaleString()} on this page`}
+                  {`Showing ${formatResultRange(
+                    items.length > 0 ? listPage * 20 + 1 : 0,
+                    listPage * 20 + items.length,
+                    sellTotal,
+                  )}`}
                 </p>
               ) : null}
               {sellTotalPages !== undefined && sellTotalPages > 1 ? (
@@ -261,6 +280,15 @@ export default function SellWorkspaceRoute() {
                   label="Sellable product pages"
                   pageIndex={listPage}
                   totalPages={sellTotalPages}
+                  range={
+                    sellTotal !== undefined
+                      ? formatResultRange(
+                          items.length > 0 ? listPage * 20 + 1 : 0,
+                          listPage * 20 + items.length,
+                          sellTotal,
+                        )
+                      : undefined
+                  }
                   onPageChange={setListPage}
                 />
               ) : null}

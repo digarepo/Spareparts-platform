@@ -48,8 +48,8 @@ describe('UntrackedInventoryList', () => {
       />,
     );
 
-    expect(html).toContain('1 of 61 on this page');
-    expect(html).toContain('Page 1 of 4');
+    expect(html).toContain('Showing 1 of 61');
+    expect(html).toContain('Previous');
     expect(html).toContain('Next');
     expect(html).not.toContain('Load more');
   });
