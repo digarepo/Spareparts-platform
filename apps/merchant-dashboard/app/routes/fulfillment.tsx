@@ -6,6 +6,8 @@ import type { Route } from './+types/fulfillment';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantFulfillmentListTable } from '../components/fulfillment';
 import { FulfillmentMobileCardList } from '../components/fulfillment/fulfillment-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
   MerchantLastRefreshed,
   MerchantPage,
@@ -54,6 +56,7 @@ export default function FulfillmentRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const listState = parseMerchantFulfillmentSearchParams(searchParams);
+  const { containerProps: fulfillmentPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const query = useMerchantFulfillmentsQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -78,7 +81,7 @@ export default function FulfillmentRoute() {
         description="Packing, shipment and delivery for your orders."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
-      <MerchantSection title="Fulfillments">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             search={{
@@ -96,7 +99,7 @@ export default function FulfillmentRoute() {
               },
             ]}
           />
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...fulfillmentPagedProps}>
             <FulfillmentMobileCardList
               data={query.data}
               hasActiveFilters={Boolean(listState.search ?? listState.status)}
@@ -105,40 +108,22 @@ export default function FulfillmentRoute() {
               onRetry={() => void query.refetch()}
             />
             {query.data && query.data.pagination.totalPages > 1 ? (
-              <nav
-                aria-label="Fulfillment pages"
-                className="mt-3 flex items-center justify-between"
-              >
-                <button
-                  type="button"
-                  disabled={listState.pageIndex === 0}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex - 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="text-sm text-muted-foreground">
-                  {`Page ${listState.pageIndex + 1} of ${query.data.pagination.totalPages}`}
-                </span>
-                <button
-                  type="button"
-                  disabled={listState.pageIndex + 1 >= query.data.pagination.totalPages}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex + 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </nav>
+              <MobilePagination
+                label="Fulfillment pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                range={formatResultRange(
+                  query.data.fulfillments.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize +
+                    query.data.fulfillments.length,
+                  query.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
             ) : null}
           </div>
           <div className="hidden sm:block">

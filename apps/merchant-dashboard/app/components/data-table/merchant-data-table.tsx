@@ -178,6 +178,8 @@ export interface MerchantDataTableProps<TData extends object> {
   onRowClick?: (row: TData) => void;
   /** Accessible activation text rendered visually hidden inside the row content. */
   rowClickLabel?: (row: TData) => string;
+  /** Optional per-row classes for state surfaces such as an unread tint. */
+  rowClassName?: (row: TData) => string | undefined;
   /** Optional classes applied to the outer table region. */
   className?: string;
 }
@@ -334,6 +336,7 @@ export function MerchantDataTable<TData extends object>({
   density = 'comfortable',
   onRowClick,
   rowClickLabel,
+  rowClassName,
   className,
 }: MerchantDataTableProps<TData>) {
   const paginationEnabled = pagination !== false;
@@ -562,6 +565,7 @@ export function MerchantDataTable<TData extends object>({
                       'rounded-xl border bg-card p-4 shadow-xs',
                       onRowClick &&
                         'cursor-pointer transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+                      rowClassName?.(row.original),
                     )}
                     key={row.id}
                     onClick={
@@ -717,6 +721,7 @@ export function MerchantDataTable<TData extends object>({
                     className={cn(
                       onRowClick &&
                         'cursor-pointer focus-visible:bg-muted/70 focus-visible:outline-none',
+                      rowClassName?.(row.original),
                     )}
                     key={row.id}
                     onClick={

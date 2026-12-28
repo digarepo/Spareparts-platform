@@ -205,7 +205,7 @@ export default function NotificationsRoute() {
     <MerchantPage width="narrow">
       <MerchantPageHeader
         title="Notifications"
-        description="Order alerts for your staff account. Opening a notification never confirms or changes an order; actions happen on the order page."
+        description="Order alerts for your account."
         metadata={
           <span>{unreadCount === 0 ? 'No unread notifications' : `${unreadCount} unread`}</span>
         }
@@ -230,10 +230,7 @@ export default function NotificationsRoute() {
 
       <PushEnrollmentHint />
 
-      <MerchantSection
-        title="History"
-        description="Newest first. Status badges always show the current order state, not the state at alert time."
-      >
+      <MerchantSection>
         {query.isPending ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">

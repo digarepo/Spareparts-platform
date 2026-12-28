@@ -7,6 +7,7 @@ import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantPaymentListTable } from '../components/payments';
 import { PaymentMobileCardList } from '../components/payments/payment-mobile-card-list';
 import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
   DetailItem,
   MerchantLastRefreshed,
@@ -59,6 +60,7 @@ export default function PaymentsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const listState = parseMerchantPaymentsSearchParams(searchParams);
+  const { containerProps: paymentPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const query = useMerchantPaymentsQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -154,7 +156,7 @@ export default function PaymentsRoute() {
               },
             ]}
           />
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...paymentPagedProps}>
             <PaymentMobileCardList
               data={query.data}
               hasActiveFilters={Boolean(listState.search ?? listState.status)}
@@ -167,6 +169,13 @@ export default function PaymentsRoute() {
                 label="Payment pages"
                 pageIndex={listState.pageIndex}
                 totalPages={query.data.pagination.totalPages}
+                range={formatResultRange(
+                  query.data.payments.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize + query.data.payments.length,
+                  query.data.pagination.total,
+                )}
                 onPageChange={(pageIndex) =>
                   updatePagination({ pageIndex, pageSize: listState.pageSize })
                 }

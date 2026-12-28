@@ -68,7 +68,9 @@ function OrderMobileCard({ order }: { order: TenantOrderSummary }) {
     <li>
       <Link
         to={`/orders/${order.id}`}
-        className="block rounded-xl border border-border bg-card p-4 outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
+        className={`block rounded-xl border p-4 outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 ${
+          order.lastViewedAt === null ? 'border-info/40 bg-info/[0.06]' : 'border-border bg-card'
+        }`}
         aria-label={`${anchor}, ${formatStatusLabel(order.status)}${order.lastViewedAt === null ? ', new' : ''}, ${itemsLabel(order)}, total ${formatMoney(order.totalAmount, 'ETB')}`}
       >
         <div className="flex items-start gap-3">
@@ -85,7 +87,10 @@ function OrderMobileCard({ order }: { order: TenantOrderSummary }) {
               </span>
               <span className="flex flex-none items-center gap-1.5">
                 {order.lastViewedAt === null ? (
-                  <Badge variant="warning">New</Badge>
+                  <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-info">
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-info" />
+                    New
+                  </span>
                 ) : null}
                 <Badge variant={statusVariant(order.status)}>
                   {formatStatusLabel(order.status)}

@@ -33,9 +33,17 @@ export function OrderFulfillmentBadge({
 }) {
   const missingEvidence =
     (orderStatus === 'completed' || orderStatus === 'shipped') && liveFulfillmentCount === 0;
+  // A cancelled order with no live fulfillment records reads coherently as
+  // "none" rather than "not started", which implies pending work that the
+  // cancellation already ended.
+  const cancelledWithoutWork = orderStatus === 'cancelled' && liveFulfillmentCount === 0;
   return (
-    <Badge variant={missingEvidence ? 'warning' : statusVariant(fulfillmentStatus)}>
-      {missingEvidence ? 'No delivery record' : formatStatusLabel(fulfillmentStatus)}
+    <Badge variant={missingEvidence ? 'warning' : cancelledWithoutWork ? 'neutral' : statusVariant(fulfillmentStatus)}>
+      {missingEvidence
+        ? 'No delivery record'
+        : cancelledWithoutWork
+          ? 'No fulfillment'
+          : formatStatusLabel(fulfillmentStatus)}
     </Badge>
   );
 }

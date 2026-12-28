@@ -40,6 +40,7 @@ import {
 import { MerchantStaffListTable } from '../components/staff';
 import { StaffMobileCardList } from '../components/staff/staff-mobile-card-list';
 import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { getMerchantRouteMeta } from '../lib/navigation';
@@ -123,6 +124,7 @@ export default function StaffRoute() {
   const { state: authState } = useMerchantAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseAdminStaffListSearchParams(searchParams);
+  const { containerProps: staffPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const staffQuery = useMerchantStaffQuery(listState);
   const inviteMutation = useMerchantStaffInviteMutation();
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -214,9 +216,8 @@ export default function StaffRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Store management"
         title="Store staff"
-        description="Manage your team’s access and account status."
+        description="Your team's access and account status."
         metadata={
           <>
             <MerchantLastRefreshed refreshedAt={staffQuery.dataUpdatedAt || undefined} />
@@ -278,7 +279,7 @@ export default function StaffRoute() {
               placeholder: 'Search by email or account ID',
             }}
           />
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...staffPagedProps}>
             <StaffMobileCardList
               data={staffQuery.data}
               hasActiveFilters={hasActiveFilters}
@@ -291,6 +292,13 @@ export default function StaffRoute() {
                 label="Staff pages"
                 pageIndex={listState.pageIndex}
                 totalPages={staffQuery.data.pagination.totalPages}
+                range={formatResultRange(
+                  staffQuery.data.staff.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize + staffQuery.data.staff.length,
+                  staffQuery.data.pagination.total,
+                )}
                 onPageChange={(pageIndex) =>
                   updatePagination({ pageIndex, pageSize: listState.pageSize })
                 }

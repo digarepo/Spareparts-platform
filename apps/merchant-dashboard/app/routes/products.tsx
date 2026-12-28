@@ -25,6 +25,7 @@ import {
 import { MerchantProductListTable } from '../components/catalog';
 import { ProductMobileCardList } from '../components/catalog/product-mobile-card-list';
 import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
@@ -72,6 +73,7 @@ export default function ProductsRoute() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseMerchantProductListSearchParams(searchParams);
+  const { containerProps: productPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const productsQuery = useMerchantProductListQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -94,9 +96,8 @@ export default function ProductsRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Store catalog"
         title="Products"
-        description="Your store catalog: products, pricing, and listing status."
+        description="Products, pricing, and listing status for your store."
         metadata={
           <>
             <MerchantLastRefreshed refreshedAt={productsQuery.dataUpdatedAt || undefined} />
@@ -127,10 +128,7 @@ export default function ProductsRoute() {
         }
       />
 
-      <MerchantSection
-        title="Products directory"
-        description="Select a product to view details or edit pricing and status."
-      >
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[
@@ -151,7 +149,7 @@ export default function ProductsRoute() {
               placeholder: 'Search by name or SKU',
             }}
           />
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...productPagedProps}>
             <ProductMobileCardList
               data={productsQuery.data}
               hasActiveFilters={hasActiveFilters}
@@ -164,6 +162,14 @@ export default function ProductsRoute() {
                 label="Product pages"
                 pageIndex={listState.pageIndex}
                 totalPages={productsQuery.data.totalPages}
+                range={formatResultRange(
+                  productsQuery.data.items.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize +
+                    productsQuery.data.items.length,
+                  productsQuery.data.totalItems,
+                )}
                 onPageChange={(pageIndex) =>
                   updatePagination({ pageIndex, pageSize: listState.pageSize })
                 }

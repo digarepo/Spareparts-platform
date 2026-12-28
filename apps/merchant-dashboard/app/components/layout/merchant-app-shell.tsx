@@ -95,12 +95,12 @@ function MerchantSidebarBrand({
         <img
           src={logoUrl}
           alt={storeName ? `${storeName} logo` : 'Store logo'}
-          className="size-8 shrink-0 rounded-md border border-border bg-background object-contain"
+          className="size-8 shrink-0 rounded-full border border-border bg-background object-cover"
         />
       ) : (
         <span
           aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
         >
           {brandInitials(storeName)}
         </span>

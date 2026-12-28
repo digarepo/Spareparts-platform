@@ -15,6 +15,7 @@ import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-ta
 import { MerchantDataTable } from '../data-table/merchant-data-table';
 import { CopyableId } from '../page';
 import { OrderFulfillmentBadge } from './order-fulfillment-badge';
+import { orderShortReference } from './order-mobile-card-list';
 import { MerchantDataDegradedBanner } from '../states/merchant-data-degraded-banner';
 
 const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
@@ -31,7 +32,10 @@ export const merchantOrderListColumns = columnHelper.columns([
               {firstLine?.productName ?? `Order ${getValue().slice(-6).toUpperCase()}`}
             </span>
             {row.original.lastViewedAt === null ? (
-              <Badge variant="warning">New</Badge>
+              <span className="inline-flex flex-none items-center gap-1 text-xs font-medium text-info">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-info" />
+                New
+              </span>
             ) : null}
           </div>
           <div className="truncate text-xs text-muted-foreground">
@@ -187,7 +191,10 @@ export function MerchantOrderListTable({
               pageSizeOptions: [10, 20, 50],
             }
       }
-      rowClickLabel={(order) => `Open order detail for order ${order.id}`}
+      rowClickLabel={(order) =>
+        `Open order ${orderShortReference(order.id)}${order.firstLine ? `, ${order.firstLine.productName}` : ''}${order.lastViewedAt === null ? ', new' : ''}`
+      }
+      rowClassName={(order) => (order.lastViewedAt === null ? 'bg-info/[0.06]' : undefined)}
       search={false}
       sorting={false}
     />

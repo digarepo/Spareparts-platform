@@ -20,6 +20,8 @@ import {
 } from '../lib/orders';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 
 const orderStatusOptions = [
   ['pending', 'Pending'],
@@ -64,6 +66,7 @@ export default function OrdersRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const listState = parseMerchantOrdersSearchParams(searchParams);
+  const { containerProps: ordersPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const query = useMerchantOrdersQuery(queryFilters(listState));
 
   function updatePagination(pagination: PaginationState) {
@@ -98,7 +101,7 @@ export default function OrdersRoute() {
               { type: 'date-range', key: 'created', label: 'Created' },
             ]}
           />
-          <div className="sm:hidden">
+          <div className="outline-none sm:hidden" {...ordersPagedProps}>
             <OrderMobileCardList
               data={query.data}
               hasActiveFilters={Boolean(
@@ -109,37 +112,21 @@ export default function OrdersRoute() {
               onRetry={() => void query.refetch()}
             />
             {query.data && query.data.pagination.totalPages > 1 ? (
-              <nav aria-label="Order pages" className="mt-3 flex items-center justify-between">
-                <button
-                  type="button"
-                  disabled={listState.pageIndex === 0}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex - 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="text-sm text-muted-foreground">
-                  {`Page ${listState.pageIndex + 1} of ${query.data.pagination.totalPages}`}
-                </span>
-                <button
-                  type="button"
-                  disabled={listState.pageIndex + 1 >= query.data.pagination.totalPages}
-                  onClick={() =>
-                    updatePagination({
-                      pageIndex: listState.pageIndex + 1,
-                      pageSize: listState.pageSize,
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-border bg-card px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </nav>
+              <MobilePagination
+                label="Order pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                range={formatResultRange(
+                  query.data.orders.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize + query.data.orders.length,
+                  query.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
             ) : null}
           </div>
           <div className="hidden sm:block">

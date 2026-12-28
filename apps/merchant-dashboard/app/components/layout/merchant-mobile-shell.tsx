@@ -204,34 +204,27 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
     return list;
   }, [permissions]);
 
-  // Detail screens keep a compact back row. Root tabs carry no header strip
-  // at all: content starts at the safe inset and the bell floats at the
-  // upper right as a non-blocking overlay instead.
-  const header = canGoBack ? (
+  // Every screen reserves one slim top row for the bell so it never
+  // overlaps headings, values or scrolling content. Detail screens add the
+  // single back control on the same row.
+  const header = (
     <header className="flex items-center gap-2 px-2 pt-[calc(0.125rem+env(safe-area-inset-top))]">
-      <button
-        type="button"
-        aria-label="Back"
-        onClick={handleBack}
-        className="flex size-10 flex-none items-center justify-center rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
-      >
-        <ChevronLeft aria-hidden="true" className="size-6" />
-      </button>
+      {canGoBack ? (
+        <button
+          type="button"
+          aria-label="Back"
+          onClick={handleBack}
+          className="flex size-10 flex-none items-center justify-center rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+        >
+          <ChevronLeft aria-hidden="true" className="size-6" />
+        </button>
+      ) : null}
       <div className="min-w-0 flex-1" />
       {orderVisible ? (
         <NotificationBell unreadCount={unreadCount} onClick={() => navigate('/notifications')} />
       ) : null}
     </header>
-  ) : null;
-
-  const overlay =
-    !canGoBack && orderVisible ? (
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-end pt-[calc(0.375rem+env(safe-area-inset-top))] pr-3">
-        <div className="pointer-events-auto">
-          <NotificationBell unreadCount={unreadCount} onClick={() => navigate('/notifications')} />
-        </div>
-      </div>
-    ) : null;
+  );
 
   const footer =
     activeTab !== null ? (
@@ -252,7 +245,7 @@ export function MerchantMobileShell({ children }: { children: ReactNode }) {
 
   return (
     <MerchantMobileFooterHostContext.Provider value={footerHost}>
-      <MobileShell header={header} footer={<div ref={setFooterHost}>{footer}</div>} overlay={overlay}>
+      <MobileShell header={header} footer={<div ref={setFooterHost}>{footer}</div>}>
         <div ref={mainRef}>{children}</div>
       </MobileShell>
     </MerchantMobileFooterHostContext.Provider>

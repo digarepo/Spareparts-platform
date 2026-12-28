@@ -37,9 +37,7 @@ export function MerchantShellHeader() {
         >
           Merchant workspace
         </Link>
-        <div className="hidden min-w-0 text-xs text-muted-foreground lg:block">
-          Store operations
-        </div>
+        <div className="hidden min-w-0 flex-1 lg:block" aria-hidden="true" />
 
         <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
           {isPreviewUser ? (
