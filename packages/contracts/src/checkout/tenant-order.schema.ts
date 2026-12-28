@@ -39,6 +39,12 @@ export const TenantOrderSummarySchema = z.object({
       quantity: z.number().int().positive(),
     })
     .nullable(),
+  /**
+   * When the requesting staff account last opened this order's authorized
+   * detail. Null means the order is unviewed by this account and reads as
+   * new. Scoped to the viewer: other staff and tenants hold independent rows.
+   */
+  lastViewedAt: isoDateTime.nullable(),
 });
 export type TenantOrderSummary = z.infer<typeof TenantOrderSummarySchema>;
 

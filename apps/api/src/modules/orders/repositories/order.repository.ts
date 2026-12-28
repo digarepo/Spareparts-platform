@@ -820,6 +820,7 @@ export class OrderRepository {
       search?: string;
       page?: number;
       limit?: number;
+      viewerAccountId?: string;
     } = {},
   ): Promise<{
     orders: any[];
@@ -857,6 +858,15 @@ export class OrderRepository {
               orderBy: { createdAt: 'desc' },
               include: { items: true },
             },
+            // Filtered view-evidence include: only the requesting staff
+            // member's row, never another account's. RLS enforces the same
+            // boundary, so this filter is for projection shape, not security.
+            merchantOrderViews: options.viewerAccountId
+              ? {
+                  where: { accountId: options.viewerAccountId },
+                  select: { lastViewedAt: true },
+                }
+              : false,
           },
           orderBy: { createdAt: 'desc' },
           skip: (page - 1) * limit,
@@ -871,7 +881,11 @@ export class OrderRepository {
   }
 
   /** Finds one tenant-visible order with operational detail and append-only timeline. */
-  async findTenantOrder(id: string, tenantId: string): Promise<any | null> {
+  async findTenantOrder(
+    id: string,
+    tenantId: string,
+    viewerAccountId?: string,
+  ): Promise<any | null> {
     return this.prisma.order.findFirst({
       where: { id, tenantId },
       include: {
@@ -884,8 +898,46 @@ export class OrderRepository {
           include: { items: true },
         },
         statusHistory: { orderBy: { changedAt: 'desc' } },
+        merchantOrderViews: viewerAccountId
+          ? {
+              where: { accountId: viewerAccountId },
+              select: { lastViewedAt: true },
+            }
+          : false,
       },
     });
+  }
+
+  /**
+   * Records that the requesting staff account opened an order's authorized
+   * detail. Append-mostly: the (order, account) row is created once and only
+   * lastViewedAt advances on repeat opens. Runs inside the caller's RLS
+   * transaction so the row can only ever carry the caller's own account_id.
+   * Never throws — view evidence must not fail an order read; failures are
+   * logged and the read proceeds with the order treated as unviewed.
+   */
+  async recordOrderView(
+    orderId: string,
+    tenantId: string,
+    accountId: string,
+  ): Promise<Date | null> {
+    const viewedAt = new Date();
+    try {
+      await AuthContextManager.withRlsTransaction(this.prisma, async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await tx.merchantOrderView.upsert({
+          where: { orderId_accountId: { orderId, accountId } },
+          create: { tenantId, orderId, accountId, lastViewedAt: viewedAt },
+          update: { lastViewedAt: viewedAt },
+        });
+      });
+      return viewedAt;
+    } catch (error) {
+      this.logger.warn(
+        `Failed to record order view for order ${orderId}: ${(error as Error).message}`,
+      );
+      return null;
+    }
   }
 
   /** Returns the most recent collection record for a tenant-scoped order. */

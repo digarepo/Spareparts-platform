@@ -456,6 +456,7 @@ export class OrderService {
       search?: string;
       page?: number;
       limit?: number;
+      viewerAccountId?: string;
     },
   ): Promise<TenantOrderListResponse> {
     const result = await this.orderRepository.findTenantOrders(tenantId, {
@@ -469,10 +470,25 @@ export class OrderService {
     });
   }
 
-  /** Returns privacy-safe tenant order detail. */
-  async getTenantOrder(orderId: string, tenantId: string): Promise<TenantOrderDetailResponse> {
-    const order = await this.orderRepository.findTenantOrder(orderId, tenantId);
+  /**
+   * Returns privacy-safe tenant order detail. When the caller's account is
+   * known, an authorized successful read also records the staff member's
+   * view evidence (per-order, per-account); the response then reports the
+   * just-recorded view time so list and detail agree immediately.
+   */
+  async getTenantOrder(
+    orderId: string,
+    tenantId: string,
+    viewerAccountId?: string,
+  ): Promise<TenantOrderDetailResponse> {
+    const order = await this.orderRepository.findTenantOrder(orderId, tenantId, viewerAccountId);
     if (!order) throw new NotFoundException(`Order not found: ${orderId}`);
+    // Record only after the authorized read succeeded: a 404 or failed load
+    // must never fabricate view evidence for an order the staff member
+    // never saw.
+    const recordedViewAt = viewerAccountId
+      ? await this.orderRepository.recordOrderView(orderId, tenantId, viewerAccountId)
+      : null;
     const metadata = (order.metadata as Record<string, unknown> | null) ?? {};
     const { vatIncluded, priceTaxTreatment } = extractOrderFinancialTreatment(metadata);
     // Remaining fulfillable quantity is authoritative here: quantities
@@ -491,6 +507,9 @@ export class OrderService {
     }
     return TenantOrderDetailResponseSchema.parse({
       ...this.mapTenantOrderSummary(order),
+      // The read just recorded a fresh view; report it so the response
+      // reflects the order's post-open state rather than the pre-read row.
+      ...(recordedViewAt ? { lastViewedAt: recordedViewAt.toISOString() } : {}),
       currency: order.currency ?? 'ETB',
       items: order.items.map((item: any) => ({
         id: item.id,
@@ -833,6 +852,12 @@ export class OrderService {
       liveFulfillmentCount: ((order.fulfillments as { status: string }[] | undefined) ?? []).filter(
         (fulfillment) => fulfillment.status !== 'cancelled',
       ).length,
+      // The filtered include returns at most one row — the requesting
+      // account's own view evidence. Absent include or empty array means
+      // unviewed.
+      lastViewedAt:
+        (order.merchantOrderViews as { lastViewedAt: Date }[] | undefined)?.[0]?.lastViewedAt.toISOString() ??
+        null,
     };
   }
 

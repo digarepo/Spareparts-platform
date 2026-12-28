@@ -22,7 +22,12 @@ const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
 export const merchantOrderListColumns = columnHelper.columns([
   columnHelper.accessor('id', {
     header: 'Order',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Order ID" />,
+    cell: ({ getValue, row }) => (
+      <span className="flex items-center gap-2">
+        <CopyableId value={getValue()} label="Order ID" />
+        {row.original.lastViewedAt === null ? <Badge variant="warning">New</Badge> : null}
+      </span>
+    ),
     meta: { label: 'Order', mobilePriority: 'primary', minWidth: '15rem' },
   }),
   columnHelper.accessor('status', {

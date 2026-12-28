@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   TenantOrderDetailResponseSchema,
@@ -45,7 +46,8 @@ export function useMerchantOrdersQuery(filters: MerchantOrderFilters) {
   return useQuery(merchantOrdersQueryOptions(filters));
 }
 export function useMerchantOrderQuery(orderId: string) {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: merchantQueryKeys.order(orderId),
     queryFn: () =>
       apiClient.get(`/orders/tenant/orders/${orderId}`, {
@@ -54,6 +56,16 @@ export function useMerchantOrderQuery(orderId: string) {
       }),
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   });
+  // An authorized detail read records this staff member's view server-side.
+  // Invalidate the list projection so the per-staff New cue clears on return
+  // rather than lingering on the stale pre-view snapshot.
+  const lastViewedAt = query.data?.lastViewedAt;
+  useEffect(() => {
+    if (lastViewedAt) {
+      queryClient.invalidateQueries({ queryKey: [...merchantQueryKeys.all, 'orders'] });
+    }
+  }, [lastViewedAt, queryClient]);
+  return query;
 }
 export function useMerchantOrderTransitionMutation(orderId: string) {
   const queryClient = useQueryClient();
