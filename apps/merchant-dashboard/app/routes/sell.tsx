@@ -167,7 +167,7 @@ export default function SellWorkspaceRoute() {
   const effectIsError = exceedsAvailable || showQuantityError;
 
   return (
-    <div className="flex min-h-full flex-col px-4 py-4">
+    <div className="mx-auto flex min-h-full w-full max-w-lg flex-col px-4 py-4">
       {step === 'select' ? (
         <>
           <h1 className="text-xl font-semibold tracking-tight">Record sale</h1>

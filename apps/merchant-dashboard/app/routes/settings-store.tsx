@@ -1,5 +1,6 @@
 /** Store profile and logo settings section. */
 
+import { Link } from 'react-router';
 import type { Route } from './+types/settings-store';
 
 import {
@@ -47,6 +48,14 @@ export default function SettingsStoreRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
+        eyebrow={
+          <Link
+            to="/settings"
+            className="outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Settings
+          </Link>
+        }
         title="Store profile and logo"
         description="The customer-facing store presentation shown on your public merchant profile."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}

@@ -1,5 +1,6 @@
 /** Contact and location settings section. */
 
+import { Link } from 'react-router';
 import type { Route } from './+types/settings-contact';
 
 import {
@@ -47,6 +48,14 @@ export default function SettingsContactRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
+        eyebrow={
+          <Link
+            to="/settings"
+            className="outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Settings
+          </Link>
+        }
         title="Contact and location"
         description="Public business contact details customers use to reach you."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}

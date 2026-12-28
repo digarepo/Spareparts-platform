@@ -102,7 +102,7 @@ export default function InventoryCountWorkspaceRoute() {
   };
 
   return (
-    <div className="flex min-h-full flex-col px-4 py-4">
+    <div className="mx-auto flex min-h-full w-full max-w-lg flex-col px-4 py-4">
       {step === 'select' ? (
         <VariantSelectStep
           selection={selection}

@@ -1,5 +1,6 @@
 /** Business verification settings section: legal identity and license. */
 
+import { Link } from 'react-router';
 import type { Route } from './+types/settings-verification';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -56,6 +57,14 @@ export default function SettingsVerificationRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
+        eyebrow={
+          <Link
+            to="/settings"
+            className="outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Settings
+          </Link>
+        }
         title="Business verification"
         description="Registered business identity and licensing for Ethiopian merchant compliance. Platform-governed verification state is not editable here."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
