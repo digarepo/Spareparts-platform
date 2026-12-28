@@ -220,6 +220,16 @@ Component catalogue and skills (this commit):
 
 ## Operational state
 
+- Iteration-04: the worktree `.env` points at the dedicated isolated
+  database `lemekina_merchant_dev` (not the shared `spareparts_dev`).
+  Merchant fixture: `owner@megenagna.example.et` /
+  `E2eDevPassword123!`; ops `ops@megenagna.example.et` (password reset
+  locally, not recorded). Re-seed:
+  `packages/db/src/seed/merchant-review-index.ts`. Review probe harness
+  lives in `tmp-probes/` (untracked, local only). The dedicated test
+  database `test_spareparts` received the merchant_order_views
+  migration + `rls/104-merchant-order-views.sql`; both must exist
+  before api e2e runs.
 - Dev topology: API on 3400, merchant-dashboard on 3401, storefront on
   3402, platform-admin on 3403, each frontend started with
   `VITE_API_PROXY_TARGET=http://localhost:3400` (mandatory; port 3000 is
