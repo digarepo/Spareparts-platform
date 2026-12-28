@@ -5,7 +5,6 @@ import { Link } from 'react-router';
 import type { Route } from './+types/notifications';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
-import { Button } from '@spareparts/ui/components/ui/button';
 import {
   Card,
   CardContent,
@@ -15,7 +14,6 @@ import {
 } from '@spareparts/ui/components/ui/card';
 
 import { MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
-import { MerchantButton } from '../components/page/merchant-button';
 import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
@@ -209,24 +207,26 @@ export default function NotificationsRoute() {
         metadata={
           <span>{unreadCount === 0 ? 'No unread notifications' : `${unreadCount} unread`}</span>
         }
-        actions={
-          <>
-            <Button asChild variant="outline">
-              <Link to="/notifications/preferences">Alert preferences</Link>
-            </Button>
-            {unreadCount > 0 ? (
-              <MerchantButton
-                type="button"
-                variant="outline"
-                disabled={markAll.isPending}
-                onClick={() => markAll.mutate()}
-              >
-                Mark all read
-              </MerchantButton>
-            ) : null}
-          </>
-        }
       />
+
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/notifications/preferences"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          Alert preferences
+        </Link>
+        {unreadCount > 0 ? (
+          <button
+            type="button"
+            disabled={markAll.isPending}
+            onClick={() => markAll.mutate()}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+          >
+            {markAll.isPending ? 'Marking…' : 'Mark all read'}
+          </button>
+        ) : null}
+      </div>
 
       <PushEnrollmentHint />
 

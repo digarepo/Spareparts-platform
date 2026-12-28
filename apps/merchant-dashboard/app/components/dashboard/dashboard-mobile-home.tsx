@@ -278,7 +278,16 @@ export function MerchantDashboardHome({
           {lowStockCount > 0 ? (
             <AttentionRow
               icon={<AlertTriangle aria-hidden="true" className="size-5" />}
-              title={`${inventory.lowStockCount} low, ${inventory.outOfStockCount} out of stock`}
+              title={
+                [
+                  inventory.lowStockCount > 0 ? `${inventory.lowStockCount} low` : '',
+                  inventory.outOfStockCount > 0
+                    ? `${inventory.outOfStockCount} out of stock`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'Stock review needed'
+              }
               description="Restock to keep selling"
               onClick={() => navigate('/inventory')}
             />
