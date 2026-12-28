@@ -76,25 +76,31 @@ describe('order event end-to-end latency through the scheduler', () => {
       process.env.ORDER_EVENT_DELIVERY_WORKER_ENABLED = 'true';
       scheduler.onModuleInit();
 
-      const seeded = await seedOrderWithEvent(admin, repository);
-      // The order commit completed inside the repository call microseconds
-      // before resolution; this is the honest commit-time reference point.
-      const committedAt = performance.now();
-      await seedAuthorizedOrderStaff(admin, seeded.tenantId);
-
       let inboxVisibleAt: number | null = null;
-      const deadline = committedAt + 15_000;
-      while (performance.now() < deadline) {
-        const entry = await admin.merchantNotificationEntry.findFirst({
-          where: { tenantId: seeded.tenantId, orderId: seeded.order.id },
-        });
-        if (entry) {
-          inboxVisibleAt = performance.now();
-          break;
+      let committedAt = 0;
+      try {
+        const seeded = await seedOrderWithEvent(admin, repository);
+        // The order commit completed inside the repository call microseconds
+        // before resolution; this is the honest commit-time reference point.
+        committedAt = performance.now();
+        await seedAuthorizedOrderStaff(admin, seeded.tenantId);
+
+        const deadline = committedAt + 15_000;
+        while (performance.now() < deadline) {
+          const entry = await admin.merchantNotificationEntry.findFirst({
+            where: { tenantId: seeded.tenantId, orderId: seeded.order.id },
+          });
+          if (entry) {
+            inboxVisibleAt = performance.now();
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
         }
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      } finally {
+        // The scheduler must never outlive its iteration: a leaked worker
+        // keeps ticking against fixtures the next iteration truncates.
+        await scheduler.onModuleDestroy();
       }
-      await scheduler.onModuleDestroy();
 
       expect(inboxVisibleAt).not.toBeNull();
       samples.push((inboxVisibleAt as number) - committedAt);
