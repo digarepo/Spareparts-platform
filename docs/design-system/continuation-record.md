@@ -269,3 +269,24 @@ Component catalogue and skills (this commit):
 - Human order reference = `id.slice(-6).toUpperCase()` everywhere.
 - The order/fulfillment detail desktop compositions render inside
   `hidden sm:contents` wrappers; preserve that structure when editing.
+
+## Iteration 05 (in progress)
+
+- Worktree `/tmp/wt-design`, branch `lemekina/design-program`, baseline `f2ba3da`.
+- New shared foundations: `components/lists/segmented-control.tsx`,
+  `lib/pagination/paged-results.ts` (`formatResultRange` singular/plural ranges,
+  `usePagedResultsFocus` scroll+focus after page replacement), `rowClassName`
+  hook in `MerchantDataTable`, `MobilePagination` range prop.
+- Inventory API: `GET /inventory` accepts `sellable` and `in_stock`; default
+  sell catalog is in-stock-only, search widens with disabled explainers.
+- Dev API (port 3400) is `ts-node` without watch: it must be restarted after
+  `apps/api` edits before browser evidence is trustworthy. It was restarted at
+  Iteration-05 verification time; process is `nohup npx nx run @spareparts/api:dev`
+  logging to `/tmp/api-dev.log`.
+- Finding matrix: `docs/design-system/iteration-05-findings-matrix.md`.
+- Commits so far: `17ca7ee` paged-results/inventory tabs/sellable catalog,
+  `c628ea3` dashboard/sparkline/allocated/VAT labels, `521ec59` bell slot,
+  unread orders, page anatomy, `b354d8f` transaction widths/settings back nav,
+  `b56797a` notification actions and sell verification.
+- Outstanding: WebKit + real-iOS keyboard evidence, remaining width sweep on
+  the preview, rotating api fan-out failures (contention hypothesis only).
