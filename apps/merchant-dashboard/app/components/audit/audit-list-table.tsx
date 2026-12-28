@@ -28,7 +28,7 @@ export const merchantAuditListColumns = columnHelper.columns([
     cell: ({ row, getValue }) => (
       <span className="font-medium">{humanizeAuditAction(row.original.source, getValue())}</span>
     ),
-    meta: { label: 'Activity', mobilePriority: 'primary', minWidth: '14rem' },
+    meta: { label: 'Activity', mobilePriority: 'primary', minWidth: '14rem', maxWidth: '20rem' },
   }),
   columnHelper.accessor('actorDisplay', {
     header: 'Actor',

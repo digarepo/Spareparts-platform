@@ -22,13 +22,26 @@ const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
 export const merchantOrderListColumns = columnHelper.columns([
   columnHelper.accessor('id', {
     header: 'Order',
-    cell: ({ getValue, row }) => (
-      <span className="flex items-center gap-2">
-        <CopyableId value={getValue()} label="Order ID" />
-        {row.original.lastViewedAt === null ? <Badge variant="warning">New</Badge> : null}
-      </span>
-    ),
-    meta: { label: 'Order', mobilePriority: 'primary', minWidth: '15rem' },
+    cell: ({ getValue, row }) => {
+      const firstLine = row.original.firstLine;
+      return (
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-medium">
+              {firstLine?.productName ?? `Order ${getValue().slice(-6).toUpperCase()}`}
+            </span>
+            {row.original.lastViewedAt === null ? (
+              <Badge variant="warning">New</Badge>
+            ) : null}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
+            {`Order ${getValue().slice(-6).toUpperCase()}`}
+            {firstLine ? ` · ${firstLine.variantName}` : ''}
+          </div>
+        </div>
+      );
+    },
+    meta: { label: 'Order', mobilePriority: 'primary', minWidth: '12rem', maxWidth: '16rem' },
   }),
   columnHelper.accessor('status', {
     header: 'Status',
@@ -40,7 +53,7 @@ export const merchantOrderListColumns = columnHelper.columns([
   columnHelper.accessor('createdAt', {
     header: 'Created',
     cell: ({ getValue }) => formatDateTime(getValue()),
-    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '12rem' },
+    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '9rem' },
   }),
   columnHelper.accessor('totalAmount', {
     header: 'Total',
@@ -54,7 +67,7 @@ export const merchantOrderListColumns = columnHelper.columns([
     cell: ({ getValue }) => (
       <Badge variant={statusVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
     ),
-    meta: { label: 'Payment', mobilePriority: 'secondary', minWidth: '9rem' },
+    meta: { label: 'Payment', mobilePriority: 'secondary', minWidth: '8rem' },
   }),
   columnHelper.accessor('fulfillmentStatus', {
     header: 'Fulfillment',
@@ -150,7 +163,7 @@ export function MerchantOrderListTable({
       columnVisibility
       columns={merchantOrderListColumns}
       data={data?.orders ?? []}
-      density="comfortable"
+      density="compact"
       emptyState={
         <OrdersTableEmptyState
           error={isError ? error : undefined}

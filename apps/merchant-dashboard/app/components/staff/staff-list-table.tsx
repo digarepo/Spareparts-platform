@@ -50,7 +50,7 @@ export const merchantStaffListColumns = columnHelper.columns([
       ) : (
         <span className="font-medium break-all">{row.original.email}</span>
       ),
-    meta: { label: 'Name', mobilePriority: 'primary', minWidth: '12rem' },
+    meta: { label: 'Name', mobilePriority: 'primary', minWidth: '12rem', maxWidth: '16rem' },
   }),
   columnHelper.accessor('email', {
     header: 'Email',
@@ -59,7 +59,7 @@ export const merchantStaffListColumns = columnHelper.columns([
       row.original.displayName ? (
         <span className="font-medium break-all">{getValue()}</span>
       ) : null,
-    meta: { label: 'Email', mobilePriority: 'primary', minWidth: '16rem' },
+    meta: { label: 'Email', mobilePriority: 'primary', minWidth: '13rem', maxWidth: '18rem' },
   }),
   columnHelper.accessor('id', {
     header: 'Account ID',
@@ -68,7 +68,7 @@ export const merchantStaffListColumns = columnHelper.columns([
         {getValue()}
       </code>
     ),
-    meta: { label: 'Account ID', mobilePriority: 'secondary', minWidth: '13rem' },
+    meta: { label: 'Account ID', mobilePriority: 'secondary', minWidth: '10rem', maxWidth: '13rem' },
   }),
   columnHelper.accessor('roles', {
     header: 'Roles',
@@ -86,19 +86,19 @@ export const merchantStaffListColumns = columnHelper.columns([
         <span className="text-muted-foreground">No roles assigned</span>
       );
     },
-    meta: { label: 'Roles', mobilePriority: 'secondary', minWidth: '14rem' },
+    meta: { label: 'Roles', mobilePriority: 'secondary', minWidth: '11rem', maxWidth: '15rem' },
   }),
   columnHelper.accessor('status', {
     header: 'Status',
     cell: ({ getValue }) => (
       <Badge variant={statusVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
     ),
-    meta: { label: 'Status', mobilePriority: 'secondary', minWidth: '8rem' },
+    meta: { label: 'Status', mobilePriority: 'secondary', minWidth: '6.5rem' },
   }),
   columnHelper.accessor('lastLoginAt', {
     header: 'Last login',
     cell: ({ getValue }) => <ActivityTimestamp value={getValue()} />,
-    meta: { label: 'Last login', mobilePriority: 'secondary', minWidth: '13rem' },
+    meta: { label: 'Last login', mobilePriority: 'secondary', minWidth: '8rem' },
   }),
 ]);
 
@@ -305,7 +305,7 @@ export function MerchantStaffListTable({
       columnVisibility
       columns={columns}
       data={staff}
-      density="comfortable"
+      density="compact"
       emptyState={
         <StaffTableEmptyState
           error={isError ? error : undefined}

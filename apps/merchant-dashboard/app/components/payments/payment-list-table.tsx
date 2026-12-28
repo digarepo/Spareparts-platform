@@ -23,13 +23,17 @@ const columnHelper = createMerchantDataTableColumnHelper<TenantPaymentListItem>(
 export const merchantPaymentListColumns = columnHelper.columns([
   columnHelper.accessor('id', {
     header: 'Payment',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Payment ID" />,
-    meta: { label: 'Payment', mobilePriority: 'primary', minWidth: '15rem' },
-  }),
-  columnHelper.accessor('orderId', {
-    header: 'Order',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Order ID" />,
-    meta: { label: 'Order', mobilePriority: 'secondary', minWidth: '15rem' },
+    cell: ({ getValue, row }) => (
+      <div className="min-w-0">
+        <div className="truncate font-medium">
+          {`Order ${row.original.orderId.slice(-6).toUpperCase()}`}
+        </div>
+        <div className="truncate text-xs text-muted-foreground">
+          {`Payment ${getValue().slice(-6).toUpperCase()}`}
+        </div>
+      </div>
+    ),
+    meta: { label: 'Payment', mobilePriority: 'primary', minWidth: '10rem', maxWidth: '13rem' },
   }),
   columnHelper.accessor('status', {
     header: 'Status',
@@ -60,12 +64,12 @@ export const merchantPaymentListColumns = columnHelper.columns([
     // Failure evidence only exists on failed payments; rendering a filler
     // row on successful payments implies a defect that never happened.
     cell: ({ getValue }) => getValue() ?? '',
-    meta: { label: 'Failure reason', mobilePriority: 'secondary', minWidth: '10rem' },
+    meta: { label: 'Failure reason', mobilePriority: 'secondary', minWidth: '9rem', maxWidth: '14rem' },
   }),
   columnHelper.accessor('createdAt', {
     header: 'Created',
     cell: ({ getValue }) => formatDateTime(getValue()),
-    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '12rem' },
+    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '9rem' },
   }),
 ]);
 
@@ -150,7 +154,7 @@ export function MerchantPaymentListTable({
       columnVisibility
       columns={merchantPaymentListColumns}
       data={data?.payments ?? []}
-      density="comfortable"
+      density="compact"
       emptyState={
         <PaymentTableEmptyState
           error={isError ? error : undefined}

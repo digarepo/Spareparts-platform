@@ -203,7 +203,11 @@ function columnLabel<TData extends object>(
 }
 
 function cellMinWidth(meta: MerchantDataTableColumnMeta | undefined) {
-  return meta?.minWidth ? { minWidth: meta.minWidth } : undefined;
+  if (!meta?.minWidth && !meta?.maxWidth) return undefined;
+  return {
+    minWidth: meta.minWidth,
+    ...(meta.maxWidth ? { maxWidth: meta.maxWidth } : null),
+  };
 }
 
 function stickyClass(enabled: boolean, isFirst: boolean) {
