@@ -33,6 +33,13 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-notification: var(--notification);
+  --color-notification-foreground: var(--notification-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-border: var(--warning-border);
@@ -90,7 +97,18 @@
   --accent: oklch(0.946 0.0093 242.84);
   --accent-foreground: oklch(0.2558 0.0493 252.28);
 
+  /* Semantic palette: the established cross-app status colors (red, green,
+     amber, blue). Deliberately independent of the navy/amber brand colors;
+     foreground pairs are required so text on semantic surfaces never
+     inherits an unrelated color. */
   --destructive: oklch(0.52 0.17 25);
+  --destructive-foreground: oklch(0.98 0.01 27);
+  --success: oklch(0.5 0.12 150);
+  --success-foreground: oklch(0.98 0.01 150);
+  --info: oklch(0.5 0.12 250);
+  --info-foreground: oklch(0.98 0.01 250);
+  --notification: var(--destructive);
+  --notification-foreground: var(--destructive-foreground);
   --warning: oklch(0.96 0.045 92);
   --warning-foreground: oklch(0.36 0.085 68);
   --warning-border: oklch(0.72 0.12 82 / 45%);
@@ -148,6 +166,13 @@
   --accent-foreground: oklch(0.944 0.0097 252.81);
 
   --destructive: oklch(0.65 0.15 25);
+  --destructive-foreground: oklch(0.14 0.02 27);
+  --success: oklch(0.72 0.13 150);
+  --success-foreground: oklch(0.14 0.02 150);
+  --info: oklch(0.72 0.11 250);
+  --info-foreground: oklch(0.14 0.02 250);
+  --notification: var(--destructive);
+  --notification-foreground: var(--destructive-foreground);
   --brand-gold: oklch(0.7686 0.1647 70.08);
   --brand-gold-foreground: oklch(0.21 0.045 252);
   --warning: oklch(0.25 0.055 82);

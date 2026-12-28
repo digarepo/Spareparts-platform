@@ -110,7 +110,7 @@ function NotificationBell({
       {unreadCount !== undefined && unreadCount > 0 ? (
         <span
           aria-hidden="true"
-          className="absolute -top-1 -right-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.5625rem] font-bold text-white tabular-nums"
+          className="absolute -top-1 -right-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-notification px-1 text-[0.625rem] font-semibold leading-none text-notification-foreground tabular-nums"
         >
           {capped}
         </span>
