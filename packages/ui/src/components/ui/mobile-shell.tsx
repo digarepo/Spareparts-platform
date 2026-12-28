@@ -68,7 +68,14 @@ export function MobileShell({ header, children, footer, overlay, className }: Mo
         className,
       )}
       style={{
-        top: viewport.offsetTop > 0 ? viewport.offsetTop : 0,
+        // Offset tracking exists for keyboard sessions, where the visual
+        // viewport slides within the layout viewport and the shell must
+        // follow so the action bar stays attached above the keyboard.
+        // During normal scrolling iOS elastic overscroll also raises
+        // offsetTop; following it there translates the whole fixed shell,
+        // which reads as reversed or rubbery scrolling. Gate the offset to
+        // editing sessions only.
+        top: viewport.editing && viewport.offsetTop > 0 ? viewport.offsetTop : 0,
         height: height ?? ('100dvh' as unknown as number),
       }}
     >
