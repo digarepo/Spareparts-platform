@@ -137,6 +137,40 @@ describe('order event delivery worker integration', () => {
   }
 
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Lease expiry is a written precondition, not elapsed wall-clock time: the
+  // recovery paths under test must observe an already-expired lease no matter
+  // how the host schedules the next operation. Writing the timestamp into the
+  // past exercises the same expired-lease comparisons deterministically.
+  // Deterministic contention barrier: instead of hoping a fixed wall-clock
+  // pause lets the competing claim reach its row-lock wait, observe the
+  // database's own session state. The barrier proves the lock ordering the
+  // test exists to exercise, on any host speed.
+  const waitForLockWaiter = async () => {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const rows = await admin.$queryRaw<Array<{ count: number }>>`
+        SELECT count(*)::int AS count
+        FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock'
+          AND state = 'active'
+          AND pid <> pg_backend_pid()
+      `;
+      if (Number(rows[0]?.count ?? 0) > 0) return;
+      await pause(25);
+    }
+    throw new Error('competing claim never reached its row-lock wait');
+  };
+
+  const expireLeaseNow = async (deliveryId: string) => {
+    // Written in database time deliberately: lease writes and expiry scans
+    // both use the database clock authority, so the expired precondition must
+    // be established in that same domain rather than the test host's clock.
+    await admin.$executeRaw`
+      UPDATE order_event_deliveries
+      SET claim_expires_at = NOW() - INTERVAL '60 seconds'
+      WHERE id = ${deliveryId}
+    `;
+  };
 
   it('suppresses pending deliveries without sending when staff authorization is revoked', async () => {
     const fixture = await seedOrderWithEvent(admin, repository);
@@ -252,7 +286,7 @@ describe('order event delivery worker integration', () => {
 
     await lockAcquired;
     const processing = service.processClaim(claim);
-    await pause(100);
+    await waitForLockWaiter();
     releaseLock();
     const [outcome] = await Promise.all([processing, confirmation]);
 
@@ -272,10 +306,10 @@ describe('order event delivery worker integration', () => {
     const firstClaims = await service.claimDueDeliveries({
       workerId: `stale-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(firstClaims).toHaveLength(1);
-    await pause(5);
+    await expireLeaseNow(firstClaims[0]!.id);
 
     const result = await service.runWorkerPass({
       workerId: `recovery-worker-${ulid()}`,
@@ -303,7 +337,7 @@ describe('order event delivery worker integration', () => {
     const [claim] = await service.claimDueDeliveries({
       workerId: `ambiguous-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(claim).toBeDefined();
     if (!claim) throw new Error('expected initial delivery claim');
@@ -318,7 +352,7 @@ describe('order event delivery worker integration', () => {
         reminderStage: 'initial',
       }),
     );
-    await pause(5);
+    await expireLeaseNow(claim.id);
     const result = await service.runWorkerPass({
       workerId: `recovery-worker-${ulid()}`,
       batchSize: 10,
@@ -398,11 +432,11 @@ describe('order event delivery worker integration', () => {
       const claims = await service.claimDueDeliveries({
         workerId: `crashing-worker-${cycle}-${ulid()}`,
         batchSize: 10,
-        leaseMs: 1,
+        leaseMs: 30_000,
       });
       expect(claims.map((claim) => claim.id)).toEqual([initial.id]);
       expect(claims[0]?.attempts).toBe(cycle + 1);
-      await pause(5);
+      await expireLeaseNow(initial.id);
     }
 
     const recoveryClaims = await service.claimDueDeliveries({
@@ -465,11 +499,11 @@ describe('order event delivery worker integration', () => {
     const [staleClaim] = await service.claimDueDeliveries({
       workerId: `stale-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(staleClaim).toBeDefined();
     if (!staleClaim) throw new Error('expected stale claim');
-    await pause(5);
+    await expireLeaseNow(staleClaim.id);
     const [recoveryClaim] = await service.claimDueDeliveries({
       workerId: `recovery-worker-${ulid()}`,
       batchSize: 10,

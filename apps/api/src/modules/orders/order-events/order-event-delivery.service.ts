@@ -319,21 +319,23 @@ export class OrderEventDeliveryService {
         const claimed: ClaimedDelivery[] = [];
         for (const row of rows) {
           const claimToken = ulid();
-          const now = new Date();
-          const expires = new Date(now.getTime() + leaseMs);
-          await tx.orderEventDelivery.update({
-            where: { id: String(row.id) },
-            data: {
-              status: 'claimed',
-              claimedBy: input.workerId,
-              claimToken,
-              claimedAt: now,
-              claimExpiresAt: expires,
-              lastAttemptAt: now,
-              attempts: { increment: 1 },
-              updatedAt: now,
-            },
-          });
+          // Lease timestamps are written in the same clock authority that the
+          // expiry scans predicate against: the database. Distributed workers
+          // cannot rely on synchronized host clocks, and a host clock ahead of
+          // the database would reclaim live claims while a host clock behind
+          // it would strand expired ones.
+          await tx.$executeRaw`
+            UPDATE order_event_deliveries
+            SET status = 'claimed',
+                claimed_by = ${input.workerId},
+                claim_token = ${claimToken},
+                claimed_at = NOW(),
+                claim_expires_at = NOW() + ${leaseMs} * INTERVAL '1 millisecond',
+                last_attempt_at = NOW(),
+                attempts = attempts + 1,
+                updated_at = NOW()
+            WHERE id = ${String(row.id)}
+          `;
           claimed.push({
             id: String(row.id),
             eventId: String(row.eventId),
