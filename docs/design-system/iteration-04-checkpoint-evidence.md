@@ -85,3 +85,73 @@ under `tmp-probes/` (local only, intentionally untracked).
   timeout) match the non-deterministic signature documented in
   iteration-03 evidence and the phase-18 release docs, have zero
   overlap with this diff, and both specs pass in isolation (30/30).
+
+## Preview reconciliation (iteration-04 continuation)
+
+- Preview rebuild mechanism: `tmp-probes/preview-refresh.sh` (local-only)
+  builds the committed HEAD, writes `build-info.json` (commit,
+  shortCommit, builtAt, dirty) into `build/client`, installs the
+  preview-only `/__review` harness, and restarts `vite preview` on 3401
+  via `/tmp/merchant-preview.config.mjs` (SAMEORIGIN framing, /api proxy
+  to 3400). Port 3411 remains the independent dev server.
+- Reconciled reviewer discrepancies: the prior preview was a stale
+  `vite preview` bundle on 3401; the committed source already contained
+  `/products/new`, literal VAT reinterpretation and replacement
+  pagination. Live API fixture totals are 82 tracked / 81 untracked,
+  matching the reviewer; the earlier 91/79 report described an older
+  fixture state.
+- `/__review` responsive harness: same-origin iframe with viewport
+  presets (320x568, 375x812, 390x844, 414x896, 430x932, 768x1024,
+  Desktop), portrait/landscape switching, live dimension indicator and
+  the served build identification. Preview-only; not in production
+  artifacts.
+
+## Desktop density and identity corrections (continuation)
+
+- Shared `MerchantDataTable` column meta gained `maxWidth`; table-auto
+  expansion of unbounded text columns was the shared cause of the
+  measured overflows (inventory 1395px, payments 1232px, staff 1266px,
+  fulfillment 1091px inside a 1036px scroller at 1366px viewport).
+- Orders, fulfillment and payments now lead with product/order-first
+  human references (`Order ABC123`, `Payment DEF456`, `Job GHI789`)
+  matching the mobile convention; raw ULIDs no longer head the lists.
+- All five operational tables measured fitting the 1036px container at
+  1366px after compact density + capped columns. The inventory
+  `Updated` column was removed; last-updated evidence remains in item
+  movements and sale history.
+
+## Semantic color restoration evidence
+
+- Source-of-truth comparison against `8abfa67` (semantic unification
+  commit): light `--destructive oklch(0.52 0.17 25)`, warning pair,
+  `--status-success/-warning` restored verbatim; brand navy/amber kept
+  in separate tokens (`--primary`, `--brand-gold`, `--chart-*`).
+- New pairs added for surfaces that previously inherited arbitrary
+  foregrounds: `success`, `info`, `notification` (alias of the
+  destructive pair) with explicit `*-foreground` counterparts in both
+  themes.
+- Notification bell badge: explicit `bg-notification` /
+  `text-notification-foreground` pair, 18px min-height/min-width,
+  semibold tabular numerals, `99+` clamping, hidden at zero; measured
+  against both themes by `app/lib/semantic-contrast.spec.ts`
+  (computed-luminance WCAG assertions on every semantic pair).
+
+## Regression verdict (second full fan-out)
+
+- Second full `@spareparts/api:test` fan-out: 1107/1109 again, but the
+  failing pair rotated: `e2e/payment-sessions.e2e.spec.ts`
+  (`GET /checkout/quote` 404 in fixture setup) and
+  `e2e/physical-inventory.e2e.spec.ts` (expected 404, received 401 on a
+  cross-tenant probe). Neither overlaps this diff.
+- Both newly failed specs pass in isolation (2/2 files, 5/5 tests).
+- Honest interpretation: the suite is not a stable green. Api spec files
+  already serialize (`fileParallelism: false` in `apps/api/vitest.config.ts`
+  with global truncation in `test/setup.ts`), so the residual cause is
+  shared-execution resource contention during the nx fan-out (concurrent
+  dependency-project tasks plus live dev services against the same
+  Postgres/Redis hosts), with the failing spec rotating between runs
+  rather than any single spec being defective. Assertion-level diagnosis
+  requires capturing the offending request mid-failure; no assertions
+  were weakened and no silent retries were applied.
+- The full fan-out is therefore reported as 1107/1109 with rotating
+  non-deterministic failures, not as green.
