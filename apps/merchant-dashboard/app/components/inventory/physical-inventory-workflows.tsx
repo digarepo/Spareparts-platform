@@ -131,8 +131,9 @@ export function isPhysicalOperationConflictError(error: unknown): boolean {
 function OperationRetryGuidance() {
   return (
     <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-      The operation identity stays in this browser until a confirmed response. If power or
-      connectivity fails, reopen this action and retry with the same details.
+      Retrying this form is safe: a repeated submission is recognized as the same operation
+      and is not recorded twice. If power or connectivity fails, reopen this action and retry
+      with the same details.
     </p>
   );
 }
@@ -147,11 +148,11 @@ function OperationConflictRecovery({
 }) {
   return (
     <section className="rounded-lg border border-warning/30 bg-warning/10 p-3" role="alert">
-      <h3 className="text-xs font-semibold">Operation identity already has different evidence</h3>
+      <h3 className="text-xs font-semibold">This form was previously submitted with different details</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Review the movement history and current stock before continuing. Starting a new operation is
-        appropriate only after confirming whether the original submission was recorded; otherwise a
-        second stock effect may occur.
+        Review the movement history and current stock before continuing. Start a new operation
+        only after confirming whether the original submission was recorded; otherwise stock may
+        be affected twice.
       </p>
       <MerchantButton
         className="mt-3"
@@ -172,9 +173,9 @@ export function physicalSaleFailure(error: unknown): GovernanceActionOutcome {
     permissionDescription: 'Your account does not have the required inventory action permission.',
     conflictSuffix: 'No additional stock change should be assumed.',
     networkDescription:
-      'The sale request did not receive a successful response. No successful sale should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The sale request did not receive a successful response. No successful sale should be assumed. Retry this form; repeating it cannot record the sale twice.',
     fallbackDescription:
-      'The sale could not be confirmed. No successful sale should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The sale could not be confirmed. No successful sale should be assumed. Retry this form; repeating it cannot record the sale twice.',
   });
 }
 
@@ -199,9 +200,9 @@ function physicalSaleReversalFailure(error: unknown): GovernanceActionOutcome {
     permissionDescription: 'Your account does not have the required inventory action permission.',
     conflictSuffix: 'No additional reversal should be assumed.',
     networkDescription:
-      'The reversal request did not receive a successful response. No completed reversal should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The reversal request did not receive a successful response. No completed reversal should be assumed. Retry this form; repeating it cannot record the reversal twice.',
     fallbackDescription:
-      'The reversal could not be confirmed. No completed reversal should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The reversal could not be confirmed. No completed reversal should be assumed. Retry this form; repeating it cannot record the reversal twice.',
   });
 }
 
@@ -226,9 +227,9 @@ export function stockCountFailure(error: unknown): GovernanceActionOutcome {
     permissionDescription: 'Your account does not have the required inventory action permission.',
     conflictSuffix: 'No additional count should be assumed.',
     networkDescription:
-      'The count request did not receive a successful response. No completed count should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The count request did not receive a successful response. No completed count should be assumed. Retry this form; repeating it cannot record the count twice.',
     fallbackDescription:
-      'The count could not be confirmed. No completed count should be assumed. Retry this form so the same operation identity is reused safely.',
+      'The count could not be confirmed. No completed count should be assumed. Retry this form; repeating it cannot record the count twice.',
   });
 }
 
@@ -381,7 +382,7 @@ export function PhysicalSaleReversalDialog({
         },
         {
           label: 'Reversal operation',
-          value: <CopyableId value={operationId} label="reversal operation identity" />,
+          value: <CopyableId value={operationId} label="reversal reference" />,
         },
       ]}
       title="Reverse in-store sale"
@@ -571,7 +572,7 @@ export function InventoryStockCountDialog({
         },
         {
           label: 'Count operation',
-          value: <CopyableId value={operationId} label="count operation identity" />,
+          value: <CopyableId value={operationId} label="count reference" />,
         },
       ]}
       title="Record stock count"

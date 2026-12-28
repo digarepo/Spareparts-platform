@@ -101,9 +101,9 @@ export function ActivationChecklist({ activation }: ActivationChecklistProps) {
               Compliance needs attention
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Your business verification is complete. These items are separate compliance
-              obligations that keep your storefront listing active; leaving them incomplete can
-              pause it.
+              {activation.complianceProfileComplete
+                ? 'Your compliance profile fields are complete. The remaining obligations below keep your storefront listing active; leaving them incomplete can pause it.'
+                : 'These compliance obligations keep your storefront listing active; leaving them incomplete can pause it. Each item reflects what is actually missing in your store data.'}
             </p>
           </div>
           <Badge variant="warning">
