@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useBlocker, useNavigate } from 'react-router';
+import { useBeforeUnload, useNavigate } from 'react-router';
 
 import { ContextActionBar } from '@spareparts/ui/components/ui/context-action-bar';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
@@ -95,17 +95,29 @@ export default function ProductNewRoute() {
     [nameInput, descriptionInput, variantNameInput, skuInput, priceResolution, stockInput, reasonInput],
   );
 
-  // Guard navigation away while there is entered work so an accidental back
-  // gesture cannot silently discard the draft.
-  const blocker = useBlocker(dirty && !createMutation.isPending);
+  // Tab close and refresh confirm before discarding entered work. In-app
+  // discard goes through the two-step Cancel below; react-router navigation
+  // guards are not honoured by this framework-mode router.
+  useBeforeUnload(
+    dirty && !createMutation.isPending
+      ? (event) => {
+          event.preventDefault();
+        }
+      : () => undefined,
+  );
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const cancel = useCallback(() => {
+    if (dirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
     if (window.history.length > 1) {
       navigate(-1);
     } else {
       navigate('/products');
     }
-  }, [navigate]);
+  }, [navigate, dirty, confirmDiscard]);
 
   function confirmCreate() {
     if (!createValid) return;
@@ -296,7 +308,7 @@ export default function ProductNewRoute() {
                   disabled={createMutation.isPending}
                   className="min-h-12 flex-1 rounded-xl border border-border bg-card text-base font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80 disabled:opacity-50"
                 >
-                  Cancel
+                  {confirmDiscard ? 'Discard draft?' : 'Cancel'}
                 </button>
                 <button
                   type="button"
@@ -313,36 +325,6 @@ export default function ProductNewRoute() {
         </MerchantMobileFooter>
       ) : null}
 
-      {blocker.state === 'blocked' ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-background/80 p-4"
-          role="alertdialog"
-          aria-label="Discard entered work"
-        >
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-4">
-            <p className="text-sm font-semibold">Discard this product?</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              The details you entered will be lost. Nothing has been saved yet.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => blocker.reset?.()}
-                className="min-h-11 flex-1 rounded-lg border border-border text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                Keep editing
-              </button>
-              <button
-                type="button"
-                onClick={() => blocker.proceed?.()}
-                className="min-h-11 flex-1 rounded-lg bg-destructive text-sm font-semibold text-destructive-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                Discard
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </MerchantPage>
   );
 }
