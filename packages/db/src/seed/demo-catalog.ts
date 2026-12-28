@@ -28,7 +28,7 @@ import { renderProductImage } from './demo-media-images';
 const revision = 'spareparts-demo-catalog-v1';
 
 /** Small deterministic PRNG so repeat runs and diffs are stable. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -39,15 +39,15 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function pick<T>(rand: () => number, items: readonly T[]): T {
+export function pick<T>(rand: () => number, items: readonly T[]): T {
   return items[Math.floor(rand() * items.length)]!;
 }
 
-function intIn(rand: () => number, [lo, hi]: [number, number]): number {
+export function intIn(rand: () => number, [lo, hi]: [number, number]): number {
   return lo + Math.floor(rand() * (hi - lo + 1));
 }
 
-function skuFor(arch: PartArchetype, brand: string, rand: () => number): string {
+export function skuFor(arch: PartArchetype, brand: string, rand: () => number): string {
   const digits = () => String(1000 + Math.floor(rand() * 9000));
   return arch.skuPattern
     .replace('{b}', brand.slice(0, 1).toUpperCase())
@@ -55,7 +55,7 @@ function skuFor(arch: PartArchetype, brand: string, rand: () => number): string 
     .replace(/###/g, String(100 + Math.floor(rand() * 900)));
 }
 
-function vehicleLabel(vehicleId: string): string {
+export function vehicleLabel(vehicleId: string): string {
   const vehicle = demoVehicles.find((candidate) => candidate.id === vehicleId);
   if (!vehicle) return '';
   const years = vehicle.yearEnd
@@ -64,7 +64,7 @@ function vehicleLabel(vehicleId: string): string {
   return `${vehicle.make} ${vehicle.model} ${vehicle.generation} (${years})`;
 }
 
-function composeDescription(arch: PartArchetype, brand: string, vehicleId: string): string {
+export function composeDescription(arch: PartArchetype, brand: string, vehicleId: string): string {
   const lines = [
     `${brand} ${arch.partType} for ${vehicleLabel(vehicleId)}.`,
     '',
@@ -75,18 +75,18 @@ function composeDescription(arch: PartArchetype, brand: string, vehicleId: strin
   return lines.join('\n');
 }
 
-interface SeedContext {
+export interface SeedContext {
   operator: string;
   reason: string;
 }
 
-async function nextId(tx: Prisma.TransactionClient): Promise<string> {
+export async function nextId(tx: Prisma.TransactionClient): Promise<string> {
   const [row] = await tx.$queryRaw<{ id: string }[]>`SELECT public.generate_ulid() AS id`;
   if (!row) throw new SeedSafetyError('Database ULID bootstrap is required before demo seeding.');
   return row.id;
 }
 
-async function seedTaxonomies(
+export async function seedTaxonomies(
   tx: Prisma.TransactionClient,
   context: SeedContext,
 ): Promise<Map<string, string>> {
