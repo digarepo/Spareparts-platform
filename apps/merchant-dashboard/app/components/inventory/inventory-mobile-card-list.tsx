@@ -22,7 +22,10 @@ import { ActivityTimestamp } from '@spareparts/ui/components/ui/activity-timesta
 import { Badge } from '@spareparts/ui/components/ui/badge';
 
 import type { MerchantInventoryItem, MerchantInventoryListResponse } from '../../lib/inventory';
-import { useMerchantPhysicalSaleHistoryQuery } from '../../lib/inventory/physical-inventory';
+import {
+  useMerchantInventoryStockCountHistoryQuery,
+  useMerchantPhysicalSaleHistoryQuery,
+} from '../../lib/inventory/physical-inventory';
 import { PhysicalSaleHistory } from './physical-inventory-panels';
 import type { PhysicalInventorySaleRecord } from '@spareparts/contracts/inventory';
 
@@ -74,48 +77,87 @@ function InventoryMobileCardDetails({
   onReverseSale: (sale: PhysicalInventorySaleRecord) => void;
 }) {
   const historyQuery = useMerchantPhysicalSaleHistoryQuery(item.catalogVariantId, 5);
+  const countsQuery = useMerchantInventoryStockCountHistoryQuery(item.catalogVariantId, 3);
   const verification = item.physicalVerification;
   const { onHand, reserved, allocated, available } = item.quantities;
 
   return (
     <div className="mt-3 border-t border-border pt-3">
-      <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground tabular-nums">{onHand.toLocaleString()}</span>{' '}
-        on hand ={' '}
-        <span className="font-medium text-foreground tabular-nums">{available.toLocaleString()}</span>{' '}
-        available +{' '}
-        <span className="font-medium text-foreground tabular-nums">{reserved.toLocaleString()}</span>{' '}
-        reserved +{' '}
-        <span className="font-medium text-foreground tabular-nums">
-          {allocated.toLocaleString()}
-        </span>{' '}
-        allocated
-      </p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-4">
+        <div>
+          <dt className="text-muted-foreground">On hand</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">
+            {onHand.toLocaleString()} {onHand === 1 ? 'unit' : 'units'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Available</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums">
+            {available.toLocaleString()} {available === 1 ? 'unit' : 'units'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Reserved</dt>
+          <dd className="mt-0.5 tabular-nums text-muted-foreground">
+            {reserved.toLocaleString()} {reserved === 1 ? 'unit' : 'units'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Allocated</dt>
+          <dd className="mt-0.5 tabular-nums text-muted-foreground">
+            {allocated.toLocaleString()} {allocated === 1 ? 'unit' : 'units'}
+          </dd>
+        </div>
+      </dl>
       <p className="mt-1.5 text-xs text-muted-foreground">
         Available excludes units held for orders and units being prepared.
       </p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {verification.lastVerifiedAt ? (
-          <>
-            Last counted {verification.lastCountedQuantity?.toLocaleString() ?? '0'}{' '}
-            <ActivityTimestamp value={verification.lastVerifiedAt} />
-            {verification.lastDiscrepancy !== null && verification.lastDiscrepancy !== 0
-              ? ` · difference ${verification.lastDiscrepancy.toLocaleString()}`
-              : ''}
-          </>
-        ) : (
-          'Never physically counted'
-        )}
-      </p>
-      <div className="mt-3">
+      <p className="mt-2.5 text-xs font-medium text-foreground">Count history</p>
+      {countsQuery.isPending ? (
+        <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> Loading counts…
+        </p>
+      ) : countsQuery.isError ? (
+        <p className="mt-1.5 text-xs text-muted-foreground" role="alert">
+          Count history could not be verified right now.
+        </p>
+      ) : countsQuery.data && countsQuery.data.items.length > 0 ? (
+        <ul className="mt-1.5 space-y-1">
+          {countsQuery.data.items.map((count) => (
+            <li
+              key={count.id}
+              className="flex items-baseline justify-between gap-3 text-xs"
+            >
+              <span className="text-muted-foreground">
+                Counted{' '}
+                <span className="font-medium text-foreground tabular-nums">
+                  {count.countedQuantity.toLocaleString()}{' '}
+                  {count.countedQuantity === 1 ? 'unit' : 'units'}
+                </span>
+                {count.discrepancy !== 0
+                  ? ` · difference ${count.discrepancy > 0 ? '+' : ''}${count.discrepancy.toLocaleString()}`
+                  : ''}
+              </span>
+              <ActivityTimestamp value={count.createdAt} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {verification.lastVerifiedAt
+            ? `Last counted ${verification.lastCountedQuantity?.toLocaleString() ?? '0'} units`
+            : 'Never physically counted'}
+        </p>
+      )}
+      <div className="mt-2.5">
         {historyQuery.isPending ? (
-          <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> Loading sales…
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> Loading movements…
           </p>
         ) : null}
         {historyQuery.isError ? (
-          <p className="mt-1.5 text-xs text-muted-foreground" role="alert">
-            Sale history could not be verified right now.
+          <p className="text-xs text-muted-foreground" role="alert">
+            Movement history could not be verified right now.
           </p>
         ) : null}
         {historyQuery.data ? (
