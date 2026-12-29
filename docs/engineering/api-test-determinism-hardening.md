@@ -352,18 +352,58 @@ Deliberately retained host-clock writes:
   `NOW()` predicate — audit/observability fields only.
 - Response metadata (`generatedAt`, audit `now`): never persisted.
 
-Residual finding (documented, not corrected in this pass):
-`completeClaim` writes `completed_at`/`updated_at` from `new Date()`.
-`completed_at` feeds the delivered-latency p95 (`completed_at -
-occurred_at`, now a host-instant minus a database-instant again) and the
-24 h completion window (`completed_at >= NOW() - interval`). Error
-magnitude is bounded by live skew (measured ±50-220 ms in quiet windows,
-larger under starvation), so p95 evidence can be biased by that bound and
-a skewed `completed_at` could clip a window boundary event by the skew
-amount. The same fix pattern (raw `NOW()` update or a
-`completed_at = NOW()` statement) applies; recommended as a small
-follow-up commit rather than folded into this review pass, so the branch
-delta stays fixed while verification is referenced.
+Residual finding (corrected in the follow-up pass below):
+`completeClaim` wrote `completed_at`/`updated_at` from `new Date()` while
+`occurred_at` was NOW()-written — the same defect class, feeding the
+delivered-latency p95 and the 24 h completion window.
+
+### Completion-timestamp consolidation (iteration-06 follow-up)
+
+The remaining host-clock completion writes were converted to the database
+clock authority:
+
+- `completeClaimWithProviderRef` now performs a raw
+  `UPDATE ... SET completed_at = NOW(), updated_at = NOW()` with the same
+  claim-fencing predicates and returns the written `completed_at`.
+- `recordAttemptFailure` writes dead-letter `completed_at` and
+  `updated_at` with `NOW()` (`next_attempt_at` stays a host-computed soft
+  schedule for the documented seconds-scale reasoning; it is only ever
+  compared for due-ness, not ordering).
+- `order_events.fanout_completed_at` and the SMS daily-cap 24 h window
+  (`completed_at >= NOW() - INTERVAL '24 hours'`) moved to the same
+  authority; `order_events` carries no `updated_at` column.
+
+Timestamp semantics, deliberately evaluated: `NOW()` is
+`transaction_timestamp()` — the start of the calling transaction, constant
+within it. `statement_timestamp()` and `clock_timestamp()` differ by
+statement execution time. `NOW()` is used because every predicate in this
+system (due scans, expiry scans, backlog metrics, latency window) also
+evaluates `NOW()`; matching semantics keep writes and comparisons in one
+authority. Inside the short completion transaction the three functions
+differ only by transaction duration, which is immaterial.
+
+Latency metric intervals, precisely:
+
+- `order_event_to_inbox_duration_ms` (in-process histogram):
+  `completed_at - occurred_at`, both NOW()-written — approximates the
+  event-commit to inbox-commit interval to within transaction duration.
+  A negative value now logs a warning and skips the observation rather
+  than being clamped to zero.
+- `p95Seconds` (operations metrics endpoint): `percentile_cont(0.95)` over
+  `completed_at - occurred_at` for delivered initial-stage inbox rows in a
+  24 h `NOW()` window — the same quantity, computed in SQL.
+
+Regression coverage: `order-event-delivery.integration.spec.ts` now fakes
+the host `Date` ten minutes forward and asserts `completed_at` lands
+inside a `SELECT NOW()` bracket spanning the operation — it fails against
+any host-clock write regardless of real host/DB skew.
+
+The tenant-isolation spec additionally covers the patched interactive-
+transaction path directly: contextless `$transaction` rejects, concurrent
+tenants see their own bound variables, a mid-callback failure rolls the
+whole transaction back atomically, nested `tx.$transaction` savepoints
+inherit the binding, and `withInternalContext` worker transactions apply
+the platform actor variables.
 
 ## Follow-up: storage stream errors reported as HTTP 404
 

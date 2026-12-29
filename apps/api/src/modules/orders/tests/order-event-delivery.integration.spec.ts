@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
@@ -171,6 +171,49 @@ describe('order event delivery worker integration', () => {
       WHERE id = ${deliveryId}
     `;
   };
+
+  const dbNow = async () => {
+    const rows = await admin.$queryRaw<Array<{ now: Date }>>`SELECT NOW() AS now`;
+    return rows[0]!.now;
+  };
+
+  it('writes delivery completion in the database clock authority under a skewed host clock', async () => {
+    const fixture = await seedOrderWithEvent(admin, repository);
+    await seedAuthorizedOrderStaff(admin, fixture.tenantId);
+    expect(await service.fanoutPendingEvents(10)).toBe(1);
+    const [claim] = await service.claimDueDeliveries({
+      workerId: `skew-worker-${ulid()}`,
+      batchSize: 10,
+      leaseMs: 30_000,
+    });
+    if (!claim) throw new Error('expected initial delivery claim');
+
+    // Simulate the application host clock running ten minutes ahead of the
+    // database — the disagreement class that produced clock-domain defects.
+    // Only Date is faked; real timers keep the pg driver functional.
+    const dbNowBefore = await dbNow();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(Date.now() + 10 * 60 * 1000));
+    let outcome: string | undefined;
+    try {
+      outcome = await service.processClaim(claim);
+    } finally {
+      vi.useRealTimers();
+    }
+    const dbNowAfter = await dbNow();
+    expect(outcome).toBe('delivered');
+
+    const row = await admin.orderEventDelivery.findFirstOrThrow({ where: { id: claim.id } });
+    // completed_at must sit inside the database-time bracket spanning the
+    // operation. A host-clock write would land ~10 minutes outside it.
+    expect(row.completedAt).toBeInstanceOf(Date);
+    expect(row.completedAt!.getTime()).toBeGreaterThanOrEqual(dbNowBefore.getTime());
+    expect(row.completedAt!.getTime()).toBeLessThanOrEqual(dbNowAfter.getTime());
+    // Latency-domain consistency: completed_at cannot precede the
+    // NOW()-written occurred_at it is subtracted from in the metrics.
+    const event = await admin.orderEvent.findUniqueOrThrow({ where: { id: claim.eventId } });
+    expect(row.completedAt!.getTime()).toBeGreaterThanOrEqual(event.occurredAt.getTime());
+  });
 
   it('suppresses pending deliveries without sending when staff authorization is revoked', async () => {
     const fixture = await seedOrderWithEvent(admin, repository);
