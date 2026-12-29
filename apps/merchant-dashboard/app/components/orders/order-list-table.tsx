@@ -14,6 +14,8 @@ import type { TenantOrderListResponse } from '@spareparts/contracts/checkout';
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantDataTable } from '../data-table/merchant-data-table';
 import { CopyableId } from '../page';
+import { OrderFulfillmentBadge } from './order-fulfillment-badge';
+import { orderShortReference } from './order-mobile-card-list';
 import { MerchantDataDegradedBanner } from '../states/merchant-data-degraded-banner';
 
 const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
@@ -21,8 +23,38 @@ const columnHelper = createMerchantDataTableColumnHelper<TenantOrderSummary>();
 export const merchantOrderListColumns = columnHelper.columns([
   columnHelper.accessor('id', {
     header: 'Order',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Order ID" />,
-    meta: { label: 'Order', mobilePriority: 'primary', minWidth: '15rem' },
+    cell: ({ getValue, row }) => {
+      const firstLine = row.original.firstLine;
+      return (
+        <div className="min-w-0">
+          <div className="flex items-start gap-2">
+            <span
+              className="line-clamp-2 min-w-0 break-words font-medium"
+              title={firstLine?.productName}
+            >
+              {firstLine?.productName ?? `Order ${getValue().slice(-6).toUpperCase()}`}
+            </span>
+            {row.original.lastViewedAt === null ? (
+              <span className="inline-flex flex-none items-center gap-1 text-xs font-medium text-info">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-info" />
+                New
+              </span>
+            ) : null}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
+            {`Order ${getValue().slice(-6).toUpperCase()}`}
+            {firstLine ? ` · ${firstLine.variantName}` : ''}
+          </div>
+        </div>
+      );
+    },
+    meta: {
+      label: 'Order',
+      mobilePriority: 'primary',
+      minWidth: '12rem',
+      maxWidth: '16rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('status', {
     header: 'Status',
@@ -34,7 +66,7 @@ export const merchantOrderListColumns = columnHelper.columns([
   columnHelper.accessor('createdAt', {
     header: 'Created',
     cell: ({ getValue }) => formatDateTime(getValue()),
-    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '12rem' },
+    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '9rem' },
   }),
   columnHelper.accessor('totalAmount', {
     header: 'Total',
@@ -48,12 +80,16 @@ export const merchantOrderListColumns = columnHelper.columns([
     cell: ({ getValue }) => (
       <Badge variant={statusVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
     ),
-    meta: { label: 'Payment', mobilePriority: 'secondary', minWidth: '9rem' },
+    meta: { label: 'Payment', mobilePriority: 'secondary', minWidth: '8rem' },
   }),
   columnHelper.accessor('fulfillmentStatus', {
     header: 'Fulfillment',
-    cell: ({ getValue }) => (
-      <Badge variant={statusVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
+    cell: ({ getValue, row }) => (
+      <OrderFulfillmentBadge
+        orderStatus={row.original.status}
+        fulfillmentStatus={getValue()}
+        liveFulfillmentCount={row.original.liveFulfillmentCount}
+      />
     ),
     meta: { label: 'Fulfillment', mobilePriority: 'secondary', minWidth: '9rem' },
   }),
@@ -140,7 +176,7 @@ export function MerchantOrderListTable({
       columnVisibility
       columns={merchantOrderListColumns}
       data={data?.orders ?? []}
-      density="comfortable"
+      density="compact"
       emptyState={
         <OrdersTableEmptyState
           error={isError ? error : undefined}
@@ -164,7 +200,10 @@ export function MerchantOrderListTable({
               pageSizeOptions: [10, 20, 50],
             }
       }
-      rowClickLabel={(order) => `Open order detail for order ${order.id}`}
+      rowClickLabel={(order) =>
+        `Open order ${orderShortReference(order.id)}${order.firstLine ? `, ${order.firstLine.productName}` : ''}${order.lastViewedAt === null ? ', new' : ''}`
+      }
+      rowClassName={(order) => (order.lastViewedAt === null ? 'bg-info/[0.06]' : undefined)}
       search={false}
       sorting={false}
     />

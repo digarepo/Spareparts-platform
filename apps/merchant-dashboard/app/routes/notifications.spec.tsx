@@ -127,7 +127,7 @@ describe('notifications route', () => {
     await flush();
 
     expect(container.textContent).toContain('New order needs confirmation');
-    expect(container.textContent).toContain('review and confirm or decline');
+    expect(container.textContent).toContain('confirm or cancel this order');
     expect(container.textContent).toContain('Unread');
     expect(container.textContent).toContain('1 unread');
   });

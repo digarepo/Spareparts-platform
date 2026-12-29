@@ -34,6 +34,9 @@ export class InventoryQueryController {
     @Query('page') pageParam?: string,
     @Query('limit') limitParam?: string,
     @Query('search') search?: string,
+    @Query('sellable') sellableParam?: string,
+    @Query('in_stock') inStockParam?: string,
+    @Query('variantId') variantIdParam?: string,
   ): Promise<InventoryOperationalListResponse> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) {
@@ -45,7 +48,14 @@ export class InventoryQueryController {
     const result = await this.inventoryRepository.listOperationalByTenant(
       context.tenantId,
       context,
-      { page, limit, search: search?.trim() || undefined },
+      {
+        page,
+        limit,
+        search: search?.trim() || undefined,
+        sellableOnly: sellableParam === 'true',
+        inStockOnly: inStockParam === 'true',
+        catalogVariantId: variantIdParam?.trim() || undefined,
+      },
     );
 
     return {
@@ -65,15 +75,29 @@ export class InventoryQueryController {
   @ApiOperation({ summary: 'List variants not yet tracked by inventory' })
   async listUntrackedVariants(
     @Query('search') search?: string,
+    @Query('page') pageParam?: string,
+    @Query('limit') limitParam?: string,
   ): Promise<InventoryUntrackedVariantsResponse> {
     const context: RequestContext = getRequestContext();
     if (!context.tenantId) {
       throw new UnauthorizedException('Tenant context is required');
     }
 
-    return this.inventoryRepository.listUntrackedVariants(context.tenantId, context, {
+    const page = Math.max(1, Number.parseInt(pageParam ?? '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(limitParam ?? '20', 10) || 20));
+    const result = await this.inventoryRepository.listUntrackedVariants(context.tenantId, context, {
       search: search?.trim() || undefined,
-      limit: 100,
+      page,
+      limit,
     });
+    return {
+      items: result.items,
+      pagination: {
+        page,
+        limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / limit),
+      },
+    };
   }
 }

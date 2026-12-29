@@ -6,3 +6,8 @@ export {
   formatDateTime,
   formatMoney,
 } from '@spareparts/ui/lib/format';
+export {
+  decomposeOrderFinancials,
+  type OrderFinancialDecomposition,
+  type OrderFinancialTreatment,
+} from '@spareparts/ui/lib/order-financials';

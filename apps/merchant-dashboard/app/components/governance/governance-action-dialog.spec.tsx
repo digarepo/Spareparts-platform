@@ -21,7 +21,7 @@ describe('governance action confirmation primitives', () => {
 
     expect(html).toContain('aria-label="Scope of effect"');
     expect(html).toContain('Scope of effect');
-    expect(html).toContain('Required permission');
+    expect(html).toContain('Requires catalog management access.');
     expect(html).toContain('govern:tenants');
     expect(html).toContain('tenant_123');
     expect(html).toContain('font-mono');

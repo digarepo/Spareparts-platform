@@ -27,8 +27,8 @@ body {
   --popover-foreground: oklch(0.145 0.02 242);
 
   /* Primary Brand Blue */
-  --primary: oklch(0.52 0.14 242);
-  --primary-foreground: oklch(0.98 0.01 237);
+  --primary: oklch(0.2558 0.0493 252.28);
+  --primary-foreground: oklch(0.9722 0.0034 247.86);
 
   --secondary: oklch(0.96 0.015 242);
   --secondary-foreground: oklch(0.25 0.08 242);
@@ -50,7 +50,7 @@ body {
   /* Borders & Inputs - Now Blue-tinted stone */
   --border: oklch(0.92 0.02 242);
   --input: oklch(0.92 0.02 242);
-  --ring: oklch(0.52 0.14 242);
+  --ring: oklch(0.2558 0.0493 252.28);
 
   --chart-1: oklch(0.52 0.14 242);
   --chart-2: oklch(0.68 0.15 237);
@@ -82,8 +82,8 @@ body {
   --popover: oklch(0.18 0.03 242);
   --popover-foreground: oklch(0.985 0.01 242);
 
-  --primary: oklch(0.68 0.15 237);
-  --primary-foreground: oklch(0.145 0.02 242);
+  --primary: oklch(0.7686 0.1647 70.08);
+  --primary-foreground: oklch(0.2558 0.0493 252.28);
 
   --secondary: oklch(0.25 0.04 242);
   --secondary-foreground: oklch(0.985 0.01 242);
@@ -104,7 +104,7 @@ body {
   /* Transparent blue-tinted borders for dark mode */
   --border: oklch(1 0.05 242 / 12%);
   --input: oklch(1 0.05 242 / 18%);
-  --ring: oklch(0.68 0.15 237);
+  --ring: oklch(0.7686 0.1647 70.08);
 
   --sidebar: oklch(0.16 0.03 242);
   --sidebar-foreground: oklch(0.985 0.01 242);

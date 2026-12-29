@@ -1,6 +1,6 @@
 /** Merchant inventory query composition backed by the canonical `/inventory` API. */
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   InventoryOperationalListResponseSchema,
   InventoryUntrackedVariantsResponseSchema,
@@ -22,6 +22,10 @@ export interface MerchantInventoryListFilters {
   page?: number;
   pageSize?: number;
   search?: string;
+  sellableOnly?: boolean;
+  /** Requires positive sellable availability (on_hand - reserved - allocated). */
+  inStockOnly?: boolean;
+  catalogVariantId?: string;
 }
 
 export interface MerchantInventoryListQueryState {
@@ -38,6 +42,9 @@ function inventoryListPath(filters: MerchantInventoryListFilters): string {
   params.set('page', String(filters.page ?? 1));
   params.set('limit', String(filters.pageSize ?? defaultMerchantInventoryPageSize));
   if (filters.search) params.set('search', filters.search);
+  if (filters.sellableOnly) params.set('sellable', 'true');
+  if (filters.inStockOnly) params.set('in_stock', 'true');
+  if (filters.catalogVariantId) params.set('variantId', filters.catalogVariantId);
   return `/inventory?${params.toString()}`;
 }
 
@@ -57,7 +64,10 @@ export function parseMerchantInventoryListSearchParams(
 }
 
 /** Creates query options for the tenant inventory list. */
-export function merchantInventoryListQueryOptions(filters: MerchantInventoryListFilters = {}) {
+export function merchantInventoryListQueryOptions(
+  filters: MerchantInventoryListFilters = {},
+  options?: { enabled?: boolean },
+) {
   return {
     queryKey: merchantQueryKeys.inventory(filters as Record<string, unknown>),
     queryFn: async (): Promise<InventoryOperationalListResponse> =>
@@ -65,38 +75,97 @@ export function merchantInventoryListQueryOptions(filters: MerchantInventoryList
         schema: InventoryOperationalListResponseSchema,
         auth: 'required',
       }),
+    enabled: options?.enabled ?? true,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
   };
 }
 
 /** Subscribes to the tenant inventory list. */
-export function useMerchantInventoryListQuery(filters: MerchantInventoryListFilters = {}) {
-  return useQuery(merchantInventoryListQueryOptions(filters));
+export function useMerchantInventoryListQuery(
+  filters: MerchantInventoryListFilters = {},
+  options?: { enabled?: boolean },
+) {
+  return useQuery(merchantInventoryListQueryOptions(filters, options));
 }
 
-function untrackedVariantsPath(search?: string): string {
+function untrackedVariantsPath(search: string | undefined, page: number, limit: number): string {
   const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('limit', String(limit));
   if (search) params.set('search', search);
-  const suffix = params.toString();
-  return `/inventory/untracked-variants${suffix ? `?${suffix}` : ''}`;
+  return `/inventory/untracked-variants?${params.toString()}`;
 }
 
-/** Creates query options for variants that do not yet have inventory records. */
-export function merchantUntrackedVariantsQueryOptions(search?: string) {
-  return {
-    queryKey: merchantQueryKeys.inventory({ untracked: true, search }),
+/**
+ * Subscribes to one page of variants awaiting explicit inventory
+ * initialization.
+ *
+ * @remarks
+ * The untracked list owns its search term, query key, page state, count,
+ * loading, error and retry behavior; nothing about the tracked inventory
+ * pages governs it. Pagination is the shared replacement contract: each
+ * page replaces the previous one and `placeholderData` keeps the last
+ * page visible while the next loads.
+ */
+export function useMerchantUntrackedVariantsQuery(
+  search: string | undefined,
+  page: number,
+  pageSize = 20,
+) {
+  const term = search?.trim() || undefined;
+  return useQuery({
+    queryKey: merchantQueryKeys.inventory({ untracked: true, search: term, page, pageSize }),
     queryFn: async (): Promise<InventoryUntrackedVariantsResponse> =>
-      apiClient.get(untrackedVariantsPath(search), {
+      apiClient.get(untrackedVariantsPath(term, page + 1, pageSize), {
         schema: InventoryUntrackedVariantsResponseSchema,
         auth: 'required',
       }),
+    placeholderData: keepPreviousData,
     staleTime: MERCHANT_QUERY_STALE_TIME.staff,
-  };
+  });
 }
 
-/** Subscribes to variants awaiting explicit inventory initialization. */
-export function useMerchantUntrackedVariantsQuery(search?: string) {
-  return useQuery(merchantUntrackedVariantsQueryOptions(search));
+/**
+ * Subscribes to one page of the sellable catalog for the in-store sale
+ * workflow.
+ *
+ * @remarks
+ * Search executes on the server across product name, variant name and SKU so
+ * a term only present on a later page is still found from the first input.
+ * Ordering is stable and deterministic server-side; pagination is the shared
+ * replacement contract (each page replaces the previous one).
+ */
+export function useMerchantSellCatalogQuery(search: string, page: number, pageSize = 20) {
+  const term = search.trim() || undefined;
+  // Default browsing shows only variants with positive sellable availability.
+  // An explicit search widens to sellable rows regardless of stock so the
+  // merchant can see a zero-stock item exists and why it cannot be picked.
+  const inStockOnly = term === undefined;
+  return useQuery({
+    queryKey: merchantQueryKeys.inventory({
+      sell: true,
+      search: term,
+      page,
+      pageSize,
+      inStockOnly,
+    }),
+    queryFn: async (): Promise<InventoryOperationalListResponse> =>
+      apiClient.get(
+        inventoryListPath({
+          page: page + 1,
+          pageSize,
+          search: term,
+          sellableOnly: true,
+          inStockOnly,
+        }),
+        {
+          schema: InventoryOperationalListResponseSchema,
+          auth: 'required',
+        },
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: MERCHANT_QUERY_STALE_TIME.staff,
+  });
 }
 
 export type { InventoryOperationalListItem };

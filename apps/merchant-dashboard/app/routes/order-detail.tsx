@@ -1,3 +1,6 @@
+import { OrderMobileDetail } from '../components/orders/order-mobile-detail';
+import { OrderReceiptLines } from '../components/orders/order-receipt';
+import { terminalPresentation } from '../components/orders/order-terminal-presentation';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Badge } from '@spareparts/ui/components/ui/badge';
@@ -27,7 +30,7 @@ import {
 } from '../components/page';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
-import { formatDateTime, formatMoney } from '../lib/format';
+import { decomposeOrderFinancials, formatDateTime, formatMoney } from '../lib/format';
 import { getMerchantRouteMeta } from '../lib/navigation';
 import { formatStatusLabel, statusVariant } from '../lib/status';
 import {
@@ -108,6 +111,104 @@ function OrderFulfillmentTable({ order }: { order: TenantOrderDetailResponse }) 
   );
 }
 
+function desktopOrderTreatment(order: TenantOrderDetailResponse) {
+  if (order.priceTaxTreatment) return order.priceTaxTreatment;
+  if (order.vatIncluded === true) return 'inclusive' as const;
+  if (order.vatIncluded === false) return 'exclusive' as const;
+  return 'unknown' as const;
+}
+
+/**
+ * Desktop financial breakdown with truthful arithmetic. Consistent records
+ * decompose into rows summing exactly to the recorded total; inconsistent
+ * legacy records preserve the recorded total as authoritative and flag the
+ * components as written; unknown-treatment records are shown as recorded
+ * with an explanation rather than an unverifiable decomposition.
+ */
+/**
+ * Renders the single reconciled terminal banner for the desktop detail.
+ * Delivery claims come only from fulfillment evidence; payment is always
+ * shown in its own section.
+ */
+function TerminalOrderBanner({ order }: { order: TenantOrderDetailResponse }) {
+  const terminal = terminalPresentation(order);
+  if (!terminal) return null;
+  return (
+    <div
+      className={
+        terminal.tone === 'warning'
+          ? 'rounded-xl border border-warning/30 bg-warning/10 p-4 sm:p-5'
+          : 'rounded-xl border border-border bg-card p-4 sm:p-5'
+      }
+      role="status"
+    >
+      <p className="text-sm font-medium text-card-foreground">{terminal.headline}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{terminal.body}</p>
+      {terminal.tone === 'neutral' ? (
+        <p className="mt-3 text-sm">
+          <Link to="/orders" className="font-medium text-primary underline underline-offset-4">
+            Return to the order list
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DesktopFinancialBreakdown({ order }: { order: TenantOrderDetailResponse }) {
+  const decomposition = decomposeOrderFinancials({
+    subtotalAmount: order.subtotalAmount,
+    taxAmount: order.taxAmount,
+    shippingAmount: order.shippingAmount,
+    totalAmount: order.totalAmount,
+    treatment: desktopOrderTreatment(order),
+  });
+
+  if (decomposition.kind === 'consistent') {
+    return (
+      <dl className="max-w-md rounded-xl border border-border bg-card p-4 text-sm">
+        <OrderReceiptLines order={order} />
+      </dl>
+    );
+  }
+
+  const isInconsistent = decomposition.kind === 'inconsistent';
+  return (
+    <>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <DetailItem label="Order total" value={formatMoney(order.totalAmount, order.currency)} />
+        <DetailItem
+          label="Subtotal as recorded"
+          value={formatMoney(order.subtotalAmount, order.currency)}
+        />
+        <DetailItem
+          label="VAT as recorded"
+          value={formatMoney(order.taxAmount, order.currency)}
+        />
+        <DetailItem
+          label="Delivery fee as recorded"
+          value={formatMoney(order.shippingAmount, order.currency)}
+        />
+      </dl>
+      <div
+        className="mt-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs"
+        role="status"
+      >
+        <p className="font-medium text-foreground">
+          {isInconsistent
+            ? 'Recorded breakdown does not add up to the total'
+            : 'Tax treatment is not recorded for this order'}
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          {isInconsistent
+            ? `The order total is the amount the customer agreed to pay. The recorded components would imply ${formatMoney(decomposition.expectedTotalAmount, order.currency)} instead, so they are preserved exactly as written and flagged for review.`
+            : 'The order total is the amount the customer agreed to pay. Because the tax treatment is unknown, the VAT breakdown cannot be verified and is shown as recorded.'}
+        </p>
+      </div>
+    </>
+  );
+}
+
 export default function OrderDetailRoute() {
   const { orderId = '' } = useParams();
   const query = useMerchantOrderQuery(orderId);
@@ -165,8 +266,13 @@ export default function OrderDetailRoute() {
   const canFulfill =
     state.status === 'authenticated' && can(state.user.permissions, 'act', 'fulfillment');
   const canConfirm = order?.status === 'pending';
+  const hasActiveFulfillment = (order?.fulfillments ?? []).some(
+    (fulfillment) => !['cancelled', 'completed'].includes(fulfillment.status),
+  );
   const canCancel = Boolean(
-    order && ['pending', 'confirmed', 'in_progress'].includes(order.status),
+    order &&
+    ['pending', 'confirmed', 'in_progress'].includes(order.status) &&
+    !hasActiveFulfillment,
   );
   const fulfillableLines = (order?.items ?? []).filter((item) => remainingQuantity(item) > 0);
   const hasFulfillableRemainder = fulfillableLines.length > 0;
@@ -393,13 +499,14 @@ export default function OrderDetailRoute() {
 
   return (
     <MerchantPage>
+      <div className="hidden sm:contents">
       <MerchantPageHeader
         title="Order detail"
         description="Order lines, progress, payment, and history for your store."
         metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
         actions={
           order ? (
-            <>
+            <div className="hidden sm:contents">
               <MerchantButton
                 disabled={!canAct || !canConfirm}
                 onClick={() => {
@@ -444,10 +551,11 @@ export default function OrderDetailRoute() {
               >
                 Cancel order
               </MerchantButton>
-            </>
+            </div>
           ) : undefined
         }
       />
+      </div>
       {state.status === 'authenticated' && !canAct && order ? (
         <ActionPermissionNote area="order actions" />
       ) : null}
@@ -480,6 +588,25 @@ export default function OrderDetailRoute() {
       ) : null}
       {order && detailDegradation.mode !== 'hidden' ? (
         <>
+          <div className="sm:hidden">
+            <OrderMobileDetail
+              order={order}
+              canAct={canAct}
+              canConfirm={canConfirm}
+              canCancel={canCancel}
+              canPrepareFulfillment={canPrepareFulfillment}
+              collectionEligible={collectionEligible}
+              lifecycleActions={lifecycleActions}
+              onSelectAction={(next) => {
+                setAction(next);
+                setOutcome(null);
+                mutation.reset();
+              }}
+              onPrepareFulfillment={openFulfillmentDialog}
+              onRecordCollection={openCollectDialog}
+            />
+          </div>
+          <div className="hidden sm:contents">
           <MerchantSection title="Order summary">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <DetailItem
@@ -516,62 +643,9 @@ export default function OrderDetailRoute() {
               <DetailItem label="Order lines" value={String(order.lineCount)} />
             </dl>
           </MerchantSection>
-          {order.status === 'completed' ? (
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
-              <p className="text-sm font-medium text-card-foreground">This order is complete.</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Delivery and collection are finished. No further status changes are possible.
-              </p>
-              <p className="mt-3 text-sm">
-                <Link
-                  to="/orders"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Return to the order list
-                </Link>
-              </p>
-            </div>
-          ) : null}
-          {order.status === 'cancelled' ? (
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-5" role="status">
-              <p className="text-sm font-medium text-card-foreground">This order was cancelled.</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Active inventory reservations were released. No further status changes are possible.
-              </p>
-              <p className="mt-3 text-sm">
-                <Link
-                  to="/orders"
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Return to the order list
-                </Link>
-              </p>
-            </div>
-          ) : null}
+          <TerminalOrderBanner order={order} />
           <MerchantSection title="Financial breakdown">
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <DetailItem
-                label="Merchandise subtotal"
-                value={formatMoney(order.subtotalAmount, order.currency)}
-              />
-              <DetailItem
-                label={order.vatIncluded ? 'VAT included in subtotal' : 'VAT added'}
-                value={formatMoney(order.taxAmount, order.currency)}
-              />
-              <DetailItem
-                label="Delivery fee"
-                value={formatMoney(order.shippingAmount, order.currency)}
-              />
-              <DetailItem
-                label="Order total"
-                value={formatMoney(order.totalAmount, order.currency)}
-              />
-            </dl>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {order.vatIncluded
-                ? 'Catalog prices are VAT-inclusive: the VAT amount is already contained in the merchandise subtotal. The total is subtotal plus delivery fee.'
-                : 'Prices are VAT-exclusive: the total is subtotal plus VAT plus delivery fee.'}
-            </p>
+            <DesktopFinancialBreakdown order={order} />
           </MerchantSection>
           {canViewCollections && (collection || isCashObligation) ? (
             <MerchantSection
@@ -699,7 +773,7 @@ export default function OrderDetailRoute() {
                     <TableHead>Product</TableHead>
                     <TableHead>Variant</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Fulfilled</TableHead>
+                    <TableHead className="text-right">In fulfillment</TableHead>
                     <TableHead className="text-right">Unit price</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                   </TableRow>
@@ -807,6 +881,7 @@ export default function OrderDetailRoute() {
               <p>No status history is recorded.</p>
             )}
           </MerchantSection>
+          </div>
         </>
       ) : null}
       <GovernanceActionDialog

@@ -59,7 +59,7 @@ export function MerchantSection({
       className={cn('flex flex-col gap-3 sm:gap-4', className)}
     >
       {hasHeader ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 max-w-3xl space-y-1.5">
             {title ? (
               <h2

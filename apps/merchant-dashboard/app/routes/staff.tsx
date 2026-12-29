@@ -12,7 +12,6 @@ import type { PaginationState } from '@tanstack/react-table';
 import { RefreshCw, UserPlus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import { Badge } from '@spareparts/ui/components/ui/badge';
 import { Checkbox } from '@spareparts/ui/components/ui/checkbox';
 import {
   Field,
@@ -32,13 +31,15 @@ import {
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
   MerchantButton,
 } from '../components/page';
 import { MerchantStaffListTable } from '../components/staff';
+import { StaffMobileCardList } from '../components/staff/staff-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import { ApiError } from '../lib/api';
 import { can, useMerchantAuth } from '../lib/auth';
 import { getMerchantRouteMeta } from '../lib/navigation';
@@ -122,6 +123,7 @@ export default function StaffRoute() {
   const { state: authState } = useMerchantAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseAdminStaffListSearchParams(searchParams);
+  const { containerProps: staffPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const staffQuery = useMerchantStaffQuery(listState);
   const inviteMutation = useMerchantStaffInviteMutation();
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -213,15 +215,7 @@ export default function StaffRoute() {
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Store management"
         title="Store staff"
-        description="Manage your team’s access and account status."
-        metadata={
-          <>
-            <Badge variant="secondary">Store scope</Badge>
-            <MerchantLastRefreshed refreshedAt={staffQuery.dataUpdatedAt || undefined} />
-          </>
-        }
         actions={
           <>
             {canInvite ? (
@@ -231,6 +225,7 @@ export default function StaffRoute() {
               </MerchantButton>
             ) : null}
             <MerchantButton
+              className="hidden sm:inline-flex"
               disabled={staffQuery.isFetching}
               onClick={() => void staffQuery.refetch()}
               type="button"
@@ -246,10 +241,7 @@ export default function StaffRoute() {
         }
       />
 
-      <MerchantSection
-        title="Staff directory"
-        description="Select a staff member to view details or manage access."
-      >
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[
@@ -280,19 +272,47 @@ export default function StaffRoute() {
               placeholder: 'Search by email or account ID',
             }}
           />
-          <MerchantStaffListTable
-            data={staffQuery.data}
-            dataUpdatedAt={staffQuery.dataUpdatedAt}
-            error={staffQuery.error}
-            hasActiveFilters={hasActiveFilters}
-            isError={staffQuery.isError}
-            isPending={staffQuery.isPending}
-            onOpenStaff={(member) => navigate(`/staff/${encodeURIComponent(member.id)}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void staffQuery.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="outline-none sm:hidden" {...staffPagedProps}>
+            <StaffMobileCardList
+              data={staffQuery.data}
+              hasActiveFilters={hasActiveFilters}
+              isError={staffQuery.isError}
+              isPending={staffQuery.isPending}
+              onRetry={() => void staffQuery.refetch()}
+            />
+            {staffQuery.data ? (
+              <MobilePagination
+                label="Staff pages"
+                pageIndex={listState.pageIndex}
+                totalPages={staffQuery.data.pagination.totalPages}
+                range={formatResultRange(
+                  staffQuery.data.staff.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize + staffQuery.data.staff.length,
+                  staffQuery.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantStaffListTable
+              data={staffQuery.data}
+              dataUpdatedAt={staffQuery.dataUpdatedAt}
+              error={staffQuery.error}
+              hasActiveFilters={hasActiveFilters}
+              isError={staffQuery.isError}
+              isPending={staffQuery.isPending}
+              onOpenStaff={(member) => navigate(`/staff/${encodeURIComponent(member.id)}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void staffQuery.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
 

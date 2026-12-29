@@ -316,6 +316,7 @@ export class PaymentsService {
           method: view.method,
           amount: view.amount,
           latestFailureReason: latestFailure?.failureReason,
+          orderPaymentCount: result.paymentCountByOrder.get(view.orderId) ?? 1,
           createdAt: view.createdAt,
           updatedAt: view.updatedAt,
         };
@@ -327,17 +328,31 @@ export class PaymentsService {
   /** Aggregated tenant payment outcome counts and failure reason codes. */
   async summarizeTenantPaymentOutcomes(tenantId: string): Promise<TenantPaymentOutcomesSummary> {
     const summary = await this.repository.summarizeTenantPaymentOutcomes(tenantId);
-    const countFor = (...statuses: string[]) =>
-      summary.statusCounts
-        .filter((row) => statuses.includes(row.status))
-        .reduce((total, row) => total + row.count, 0);
+    // One outcome per order: covering money wins, then refund evidence, then
+    // exhaustive failure, otherwise the order's payment is still open.
+    const byOrder = new Map<string, string[]>();
+    for (const row of summary.orderPayments) {
+      const statuses = byOrder.get(row.orderId) ?? [];
+      statuses.push(row.status);
+      byOrder.set(row.orderId, statuses);
+    }
+    const counts = { paid: 0, unpaid: 0, failed: 0, refunded: 0 };
+    for (const statuses of byOrder.values()) {
+      if (statuses.some((status) => ['succeeded', 'held', 'authorized'].includes(status))) {
+        counts.paid += 1;
+      } else if (statuses.includes('refunded')) {
+        counts.refunded += 1;
+      } else if (
+        statuses.length > 0 &&
+        statuses.every((status) => ['failed', 'expired', 'cancelled'].includes(status))
+      ) {
+        counts.failed += 1;
+      } else {
+        counts.unpaid += 1;
+      }
+    }
     return TenantPaymentOutcomesSummarySchema.parse({
-      counts: {
-        paid: countFor('succeeded', 'held', 'authorized'),
-        unpaid: countFor('pending', 'processing'),
-        failed: countFor('failed', 'expired', 'cancelled'),
-        refunded: countFor('refunded'),
-      },
+      counts,
       failureReasons: summary.failureReasons,
     });
   }

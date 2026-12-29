@@ -58,7 +58,7 @@ export function MerchantNotificationBell() {
       {count > 0 ? (
         <span
           aria-hidden="true"
-          className="absolute end-0.5 top-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] font-semibold leading-4 text-destructive-foreground"
+          className="absolute -top-0.5 end-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-notification px-1 text-[0.625rem] font-semibold leading-none text-notification-foreground tabular-nums"
         >
           {count > 99 ? '99+' : count}
         </span>

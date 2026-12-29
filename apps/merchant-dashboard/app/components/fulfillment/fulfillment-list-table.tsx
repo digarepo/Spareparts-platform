@@ -23,18 +23,33 @@ const columnHelper = createMerchantDataTableColumnHelper<TenantFulfillmentListIt
 export const merchantFulfillmentListColumns = columnHelper.columns([
   columnHelper.accessor('id', {
     header: 'Fulfillment',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Fulfillment ID" />,
-    meta: { label: 'Fulfillment', mobilePriority: 'primary', minWidth: '15rem' },
-  }),
-  columnHelper.accessor('orderId', {
-    header: 'Order',
-    cell: ({ getValue }) => <CopyableId value={getValue()} label="Order ID" />,
-    meta: { label: 'Order', mobilePriority: 'secondary', minWidth: '15rem' },
+    cell: ({ getValue, row }) => {
+      const firstLine = row.original.firstLine;
+      const orderRef = row.original.orderId.slice(-6).toUpperCase();
+      return (
+        <div className="min-w-0">
+          <div className="line-clamp-2 break-words font-medium" title={firstLine?.productName}>
+            {firstLine?.productName ?? `Order ${orderRef}`}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
+            {`Order ${orderRef} · Job ${getValue().slice(-6).toUpperCase()}`}
+            {firstLine ? ` · ${firstLine.variantName}` : ''}
+          </div>
+        </div>
+      );
+    },
+    meta: {
+      label: 'Fulfillment',
+      mobilePriority: 'primary',
+      minWidth: '13rem',
+      maxWidth: '18rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('method', {
     header: 'Method',
     cell: ({ getValue }) => formatStatusLabel(getValue()),
-    meta: { label: 'Method', mobilePriority: 'secondary', minWidth: '9rem' },
+    meta: { label: 'Method', mobilePriority: 'secondary', minWidth: '8rem' },
   }),
   columnHelper.accessor('status', {
     header: 'Status',
@@ -51,7 +66,7 @@ export const merchantFulfillmentListColumns = columnHelper.columns([
   columnHelper.accessor('createdAt', {
     header: 'Created',
     cell: ({ getValue }) => formatDateTime(getValue()),
-    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '12rem' },
+    meta: { label: 'Created', mobilePriority: 'secondary', minWidth: '9rem' },
   }),
 ]);
 
@@ -136,7 +151,7 @@ export function MerchantFulfillmentListTable({
       columnVisibility
       columns={merchantFulfillmentListColumns}
       data={data?.fulfillments ?? []}
-      density="comfortable"
+      density="compact"
       emptyState={
         <FulfillmentTableEmptyState
           error={isError ? error : undefined}

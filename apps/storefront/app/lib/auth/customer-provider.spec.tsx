@@ -150,7 +150,7 @@ describe('customer auth provider integration (cookie transport)', () => {
 
     expect(latest?.isAuthenticated).toBe(true);
     expect(latest?.session?.accountId).toBe(accountId);
-    expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/register');
+    expect(String(requestAt(mock, 0).url)).toBe('/api/auth/register');
   });
 
   it('logs out through the cookie transport, clears private queries, and preserves guest cart state', async () => {
@@ -208,9 +208,9 @@ describe('customer auth provider integration (cookie transport)', () => {
 
     expect(result).toEqual({ ok: true });
     expect(mock).toHaveBeenCalledTimes(4);
-    expect(String(requestAt(mock, 1).url)).toBe('http://localhost:3000/orders');
-    expect(String(requestAt(mock, 2).url)).toBe('http://localhost:3000/auth/refresh');
-    expect(String(requestAt(mock, 3).url)).toBe('http://localhost:3000/orders');
+    expect(String(requestAt(mock, 1).url)).toBe('/api/orders');
+    expect(String(requestAt(mock, 2).url)).toBe('/api/auth/refresh');
+    expect(String(requestAt(mock, 3).url)).toBe('/api/orders');
     // The retry needs no token handling: the cookie jar carries the rotated
     // credentials automatically.
     expect(JSON.parse(String(requestAt(mock, 2).init.body))).toEqual({
@@ -243,7 +243,7 @@ describe('customer auth provider integration (cookie transport)', () => {
     await renderProvider();
     expect(latest?.isAuthenticated).toBe(true);
     expect(mock).toHaveBeenCalledOnce();
-    expect(String(requestAt(mock, 0).url)).toBe('http://localhost:3000/auth/validate');
+    expect(String(requestAt(mock, 0).url)).toBe('/api/auth/validate');
 
     await act(async () => {
       vi.advanceTimersByTime(1_100);
@@ -251,7 +251,7 @@ describe('customer auth provider integration (cookie transport)', () => {
     });
 
     expect(mock).toHaveBeenCalledTimes(2);
-    expect(String(requestAt(mock, 1).url)).toBe('http://localhost:3000/auth/refresh');
+    expect(String(requestAt(mock, 1).url)).toBe('/api/auth/refresh');
     expect(latest?.isAuthenticated).toBe(true);
     expect(latest?.session?.accessTokenExpiresAtMs).toBe(rotated.accessTokenExpiresAt);
   });

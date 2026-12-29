@@ -146,6 +146,13 @@ export const TenantPaymentListItemSchema = z.object({
   method: PaymentMethodSchema.optional(),
   amount: MoneyMinorSchema,
   latestFailureReason: z.string().optional(),
+  /**
+   * Number of payment rows on the same order. Greater than one means the
+   * order has repeated payment episodes (for example a retry after a
+   * failure), which the presentation must distinguish from independent
+   * orders so rows are never mistaken for separate order outcomes.
+   */
+  orderPaymentCount: z.number().int().nonnegative(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

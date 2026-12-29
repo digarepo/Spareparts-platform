@@ -48,7 +48,7 @@ export function MerchantPage({
     <div data-slot="merchant-page" className="bg-background text-foreground">
       <div
         className={cn(
-          'mx-auto flex w-full flex-col gap-5 px-4 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8',
+          'mx-auto flex w-full flex-col gap-4 px-4 py-4 sm:gap-5 sm:px-6 sm:py-5 lg:px-8 lg:py-6',
           widthClasses[width],
           className,
         )}

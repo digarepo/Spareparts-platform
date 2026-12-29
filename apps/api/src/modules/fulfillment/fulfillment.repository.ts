@@ -73,6 +73,9 @@ export class FulfillmentRepository {
       fulfillmentMethod: string;
       status: string;
       itemCount: number;
+      totalUnits: number;
+      firstLine: { productName: string; variantName: string; quantity: number } | null;
+      orderFulfillmentCount: number;
       createdAt: Date;
       updatedAt: Date;
     }>;
@@ -88,7 +91,7 @@ export class FulfillmentRepository {
     }
     // Page contents and total read inside one RLS transaction so both come
     // from a single consistent snapshot under the caller's actor context.
-    const [rows, total] = await AuthContextManager.withRlsTransaction(
+    const [rows, total, splitCounts] = await AuthContextManager.withRlsTransaction(
       this.prisma.db,
       async (txUnknown) => {
         const tx = txUnknown as Prisma.TransactionClient;
@@ -105,25 +108,61 @@ export class FulfillmentRepository {
             createdAt: true,
             updatedAt: true,
             _count: { select: { items: true } },
+            items: {
+              select: {
+                quantity: true,
+                orderItem: { select: { productName: true, variantName: true } },
+              },
+              orderBy: { createdAt: 'asc' },
+            },
           },
           orderBy: { createdAt: 'desc' },
           skip: (options.page - 1) * options.limit,
           take: options.limit,
         });
         const total = await tx.fulfillment.count({ where });
-        return [rows, total];
+        // Split-job detection: live fulfillment count per order for the
+        // page's orders, inside the same snapshot.
+        const orderIds = [...new Set(rows.map((row) => row.orderId))];
+        const splitCounts = orderIds.length
+          ? await tx.fulfillment.groupBy({
+              by: ['orderId'],
+              where: { orderId: { in: orderIds }, status: { not: 'cancelled' } },
+              _count: { _all: true },
+            })
+          : [];
+        return [rows, total, splitCounts] as const;
       },
     );
+    const splitCountByOrder = new Map(
+      (splitCounts as Array<{ orderId: string; _count: { _all: number } }>).map((entry) => [
+        entry.orderId,
+        entry._count._all,
+      ]),
+    );
     return {
-      rows: rows.map((row) => ({
-        id: row.id,
-        orderId: row.orderId,
-        fulfillmentMethod: row.fulfillmentMethod,
-        status: row.status,
-        itemCount: row._count.items,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      })),
+      rows: rows.map((row) => {
+        const firstItem = row.items[0];
+        return {
+          id: row.id,
+          orderId: row.orderId,
+          fulfillmentMethod: row.fulfillmentMethod,
+          status: row.status,
+          itemCount: row._count.items,
+          totalUnits: row.items.reduce((sum, item) => sum + item.quantity, 0),
+          firstLine:
+            firstItem && firstItem.orderItem
+              ? {
+                  productName: firstItem.orderItem.productName,
+                  variantName: firstItem.orderItem.variantName,
+                  quantity: firstItem.quantity,
+                }
+              : null,
+          orderFulfillmentCount: splitCountByOrder.get(row.orderId) ?? 1,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        };
+      }),
       total,
     };
   }
@@ -885,15 +924,20 @@ export class FulfillmentRepository {
       where: { orderItemId: input.orderItemId },
       select: { id: true },
     });
-    const activeAllocations = await tx.inventoryAllocation.findMany({
+    // Conversion bookkeeping counts every non-reversed allocation, consumed
+    // or not. Consumption finalizes the reservation's backing units rather
+    // than freeing them; excluding consumed allocations both weakens the
+    // over-allocation guard and strands fully committed reservations in
+    // active state forever once an earlier split unit is handed over. Only
+    // reversed allocations return their units to the reservation side.
+    const committedAllocations = await tx.inventoryAllocation.findMany({
       where: {
         referenceId: { in: orderFulfillmentItems.map((item) => item.id) },
         reversedAt: null,
-        consumedAt: null,
       },
       select: { quantity: true },
     });
-    const allocated = activeAllocations.reduce(
+    const allocated = committedAllocations.reduce(
       (total, allocation) => total + allocation.quantity,
       0,
     );

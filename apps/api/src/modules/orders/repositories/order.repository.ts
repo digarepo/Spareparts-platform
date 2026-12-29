@@ -669,6 +669,25 @@ export class OrderRepository {
 
     this.validateStatusTransition(order.status, 'cancelled');
 
+    // Active fulfillment work holds allocated stock. Cancelling underneath it
+    // would strand that allocation permanently, because the release below only
+    // covers reservations never committed to a fulfillment. The fulfillment is
+    // cancelled first so its reversal returns allocations honestly. This holds
+    // for customer cancels, merchant cancels and automated expiry alike: an
+    // order in active preparation is never silently voided.
+    const activeFulfillmentCount = await client.fulfillment.count({
+      where: {
+        orderId: order.id,
+        tenantId: data.tenantId,
+        status: { notIn: ['cancelled', 'completed'] },
+      },
+    });
+    if (activeFulfillmentCount > 0) {
+      throw new ConflictException(
+        'This order has active preparation work. Cancel the fulfillment first so allocated stock returns, then cancel the order.',
+      );
+    }
+
     // Guarded write: cancellation commits only if the order is still in the
     // validated state, so a concurrent confirmation cannot be overwritten.
     const nextVersion = order.version + 1;
@@ -801,6 +820,7 @@ export class OrderRepository {
       search?: string;
       page?: number;
       limit?: number;
+      viewerAccountId?: string;
     } = {},
   ): Promise<{
     orders: any[];
@@ -833,7 +853,20 @@ export class OrderRepository {
             payments: { orderBy: { createdAt: 'desc' }, take: 1 },
             paymentCoverageProjection: true,
             paymentCollections: { orderBy: { createdAt: 'desc' }, take: 1 },
-            fulfillments: { orderBy: { createdAt: 'desc' }, take: 1 },
+            fulfillments: {
+              where: { status: { not: 'cancelled' } },
+              orderBy: { createdAt: 'desc' },
+              include: { items: true },
+            },
+            // Filtered view-evidence include: only the requesting staff
+            // member's row, never another account's. RLS enforces the same
+            // boundary, so this filter is for projection shape, not security.
+            merchantOrderViews: options.viewerAccountId
+              ? {
+                  where: { accountId: options.viewerAccountId },
+                  select: { lastViewedAt: true },
+                }
+              : false,
           },
           orderBy: { createdAt: 'desc' },
           skip: (page - 1) * limit,
@@ -848,7 +881,11 @@ export class OrderRepository {
   }
 
   /** Finds one tenant-visible order with operational detail and append-only timeline. */
-  async findTenantOrder(id: string, tenantId: string): Promise<any | null> {
+  async findTenantOrder(
+    id: string,
+    tenantId: string,
+    viewerAccountId?: string,
+  ): Promise<any | null> {
     return this.prisma.order.findFirst({
       where: { id, tenantId },
       include: {
@@ -861,8 +898,46 @@ export class OrderRepository {
           include: { items: true },
         },
         statusHistory: { orderBy: { changedAt: 'desc' } },
+        merchantOrderViews: viewerAccountId
+          ? {
+              where: { accountId: viewerAccountId },
+              select: { lastViewedAt: true },
+            }
+          : false,
       },
     });
+  }
+
+  /**
+   * Records that the requesting staff account opened an order's authorized
+   * detail. Append-mostly: the (order, account) row is created once and only
+   * lastViewedAt advances on repeat opens. Runs inside the caller's RLS
+   * transaction so the row can only ever carry the caller's own account_id.
+   * Never throws — view evidence must not fail an order read; failures are
+   * logged and the read proceeds with the order treated as unviewed.
+   */
+  async recordOrderView(
+    orderId: string,
+    tenantId: string,
+    accountId: string,
+  ): Promise<Date | null> {
+    const viewedAt = new Date();
+    try {
+      await AuthContextManager.withRlsTransaction(this.prisma, async (txUnknown) => {
+        const tx = txUnknown as Prisma.TransactionClient;
+        await tx.merchantOrderView.upsert({
+          where: { orderId_accountId: { orderId, accountId } },
+          create: { tenantId, orderId, accountId, lastViewedAt: viewedAt },
+          update: { lastViewedAt: viewedAt },
+        });
+      });
+      return viewedAt;
+    } catch (error) {
+      this.logger.warn(
+        `Failed to record order view for order ${orderId}: ${(error as Error).message}`,
+      );
+      return null;
+    }
   }
 
   /** Returns the most recent collection record for a tenant-scoped order. */
@@ -917,6 +992,25 @@ export class OrderRepository {
       this.validateStatusTransition(order.status, data.targetStatus);
       if (data.targetStatus === 'completed') {
         await this.assertCollectionRecordedForCompletion(client, order);
+      }
+      if (data.targetStatus === 'cancelled') {
+        // Active fulfillment work holds allocated stock. Cancelling the order
+        // underneath it would strand that allocation permanently, because the
+        // reservation release below only covers stock never committed to a
+        // fulfillment. The operator cancels the fulfillments first; their
+        // reversal path returns allocations honestly.
+        const activeFulfillmentCount = await client.fulfillment.count({
+          where: {
+            orderId: order.id,
+            tenantId: data.tenantId,
+            status: { notIn: ['cancelled', 'completed'] },
+          },
+        });
+        if (activeFulfillmentCount > 0) {
+          throw new ConflictException(
+            'This order has active preparation work. Cancel the fulfillment first so allocated stock returns, then cancel the order.',
+          );
+        }
       }
 
       const statusHistoryId = this.generateULID();

@@ -1,10 +1,9 @@
 /** Tenant inventory list and governed stock adjustment route. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
-import { RefreshCw } from 'lucide-react';
-import { useSearchParams } from 'react-router';
-import { Badge } from '@spareparts/ui/components/ui/badge';
+import { RefreshCw, Search } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
 import {
@@ -27,15 +26,21 @@ import {
   type GovernanceActionOutcome,
 } from '../components/governance/governance-action-dialog';
 import { MerchantInventoryListTable, UntrackedInventoryList } from '../components/inventory';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import {
+  formatResultRange,
+  usePagedResultsFocus,
+} from '../lib/pagination/paged-results';
+import { SegmentedControl } from '../components/lists/segmented-control';
+import { InventoryMobileCardList } from '../components/inventory/inventory-mobile-card-list';
 import {
   InventoryStockCountDialog,
   parseWholeQuantityInput,
+  PhysicalSaleHistoryDialog,
   PhysicalSaleReversalDialog,
-  PhysicalSaleWorkflowDialog,
 } from '../components/inventory/physical-inventory-workflows';
 import {
   MerchantButton,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -110,14 +115,34 @@ function adjustmentFailure(error: unknown): GovernanceActionOutcome {
 }
 
 export default function InventoryRoute() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const listState = parseMerchantInventoryListSearchParams(searchParams);
+  const { containerProps: trackedPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const inventoryQuery = useMerchantInventoryListQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
     search: listState.search,
   });
-  const untrackedQuery = useMerchantUntrackedVariantsQuery(listState.search);
+  // The untracked list owns its search term, pagination and count entirely;
+  // the tracked list page or search never governs it.
+  // Direct Tracked/Untracked switching keeps both lists one tap away
+  // instead of burying untracked variants below the tracked pages.
+  const [listTab, setListTab] = useState<'tracked' | 'untracked'>('tracked');
+  const [untrackedSearchInput, setUntrackedSearchInput] = useState('');
+  const [untrackedSearch, setUntrackedSearch] = useState('');
+  const [untrackedPage, setUntrackedPage] = useState(0);
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setUntrackedSearch(untrackedSearchInput);
+      setUntrackedPage(0);
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [untrackedSearchInput]);
+  const untrackedQuery = useMerchantUntrackedVariantsQuery(untrackedSearch, untrackedPage);
+  const untrackedItems = untrackedQuery.data?.items ?? [];
+  const untrackedTotal = untrackedQuery.data?.pagination.total;
+  const untrackedTotalPages = untrackedQuery.data?.pagination.totalPages;
   const adjustmentMutation = useMerchantInventoryAdjustmentMutation();
   const initializationMutation = useMerchantInventoryInitializationMutation();
   const sellabilityMutation = useMerchantInventorySellabilityMutation();
@@ -282,11 +307,27 @@ export default function InventoryRoute() {
     );
   }
 
+  // Every sale entry point converges on the guided sell workspace with the
+  // exact variant preselected; there is no duplicate recording dialog.
   function openPhysicalSale(item: MerchantInventoryItem) {
+    void navigate(`/sell?variant=${item.catalogVariantId}`);
+  }
+
+  // Mobile receive and count entries converge on the guided task workspaces;
+  // desktop keeps its dense dialogs through the separate table wiring.
+  function openReceiveWorkspace(item: MerchantInventoryItem) {
+    void navigate(`/inventory/receive?variant=${item.catalogVariantId}`);
+  }
+
+  function openCountWorkspace(item: MerchantInventoryItem) {
+    void navigate(`/inventory/count?variant=${item.catalogVariantId}`);
+  }
+
+  function openSaleHistory(item: MerchantInventoryItem) {
     setSelectedSaleItem(item);
   }
 
-  function closePhysicalSale(open: boolean) {
+  function closeSaleHistory(open: boolean) {
     if (open) return;
     setSelectedSaleItem(null);
   }
@@ -414,40 +455,52 @@ export default function InventoryRoute() {
     );
   }
 
+  const listSegmentedControl = (
+    <SegmentedControl
+      label="Inventory list"
+      value={listTab}
+      onValueChange={(value) => setListTab(value as 'tracked' | 'untracked')}
+      options={[
+        {
+          value: 'tracked',
+          label: `Tracked${inventoryQuery.data ? ` (${inventoryQuery.data.pagination.total.toLocaleString()})` : ''}`,
+        },
+        {
+          value: 'untracked',
+          label: `Untracked${untrackedTotal !== undefined ? ` (${untrackedTotal.toLocaleString()})` : ''}`,
+        },
+      ]}
+    />
+  );
+
   return (
     <MerchantPage>
       <MerchantPageHeader
-        eyebrow="Operations"
         title="Inventory"
-        description="Track stock controlled by your store, record completed walk-in sales, verify physical counts, and record explicit quantity adjustments."
-        metadata={
-          <>
-            <Badge variant="secondary">Store scope</Badge>
-            <MerchantLastRefreshed refreshedAt={inventoryQuery.dataUpdatedAt || undefined} />
-          </>
-        }
+        mobileBell
         actions={
-          <MerchantButton
-            disabled={inventoryQuery.isFetching}
-            onClick={() => void inventoryQuery.refetch()}
-            type="button"
-            variant="outline"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={inventoryQuery.isFetching ? 'animate-spin' : undefined}
-            />
-            {inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}
-          </MerchantButton>
+          <div className="hidden sm:block">
+            <MerchantButton
+              disabled={inventoryQuery.isFetching}
+              onClick={() => void inventoryQuery.refetch()}
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={inventoryQuery.isFetching ? 'animate-spin' : undefined}
+              />
+              {inventoryQuery.isFetching ? 'Refreshing…' : 'Refresh'}
+            </MerchantButton>
+          </div>
         }
       />
-      <MerchantSection
-        title="Stock list"
-        description="Product, SKU, and current quantity breakdown for tracked inventory."
-      >
+      {listTab === 'tracked' ? (
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[]}
+            leading={listSegmentedControl}
             search={{
               key: 'q',
               label: 'Search inventory',
@@ -460,41 +513,104 @@ export default function InventoryRoute() {
               inventory data is verified again.
             </p>
           ) : null}
-          <MerchantInventoryListTable
-            canMutateInventory={canMutateInventory}
-            data={inventoryQuery.data}
-            dataUpdatedAt={inventoryQuery.dataUpdatedAt}
-            error={inventoryQuery.error}
-            hasActiveFilters={Boolean(listState.search)}
-            isError={inventoryQuery.isError}
-            isPending={inventoryQuery.isPending}
-            onAdjust={openAdjustment}
-            onRecordCount={openStockCount}
-            onRecordSale={openPhysicalSale}
-            onSetSellability={openSellability}
-            onPaginationChange={updatePagination}
-            onRetry={() => void inventoryQuery.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="outline-none sm:hidden" {...trackedPagedProps}>
+            <InventoryMobileCardList
+              canMutateInventory={canMutateInventory}
+              data={inventoryQuery.data}
+              hasActiveFilters={Boolean(listState.search)}
+              isError={inventoryQuery.isError}
+              isPending={inventoryQuery.isPending}
+              onReceiveStock={openReceiveWorkspace}
+              onRecordCount={openCountWorkspace}
+              onRecordSale={openPhysicalSale}
+              onReverseSale={openSaleReversal}
+              onRetry={() => void inventoryQuery.refetch()}
+            />
+            {inventoryQuery.data && inventoryQuery.data.pagination.totalPages > 1 ? (
+              <MobilePagination
+                label="Inventory pages"
+                pageIndex={listState.pageIndex}
+                totalPages={inventoryQuery.data.pagination.totalPages}
+                range={formatResultRange(
+                  inventoryQuery.data.items.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize +
+                    inventoryQuery.data.items.length,
+                  inventoryQuery.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantInventoryListTable
+              canMutateInventory={canMutateInventory}
+              data={inventoryQuery.data}
+              dataUpdatedAt={inventoryQuery.dataUpdatedAt}
+              error={inventoryQuery.error}
+              hasActiveFilters={Boolean(listState.search)}
+              isError={inventoryQuery.isError}
+              isPending={inventoryQuery.isPending}
+              onAdjust={openAdjustment}
+              onOpenSaleHistory={openSaleHistory}
+              onRecordCount={openStockCount}
+              onRecordSale={openPhysicalSale}
+              onSetSellability={openSellability}
+              onPaginationChange={updatePagination}
+              onRetry={() => void inventoryQuery.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
-      <MerchantSection
-        title="Untracked variants"
-        description="Catalog variants that do not yet have operational inventory records. Starting tracking is an explicit governed action."
-      >
+      ) : (
+      <MerchantSection>
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {listSegmentedControl}
+          <div className="max-w-sm sm:w-72">
+            <label htmlFor="untracked-search" className="sr-only">
+              Search untracked variants
+            </label>
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="untracked-search"
+                inputMode="search"
+                className="h-11 pl-9 sm:h-7"
+                value={untrackedSearchInput}
+                onChange={(event) => setUntrackedSearchInput(event.target.value)}
+                placeholder="Search untracked variants"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+        </div>
         <UntrackedInventoryList
           canInitialize={hasInventoryPermission}
-          data={untrackedQuery.data}
           error={untrackedQuery.error}
+          isFetching={untrackedQuery.isFetching && !untrackedQuery.isPending}
           isPending={untrackedQuery.isPending}
+          items={untrackedItems}
           onInitialize={openInitialization}
+          onPageChange={setUntrackedPage}
+          onRetry={() => void untrackedQuery.refetch()}
+          pageIndex={untrackedPage}
+          total={untrackedTotal}
+          totalPages={untrackedTotalPages}
         />
       </MerchantSection>
+      )}
       {selectedSaleItem ? (
-        <PhysicalSaleWorkflowDialog
+        <PhysicalSaleHistoryDialog
           item={selectedSaleItem}
-          onOpenChange={closePhysicalSale}
+          onOpenChange={closeSaleHistory}
           onReverseSale={openSaleReversal}
           open
         />
@@ -517,16 +633,20 @@ export default function InventoryRoute() {
       ) : null}
       {selectedItem ? (
         <GovernanceActionDialog
-          actionLabel="Adjust stock"
+          actionLabel={adjustmentType === 'increase' ? 'Receive stock' : 'Reduce stock'}
           confirmDisabled={!adjustmentValid}
-          description="Record an explicit stock change. The quantity update and audit evidence are written together."
+          description={
+            adjustmentType === 'increase'
+              ? 'Record stock arriving at your store. The quantity update and audit evidence are written together.'
+              : 'Record stock leaving your store outside a sale. The quantity update and audit evidence are written together.'
+          }
           isSubmitting={adjustmentMutation.isPending}
           layout="columns"
           onConfirm={confirmAdjustment}
           onOpenChange={closeAdjustment}
           open
           outcome={outcome}
-          pendingLabel="Adjusting stock…"
+          pendingLabel={adjustmentType === 'increase' ? 'Receiving stock…' : 'Reducing stock…'}
           requiredPermission="act:inventory"
           scopeItems={[
             { label: 'Product', value: selectedItem.productName },
@@ -537,7 +657,7 @@ export default function InventoryRoute() {
               value: selectedItem.quantities.available.toLocaleString(),
             },
           ]}
-          title="Adjust inventory"
+          title={adjustmentType === 'increase' ? 'Receive stock' : 'Reduce stock'}
         >
           <div className="grid gap-3">
             <Field className="grid gap-2">

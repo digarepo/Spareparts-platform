@@ -50,7 +50,7 @@ export const merchantProductListColumns = columnHelper.columns([
         ) : null}
       </div>
     ),
-    meta: { label: 'Name', mobilePriority: 'primary', minWidth: '14rem' },
+    meta: { label: 'Name', mobilePriority: 'primary', minWidth: '14rem', maxWidth: '20rem' },
   }),
   columnHelper.accessor('sku', {
     header: 'SKU',

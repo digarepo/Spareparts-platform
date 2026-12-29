@@ -21,6 +21,30 @@ export const TenantOrderSummarySchema = z.object({
   lineCount: z.number().int().nonnegative(),
   paymentStatus: z.string().min(1),
   fulfillmentStatus: z.string().min(1),
+  /**
+   * Number of non-cancelled fulfillment records. Zero means no delivery
+   * evidence exists, which the presentation must distinguish from work
+   * that has simply not started; the rollup alone cannot separate them.
+   */
+  liveFulfillmentCount: z.number().int().nonnegative(),
+  /**
+   * Product-first identification anchor: the order's first line snapshot.
+   * Merchants recognize orders by what was bought, never by identifiers.
+   * Null only for corrupt orders with no lines, which fail closed elsewhere.
+   */
+  firstLine: z
+    .object({
+      productName: z.string().min(1),
+      variantName: z.string().min(1),
+      quantity: z.number().int().positive(),
+    })
+    .nullable(),
+  /**
+   * When the requesting staff account last opened this order's authorized
+   * detail. Null means the order is unviewed by this account and reads as
+   * new. Scoped to the viewer: other staff and tenants hold independent rows.
+   */
+  lastViewedAt: isoDateTime.nullable(),
 });
 export type TenantOrderSummary = z.infer<typeof TenantOrderSummarySchema>;
 

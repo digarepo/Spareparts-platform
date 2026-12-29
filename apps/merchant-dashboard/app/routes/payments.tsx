@@ -5,9 +5,11 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/payments';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantPaymentListTable } from '../components/payments';
+import { PaymentMobileCardList } from '../components/payments/payment-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
   DetailItem,
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -57,6 +59,7 @@ export default function PaymentsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const listState = parseMerchantPaymentsSearchParams(searchParams);
+  const { containerProps: paymentPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const query = useMerchantPaymentsQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -81,8 +84,7 @@ export default function PaymentsRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Payments"
-        description="Payment outcomes for your orders. Payment method details and customer information are never shown."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
+        description="Method types are shown; account details and customer information are never shown."
       />
       <MerchantSection title="Outcomes summary">
         {summaryQuery.isPending ? (
@@ -92,11 +94,25 @@ export default function PaymentsRoute() {
         ) : summary ? (
           <div className="space-y-4">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <DetailItem label="Paid" value={String(summary.counts.paid)} />
-              <DetailItem label="Unpaid" value={String(summary.counts.unpaid)} />
-              <DetailItem label="Failed" value={String(summary.counts.failed)} />
-              <DetailItem label="Refunded" value={String(summary.counts.refunded)} />
+              {(
+                [
+                  ['Paid', summary.counts.paid, 'Payment succeeded, authorized or held'],
+                  ['Unpaid', summary.counts.unpaid, 'Payment still pending or processing'],
+                  ['Failed', summary.counts.failed, 'Every payment episode failed, expired or was cancelled'],
+                  ['Refunded', summary.counts.refunded, 'Covering payment was refunded'],
+                ] as const
+              ).map(([label, count, meaning]) => (
+                <div key={label} className="rounded-lg border border-border p-3">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-0.5 text-lg font-semibold tabular-nums">{count}</dd>
+                  <dd className="mt-0.5 text-xs text-muted-foreground">{meaning}</dd>
+                </div>
+              ))}
             </dl>
+            <p className="text-xs text-muted-foreground">
+              Counts are per order: an order whose customer retried after a failure is counted
+              once, by its outcome.
+            </p>
             {summary.failureReasons.length ? (
               <div>
                 <h3 className="text-xs font-medium text-muted-foreground">Failure reasons</h3>
@@ -120,7 +136,7 @@ export default function PaymentsRoute() {
           </p>
         )}
       </MerchantSection>
-      <MerchantSection title="Payments">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             search={{
@@ -138,19 +154,47 @@ export default function PaymentsRoute() {
               },
             ]}
           />
-          <MerchantPaymentListTable
-            data={query.data}
-            dataUpdatedAt={query.dataUpdatedAt}
-            error={query.error}
-            hasActiveFilters={Boolean(listState.search ?? listState.status)}
-            isError={query.isError}
-            isPending={query.isPending}
-            onOpenPayment={(payment) => void navigate(`/payments/${payment.id}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void query.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="outline-none sm:hidden" {...paymentPagedProps}>
+            <PaymentMobileCardList
+              data={query.data}
+              hasActiveFilters={Boolean(listState.search ?? listState.status)}
+              isError={query.isError}
+              isPending={query.isPending}
+              onRetry={() => void query.refetch()}
+            />
+            {query.data ? (
+              <MobilePagination
+                label="Payment pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                range={formatResultRange(
+                  query.data.payments.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize + query.data.payments.length,
+                  query.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantPaymentListTable
+              data={query.data}
+              dataUpdatedAt={query.dataUpdatedAt}
+              error={query.error}
+              hasActiveFilters={Boolean(listState.search ?? listState.status)}
+              isError={query.isError}
+              isPending={query.isPending}
+              onOpenPayment={(payment) => void navigate(`/payments/${payment.id}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void query.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
     </MerchantPage>

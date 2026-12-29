@@ -68,7 +68,7 @@ describe('physical inventory outcome normalization', () => {
     expect(outcome.status).toBe('error');
     expect(outcome.title).toBe('Sale not confirmed');
     expect(outcome.description).toContain('No successful sale should be assumed');
-    expect(outcome.description).toContain('same operation identity');
+    expect(outcome.description).toContain('cannot record the sale twice');
   });
 
   it('rejects decimal quantity text instead of truncating it', () => {

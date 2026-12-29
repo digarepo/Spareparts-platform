@@ -106,6 +106,27 @@ export const TenantFulfillmentListItemSchema = z.object({
   method: FulfillmentMethodSchema,
   status: FulfillmentStatusSchema,
   itemCount: z.number().int().nonnegative(),
+  /** Total ordered units covered by this fulfillment across all lines. */
+  totalUnits: z.number().int().nonnegative(),
+  /**
+   * Product-first identification anchor: this fulfillment's first line
+   * snapshot. Merchants recognize work by what is being prepared, never by
+   * method labels or internal identifiers. Null only for corrupt records
+   * with no lines, which fail closed elsewhere.
+   */
+  firstLine: z
+    .object({
+      productName: z.string().min(1),
+      variantName: z.string().min(1),
+      quantity: z.number().int().positive(),
+    })
+    .nullable(),
+  /**
+   * Number of live (non-cancelled) fulfillments on the same order. Greater
+   * than one means the order is split across multiple jobs, which the
+   * presentation must distinguish.
+   */
+  orderFulfillmentCount: z.number().int().nonnegative(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

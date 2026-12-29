@@ -43,6 +43,7 @@ import {
 } from '../components/page';
 import { MerchantDataDegradedBanner } from '../components/states/merchant-data-degraded-banner';
 import { ProductMediaSection } from '../components/catalog/product-media-section';
+import { PublishReadinessCard } from '../components/catalog/publish-readiness';
 import { ProductFitmentSection } from '../components/catalog/product-fitment-section';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { ApiError } from '../lib/api';
@@ -53,6 +54,7 @@ import { createMerchantPrefetchLoader } from '../lib/query/prefetch';
 import {
   merchantProductDetailQueryOptions,
   useMerchantProductDetailQuery,
+  useMerchantPricingPolicyQuery,
   useMerchantProductUpdateMutation,
   useMerchantVariantCreateMutation,
   useMerchantTaxonomyListQuery,
@@ -61,12 +63,13 @@ import {
   useMerchantClassificationUnassignMutation,
   type MerchantProductDetail,
 } from '../lib/catalog';
+import { VatPriceEntry } from '../components/catalog/vat-price-entry';
 
 /**
  * Provides document metadata for the product detail route.
  */
 export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Product detail · Spareparts merchant' }];
+  return [{ title: 'Product detail · LeMekina merchant' }];
 }
 
 /**
@@ -119,6 +122,7 @@ export default function ProductDetailRoute() {
   const productId = params['productId'] ?? '';
   const { state: authState } = useMerchantAuth();
   const detailQuery = useMerchantProductDetailQuery(productId);
+  const pricingPolicyQuery = useMerchantPricingPolicyQuery();
   const updateMutation = useMerchantProductUpdateMutation(productId);
   const createVariantMutation = useMerchantVariantCreateMutation(productId);
   const taxonomyQuery = useMerchantTaxonomyListQuery();
@@ -131,11 +135,21 @@ export default function ProductDetailRoute() {
   const [nameInput, setNameInput] = useState('');
   const [descriptionInput, setDescriptionInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
+  const [priceResolution, setPriceResolution] = useState<{
+    storedPrice: string | null;
+    isValid: boolean;
+  }>({ storedPrice: null, isValid: true });
   const [skuInput, setSkuInput] = useState('');
   const [variantNameInput, setVariantNameInput] = useState('');
   const [stockInput, setStockInput] = useState('');
   const [selectedTaxonomyId, setSelectedTaxonomyId] = useState('');
   const [outcome, setOutcome] = useState<GovernanceActionOutcome | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState<{
+    name: string;
+    description: string;
+    price: string;
+  } | null>(null);
+  const [discardArmed, setDiscardArmed] = useState(false);
 
   const product = detailQuery.data;
   const degradation = evaluateAdminDataDegradation(
@@ -165,32 +179,80 @@ export default function ProductDetailRoute() {
     setEditTarget(target);
     setReason('');
     setOutcome(null);
+    setPriceResolution({ storedPrice: null, isValid: true });
     updateMutation.reset();
     createVariantMutation.reset();
     assignClassificationMutation.reset();
     unassignClassificationMutation.reset();
+    setDiscardArmed(false);
     if (target.kind === 'details') {
       setNameInput(current.name);
       setDescriptionInput(current.description ?? '');
+      setInitialSnapshot({
+        name: current.name,
+        description: current.description ?? '',
+        price: '',
+      });
     }
     if (target.kind === 'variant') {
       const variant = current.variants.find((entry) => entry.id === target.variantId);
-      setPriceInput(
-        variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '',
-      );
+      const originalPrice =
+        variant?.price !== null && variant?.price !== undefined ? String(variant.price) : '';
+      setPriceInput(originalPrice);
+      setInitialSnapshot({ name: '', description: '', price: originalPrice });
     }
     if (target.kind === 'variant-create') {
       setSkuInput('');
       setVariantNameInput('');
       setPriceInput('');
       setStockInput('');
+      setInitialSnapshot({ name: '', description: '', price: '' });
     }
+  }
+
+  /**
+   * Whether unsaved input would be lost by closing. The check compares the
+   * current inputs with the snapshot captured when the dialog opened; the
+   * variant-create kind treats any entered content as work worth keeping.
+   */
+  function hasUnsavedWork(): boolean {
+    if (!editTarget || !initialSnapshot) return false;
+    if (editTarget.kind === 'details') {
+      return (
+        nameInput !== initialSnapshot.name || descriptionInput !== initialSnapshot.description
+      );
+    }
+    if (editTarget.kind === 'variant') {
+      // Price editing flows through the VAT entry resolution, not the raw
+      // input state: compare the resolved stored price with the opening value
+      // numerically so representation differences never false-positive.
+      const current = priceResolution.storedPrice;
+      if (current === null || current === '') return initialSnapshot.price !== '';
+      if (initialSnapshot.price === '') return true;
+      const currentNumber = Number(current);
+      const initialNumber = Number(initialSnapshot.price);
+      if (!Number.isFinite(currentNumber) || !Number.isFinite(initialNumber)) {
+        return current !== initialSnapshot.price;
+      }
+      return Math.abs(currentNumber - initialNumber) > 0.0001;
+    }
+    if (editTarget.kind === 'variant-create') {
+      return Boolean(skuInput.trim() || variantNameInput.trim() || stockInput.trim());
+    }
+    return false;
   }
 
   function closeEdit(open: boolean) {
     if (open) return;
+    if (hasUnsavedWork() && !discardArmed && outcome?.status !== 'success') {
+      // The first close attempt with unsaved input does not close: it arms an
+      // explicit discard confirmation so a stray tap never destroys work.
+      setDiscardArmed(true);
+      return;
+    }
     setEditTarget(null);
     setOutcome(null);
+    setDiscardArmed(false);
     updateMutation.reset();
     createVariantMutation.reset();
     assignClassificationMutation.reset();
@@ -221,7 +283,8 @@ export default function ProductDetailRoute() {
       );
     }
     if (editTarget.kind === 'variant') {
-      const price = priceInput.trim() === '' ? null : Number(priceInput);
+      if (!priceResolution.isValid) return;
+      const price = priceResolution.storedPrice === null ? null : Number(priceResolution.storedPrice);
       if (price !== null && (!Number.isFinite(price) || price < 0)) return;
       updateMutation.mutate(
         {
@@ -242,7 +305,8 @@ export default function ProductDetailRoute() {
       );
     }
     if (editTarget.kind === 'variant-create') {
-      const price = priceInput.trim() === '' ? null : Number(priceInput);
+      if (!priceResolution.isValid) return;
+      const price = priceResolution.storedPrice === null ? null : Number(priceResolution.storedPrice);
       const openingStock =
         canInitializeInventory && stockInput.trim() !== '' ? Number.parseInt(stockInput, 10) : null;
       if (!skuInput.trim() || !variantNameInput.trim()) return;
@@ -400,9 +464,13 @@ export default function ProductDetailRoute() {
 
       {product ? (
         <div className="grid gap-4">
+          {product.status !== 'published' ? (
+            <PublishReadinessCard product={product} />
+          ) : null}
           <MerchantSection
             title="Product details"
             description="Core catalog identity for this product."
+            id="product-details"
           >
             <MerchantCard icon={<Package aria-hidden="true" />} title="Catalog identity">
               <dl className="grid gap-4 sm:grid-cols-2">
@@ -609,6 +677,7 @@ export default function ProductDetailRoute() {
           <MerchantSection
             title="Media"
             description="Product photos and videos in storefront display order. The first image is the primary visual."
+            id="product-media"
           >
             <ProductMediaSection
               productId={product.id}
@@ -631,6 +700,7 @@ export default function ProductDetailRoute() {
 
           <MerchantSection
             title="Pricing and variants"
+            id="product-variants"
             description="Interim pricing per variant. A missing price means the item is not currently purchasable."
           >
             <MerchantCard icon={<Tags aria-hidden="true" />} title="Variants">
@@ -732,6 +802,38 @@ export default function ProductDetailRoute() {
           title={editTitle}
         >
           <div className="space-y-4">
+            {discardArmed ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40" role="alert">
+                <p className="text-xs font-medium">You have unsaved changes</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Closing now discards what you entered.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDiscardArmed(false)}
+                    className="min-h-9 flex-1 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-80"
+                  >
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscardArmed(false);
+                      setEditTarget(null);
+                      setOutcome(null);
+                      updateMutation.reset();
+                      createVariantMutation.reset();
+                      assignClassificationMutation.reset();
+                      unassignClassificationMutation.reset();
+                    }}
+                    className="min-h-9 flex-1 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                  >
+                    Discard changes
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {editTarget.kind === 'details' ? (
               <>
                 <Field className="grid gap-2">
@@ -788,20 +890,39 @@ export default function ProductDetailRoute() {
             ) : null}
             {editTarget.kind === 'variant' || editTarget.kind === 'variant-create' ? (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field className="grid gap-2">
-                  <FieldLabel className="text-xs font-medium" htmlFor="variant-price-input">
-                    Price (ETB)
-                  </FieldLabel>
-                  <Input
-                    className="min-h-11 sm:min-h-7"
-                    disabled={catalogMutationPending}
-                    id="variant-price-input"
-                    inputMode="decimal"
-                    onChange={(event) => setPriceInput(event.target.value)}
-                    placeholder="Leave empty to mark as not priced"
-                    value={priceInput}
-                  />
-                </Field>
+                <div className="sm:col-span-2">
+                  {pricingPolicyQuery.data ? (
+                    <VatPriceEntry
+                      key={`${editTarget.kind}-${
+                        editTarget.kind === 'variant' ? editTarget.variantId : 'new'
+                      }`}
+                      policy={pricingPolicyQuery.data}
+                      initialStoredPrice={
+                        editTarget.kind === 'variant' && priceInput !== '' ? priceInput : null
+                      }
+                      disabled={catalogMutationPending}
+                      inputId="variant-price-input"
+                      onResolutionChange={setPriceResolution}
+                    />
+                  ) : pricingPolicyQuery.isError ? (
+                    <div className="rounded-lg border border-border p-3" role="alert">
+                      <p className="text-xs font-medium">Pricing policy unavailable</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Prices cannot be entered safely without knowing how tax applies. No guessed
+                        treatment is used.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void pricingPolicyQuery.refetch()}
+                        className="mt-2 min-h-9 rounded-md border border-border px-3 text-xs font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Loading pricing policy…</p>
+                  )}
+                </div>
                 {editTarget.kind === 'variant-create' && canInitializeInventory ? (
                   <Field className="grid gap-2">
                     <FieldLabel className="text-xs font-medium" htmlFor="variant-stock-input">
@@ -818,8 +939,8 @@ export default function ProductDetailRoute() {
                       aria-describedby="variant-opening-stock-help"
                     />
                     <FieldDescription id="variant-opening-stock-help">
-                      Initializes operational inventory once with this quantity. Leave empty to keep
-                      the variant untracked. Later changes go through inventory management.
+                      Sets the starting stock on hand for this variant. Leave empty to
+                      track stock later from inventory. You can change it there at any time.
                     </FieldDescription>
                   </Field>
                 ) : null}

@@ -59,6 +59,41 @@ export class TenantAuditService {
     return auth.tenantId;
   }
 
+
+  /**
+   * Resolves human actor identity for audit rows within the tenant boundary.
+   *
+   * @remarks
+   * Merchants investigate by person, not by account identifier. The display
+   * name comes from the staff profile when present and falls back to the
+   * authorized sign-in email, exactly like the staff directory. Accounts that
+   * no longer resolve stay null and the presentation says so honestly.
+   */
+  private async resolveActorDisplay(
+    accountIds: string[],
+    tenantId: string,
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    if (accountIds.length === 0) return result;
+    const accounts = await this.prisma.db.account.findMany({
+      where: { id: { in: accountIds }, tenantId },
+      select: {
+        id: true,
+        identity: { select: { email: true } },
+        staffProfile: { select: { firstName: true, middleName: true, lastName: true } },
+      },
+    });
+    for (const account of accounts) {
+      const parts = [
+        account.staffProfile?.firstName,
+        account.staffProfile?.middleName,
+        account.staffProfile?.lastName,
+      ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+      result.set(account.id, parts.length ? parts.join(' ') : account.identity.email);
+    }
+    return result;
+  }
+
   /** Lists the normalized tenant audit feed with bounded offset pagination. */
   async listEvents(input: unknown, auth: AuthContext): Promise<TenantAuditListResponse> {
     const tenantId = this.requireTenantId(auth);
@@ -94,6 +129,8 @@ export class TenantAuditService {
       },
     );
 
+    const actorIds = [...new Set(rows.map((row) => row.actor).filter((v): v is string => !!v))];
+    const actorDisplay = await this.resolveActorDisplay(actorIds, tenantId);
     return TenantAuditListResponseSchema.parse({
       events: rows.map((row) => ({
         ref: `${row.source}:${row.ref_id}`,
@@ -102,6 +139,10 @@ export class TenantAuditService {
         outcome: row.outcome,
         actorAccountId: row.actor,
         actorType: row.actor_type,
+        actorDisplay:
+          row.actor && row.actor !== 'system'
+            ? (actorDisplay.get(row.actor) ?? null)
+            : 'System',
         reason: row.reason,
         failureReason: row.failure_reason,
         correlationId: row.correlation_id,
@@ -137,7 +178,13 @@ export class TenantAuditService {
     if (!detail) {
       throw new NotFoundException('Audit event not found');
     }
-    return detail;
+    const actorDisplay =
+      detail.actorAccountId && detail.actorAccountId !== 'system'
+        ? ((await this.resolveActorDisplay([detail.actorAccountId], tenantId)).get(
+            detail.actorAccountId,
+          ) ?? null)
+        : 'System';
+    return TenantAuditDetailSchema.parse({ ...detail, actorDisplay });
   }
 
   /**

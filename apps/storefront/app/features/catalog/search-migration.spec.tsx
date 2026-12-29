@@ -86,8 +86,8 @@ describe('search migration query', () => {
 
     await runQuery({ ...baseParams, categoryId: 'tax-9', page: 2 });
 
-    const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
-    expect(url.pathname).toBe('/search/products');
+    const url = new URL(fetchMock.mock.calls[0]?.[0] as string, 'http://localhost');
+    expect(url.pathname).toBe('/api/search/products');
     expect(url.searchParams.get('query')).toBe('brake');
     expect(url.searchParams.get('categoryIds')).toBe('tax-9');
     expect(url.searchParams.get('sort')).toBe('relevance');
@@ -104,8 +104,8 @@ describe('search migration query', () => {
 
     const result = await runQuery(baseParams);
 
-    const hydrationUrl = new URL(fetchMock.mock.calls[1]?.[0] as string);
-    expect(hydrationUrl.pathname).toBe('/catalog/products');
+    const hydrationUrl = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
+    expect(hydrationUrl.pathname).toBe('/api/catalog/products');
     expect(hydrationUrl.searchParams.get('ids')).toBe('p-1,p-2');
     expect(result.products.map((p) => p.id)).toEqual(['p-1', 'p-2']);
   });
@@ -138,7 +138,7 @@ describe('search migration query', () => {
 
     await runQuery(baseParams, 'tenant-1');
 
-    const hydrationUrl = new URL(fetchMock.mock.calls[1]?.[0] as string);
+    const hydrationUrl = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
     expect(hydrationUrl.searchParams.get('ids')).toBe('p-1');
   });
 
@@ -216,8 +216,8 @@ describe('SearchPage migration rendering', () => {
 
   function taxonomiesAndSearchResponses() {
     fetchMock.mockImplementation((input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/search/products') {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname === '/api/search/products') {
         return Promise.resolve(
           jsonResponse(
             200,
@@ -227,7 +227,7 @@ describe('SearchPage migration rendering', () => {
           ),
         );
       }
-      if (url.pathname === '/catalog/products' && url.searchParams.get('ids')) {
+      if (url.pathname === '/api/catalog/products' && url.searchParams.get('ids')) {
         return Promise.resolve(
           jsonResponse(
             200,
@@ -235,7 +235,7 @@ describe('SearchPage migration rendering', () => {
           ),
         );
       }
-      if (url.pathname === '/catalog/taxonomies') {
+      if (url.pathname === '/api/catalog/taxonomies') {
         return Promise.resolve(jsonResponse(200, { taxonomies: [], total: 0 }));
       }
       return Promise.resolve(jsonResponse(404, { message: 'not found' }));
@@ -258,11 +258,11 @@ describe('SearchPage migration rendering', () => {
 
   it('renders the empty state when nothing matched', async () => {
     fetchMock.mockImplementation((input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/search/products') {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname === '/api/search/products') {
         return Promise.resolve(jsonResponse(200, envelopeFixture([])));
       }
-      if (url.pathname === '/catalog/taxonomies') {
+      if (url.pathname === '/api/catalog/taxonomies') {
         return Promise.resolve(jsonResponse(200, { taxonomies: [], total: 0 }));
       }
       return Promise.resolve(jsonResponse(404, { message: 'not found' }));

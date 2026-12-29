@@ -174,9 +174,13 @@ describe('runtime configuration validation', () => {
     expect(result.issues).toEqual(
       expect.arrayContaining([
         'MEDIA_UPLOAD_SECRET of at least 32 characters is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
-        'API_PUBLIC_URL is required when MEDIA_STORAGE_PROVIDER=filesystem outside development',
         'MEDIA_STORAGE_ROOT is required when MEDIA_STORAGE_PROVIDER=filesystem outside development (must map to a persistent volume)',
       ]),
     );
+    // Filesystem upload URLs are same-origin through the `/api` proxy, so no
+    // public API base URL is required of operators at all.
+    expect(
+      result.issues.some((issue) => issue.includes('API_PUBLIC_URL')),
+    ).toBe(false);
   });
 });

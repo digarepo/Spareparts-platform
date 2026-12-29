@@ -245,6 +245,36 @@ describe('Tenant orders API boundary E2E', () => {
       .expect(404);
   });
 
+  it('records order views per staff account without leaking between accounts', async () => {
+    // The viewer's authorized detail read records their view; repeat reads
+    // stay idempotent via the (order, account) upsert.
+    const detail = await request(server)
+      .get(`/orders/tenant/orders/${pendingOrder}`)
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(200);
+    expect(detail.body.lastViewedAt).toBeTruthy();
+
+    const viewerList = await request(server)
+      .get(`/orders/tenant/orders?search=${pendingOrder.slice(0, 12)}`)
+      .set('authorization', `Bearer ${viewerToken}`)
+      .expect(200);
+    expect(
+      viewerList.body.orders.find((order: { id: string }) => order.id === pendingOrder)
+        ?.lastViewedAt,
+    ).toBeTruthy();
+
+    // A different staff member's projection is unaffected: the same order
+    // still reads as unviewed to them.
+    const managerList = await request(server)
+      .get(`/orders/tenant/orders?search=${pendingOrder.slice(0, 12)}`)
+      .set('authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    expect(
+      managerList.body.orders.find((order: { id: string }) => order.id === pendingOrder)
+        ?.lastViewedAt,
+    ).toBeNull();
+  });
+
   it('permission-gates tenant transitions and audits confirmation truthfully', async () => {
     const body = {
       targetStatus: 'confirmed',

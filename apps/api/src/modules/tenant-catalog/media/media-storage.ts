@@ -266,7 +266,15 @@ export function createMediaStorage(): MediaStorage {
     );
   }
   const root = process.env.MEDIA_STORAGE_ROOT ?? '.data/media';
-  const apiBase = (process.env.API_PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+  // Filesystem upload URLs are same-origin by default for exactly the reasons
+  // documented for reads below: every application surface proxies `/api/*` to
+  // the API, so `/api/catalog/media-upload` resolves on whichever host the
+  // browser already uses. An absolute API base breaks physical-device review
+  // (localhost never resolves on a device) and any deployment whose public
+  // API hostname differs from the default. MEDIA_FILESYSTEM_UPLOAD_BASE
+  // exists for operators who intentionally expose uploads on a separate
+  // external base, mirroring the read-base escape hatch.
+  const apiBase = (process.env.MEDIA_FILESYSTEM_UPLOAD_BASE ?? '/api').replace(/\/+$/, '');
   const secret = process.env.MEDIA_UPLOAD_SECRET ?? 'dev-only-media-upload-secret';
   // Public read URLs are same-origin by default: every application surface
   // proxies `/api/*` to the API with the prefix stripped (DEP153 Caddy

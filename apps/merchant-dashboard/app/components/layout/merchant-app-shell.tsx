@@ -7,23 +7,30 @@
  * - **Invariants:** the scope indicator is always visible, navigation fails closed, and shell composition never fabricates access.
  */
 
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
 
 import { useQuery } from '@tanstack/react-query';
 
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarHeader,
   SidebarProvider,
   useSidebar,
 } from '@spareparts/ui/components/ui/sidebar';
 
+import { useIsMobile } from '@spareparts/ui/hooks/use-mobile';
+
 import { useMerchantAuth, type MerchantAuthState } from '../../lib/auth';
 import { merchantSettingsQueryOptions } from '../../lib/settings';
 import { MerchantShellHeader } from './merchant-shell-header';
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
+
 import { MerchantSidebarNav } from './merchant-sidebar-nav';
+import { MerchantMobileShell } from './merchant-mobile-shell';
+import { restoreElementScroll } from '../../lib/scroll/restore-scroll';
 import { TenantScopeBadge } from './tenant-scope-badge';
 
 /**
@@ -89,22 +96,22 @@ function MerchantSidebarBrand({
         <img
           src={logoUrl}
           alt={storeName ? `${storeName} logo` : 'Store logo'}
-          className="size-8 shrink-0 rounded-md border border-border bg-background object-contain"
+          className="size-8 shrink-0 rounded-full border border-border bg-background object-cover"
         />
       ) : (
         <span
           aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-primary text-[0.6875rem] font-semibold tracking-wide text-primary-foreground"
         >
           {brandInitials(storeName)}
         </span>
       )}
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold" title={storeName}>
-          {storeName ?? 'Spareparts'}
+          {storeName ?? 'LeMekina'}
         </span>
         <span className="block truncate text-[0.625rem] text-muted-foreground">
-          {storeName ? 'Spareparts merchant' : 'Merchant workspace'}
+          {storeName ? 'LeMekina merchant' : 'Merchant workspace'}
         </span>
       </span>
     </Link>
@@ -125,6 +132,10 @@ function MerchantSidebarBrand({
  */
 export function MerchantAppShell({ children }: MerchantAppShellProps) {
   const { state } = useMerchantAuth();
+  // Below the desktop breakpoint the mobile-first shell owns the experience:
+  // bottom navigation, contextual actions and keyboard-aware layout. The
+  // desktop sidebar composition below is unchanged for large viewports.
+  const belowDesktop = useIsMobile(1024);
   const permissions = permissionsForShell(state);
   const isNavigationLoading = state.status === 'loading';
   const navigationEmptyMessage = emptyNavigationMessageFor(state);
@@ -132,6 +143,31 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
     ...merchantSettingsQueryOptions(),
     enabled: permissions?.includes('view:settings') ?? false,
   });
+
+  // Desktop scroll lifecycle for the window scroller, mirroring the mobile
+  // shell: a destination never visited starts at the top, a revisited one
+  // (detail back to list) resumes its remembered position. Keyed by
+  // path+search because list filters and pages are URL state.
+  const location = useLocation();
+  const locationKey = `${location.pathname}${location.search}`;
+  const scrollMemory = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (belowDesktop) return undefined;
+    const scroller = document.scrollingElement;
+    if (!(scroller instanceof HTMLElement)) return undefined;
+    const cancelRestore = restoreElementScroll(
+      scroller,
+      scrollMemory.current.get(locationKey) ?? 0,
+    );
+    return () => {
+      cancelRestore();
+      scrollMemory.current.set(locationKey, window.scrollY);
+    };
+  }, [locationKey, belowDesktop]);
+
+  if (belowDesktop) {
+    return <MerchantMobileShell>{children}</MerchantMobileShell>;
+  }
 
   return (
     <SidebarProvider mobileBreakpoint={1024} className="bg-background text-foreground">
@@ -164,6 +200,12 @@ export function MerchantAppShell({ children }: MerchantAppShellProps) {
             emptyMessage={navigationEmptyMessage}
           />
         </SidebarContent>
+        <SidebarFooter className="border-t border-sidebar-border px-4 py-3">
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <PlatformMark size={16} />
+            <span>LeMekina</span>
+          </span>
+        </SidebarFooter>
       </Sidebar>
 
       <div className="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">

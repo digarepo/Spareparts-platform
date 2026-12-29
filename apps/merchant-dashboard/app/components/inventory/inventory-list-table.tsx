@@ -40,30 +40,46 @@ export const merchantInventoryListColumns = columnHelper.columns([
     header: 'Product',
     cell: ({ getValue, row }) => (
       <div className="min-w-0">
-        <div className="font-medium">{getValue()}</div>
-        <div className="text-xs text-muted-foreground">{row.original.variantName}</div>
+        <div className="line-clamp-2 break-words font-medium" title={getValue()}>
+          {getValue()}
+        </div>
+        <div className="truncate text-xs text-muted-foreground" title={row.original.variantName}>
+          {row.original.variantName}
+        </div>
       </div>
     ),
-    meta: { label: 'Product', mobilePriority: 'primary', minWidth: '14rem' },
+    meta: {
+      label: 'Product',
+      mobilePriority: 'primary',
+      minWidth: '10rem',
+      maxWidth: '14rem',
+      wrap: true,
+    },
   }),
   columnHelper.accessor('sku', {
     header: 'SKU',
     cell: ({ getValue }) => (
       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{getValue()}</code>
     ),
-    meta: { label: 'SKU', mobilePriority: 'primary', minWidth: '10rem' },
+    meta: { label: 'SKU', mobilePriority: 'primary', minWidth: '6rem' },
   }),
   columnHelper.accessor((row) => row.quantities.onHand, {
     id: 'onHand',
     header: 'On hand',
     cell: ({ getValue }) => quantity(getValue()),
-    meta: { label: 'On hand', mobilePriority: 'secondary', align: 'end', minWidth: '7rem' },
+    meta: { label: 'On hand', mobilePriority: 'secondary', align: 'end', minWidth: '5.5rem' },
   }),
   columnHelper.accessor((row) => row.quantities.reserved, {
     id: 'reserved',
     header: 'Reserved',
     cell: ({ getValue }) => quantity(getValue()),
-    meta: { label: 'Reserved', mobilePriority: 'secondary', align: 'end', minWidth: '7rem' },
+    meta: { label: 'Reserved', mobilePriority: 'secondary', align: 'end', minWidth: '5rem' },
+  }),
+  columnHelper.accessor((row) => row.quantities.allocated, {
+    id: 'allocated',
+    header: 'Allocated',
+    cell: ({ getValue }) => quantity(getValue()),
+    meta: { label: 'Allocated', mobilePriority: 'secondary', align: 'end', minWidth: '5rem' },
   }),
   columnHelper.accessor((row) => row.quantities.available, {
     id: 'available',
@@ -71,7 +87,7 @@ export const merchantInventoryListColumns = columnHelper.columns([
     cell: ({ getValue }) => (
       <span className="font-medium tabular-nums">{getValue().toLocaleString()}</span>
     ),
-    meta: { label: 'Available', mobilePriority: 'primary', align: 'end', minWidth: '7rem' },
+    meta: { label: 'Available', mobilePriority: 'primary', align: 'end', minWidth: '5.5rem' },
   }),
   columnHelper.display({
     id: 'physicalVerification',
@@ -98,7 +114,7 @@ export const merchantInventoryListColumns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: 'Physical count', mobilePriority: 'secondary', minWidth: '11rem' },
+    meta: { label: 'Physical count', mobilePriority: 'secondary', minWidth: '8rem', maxWidth: '10.5rem' },
   }),
   columnHelper.display({
     id: 'stockStatus',
@@ -107,12 +123,7 @@ export const merchantInventoryListColumns = columnHelper.columns([
       const label = statusLabel(row.original);
       return <Badge variant={statusBadgeVariant(label)}>{label}</Badge>;
     },
-    meta: { label: 'Status', mobilePriority: 'secondary', minWidth: '8rem' },
-  }),
-  columnHelper.accessor('updatedAt', {
-    header: 'Updated',
-    cell: ({ getValue }) => <ActivityTimestamp value={getValue()} />,
-    meta: { label: 'Updated', mobilePriority: 'secondary', minWidth: '12rem' },
+    meta: { label: 'Status', mobilePriority: 'secondary', minWidth: '6rem' },
   }),
 ]);
 
@@ -129,6 +140,7 @@ export interface MerchantInventoryListTableProps {
   onPaginationChange: (pagination: PaginationState) => void;
   onAdjust: (item: MerchantInventoryItem) => void;
   onRecordCount: (item: MerchantInventoryItem) => void;
+  onOpenSaleHistory: (item: MerchantInventoryItem) => void;
   onRecordSale: (item: MerchantInventoryItem) => void;
   onSetSellability: (item: MerchantInventoryItem) => void;
   canMutateInventory: boolean;
@@ -184,6 +196,7 @@ export function MerchantInventoryListTable({
   onAdjust,
   onRecordCount,
   onRecordSale,
+  onOpenSaleHistory,
   onSetSellability,
   canMutateInventory,
 }: MerchantInventoryListTableProps) {
@@ -195,6 +208,11 @@ export function MerchantInventoryListTable({
         label: 'Record in-store sale',
         hidden: !canMutateInventory,
         onSelect: onRecordSale,
+      },
+      {
+        id: 'sale-history',
+        label: 'Sale history',
+        onSelect: onOpenSaleHistory,
       },
       {
         id: 'record-stock-count',
@@ -243,7 +261,7 @@ export function MerchantInventoryListTable({
       columnVisibility
       columns={columns}
       data={data?.items ?? []}
-      density="comfortable"
+      density="compact"
       emptyState={
         <InventoryTableEmptyState
           error={isError ? error : undefined}

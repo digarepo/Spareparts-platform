@@ -52,6 +52,7 @@ model Tenant {
   searchRelevanceConfigs       SearchRelevanceConfig[]
   governanceEvents             TenantGovernanceEvent[]
   governanceFlags              TenantGovernanceFlag[]
+  merchantOrderViews           MerchantOrderView[]
   logoMediaAsset               MediaAsset?             @relation("TenantLogo", fields: [logoMediaAssetId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
@@ -688,6 +689,7 @@ model Account {
   updatedAt             DateTime               @updatedAt
   identity              Identity               @relation(fields: [identityId], references: [id])
   accountRoles          AccountRole[]
+  merchantOrderViews    MerchantOrderView[]
   sessions              Session[]
   staffGovernanceEvents StaffGovernanceEvent[]
   staffProfile          StaffProfile?
@@ -1333,7 +1335,7 @@ model Order {
   ///    * Immutable for financial compliance.
   shippingAmount  String    @map("shipping_amount")
   /// *
-  ///    * Total order amount (subtotal + tax + shipping).
+  ///    * Total order amount: subtotal + shipping, plus tax only under exclusive tax treatment.
   ///    * Immutable for financial compliance and audit.
   totalAmount     String    @map("total_amount")
   /// *
@@ -1380,6 +1382,7 @@ model Order {
   fulfillments              Fulfillment[]
   buyerReceiptConfirmation  BuyerReceiptConfirmation?
   statusHistory             OrderStatusHistory[]
+  merchantOrderViews        MerchantOrderView[]
 
   @@index([tenantId, status]) // For tenant order management
   @@index([tenantId, customerId]) // For customer order lookup
@@ -2306,6 +2309,29 @@ model MerchantNotificationEntry {
   @@index([tenantId, recipientAccountId, createdAt])
   @@index([tenantId, orderId])
   @@map("merchant_notification_entries")
+}
+
+/// Per-staff, per-store order view evidence. Powers the unviewed-order cue:
+/// an order reads as new to a staff member until that member's authorized
+/// detail load has completed. Rows carry no business state — they never
+/// change the order version, emit order events, or alter operational status.
+model MerchantOrderView {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  orderId       String   @map("order_id")
+  accountId     String   @map("account_id")
+  firstViewedAt DateTime @default(now()) @map("first_viewed_at") @db.Timestamptz(6)
+  lastViewedAt  DateTime @map("last_viewed_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, accountId])
+  @@index([tenantId, accountId])
+  @@map("merchant_order_views")
 }
 
 /// Operational heartbeat for order-event delivery workers. One row per

@@ -4,7 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthContextManager } from '../../../prisma/auth-context.extension';
 import type { RequestContext } from '@spareparts/contracts';
 import type { InventoryAllocation, InventoryItem, InventoryReservation } from '@prisma/client';
-import { generateULID, StockMovementType } from '@spareparts/contracts';
+import { generateULID, normalizePartNumber, StockMovementType } from '@spareparts/contracts';
 
 /**
  * Inventory repository with atomic transactions and strict tenant isolation.
@@ -769,13 +769,16 @@ export class InventoryRepository {
   async listUntrackedVariants(
     tenantId: string,
     context: RequestContext,
-    options: { search?: string; limit: number },
+    options: { search?: string; page?: number; limit: number },
   ) {
     if (!context.tenantId || context.tenantId !== tenantId) {
       throw new Error('Tenant context mismatch or missing');
     }
 
     const search = options.search?.trim() || null;
+    const normalizedPart = search ? normalizePartNumber(search) : null;
+    const page = Math.max(1, options.page ?? 1);
+    const offset = (page - 1) * options.limit;
     return AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
       const tx = txUnknown as any;
       const rows = await tx.$queryRaw<
@@ -786,6 +789,7 @@ export class InventoryRepository {
           variantName: string;
           sku: string;
           createdAt: Date;
+          totalCount: bigint;
         }>
       >`
         SELECT
@@ -794,7 +798,8 @@ export class InventoryRepository {
           p.name AS "productName",
           v.name AS "variantName",
           v.sku AS "sku",
-          v."createdAt" AS "createdAt"
+          v."createdAt" AS "createdAt",
+          COUNT(*) OVER() AS "totalCount"
         FROM "Variant" v
         INNER JOIN "Product" p ON p.id = v."productId" AND p."tenantId" = v."tenantId"
         LEFT JOIN inventory_items ii
@@ -807,32 +812,79 @@ export class InventoryRepository {
             OR v.sku ILIKE '%' || ${search} || '%'
             OR v.name ILIKE '%' || ${search} || '%'
             OR p.name ILIKE '%' || ${search} || '%'
+            OR (
+              ${normalizedPart}::text IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM part_numbers pn
+                WHERE pn.tenant_id = v."tenantId"
+                  AND (pn.variant_id = v.id OR (pn.variant_id IS NULL AND pn.product_id = v."productId"))
+                  AND pn.normalized_value LIKE '%' || ${normalizedPart} || '%'
+              )
+            )
           )
-        ORDER BY v."createdAt" DESC
-        LIMIT ${options.limit + 1}
+        ORDER BY v."createdAt" DESC, v.id ASC
+        LIMIT ${options.limit}
+        OFFSET ${offset}
       `;
 
+      // createdAt is immutable and id unique, so offset traversal is stable
+      // and deterministic; the window total is authoritative within this
+      // transaction snapshot.
+      const total = rows.length > 0 ? Number(rows[0].totalCount) : 0;
+      // When the page window overshoots the result set the windowed count is
+      // absent, so the total comes from an identical filtered count query.
+      const emptyTotal =
+        rows.length === 0
+          ? Number(
+              (
+                await tx.$queryRaw<Array<{ count: bigint }>>`
+                  SELECT COUNT(*) AS count
+                  FROM "Variant" v
+                  INNER JOIN "Product" p ON p.id = v."productId" AND p."tenantId" = v."tenantId"
+                  LEFT JOIN inventory_items ii
+                    ON ii.tenant_id = v."tenantId"
+                   AND ii.catalog_variant_id = v.id
+                  WHERE v."tenantId" = ${tenantId}
+                    AND ii.id IS NULL
+                    AND (
+                      ${search}::text IS NULL
+                      OR v.sku ILIKE '%' || ${search} || '%'
+                      OR v.name ILIKE '%' || ${search} || '%'
+                      OR p.name ILIKE '%' || ${search} || '%'
+                      OR (
+                        ${normalizedPart}::text IS NOT NULL
+                        AND EXISTS (
+                          SELECT 1 FROM part_numbers pn
+                          WHERE pn.tenant_id = v."tenantId"
+                            AND (pn.variant_id = v.id OR (pn.variant_id IS NULL AND pn.product_id = v."productId"))
+                            AND pn.normalized_value LIKE '%' || ${normalizedPart} || '%'
+                        )
+                      )
+                    )
+                `
+              )[0]?.count ?? 0,
+            )
+          : total;
+
       return {
-        items: rows
-          .slice(0, options.limit)
-          .map(
-            (row: {
-              catalogVariantId: string;
-              productId: string;
-              productName: string;
-              variantName: string;
-              sku: string;
-              createdAt: Date;
-            }) => ({
-              catalogVariantId: row.catalogVariantId,
-              productId: row.productId,
-              productName: row.productName,
-              variantName: row.variantName,
-              sku: row.sku,
-              createdAt: row.createdAt.toISOString(),
-            }),
-          ),
-        truncated: rows.length > options.limit,
+        items: rows.map(
+          (row: {
+            catalogVariantId: string;
+            productId: string;
+            productName: string;
+            variantName: string;
+            sku: string;
+            createdAt: Date;
+          }) => ({
+            catalogVariantId: row.catalogVariantId,
+            productId: row.productId,
+            productName: row.productName,
+            variantName: row.variantName,
+            sku: row.sku,
+            createdAt: row.createdAt.toISOString(),
+          }),
+        ),
+        total: rows.length > 0 ? total : emptyTotal,
       };
     });
   }
@@ -849,6 +901,16 @@ export class InventoryRepository {
       search?: string;
       page: number;
       limit: number;
+      sellableOnly?: boolean;
+      /**
+       * Restricts to rows with positive sellable availability
+       * (on_hand - reserved - allocated > 0). Prisma filters cannot express
+       * a multi-column arithmetic predicate, so this flag resolves the page
+       * and total through a typed raw id query inside the same RLS
+       * transaction, keeping server-side counts authoritative.
+       */
+      inStockOnly?: boolean;
+      catalogVariantId?: string;
     },
   ) {
     if (!context.tenantId || context.tenantId !== tenantId) {
@@ -860,6 +922,7 @@ export class InventoryRepository {
       const search = options.search?.trim();
       let searchVariantIds: string[] | undefined = undefined;
       if (search) {
+        const normalizedPart = normalizePartNumber(search);
         const matchingVariants = await (client as any).variant.findMany({
           where: {
             tenantId,
@@ -867,6 +930,25 @@ export class InventoryRepository {
               { sku: { contains: search, mode: 'insensitive' } },
               { name: { contains: search, mode: 'insensitive' } },
               { product: { name: { contains: search, mode: 'insensitive' } } },
+              ...(normalizedPart
+                ? [
+                    {
+                      partNumbers: {
+                        some: { normalizedValue: { contains: normalizedPart } },
+                      },
+                    },
+                    {
+                      product: {
+                        partNumbers: {
+                          some: {
+                            variantId: null,
+                            normalizedValue: { contains: normalizedPart },
+                          },
+                        },
+                      },
+                    },
+                  ]
+                : []),
             ],
           },
           select: { id: true },
@@ -880,14 +962,61 @@ export class InventoryRepository {
 
       const where: Record<string, unknown> = { tenantId };
       if (searchVariantIds) where['catalogVariantId'] = { in: searchVariantIds };
+      if (options.catalogVariantId) where['catalogVariantId'] = options.catalogVariantId;
+      if (options.sellableOnly) {
+        where['isActive'] = true;
+        where['isSellable'] = true;
+      }
 
-      const rows = await client.inventoryItem.findMany({
-        where,
-        orderBy: { updatedAt: 'desc' },
-        skip: (options.page - 1) * options.limit,
-        take: options.limit,
-      });
-      const total = await client.inventoryItem.count({ where });
+      let rows: any[];
+      let total: number;
+      if (options.inStockOnly) {
+        // available = on_hand - reserved - allocated must stay positive.
+        // The page and total resolve through the same RLS transaction so
+        // tenant isolation and snapshot consistency are unchanged.
+        const conditions = [
+          Prisma.sql`tenant_id = ${tenantId}`,
+          Prisma.sql`on_hand_quantity - reserved_quantity - allocated_quantity > 0`,
+        ];
+        if (options.sellableOnly) {
+          conditions.push(Prisma.sql`is_active AND is_sellable`);
+        }
+        if (options.catalogVariantId) {
+          conditions.push(Prisma.sql`catalog_variant_id = ${options.catalogVariantId}`);
+        }
+        if (searchVariantIds) {
+          conditions.push(
+            Prisma.sql`catalog_variant_id IN (${Prisma.join(
+              searchVariantIds.map((id) => Prisma.sql`${id}`),
+            )})`,
+          );
+        }
+        const whereSql = Prisma.join(conditions, ' AND ');
+        const pageIds = await client.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM inventory_items
+          WHERE ${whereSql}
+          ORDER BY created_at DESC, id ASC
+          LIMIT ${options.limit} OFFSET ${(options.page - 1) * options.limit}
+        `;
+        const totals = await client.$queryRaw<Array<{ total: number }>>`
+          SELECT count(*)::int AS total FROM inventory_items WHERE ${whereSql}
+        `;
+        total = totals[0]?.total ?? 0;
+        const orderedIds = pageIds.map((row) => row.id);
+        const unordered = orderedIds.length
+          ? await client.inventoryItem.findMany({ where: { id: { in: orderedIds } } })
+          : [];
+        const byId = new Map(unordered.map((row: any) => [row.id, row]));
+        rows = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+      } else {
+        rows = await client.inventoryItem.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: (options.page - 1) * options.limit,
+          take: options.limit,
+        });
+        total = await client.inventoryItem.count({ where });
+      }
 
       const variantIds: string[] = rows.map((row: any) => row.catalogVariantId);
       const variants = variantIds.length

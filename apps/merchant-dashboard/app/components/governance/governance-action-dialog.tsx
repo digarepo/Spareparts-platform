@@ -82,6 +82,20 @@ export interface GovernanceActionScopeProps {
  * @param props.className - Optional additional classes.
  * @returns A semantic scope-of-effect summary.
  */
+const PERMISSION_LABELS: Record<string, string> = {
+  'act:catalog': 'catalog management',
+  'act:inventory': 'inventory management',
+  'act:orders': 'order management',
+  'act:fulfillment': 'fulfillment',
+  'act:payments': 'payment management',
+  'act:settings': 'store settings',
+  'act:staff': 'staff management',
+};
+
+function describePermission(code: string): string {
+  return PERMISSION_LABELS[code] ?? 'the matching store access';
+}
+
 export function GovernanceActionScope({
   items,
   requiredPermission,
@@ -96,8 +110,7 @@ export function GovernanceActionScope({
       <div className="mb-3 flex flex-col gap-1">
         <h3 className="text-xs font-semibold">Scope of effect</h3>
         <p className="text-xs text-muted-foreground">
-          Required permission:{' '}
-          <code className="font-mono text-foreground">{requiredPermission}</code>
+          Requires {describePermission(requiredPermission)} access.
         </p>
       </div>
       <dl className="grid grid-cols-[minmax(6.5rem,34%)_minmax(0,1fr)] gap-x-3 gap-y-2">

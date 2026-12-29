@@ -5,7 +5,6 @@ import { Link } from 'react-router';
 import type { Route } from './+types/notifications';
 
 import { Badge } from '@spareparts/ui/components/ui/badge';
-import { Button } from '@spareparts/ui/components/ui/button';
 import {
   Card,
   CardContent,
@@ -15,7 +14,6 @@ import {
 } from '@spareparts/ui/components/ui/card';
 
 import { MerchantPage, MerchantPageHeader, MerchantSection } from '../components/page';
-import { MerchantButton } from '../components/page/merchant-button';
 import {
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
@@ -57,12 +55,35 @@ function orderStatusBadgeVariant(
 }
 
 function nextActionFor(status: string | null): string {
-  if (status === 'pending') return 'Next action: review and confirm or decline this order.';
+  if (status === 'pending') return 'Next action: confirm or cancel this order.';
   if (status === 'confirmed') return 'Next action: prepare the order for handover.';
   if (status === 'preparing') return 'Next action: mark the order ready when preparation finishes.';
   if (status === 'ready') return 'Next action: complete handover when the buyer arrives.';
   if (status === null) return 'This order is no longer visible. It may have been removed.';
   return 'This order no longer needs action. No further steps are required.';
+}
+
+/**
+ * Legacy alert bodies stored imperative instructions that duplicated the
+ * action line with conflicting verbs. Stored history is never rewritten, so
+ * the presentation trims exactly those known legacy sentences when they
+ * appear at the end of a body; all other recorded content renders intact.
+ */
+const LEGACY_IMPERATIVES = [
+  'Confirm the order to start preparing it.',
+  'Confirm it soon so the customer is not kept waiting.',
+  'Confirm or cancel the order now.',
+];
+
+function presentableBody(body: string): string {
+  let text = body;
+  for (const sentence of LEGACY_IMPERATIVES) {
+    if (text.endsWith(sentence)) {
+      text = text.slice(0, -sentence.length).trimEnd();
+      if (text.endsWith('·')) text = text.slice(0, -1).trimEnd();
+    }
+  }
+  return text;
 }
 
 function stageLabel(stage: MerchantNotificationItem['reminderStage']): string {
@@ -90,7 +111,13 @@ function NotificationRow({ item }: { item: MerchantNotificationItem }) {
       <Link
         to={item.deepLink}
         onClick={recordRead}
-        className="block w-full rounded-lg border border-border bg-card px-4 py-3 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:bg-muted/60"
+        className={`block w-full rounded-lg border bg-card px-4 py-3 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:bg-muted/60 ${
+          item.reminderStage === 'escalation'
+            ? 'border-destructive/40 bg-destructive/5'
+            : item.reminderStage === 'reminder'
+              ? 'border-amber-300/60 dark:border-amber-700/60'
+              : 'border-border'
+        }`}
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge
@@ -117,7 +144,7 @@ function NotificationRow({ item }: { item: MerchantNotificationItem }) {
           ) : null}
         </div>
         <div className="mt-2 text-sm font-medium text-foreground">{item.title}</div>
-        <div className="mt-1 text-xs leading-5 text-muted-foreground">{item.body}</div>
+        <div className="mt-1 text-xs leading-5 text-muted-foreground">{presentableBody(item.body)}</div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{nextActionFor(item.orderStatus)}</span>
           <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
@@ -154,14 +181,14 @@ function PushEnrollmentHint() {
 
   return (
     <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-      This device does not receive order alert interruptions yet. Enable them in{' '}
+      This device does not get order alerts yet. Turn them on in{' '}
       <Link
         to="/notifications/preferences"
         className="font-medium text-foreground underline underline-offset-2"
       >
         alert preferences
       </Link>
-      . Notification history always records every alert either way.
+      . Alerts still appear here either way.
     </div>
   );
 }
@@ -176,33 +203,34 @@ export default function NotificationsRoute() {
     <MerchantPage width="narrow">
       <MerchantPageHeader
         title="Notifications"
-        description="Order alerts for your staff account. Opening a notification never confirms or changes an order; actions happen on the order page."
+        description="Order alerts for your account."
         metadata={
           <span>{unreadCount === 0 ? 'No unread notifications' : `${unreadCount} unread`}</span>
         }
-        actions={
-          <>
-            <Button asChild variant="outline">
-              <Link to="/notifications/preferences">Alert preferences</Link>
-            </Button>
-            <MerchantButton
-              type="button"
-              variant="outline"
-              disabled={unreadCount === 0 || markAll.isPending}
-              onClick={() => markAll.mutate()}
-            >
-              Mark all read
-            </MerchantButton>
-          </>
-        }
       />
+
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/notifications/preferences"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          Alert preferences
+        </Link>
+        {unreadCount > 0 ? (
+          <button
+            type="button"
+            disabled={markAll.isPending}
+            onClick={() => markAll.mutate()}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+          >
+            {markAll.isPending ? 'Marking…' : 'Mark all read'}
+          </button>
+        ) : null}
+      </div>
 
       <PushEnrollmentHint />
 
-      <MerchantSection
-        title="History"
-        description="Newest first. Status badges always show the current order state, not the state at alert time."
-      >
+      <MerchantSection>
         {query.isPending ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -211,8 +239,17 @@ export default function NotificationsRoute() {
           </Card>
         ) : query.isError ? (
           <Card>
-            <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              Notifications could not be loaded. Check your connection and try again.
+            <CardContent className="py-8 text-center" role="alert">
+              <p className="text-sm text-muted-foreground">
+                Notifications could not be loaded. Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void query.refetch()}
+                className="mt-4 min-h-11 rounded-lg border border-border px-4 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+              >
+                Try again
+              </button>
             </CardContent>
           </Card>
         ) : items.length === 0 ? (

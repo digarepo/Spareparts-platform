@@ -175,3 +175,18 @@ export const TenantProductCreateResponseSchema = z.object({
   inventoryInitialization: TenantInventoryInitializationOutcomeSchema.optional(),
 });
 export type TenantProductCreateResponse = z.infer<typeof TenantProductCreateResponseSchema>;
+
+/**
+ * The effective platform pricing policy a merchant operates under. This is
+ * read-only deployment configuration, not merchant-editable settings: it
+ * determines how catalog prices are interpreted at checkout. Merchants must
+ * be able to read it to price correctly, but can never change tax liability,
+ * rate or treatment through price entry.
+ */
+export const TenantPricingPolicySchema = z.object({
+  /** How stored catalog prices are interpreted at checkout. */
+  priceTaxTreatment: z.enum(['inclusive', 'exclusive']),
+  /** The authoritative VAT rate as a decimal string, eg "0.15". */
+  vatRate: z.string().regex(/^\d+(\.\d+)?$/),
+});
+export type TenantPricingPolicy = z.infer<typeof TenantPricingPolicySchema>;

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
@@ -7,29 +7,81 @@ import { TENANT_LOGO_TYPES, TENANT_LOGO_MAX_BYTES } from '@spareparts/contracts/
 
 import { useMerchantLogoUploadMutation, useMerchantLogoRemoveMutation } from '../../lib/settings';
 import { MerchantButton } from './merchant-button';
-import { MerchantSection } from './merchant-section';
 
 function formatBytes(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
+function initialsFor(storeName: string): string {
+  return (
+    storeName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word.charAt(0))
+      .join('')
+      .toUpperCase() || 'S'
+  );
+}
+
 /**
- * Merchant brand logo management section.
+ * Circular store logo preview identical to the sidebar and mobile identity
+ * treatment: the active logo image or the initials fallback.
+ */
+export function MerchantLogoPreview({
+  logoUrl,
+  storeName,
+  className = 'size-20 sm:size-24',
+}: {
+  logoUrl: string | null;
+  storeName: string;
+  className?: string;
+}) {
+  if (logoUrl) {
+    return (
+      <img
+        src={logoUrl}
+        alt={storeName ? `${storeName} logo` : 'Store logo'}
+        className={`${className} rounded-full border border-border bg-background object-cover`}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex ${className} items-center justify-center rounded-full border border-border bg-primary text-xl font-semibold tracking-wide text-primary-foreground`}
+    >
+      {initialsFor(storeName)}
+    </span>
+  );
+}
+
+/**
+ * Store identity composition: prominent circular logo preview, the identity
+ * fields beside it, then logo management controls.
  *
  * @remarks
  * Upload, replacement, and removal share one governed surface. Every action
  * requires a reason because branding changes are audited tenant settings
- * mutations. The preview renders exactly what the sidebar renders: the
- * active logo or the initials fallback.
+ * mutations. The preview leads; replacement controls are secondary actions;
+ * removal is visually separated as destructive. Guidance appears in the
+ * upload form when it is needed rather than as permanent instruction text.
  */
 export function MerchantLogoSection({
   logoUrl,
   storeName,
   canAct,
+  editAction,
+  children,
 }: {
   logoUrl: string | null;
   storeName: string;
   canAct: boolean;
+  /** Identity editing action rendered inside the identity row. */
+  editAction?: ReactNode;
+  /** Identity fields rendered beside the preview, typically a compact dl. */
+  children?: ReactNode;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -93,70 +145,61 @@ export function MerchantLogoSection({
   }
 
   return (
-    <MerchantSection
-      title="Brand logo"
-      description="Your logo appears beside your store name in the merchant workspace. When no logo is set, your store initials are shown instead."
-      actions={
-        canAct && !mode ? (
-          <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      {/* Store identity group: the logo, the identity fields, and the
+          editing action form one visual unit. */}
+      <div className="flex items-start gap-4">
+        <MerchantLogoPreview
+          logoUrl={logoUrl}
+          storeName={storeName}
+          className="size-14 flex-none sm:size-16"
+        />
+        <div className="min-w-0 flex-1">{children}</div>
+        {editAction ? <div className="flex-none">{editAction}</div> : null}
+      </div>
+
+      {/* Logo management is contextual and subordinate: small actions
+          beside the identity group, removal de-emphasized but still
+          reason-protected below. */}
+      {canAct && !mode ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
+          <span className="text-xs font-medium text-muted-foreground">Logo</span>
+          <MerchantButton
+            variant="outline"
+            size="sm"
+            className="min-h-9 sm:min-h-7"
+            disabled={busy}
+            onClick={() => {
+              setMode('upload');
+              setReason('');
+            }}
+          >
+            {logoUrl ? 'Replace' : 'Upload'}
+          </MerchantButton>
+          {logoUrl ? (
             <MerchantButton
-              variant="outline"
+              variant="ghost"
+              size="sm"
+              className="min-h-9 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-7"
               disabled={busy}
               onClick={() => {
-                setMode('upload');
+                setMode('remove');
                 setReason('');
               }}
             >
-              {logoUrl ? 'Replace logo' : 'Upload logo'}
+              Remove
             </MerchantButton>
-            {logoUrl ? (
-              <MerchantButton
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setMode('remove');
-                  setReason('');
-                }}
-              >
-                Remove logo
-              </MerchantButton>
-            ) : null}
-          </div>
-        ) : undefined
-      }
-    >
-      <div className="flex items-center gap-4">
-        {logoUrl ? (
-          <img
-            src={logoUrl}
-            alt={storeName ? `${storeName} logo` : 'Store logo'}
-            className="size-16 rounded-lg border border-border bg-background object-contain"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex size-16 items-center justify-center rounded-lg border border-border bg-primary text-lg font-semibold tracking-wide text-primary-foreground"
-          >
-            {storeName
-              .trim()
-              .split(/\s+/)
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((word) => word.charAt(0))
-              .join('')
-              .toUpperCase() || 'S'}
-          </span>
-        )}
-        <p className="text-xs text-muted-foreground">
-          {logoUrl
-            ? 'This logo represents your store in the merchant workspace.'
-            : 'No logo is set. JPEG, PNG, or WebP up to 2 MB. A square image at least 128 pixels wide works best.'}
-        </p>
-      </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Not set. Your store initials stand in.
+            </span>
+          )}
+        </div>
+      ) : null}
 
       {mode === 'upload' ? (
         <form
-          className="grid gap-4 rounded-lg border border-border bg-card p-4"
+          className="grid max-w-lg gap-4 rounded-lg border border-border bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
             void confirmUpload();
@@ -189,7 +232,8 @@ export function MerchantLogoSection({
               }}
             />
             <FieldDescription>
-              JPEG, PNG, or WebP up to {formatBytes(TENANT_LOGO_MAX_BYTES)}.
+              JPEG, PNG, or WebP up to {formatBytes(TENANT_LOGO_MAX_BYTES)}. A square image at
+              least 128 pixels wide works best. The preview above is what your workspace shows.
             </FieldDescription>
           </Field>
           <Field>
@@ -222,7 +266,7 @@ export function MerchantLogoSection({
 
       {mode === 'remove' ? (
         <form
-          className="grid gap-4 rounded-lg border border-border bg-card p-4"
+          className="grid max-w-lg gap-4 rounded-lg border border-destructive/40 bg-destructive/5 p-4"
           onSubmit={(event) => {
             event.preventDefault();
             void confirmRemove();
@@ -252,6 +296,6 @@ export function MerchantLogoSection({
           </div>
         </form>
       ) : null}
-    </MerchantSection>
+    </div>
   );
 }

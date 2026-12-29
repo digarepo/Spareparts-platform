@@ -5,8 +5,10 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/fulfillment';
 import { MerchantFilterBar } from '../components/filter-bar';
 import { MerchantFulfillmentListTable } from '../components/fulfillment';
+import { FulfillmentMobileCardList } from '../components/fulfillment/fulfillment-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
+import { formatResultRange, usePagedResultsFocus } from '../lib/pagination/paged-results';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -53,6 +55,7 @@ export default function FulfillmentRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const listState = parseMerchantFulfillmentSearchParams(searchParams);
+  const { containerProps: fulfillmentPagedProps } = usePagedResultsFocus(listState.pageIndex);
   const query = useMerchantFulfillmentsQuery({
     page: listState.pageIndex + 1,
     pageSize: listState.pageSize,
@@ -74,10 +77,8 @@ export default function FulfillmentRoute() {
     <MerchantPage>
       <MerchantPageHeader
         title="Fulfillment"
-        description="Fulfillment preparation, shipment execution, and delivery state for your orders."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
-      <MerchantSection title="Fulfillments">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             search={{
@@ -95,19 +96,48 @@ export default function FulfillmentRoute() {
               },
             ]}
           />
-          <MerchantFulfillmentListTable
-            data={query.data}
-            dataUpdatedAt={query.dataUpdatedAt}
-            error={query.error}
-            hasActiveFilters={Boolean(listState.search ?? listState.status)}
-            isError={query.isError}
-            isPending={query.isPending}
-            onOpenFulfillment={(fulfillment) => void navigate(`/fulfillment/${fulfillment.id}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void query.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="outline-none sm:hidden" {...fulfillmentPagedProps}>
+            <FulfillmentMobileCardList
+              data={query.data}
+              hasActiveFilters={Boolean(listState.search ?? listState.status)}
+              isError={query.isError}
+              isPending={query.isPending}
+              onRetry={() => void query.refetch()}
+            />
+            {query.data && query.data.pagination.totalPages > 1 ? (
+              <MobilePagination
+                label="Fulfillment pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                range={formatResultRange(
+                  query.data.fulfillments.length > 0
+                    ? listState.pageIndex * listState.pageSize + 1
+                    : 0,
+                  listState.pageIndex * listState.pageSize +
+                    query.data.fulfillments.length,
+                  query.data.pagination.total,
+                )}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantFulfillmentListTable
+              data={query.data}
+              dataUpdatedAt={query.dataUpdatedAt}
+              error={query.error}
+              hasActiveFilters={Boolean(listState.search ?? listState.status)}
+              isError={query.isError}
+              isPending={query.isPending}
+              onOpenFulfillment={(fulfillment) => void navigate(`/fulfillment/${fulfillment.id}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void query.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
     </MerchantPage>

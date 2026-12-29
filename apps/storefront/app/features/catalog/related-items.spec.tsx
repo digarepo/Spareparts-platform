@@ -75,10 +75,10 @@ describe('RelatedItemsSection', () => {
       heading: 'More in Braking',
     });
 
-    const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
+    const url = new URL(fetchMock.mock.calls[0]?.[0] as string, 'http://localhost');
     // Authoritative catalog read, never the search API — the module must
     // render even when search is degraded.
-    expect(url.pathname).toBe('/catalog/products');
+    expect(url.pathname).toBe('/api/catalog/products');
     expect(url.searchParams.get('taxonomyId')).toBe('tax-1');
     expect(url.searchParams.get('status')).toBe('published');
     expect(container.textContent).toContain('More in Braking');
@@ -115,7 +115,7 @@ describe('RelatedItemsSection', () => {
       limit: 5,
     });
 
-    const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
+    const url = new URL(fetchMock.mock.calls[0]?.[0] as string, 'http://localhost');
     expect(url.searchParams.get('limit')).toBe('6');
   });
 

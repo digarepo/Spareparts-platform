@@ -21,6 +21,7 @@ import { AppErrorState } from '../components/states/app-error-state';
 import { DegradedDataBanner } from '../components/states/degraded-data-banner';
 import { evaluateAdminDataDegradation } from '../lib/errors/degraded-data';
 import { formatStatusLabel } from '../lib/status';
+import { diffStateChanges, humanizeAuditAction, humanizeAuditSource } from '../lib/audit/humanize';
 
 export function meta() {
   return getMerchantRouteMeta('audit-detail');
@@ -43,6 +44,86 @@ function humanizeKey(key: string) {
     .replace(/[_-]+/g, ' ')
     .trim()
     .replace(/^./, (c) => c.toUpperCase());
+}
+
+
+function asStateObject(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
+/**
+ * Readable field-level change evidence.
+ *
+ * @remarks Inventory rows carry before/after state snapshots, rendered as
+ * human field changes. Order transitions carry previous and new statuses.
+ * The raw recorded payload stays available under a disclosure for
+ * authorized investigation; nothing is hidden that the export contains.
+ */
+function AuditChangeEvidence({ event }: { event: import('@spareparts/contracts/tenant').TenantAuditDetail }) {
+  const detail = event.detail as Record<string, unknown>;
+  const before = asStateObject(detail['beforeState']);
+  const after = asStateObject(detail['afterState']);
+  const changes = diffStateChanges(before, after);
+
+  const previousStatus = typeof detail['previousStatus'] === 'string' ? detail['previousStatus'] : null;
+  const newStatus = typeof detail['newStatus'] === 'string' ? detail['newStatus'] : null;
+  const targetStatus = typeof detail['targetStatus'] === 'string' ? detail['targetStatus'] : null;
+
+  const detailKeys = Object.keys(detail).filter(
+    (key) => !['beforeState', 'afterState', 'previousStatus', 'newStatus'].includes(key),
+  );
+
+  return (
+    <div className="space-y-4">
+      {changes.length > 0 ? (
+        <ul className="space-y-1.5">
+          {changes.map((change) => (
+            <li
+              key={change.label}
+              className="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-border px-3 py-2 text-sm"
+            >
+              <span className="font-medium">{change.label}</span>
+              <span className="tabular-nums text-muted-foreground">
+                {change.before}
+                <span aria-hidden="true"> → </span>
+                <span className="text-foreground">{change.after}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {previousStatus || newStatus ? (
+        <p className="rounded-lg border border-border px-3 py-2 text-sm">
+          <span className="font-medium">Order status</span>{' '}
+          <span className="text-muted-foreground">
+            {previousStatus ? formatStatusLabel(previousStatus) : 'Not recorded'}
+            <span aria-hidden="true"> → </span>
+            <span className="text-foreground">
+              {newStatus ? formatStatusLabel(newStatus) : (targetStatus ? formatStatusLabel(targetStatus) : 'Not recorded')}
+            </span>
+          </span>
+        </p>
+      ) : null}
+      {changes.length === 0 && !previousStatus && !newStatus && detailKeys.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No additional detail recorded.</p>
+      ) : null}
+      {Object.keys(detail).length > 0 ? (
+        <details className="rounded-lg border border-border px-3 py-2">
+          <summary className="cursor-pointer text-xs font-medium text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+            Raw recorded evidence
+          </summary>
+          <dl className="mt-3 grid gap-3">
+            {Object.entries(detail).map(([key, value]) => (
+              <DetailItem key={key} label={humanizeKey(key)} value={<DetailValue value={value} />} />
+            ))}
+          </dl>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 export default function AuditDetailRoute() {
@@ -121,7 +202,7 @@ export default function AuditDetailRoute() {
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <DetailItem
                 label="Action"
-                value={<span className="font-mono text-xs">{event.action}</span>}
+                value={humanizeAuditAction(event.source, event.action)}
               />
               <DetailItem
                 label="Outcome"
@@ -131,10 +212,7 @@ export default function AuditDetailRoute() {
                   </Badge>
                 }
               />
-              <DetailItem
-                label="Domain"
-                value={<Badge variant="neutral">{formatStatusLabel(event.source)}</Badge>}
-              />
+              <DetailItem label="Domain" value={humanizeAuditSource(event.source)} />
               <DetailItem label="Time" value={formatDateTime(event.createdAt)} />
             </dl>
           </MerchantSection>
@@ -146,15 +224,14 @@ export default function AuditDetailRoute() {
             <dl className="grid gap-3 sm:grid-cols-2">
               <DetailItem
                 label="Actor"
-                value={
-                  event.actorAccountId ? (
-                    <CopyableId value={event.actorAccountId} label="Actor account ID" />
-                  ) : (
-                    'System'
-                  )
-                }
+                value={event.actorDisplay ?? 'Staff account no longer available'}
               />
-              <DetailItem label="Actor type" value={formatStatusLabel(event.actorType)} />
+              {event.actorAccountId ? (
+                <DetailItem
+                  label="Actor account"
+                  value={<CopyableId value={event.actorAccountId} label="Actor account ID" />}
+                />
+              ) : null}
             </dl>
           </MerchantSection>
 
@@ -191,19 +268,7 @@ export default function AuditDetailRoute() {
             title="Recorded change evidence"
             description="Source-specific before and after evidence captured at write time."
           >
-            {Object.keys(event.detail).length === 0 ? (
-              <p className="text-xs text-muted-foreground">No additional detail recorded.</p>
-            ) : (
-              <dl className="grid gap-3 sm:grid-cols-2">
-                {Object.entries(event.detail).map(([key, value]) => (
-                  <DetailItem
-                    key={key}
-                    label={humanizeKey(key)}
-                    value={<DetailValue value={value} />}
-                  />
-                ))}
-              </dl>
-            )}
+            <AuditChangeEvidence event={event} />
           </MerchantSection>
 
           <MerchantSection

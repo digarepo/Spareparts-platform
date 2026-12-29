@@ -37,7 +37,7 @@ const AUTHENTICATOR_GUIDES: ReadonlyArray<{ app: string; steps: string[] }> = [
   {
     app: '1Password',
     steps: [
-      'Open your Spareparts login item (or create one).',
+      'Open your LeMekina login item (or create one).',
       'Choose Edit, then Add One-Time Password.',
       'Paste the setup key shown above, then save.',
     ],
@@ -62,7 +62,7 @@ const AUTHENTICATOR_GUIDES: ReadonlyArray<{ app: string; steps: string[] }> = [
     app: 'macOS Passwords (iCloud Keychain)',
     steps: [
       'Open Passwords in System Settings or Safari Settings.',
-      'Open your Spareparts login, choose Edit, then Set Up Verification Code.',
+      'Open your LeMekina login, choose Edit, then Set Up Verification Code.',
       'Choose Enter Setup Key and paste the key shown above.',
     ],
   },

@@ -87,8 +87,8 @@ interface ChartCardProps {
 
 function ChartCard({ title, period, icon, children, className = '' }: ChartCardProps) {
   return (
-    <section className={`rounded-xl border bg-card p-4 sm:p-5 ${className}`} aria-label={title}>
-      <div className="mb-3 flex items-center justify-between gap-2">
+    <section className={`min-w-0 overflow-hidden rounded-xl border bg-card p-4 sm:p-5 ${className}`} aria-label={title}>
+      <div className="mb-3 flex min-w-0 items-center justify-between gap-2 [&>*]:min-w-0">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           {icon}
           {title}
@@ -133,7 +133,7 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
         const totalText = formatMoney(minorToDecimal(totalMinor), entry.currency);
 
         return (
-          <div key={entry.currency}>
+          <div key={entry.currency} className="min-w-0">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs text-muted-foreground">{entry.currency} daily revenue</p>
               <p className="text-sm font-semibold tabular-nums">{totalText}</p>
@@ -153,6 +153,7 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
                   tickLine={false}
                   axisLine={false}
                   minTickGap={28}
+                  padding={{ left: 14, right: 14 }}
                 />
                 <YAxis
                   tickFormatter={(value) => compactNumber(Number(value))}
@@ -166,13 +167,19 @@ function RevenueTrendCharts({ data }: { data: TenantDashboardTrendsResponse }) {
                       labelFormatter={(label) => formatDate(String(label)) ?? String(label)}
                       formatter={(_value, _name, item) => {
                         const point = item.payload as { amountMinor?: string; currency?: string };
-                        return [
-                          formatMoney(
-                            minorToDecimal(point.amountMinor ?? '0'),
-                            point.currency ?? entry.currency,
-                          ) ?? '0',
-                          'Revenue',
-                        ];
+                        return (
+                          <>
+                            <span className="mr-auto text-muted-foreground">
+                              Revenue ({point.currency ?? entry.currency})
+                            </span>
+                            <span className="font-medium tabular-nums text-foreground">
+                              {formatMoney(
+                                minorToDecimal(point.amountMinor ?? '0'),
+                                point.currency ?? entry.currency,
+                              ) ?? '0'}
+                            </span>
+                          </>
+                        );
                       }}
                     />
                   }
@@ -221,6 +228,7 @@ function OrdersTrendChart({ data }: { data: TenantDashboardTrendsResponse }) {
             tickLine={false}
             axisLine={false}
             minTickGap={28}
+            padding={{ left: 14, right: 14 }}
           />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
           <ChartTooltip
@@ -264,6 +272,7 @@ function PaymentTrendChart({ data }: { data: TenantDashboardTrendsResponse }) {
           tickLine={false}
           axisLine={false}
           minTickGap={28}
+          padding={{ left: 14, right: 14 }}
         />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
         <ChartTooltip
@@ -430,13 +439,13 @@ export function MerchantDashboardVisualizations({ data }: { data: MerchantDashbo
 
   return (
     <section aria-labelledby="merchant-dashboard-analytics" className="grid gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 id="merchant-dashboard-analytics" className="text-base font-semibold">
             Business analytics
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Server-computed trends and distributions. Daily buckets use UTC calendar days.
+            Sales and order trends for your store.
           </p>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Trend window">

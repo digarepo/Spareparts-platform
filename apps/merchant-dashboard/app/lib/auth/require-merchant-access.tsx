@@ -12,11 +12,10 @@ import { Navigate, useLocation } from 'react-router';
 
 import { AuthLoadingState } from '@/components/states/auth-access-state';
 import { ForbiddenState } from '@/components/states/app-error-state';
-import { OperationalState } from '@/components/states/operational-state';
+import { AccessUnavailableState } from '@/components/states/access-unavailable-state';
 import { logAdminTelemetry } from '../telemetry';
 import { useMerchantAuth } from './merchant-auth-context';
 import { evaluateRouteAccess, type MerchantAccessRequirement } from './route-access';
-import { MerchantButton } from '@/components/page';
 
 interface RequireMerchantAccessProps {
   children: ReactNode;
@@ -93,24 +92,10 @@ export function RequireMerchantAccess({ children, requirement }: RequireMerchant
 
   if (decision.kind === 'unavailable') {
     return (
-      <OperationalState
-        tone="error"
-        title="Access status unavailable"
-        description="The service could not verify access safely. No store information is shown while authentication state is uncertain."
-        detail={
-          decision.correlationId
-            ? `Reference: ${decision.correlationId}`
-            : `Diagnostic: ${decision.reason}`
-        }
-        action={
-          <MerchantButton
-            type="button"
-            onClick={() => void refreshAuth()}
-            className="min-h-11 sm:min-h-7 w-full px-4 whitespace-normal sm:w-auto"
-          >
-            Try again
-          </MerchantButton>
-        }
+      <AccessUnavailableState
+        correlationId={decision.correlationId}
+        reason={decision.reason}
+        onRetry={() => void refreshAuth()}
       />
     );
   }

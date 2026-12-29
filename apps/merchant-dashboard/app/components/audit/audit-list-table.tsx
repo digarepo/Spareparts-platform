@@ -10,6 +10,7 @@ import { evaluateAdminDataDegradation } from '../../lib/errors/degraded-data';
 import { describeAdminError } from '../../lib/errors/error-view';
 import { formatDateTime } from '../../lib/format';
 import { formatStatusLabel } from '../../lib/status';
+import { humanizeAuditAction, humanizeAuditSource } from '../../lib/audit/humanize';
 import { createMerchantDataTableColumnHelper } from '../../lib/table/merchant-table-features';
 import { MerchantDataTable } from '../data-table/merchant-data-table';
 import { CopyableId } from '../page';
@@ -22,6 +23,25 @@ function outcomeVariant(outcome: string): 'success' | 'destructive' {
 }
 
 export const merchantAuditListColumns = columnHelper.columns([
+  columnHelper.accessor('action', {
+    header: 'Activity',
+    cell: ({ row, getValue }) => (
+      <span className="font-medium">{humanizeAuditAction(row.original.source, getValue())}</span>
+    ),
+    meta: { label: 'Activity', mobilePriority: 'primary', minWidth: '14rem', maxWidth: '20rem' },
+  }),
+  columnHelper.accessor('actorDisplay', {
+    header: 'Actor',
+    cell: ({ getValue }) => getValue() ?? 'Staff account no longer available',
+    meta: { label: 'Actor', mobilePriority: 'primary', minWidth: '12rem' },
+  }),
+  columnHelper.accessor('outcome', {
+    header: 'Result',
+    cell: ({ getValue }) => (
+      <Badge variant={outcomeVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
+    ),
+    meta: { label: 'Result', mobilePriority: 'primary', minWidth: '7rem' },
+  }),
   columnHelper.accessor('createdAt', {
     header: 'Time',
     cell: ({ getValue }) => formatDateTime(getValue()),
@@ -29,45 +49,8 @@ export const merchantAuditListColumns = columnHelper.columns([
   }),
   columnHelper.accessor('source', {
     header: 'Domain',
-    cell: ({ getValue }) => <Badge variant="neutral">{formatStatusLabel(getValue())}</Badge>,
-    meta: { label: 'Domain', mobilePriority: 'primary', minWidth: '7rem' },
-  }),
-  columnHelper.accessor('action', {
-    header: 'Action',
-    cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span>,
-    meta: { label: 'Action', mobilePriority: 'primary', minWidth: '12rem' },
-  }),
-  columnHelper.accessor('outcome', {
-    header: 'Outcome',
-    cell: ({ getValue }) => (
-      <Badge variant={outcomeVariant(getValue())}>{formatStatusLabel(getValue())}</Badge>
-    ),
-    meta: { label: 'Outcome', mobilePriority: 'primary', minWidth: '7rem' },
-  }),
-  columnHelper.accessor('actorAccountId', {
-    header: 'Actor',
-    cell: ({ getValue }) => {
-      const actor = getValue();
-      return actor ? <CopyableId value={actor} label="Actor account ID" /> : 'System';
-    },
-    meta: { label: 'Actor', mobilePriority: 'secondary', minWidth: '12rem' },
-  }),
-  columnHelper.accessor('entityId', {
-    header: 'Target',
-    cell: ({ row, getValue }) => {
-      const id = getValue();
-      if (!id) return 'Not available';
-      return <CopyableId value={id} label={`${row.original.entityType} ID`} />;
-    },
-    meta: { label: 'Target', mobilePriority: 'secondary', minWidth: '12rem' },
-  }),
-  columnHelper.accessor('correlationId', {
-    header: 'Correlation',
-    cell: ({ getValue }) => {
-      const id = getValue();
-      return id ? <CopyableId value={id} label="correlation ID" /> : 'Not recorded';
-    },
-    meta: { label: 'Correlation', mobilePriority: 'secondary', minWidth: '12rem' },
+    cell: ({ getValue }) => <Badge variant="neutral">{humanizeAuditSource(getValue())}</Badge>,
+    meta: { label: 'Domain', mobilePriority: 'secondary', minWidth: '7rem' },
   }),
 ]);
 

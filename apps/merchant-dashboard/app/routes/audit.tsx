@@ -5,9 +5,10 @@ import type { PaginationState } from '@tanstack/react-table';
 import type { Route } from './+types/audit';
 
 import { MerchantAuditListTable } from '../components/audit';
+import { AuditMobileCardList } from '../components/audit/audit-mobile-card-list';
+import { MobilePagination } from '../components/lists/mobile-pagination';
 import { MerchantFilterBar } from '../components/filter-bar';
 import {
-  MerchantLastRefreshed,
   MerchantPage,
   MerchantPageHeader,
   MerchantSection,
@@ -95,9 +96,8 @@ export default function AuditRoute() {
       <MerchantPageHeader
         title="Audit log"
         description="Read-only record of auditable actions in your store. Audit evidence is append-only and cannot be edited or deleted."
-        metadata={<MerchantLastRefreshed refreshedAt={query.dataUpdatedAt || undefined} />}
       />
-      <MerchantSection title="Audit events">
+      <MerchantSection>
         <div className="space-y-3">
           <MerchantFilterBar
             filters={[
@@ -129,19 +129,40 @@ export default function AuditRoute() {
               placeholder: 'Filter by correlation ID',
             }}
           />
-          <MerchantAuditListTable
-            data={query.data}
-            dataUpdatedAt={query.dataUpdatedAt}
-            error={query.error}
-            hasActiveFilters={hasActiveFilters}
-            isError={query.isError}
-            isPending={query.isPending}
-            onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
-            onPaginationChange={updatePagination}
-            onRetry={() => void query.refetch()}
-            pageIndex={listState.pageIndex}
-            pageSize={listState.pageSize}
-          />
+          <div className="sm:hidden">
+            <AuditMobileCardList
+              data={query.data}
+              hasActiveFilters={hasActiveFilters}
+              isError={query.isError}
+              isPending={query.isPending}
+              onRetry={() => void query.refetch()}
+            />
+            {query.data ? (
+              <MobilePagination
+                label="Activity pages"
+                pageIndex={listState.pageIndex}
+                totalPages={query.data.pagination.totalPages}
+                onPageChange={(pageIndex) =>
+                  updatePagination({ pageIndex, pageSize: listState.pageSize })
+                }
+              />
+            ) : null}
+          </div>
+          <div className="hidden sm:block">
+            <MerchantAuditListTable
+              data={query.data}
+              dataUpdatedAt={query.dataUpdatedAt}
+              error={query.error}
+              hasActiveFilters={hasActiveFilters}
+              isError={query.isError}
+              isPending={query.isPending}
+              onOpenEvent={(event) => void navigate(`/audit/${encodeURIComponent(event.ref)}`)}
+              onPaginationChange={updatePagination}
+              onRetry={() => void query.refetch()}
+              pageIndex={listState.pageIndex}
+              pageSize={listState.pageSize}
+            />
+          </div>
         </div>
       </MerchantSection>
     </MerchantPage>

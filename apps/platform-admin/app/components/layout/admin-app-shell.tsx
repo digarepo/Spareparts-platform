@@ -7,14 +7,15 @@
  * - **Invariants:** the scope indicator is always visible, navigation fails closed, and shell composition never fabricates access.
  */
 
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { ShieldCheck } from 'lucide-react';
 
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarHeader,
   SidebarProvider,
   useSidebar,
@@ -63,9 +64,7 @@ function AdminSidebarBrand() {
       }}
       className="flex min-h-11 min-w-0 lg:min-h-8 items-center gap-3 rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-        <ShieldCheck aria-hidden="true" className="size-4" />
-      </span>
+      <PlatformMark size={28} className="shrink-0" />
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold">Platform administration</span>
         <span className="block truncate text-[0.625rem] text-muted-foreground">Control plane</span>
@@ -122,6 +121,12 @@ export function AdminAppShell({ children }: AdminAppShellProps) {
             emptyMessage={navigationEmptyMessage}
           />
         </SidebarContent>
+        <SidebarFooter className="border-t border-sidebar-border px-4 py-3">
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <PlatformMark size={16} />
+            <span>LeMekina</span>
+          </span>
+        </SidebarFooter>
       </Sidebar>
 
       <div className="relative flex w-full min-w-0 flex-1 flex-col bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2">

@@ -55,9 +55,6 @@ export function PhysicalSaleHistory({
     <section aria-label="Recent physical sale movements" className="rounded-lg border p-3">
       <div className="mb-3">
         <h3 className="text-xs font-semibold">Recent physical sale movements</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Sale corrections create linked compensating movements. Original records stay visible.
-        </p>
       </div>
       {items.length === 0 ? (
         <p className="text-xs text-muted-foreground">

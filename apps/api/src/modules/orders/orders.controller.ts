@@ -241,7 +241,7 @@ export class OrdersController {
     @Request() request: AuthenticatedRequest,
   ) {
     const tenantId = request.user.tenantId as string;
-    return this.orderService.getTenantOrder(id, tenantId);
+    return this.orderService.getTenantOrder(id, tenantId, String(request.user.accountId));
   }
 
   /**
@@ -325,6 +325,7 @@ export class OrdersController {
       search: query.search,
       page: query.page,
       limit: query.limit,
+      viewerAccountId: String(request.user.accountId),
     });
   }
 

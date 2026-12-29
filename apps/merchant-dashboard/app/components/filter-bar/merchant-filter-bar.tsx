@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Search, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 
 import { MerchantButton } from '@/components/page';
 import { type DateRange } from '@spareparts/ui/components/ui/date-range-picker';
@@ -22,8 +22,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@spareparts/ui/components/ui/select';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@spareparts/ui/components/ui/sheet';
 import { cn } from '@spareparts/ui/lib/utils';
-import { Field, FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
+import { FieldLabel, FieldLegend, FieldSet } from '@spareparts/ui/components/ui/field';
 
 const allSelectValue = '__all';
 
@@ -84,6 +93,11 @@ export interface MerchantFilterBarProps {
   search?: MerchantFilterBarSearchConfig | false;
   /** Ordered select and date-range filters. */
   filters?: readonly MerchantFilterBarFilterConfig[];
+  /**
+   * Optional leading control consolidated into the same compact row, for
+   * example a segmented list selector, so scanning controls share one bar.
+   */
+  leading?: React.ReactNode;
   /** Optional classes applied to the filter region. */
   className?: string;
 }
@@ -137,7 +151,7 @@ function formatDateParam(date: Date | undefined): string | null {
  * date controls update immediately. All managed changes remove the conventional `page` parameter
  * so a list does not remain on an invalid page after its result set changes.
  */
-export function MerchantFilterBar({ search, filters = [], className }: MerchantFilterBarProps) {
+export function MerchantFilterBar({ search, filters = [], leading, className }: MerchantFilterBarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchKey = search === false ? undefined : (search?.key ?? 'q');
   const searchValue = searchKey ? (searchParams.get(searchKey) ?? '') : '';
@@ -167,6 +181,11 @@ export function MerchantFilterBar({ search, filters = [], className }: MerchantF
   }, [filters, searchKey]);
 
   const hasActiveFilters = managedKeys.some((key) => Boolean(searchParams.get(key)));
+  const activeFilterCount = filters.filter((filter) =>
+    filter.type === 'select'
+      ? Boolean(searchParams.get(filter.key))
+      : Boolean(searchParams.get(dateKeys(filter).from) || searchParams.get(dateKeys(filter).to)),
+  ).length;
 
   const updateFilter = (key: string, value: string | null | undefined) => {
     const next = new URLSearchParams(searchParams);
@@ -191,6 +210,93 @@ export function MerchantFilterBar({ search, filters = [], className }: MerchantF
     setSearchParams(next);
   };
 
+  const searchControl = (labelClass: string, inputClass: string) =>
+    search !== false ? (
+      <div className="min-w-0 flex-1" data-slot="merchant-filter-bar-search">
+        <label className={labelClass} htmlFor={`filter-${searchKey}`}>
+          {search?.label ?? 'Search'}
+        </label>
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            className={inputClass}
+            id={`filter-${searchKey}`}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder={search?.placeholder ?? 'Search records'}
+            type="search"
+            value={searchDraft}
+          />
+        </div>
+      </div>
+    ) : null;
+
+  const renderFilter = (filter: MerchantFilterBarFilterConfig, compact: boolean) => {
+    if (filter.type === 'select') {
+      const allValue = allSelectValueFor(filter.options);
+      const rawValue = searchParams.get(filter.key);
+      const value =
+        rawValue && filter.options.some((option) => option.value === rawValue)
+          ? rawValue
+          : allValue;
+      return (
+        <div className="min-w-0 xl:w-52" data-slot="merchant-filter-bar-select" key={filter.key}>
+          <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+            {filter.label}
+          </span>
+          <Select
+            onValueChange={(nextValue) =>
+              updateFilter(filter.key, nextValue === allValue ? null : nextValue)
+            }
+            value={value}
+          >
+            <SelectTrigger
+              aria-label={filter.label}
+              className={cn('w-full', compact ? 'min-h-11' : 'min-h-11 sm:min-h-7')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={allValue}>{filter.allLabel ?? 'All'}</SelectItem>
+              {filter.options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      );
+    }
+
+    const keys = dateKeys(filter);
+    const fromValue = searchParams.get(keys.from) ?? '';
+    const toValue = searchParams.get(keys.to) ?? '';
+    return (
+      <FieldSet
+        className="min-w-0 sm:col-span-2 xl:w-72 xl:col-span-auto"
+        data-slot="merchant-filter-bar-date-range"
+        key={filter.key}
+      >
+        <FieldLegend
+          variant="label"
+          className="mb-1.5 text-xs leading-4! font-medium text-muted-foreground"
+        >
+          {filter.label}
+        </FieldLegend>
+        <DateRangePicker
+          aria-label={`${filter.label} range`}
+          className={compact ? 'h-11' : 'h-11 sm:h-7'}
+          onChange={(range) => updateDateRange(filter, range)}
+          placeholder={`Select ${filter.label.toLowerCase()}`}
+          value={{ from: parseDateParam(fromValue), to: parseDateParam(toValue) }}
+        />
+      </FieldSet>
+    );
+  };
+
   return (
     <section
       aria-label="List filters"
@@ -198,12 +304,81 @@ export function MerchantFilterBar({ search, filters = [], className }: MerchantF
       data-slot="merchant-filter-bar"
       role="search"
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
-        {search !== false ? (
-          <div
-            className="min-w-0 sm:col-span-2 xl:min-w-72 xl:max-w-md xl:flex-1"
-            data-slot="merchant-filter-bar-search"
+      {/* Mobile: compact search row plus a single Filters control whose
+          bottom sheet carries the secondary filters — the first result is
+          reachable without scrolling past stacked controls. */}
+      <div className="flex flex-col gap-3 sm:hidden">
+        {leading}
+        <div className="flex items-center gap-2">
+        {searchControl('sr-only', 'h-11 pl-9')}
+        {filters.length > 0 ? (
+          <Sheet>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                aria-label={
+                  activeFilterCount > 0
+                    ? `Filters, ${activeFilterCount} active`
+                    : 'Filters'
+                }
+                className="flex h-11 flex-none items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+              >
+                <SlidersHorizontal aria-hidden="true" className="size-4" />
+                Filters
+                {activeFilterCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="flex min-h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] font-semibold text-primary-foreground"
+                  >
+                    {activeFilterCount}
+                  </span>
+                ) : null}
+              </button>
+            </SheetTrigger>
+            <SheetContent
+              side="bottom"
+              className="rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            >
+              <SheetHeader>
+                <SheetTitle>Filters</SheetTitle>
+              </SheetHeader>
+              <div className="grid gap-4 px-4 pb-4">{filters.map((f) => renderFilter(f, true))}</div>
+              <SheetFooter className="flex-row justify-between gap-2">
+                <MerchantButton
+                  type="button"
+                  variant="ghost"
+                  disabled={!hasActiveFilters}
+                  onClick={resetFilters}
+                >
+                  Reset
+                </MerchantButton>
+                <SheetClose asChild>
+                  <MerchantButton type="button">Done</MerchantButton>
+                </SheetClose>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
+        ) : null}
+        {hasActiveFilters ? (
+          <button
+            type="button"
+            aria-label="Reset all filters"
+            onClick={resetFilters}
+            data-slot="merchant-filter-bar-reset"
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
           >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        ) : null}
+        </div>
+      </div>
+
+      <div className="hidden gap-3 sm:grid sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+        {leading ? (
+          <div className="min-w-0 sm:col-span-2 xl:col-span-auto xl:self-end">{leading}</div>
+        ) : null}
+        {search !== false ? (
+          <div className="min-w-0 sm:col-span-2 xl:min-w-72 xl:max-w-md xl:flex-1">
             <FieldLabel
               className="mb-1.5 block text-xs font-medium text-muted-foreground"
               htmlFor={`filter-${searchKey}`}
@@ -227,70 +402,7 @@ export function MerchantFilterBar({ search, filters = [], className }: MerchantF
           </div>
         ) : null}
 
-        {filters.map((filter) => {
-          if (filter.type === 'select') {
-            const allValue = allSelectValueFor(filter.options);
-            const rawValue = searchParams.get(filter.key);
-            const value =
-              rawValue && filter.options.some((option) => option.value === rawValue)
-                ? rawValue
-                : allValue;
-            return (
-              <div
-                className="min-w-0 xl:w-52"
-                data-slot="merchant-filter-bar-select"
-                key={filter.key}
-              >
-                <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  {filter.label}
-                </span>
-                <Select
-                  onValueChange={(nextValue) =>
-                    updateFilter(filter.key, nextValue === allValue ? null : nextValue)
-                  }
-                  value={value}
-                >
-                  <SelectTrigger aria-label={filter.label} className="min-h-11 w-full sm:min-h-7">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={allValue}>{filter.allLabel ?? 'All'}</SelectItem>
-                    {filter.options.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            );
-          }
-
-          const keys = dateKeys(filter);
-          const fromValue = searchParams.get(keys.from) ?? '';
-          const toValue = searchParams.get(keys.to) ?? '';
-          return (
-            <FieldSet
-              className="min-w-0 sm:col-span-2 xl:w-72 xl:col-span-auto"
-              data-slot="merchant-filter-bar-date-range"
-              key={filter.key}
-            >
-              <FieldLegend
-                variant="label"
-                className="mb-1.5 text-xs leading-4! font-medium text-muted-foreground"
-              >
-                {filter.label}
-              </FieldLegend>
-              <DateRangePicker
-                aria-label={`${filter.label} range`}
-                className="h-11 sm:h-7"
-                onChange={(range) => updateDateRange(filter, range)}
-                placeholder={`Select ${filter.label.toLowerCase()}`}
-                value={{ from: parseDateParam(fromValue), to: parseDateParam(toValue) }}
-              />
-            </FieldSet>
-          );
-        })}
+        {filters.map((filter) => renderFilter(filter, false))}
 
         {hasActiveFilters ? (
           <MerchantButton

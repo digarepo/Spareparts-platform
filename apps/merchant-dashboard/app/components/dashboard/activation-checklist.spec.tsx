@@ -65,7 +65,7 @@ describe('ActivationChecklist', () => {
     const hrefs = Array.from(container.querySelectorAll('a')).map((link) =>
       link.getAttribute('href'),
     );
-    expect(hrefs).toEqual(['/settings', '/settings', '/products', '/products']);
+    expect(hrefs).toEqual(['/settings/verification', '/settings/documents', '/products', '/products']);
   });
 
   it('derives completed states and the next publish action from server counts', () => {
@@ -87,6 +87,25 @@ describe('ActivationChecklist', () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute('href')).toBe('/products');
     expect(container.querySelector('a')?.textContent).toBe('Review products');
+  });
+
+  it('shows compact compliance notices instead of onboarding once products sell', () => {
+    const container = renderChecklist(
+      activation({
+        complianceProfileComplete: false,
+        activeComplianceDocumentCount: 0,
+        productCount: 157,
+        publishedProductCount: 153,
+      }),
+    );
+
+    expect(container.textContent).toContain('Compliance needs attention');
+    expect(container.textContent).toContain('2 remaining');
+    expect(container.textContent).not.toContain('Start selling on the storefront');
+    expect(container.textContent).not.toContain('Create first product');
+    expect(container.textContent).not.toContain('Publish to the storefront');
+    expect(container.textContent).toContain('Complete compliance profile');
+    expect(container.textContent).toContain('Upload license documents');
   });
 
   it('renders nothing when server state proves setup is complete', () => {

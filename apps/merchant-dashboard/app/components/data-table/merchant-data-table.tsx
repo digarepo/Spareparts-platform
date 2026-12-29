@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { formatResultRange, usePagedResultsFocus } from '../../lib/pagination/paged-results';
 import {
   ArrowDown,
   ArrowUp,
@@ -176,6 +178,8 @@ export interface MerchantDataTableProps<TData extends object> {
   onRowClick?: (row: TData) => void;
   /** Accessible activation text rendered visually hidden inside the row content. */
   rowClickLabel?: (row: TData) => string;
+  /** Optional per-row classes for state surfaces such as an unread tint. */
+  rowClassName?: (row: TData) => string | undefined;
   /** Optional classes applied to the outer table region. */
   className?: string;
 }
@@ -203,7 +207,11 @@ function columnLabel<TData extends object>(
 }
 
 function cellMinWidth(meta: MerchantDataTableColumnMeta | undefined) {
-  return meta?.minWidth ? { minWidth: meta.minWidth } : undefined;
+  if (!meta?.minWidth && !meta?.maxWidth) return undefined;
+  return {
+    minWidth: meta.minWidth,
+    ...(meta.maxWidth ? { maxWidth: meta.maxWidth } : null),
+  };
 }
 
 function stickyClass(enabled: boolean, isFirst: boolean) {
@@ -228,8 +236,7 @@ function visibleColumnCount<TData extends object>(
 }
 
 function rowRangeCopy(start: number, end: number, total: number | undefined) {
-  if (total === undefined || total < 0) return `Showing ${start}-${end}`;
-  return total === 0 ? 'Showing 0 of 0' : `Showing ${start}-${end} of ${total}`;
+  return `Showing ${formatResultRange(start, end, total)}`;
 }
 
 function paginationStateFrom(
@@ -329,6 +336,7 @@ export function MerchantDataTable<TData extends object>({
   density = 'comfortable',
   onRowClick,
   rowClickLabel,
+  rowClassName,
   className,
 }: MerchantDataTableProps<TData>) {
   const paginationEnabled = pagination !== false;
@@ -445,6 +453,11 @@ export function MerchantDataTable<TData extends object>({
   );
   const rowsPerPageLabelId = useId();
   const tableRegionRef = useRef<HTMLDivElement>(null);
+  // After a page replacement the results region is scrolled and focused at
+  // its beginning so the new result set is never presented off-screen.
+  const { containerProps: pagedResultsProps } = usePagedResultsFocus(
+    paginationState.pageIndex,
+  );
   const [horizontalScroll, setHorizontalScroll] = useState(initialHorizontalScrollState);
 
   useEffect(() => {
@@ -499,6 +512,7 @@ export function MerchantDataTable<TData extends object>({
           </div>
 
           {columnVisibility !== false ? (
+            <span className={useCards ? 'hidden sm:contents' : 'contents'}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <MerchantButton type="button" variant="outline">
@@ -524,10 +538,12 @@ export function MerchantDataTable<TData extends object>({
                   ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            </span>
           ) : null}
         </div>
       ) : null}
 
+      <div {...pagedResultsProps} className="space-y-3 outline-none">
       {useCards ? (
         <div className="space-y-3 md:hidden" data-testid="merchant-data-table-mobile-cards">
           {isLoading
@@ -549,6 +565,7 @@ export function MerchantDataTable<TData extends object>({
                       'rounded-xl border bg-card p-4 shadow-xs',
                       onRowClick &&
                         'cursor-pointer transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+                      rowClassName?.(row.original),
                     )}
                     key={row.id}
                     onClick={
@@ -704,6 +721,7 @@ export function MerchantDataTable<TData extends object>({
                     className={cn(
                       onRowClick &&
                         'cursor-pointer focus-visible:bg-muted/70 focus-visible:outline-none',
+                      rowClassName?.(row.original),
                     )}
                     key={row.id}
                     onClick={
@@ -736,6 +754,7 @@ export function MerchantDataTable<TData extends object>({
                           alignmentClass(cell.column.columnDef.meta),
                           compactCellClass,
                           stickyClass(stickyFirstColumn, index === 0),
+                          cell.column.columnDef.meta?.wrap ? 'whitespace-normal' : undefined,
                         )}
                         key={cell.id}
                         style={cellMinWidth(cell.column.columnDef.meta)}
@@ -773,6 +792,7 @@ export function MerchantDataTable<TData extends object>({
             className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-card to-transparent"
           />
         ) : null}
+      </div>
       </div>
 
       {paginationEnabled ? (

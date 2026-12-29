@@ -36,6 +36,18 @@ export interface MerchantDataTableColumnMeta {
   align?: 'start' | 'center' | 'end';
   /** Minimum readable column width used before horizontal scrolling occurs. */
   minWidth?: string;
+  /**
+   * Maximum width for truncatable text columns. Without a cap, table-auto
+   * layout expands identity columns to full content width and forces the
+   * whole table into horizontal scroll on desktop widths.
+   */
+  maxWidth?: string;
+  /**
+   * Identity columns may wrap to at most two lines instead of clipping under
+   * the nowrap cell contract, so distinguishing product text stays readable
+   * without opening the record.
+   */
+  wrap?: boolean;
 }
 
 /**

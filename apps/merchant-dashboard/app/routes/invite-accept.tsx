@@ -9,6 +9,7 @@
  *   never echoed back, logged, or stored.
  */
 
+import { PlatformMark } from '@spareparts/ui/components/ui/platform-mark';
 import { useId, useRef, useState } from 'react';
 import { CircleCheck, KeyRound } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
@@ -46,7 +47,7 @@ const InviteAcceptResponseSchema = z.object({ accepted: z.literal(true) });
  */
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Accept invitation · Spareparts platform admin' },
+    { title: 'Accept invitation · LeMekina platform admin' },
     { name: 'description', content: 'Set a password to activate your staff account.' },
   ];
 }
@@ -135,11 +136,9 @@ export default function InviteAcceptRoute() {
     <main className="flex min-h-svh w-full items-center justify-center bg-muted/40 px-4 py-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex size-10 items-center justify-center rounded-xl border bg-card shadow-xs">
-            <KeyRound aria-hidden="true" className="size-5" />
-          </div>
+          <PlatformMark size={40} title="LeMekina" />
           <h1 className="text-lg font-semibold tracking-tight">Merchant administration</h1>
-          <p className="text-xs text-muted-foreground">Spareparts</p>
+          <p className="text-xs text-muted-foreground">LeMekina</p>
         </div>
         <Card>
           {accepted ? (

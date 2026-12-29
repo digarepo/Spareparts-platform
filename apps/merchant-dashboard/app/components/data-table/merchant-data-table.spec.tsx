@@ -151,7 +151,7 @@ describe('MerchantDataTable', () => {
 
     expect(html).toContain('Acme Fleet');
     expect(html).not.toContain('North Parts');
-    expect(html).toContain('Showing 1-1 of 1');
+    expect(html).toContain('Showing 1 of 1');
   });
 
   it('can keep headers sticky for long unpaginated tables', () => {
