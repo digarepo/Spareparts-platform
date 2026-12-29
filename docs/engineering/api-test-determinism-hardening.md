@@ -253,13 +253,19 @@ toward the three consecutive clean runs.
 | A-E | full fan-out, post-corrections | each 1108-1109/1109; parse error, missing-header 401, ETIMEDOUT, compliance ETIMEDOUT + rotation flake | intermediate |
 | F, G, H | full fan-out, all corrections | each 128/128, 1109/1109 | verification runs |
 | affected | 7 touched files post-completion-fix | 78/78 | targeted verification |
-| I | full fan-out, iteration-06 completion fix | 11 failures: 7 fulfillment timeouts (15s), 2 checkout 401s on `x-cart-session`, 1 payments webhook 404, 1 customer ETIMEDOUT — all transport symptoms, zero assertion failures | contention signature; parallel dev-server load on the same host |
-| I-rerun | the 4 failed files in isolation | 4/4 files, 33/33 tests | failures do not reproduce without suite contention |
+| I | full fan-out, iteration-06 completion fix | 11 failures: 7 fulfillment timeouts (15s), 2 checkout 401s on `x-cart-session`, 1 payments webhook 404, 1 customer ETIMEDOUT — all transport symptoms, zero assertion failures | failed under full-suite execution conditions |
+| I-rerun | the 4 failed files in isolation | 4/4 files, 33/33 tests | execution-condition sensitivity established; underlying cause NOT established |
 
 Failed environmental runs are reported above as host-condition evidence.
-No run's result was edited, retried or hidden. Suite I's failures match
-the documented starvation signature and none reproduced in isolation;
-no new defect is established by run I.
+No run's result was edited, retried or hidden. Suite I's failures did
+not reproduce when the same four files ran in isolation on the same host
+minutes later. This establishes that the failures are sensitive to the
+execution conditions of a full fan-out run; it does **not** establish
+host contention, resource starvation or any other specific cause — no
+direct evidence (resource measurements, saturated-connection captures)
+was collected. Recommended next diagnostic action if a full suite ever
+reproduces them: capture host memory/CPU/connection counts at failure
+time before concluding anything.
 
 ## Change inventory (Workstream B delta over `a8e0172`)
 
