@@ -145,7 +145,7 @@ conclusion is itself the evidence-based correction the directive requires.
   percentile evidence are unchanged. No assertion was weakened, no timeout
   inflated, no test excluded, no retry introduced anywhere in this workstream.
 
-### Intermittent 401s — transport-header anomaly, not token validation
+### Intermittent 401s — transport anomaly suspected, not established
 
 Post-fix full-suite runs produced two further captured data points:
 
@@ -159,23 +159,26 @@ Post-fix full-suite runs produced two further captured data points:
    failed` on every failure and no such line exists anywhere near the
    failure, so validation either never ran or the Authorization header was
    absent when the request was parsed. The 401 is therefore the
-   `!extracted` branch: a header that never arrived intact.
+   `!extracted` branch: a header that never arrived intact. This is the
+   directly evidenced part of the account.
 2. `e2e/fulfillment-delivery.e2e.spec.ts` in the same run block: a single
    `Parse Error: Expected HTTP/, RTSP/ or ICE/` — llhttp receiving
    non-HTTP bytes on the in-process ephemeral loopback socket.
 
-Both are the same class: corruption on the ephemeral loopback transport
-that hosts the in-process test server, not application or authorization
-logic. A mangled Authorization header yields a 401; a mangled request line
-or cross-traffic bytes yield a parse error or a wrong-route 404. This
-mechanism also fits the historical intermittent e2e 401s that could not be
-attributed to fixture lifecycle (no mid-file truncation in the audit
-evidence). It does not displace the RLS-context-loss fix — the 404 in that
-reproduction had a proven possible fail-closed mechanism — but it means the
-401s and the parse error are transport events outside the application's
-control surface, consistent with the directive not to modify Supertest or
-Node internals. Observed at roughly one event per full 1109-test suite
-under this host.
+Evidence versus suspicion: the two observations above are captured facts.
+The further claim that they share one root cause — corruption on the
+ephemeral loopback transport that hosts the in-process test server — is a
+hypothesis consistent with both observations but is NOT established by
+direct evidence: no corrupted bytes were captured on the wire and no
+missing-header 401 and parse error have been observed in the same event.
+The unification also fits the historical intermittent e2e 401s that could
+not be attributed to fixture lifecycle (no mid-file truncation in the
+audit evidence), but that fit is likewise circumstantial. These anomalies
+remain open anomalies occurring at roughly one event per full 1109-test
+suite under this host. They do not displace the RLS-context-loss fix — the
+404 in that reproduction had a proven possible fail-closed mechanism —
+and per the directive no Supertest, Node-internal or network behavior was
+modified on the strength of a hypothesis.
 
 ### Refresh-rotation grace spec — silent fixture preconditions, hardened
 
@@ -238,3 +241,159 @@ toward the three consecutive clean runs.
   missing-header 401), one ETIMEDOUT connect-layer stall, and the
   rotation-grace flake — the last motivating the precondition hardening
   committed alongside this document.
+
+### Complete run ledger
+
+| Run | Scope | Outcome | Counted |
+|-----|-------|---------|---------|
+| suite 1 | full fan-out, pre-occurred_at fix | 128/128 files, 1109/1109 | baseline |
+| suite 2 | full fan-out | 8 file failures: 7 setup-hook truncation timeouts + 1 media-404 under `EIO`; >2 h stalled | excluded — host starvation |
+| suite 3 | full fan-out | 24 failures incl. `claimed: 0` cascade | excluded — host starvation; later explained by due-time defect |
+| pair ×3 | delivery+fulfillment, DIAG-instrumented | 3× 27/27, no capture | reproduction attempt |
+| A-E | full fan-out, post-corrections | each 1108-1109/1109; parse error, missing-header 401, ETIMEDOUT, compliance ETIMEDOUT + rotation flake | intermediate |
+| F, G, H | full fan-out, all corrections | each 128/128, 1109/1109 | verification runs |
+
+Failed environmental runs are reported above as host-condition evidence.
+No run's result was edited, retried or hidden.
+
+## Change inventory (Workstream B delta over `a8e0172`)
+
+Eight commits, nine files, +416/-58 (plus this document's growth).
+
+Production behavior changes:
+
+- `a1ed16e` — `order-event-delivery.service.ts`: claim lease
+  (`claimed_at`, `claim_expires_at`, `last_attempt_at`, `updated_at`),
+  dead-letter pre-update and suppression `completed_at` writes all use
+  `NOW()`.
+- `bb8a48e` — `order.repository.ts`: `order_events` insert writes
+  `occurred_at` with `NOW()` via a bounded raw statement.
+- `ca12a2d` — `prisma.service.ts`: interactive `$transaction` captures
+  auth context synchronously and throws explicitly when absent (a caller
+  defect now fails loudly instead of executing hollow).
+- `6099c32` — `inventory.repository.ts`: type annotations only; no
+  behavior change (pre-existing typecheck repair kept on this branch
+  because it blocks `@spareparts/api:typecheck`).
+
+Test-only changes:
+
+- `a1ed16e` — `order-event-delivery.integration.spec.ts`:
+  `waitForLockWaiter` barrier, DB-time `expireLeaseNow`, `leaseMs: 30_000`.
+- `5efaae2` — `order-event-latency.integration.spec.ts`: scheduler
+  destroy in `finally`.
+- `5cf1a5a` — `test/setup.ts`: `REDIS_DB` bound to the test database
+  pre-boot; cleanup scans `spareparts:*` in that DB; ~22 mutable/audit
+  tables added to `CLEANUP_TABLES`.
+- `951fdf3` — `auth-http-preauth.spec.ts`: rotation precondition
+  assertions.
+
+Docs: `516f642` — this file.
+
+## Review: interactive-transaction RLS context patch
+
+Reviewed against cross-tenant leakage, concurrency, nesting, background
+workers and exception cleanup:
+
+- **Cross-tenant leakage:** the RLS session variables are applied with
+  `set_config(..., true)` — transaction-local — so they die with the
+  transaction and cannot survive on a pooled connection. The context
+  itself is a per-async-resource AsyncLocalStorage store; one request's
+  store cannot alias another's. Worst case of a missing binding remains
+  fail-closed (policies deny without variables), never cross-tenant
+  reads.
+- **Concurrent requests:** the context is sampled at `$transaction`
+  invocation inside each request's own async tree; concurrent invocations
+  capture their own contexts and hold distinct transaction clients.
+- **Nested transactions:** `tx.$transaction` inside a callback uses
+  Prisma's own implementation (savepoints) and is unaffected by the
+  patch; inner operations see the bound-transaction marker and execute
+  directly. Re-invoking `prisma.db.$transaction` inside a callback starts
+  a new transaction that samples ambient context at that point — inside
+  Prisma's callback machinery, where the ambient store is the fragile
+  part — and now throws loudly if the sample misses, which is the
+  intended fail-loud contract.
+- **Background workers:** every worker path (`withSystemContext`,
+  `withInternalContext`, `withRlsTransaction`) establishes context via
+  `run()` before `$transaction` is invoked, so the synchronous capture
+  sees it. A hypothetical caller invoking `$transaction` with no context
+  previously ran hollow (fail-closed); it now throws — a caller defect
+  surfaced, not a new failure mode.
+- **Exception cleanup:** a throw from `applyRlsContextVars`, the
+  no-context check, or the user callback propagates through Prisma's
+  transaction machinery, which rolls the transaction back; ALS stores
+  (`transactionStateTracker`, `internalRlsOpTracker`) are scoped `run`
+  boundaries that restore on exit. No partial binding can leak.
+- **Batch form:** the array/`PrismaPromise[]` form of `$transaction`
+  passes through unpatched; per-element operations still route through
+  the query extension as before — unchanged semantics.
+
+Finding: sound. The patch converts a silent fail-closed miss into an
+explicit error without weakening any boundary; three clean full suites
+confirm no legitimate caller invokes `$transaction` contextless.
+
+## Review: clock-domain consistency audit
+
+Writes now in the database clock authority: `order_events.occurred_at`
+(anchors `scheduled_at`, `next_attempt_at`, fan-out ordering), all claim
+lease fields, dead-letter pre-update and suppression `completed_at`, and
+test-side expiry/reset writes (`NOW() - INTERVAL`). Due scans, expiry
+scans, backlog metrics and the latency percentile all predicate on
+`NOW()` — consistent domain.
+
+Deliberately retained host-clock writes:
+
+- `recordAttemptFailure` `next_attempt_at` (host time + seconds-scale
+  retry delay): accepted because retry delays are seconds to minutes and
+  the only effect of skew is an equivalent shift of a soft schedule; the
+  specs rewrite the retry due-time in database time between cycles.
+- `orderEventWorkerHeartbeat` (`heartbeat_at`, `stopped_at`,
+  `started_at`) and `merchantPushSubscription.disabledAt` and
+  `fanout_completed_at`: written from the host clock but never read by a
+  `NOW()` predicate — audit/observability fields only.
+- Response metadata (`generatedAt`, audit `now`): never persisted.
+
+Residual finding (documented, not corrected in this pass):
+`completeClaim` writes `completed_at`/`updated_at` from `new Date()`.
+`completed_at` feeds the delivered-latency p95 (`completed_at -
+occurred_at`, now a host-instant minus a database-instant again) and the
+24 h completion window (`completed_at >= NOW() - interval`). Error
+magnitude is bounded by live skew (measured ±50-220 ms in quiet windows,
+larger under starvation), so p95 evidence can be biased by that bound and
+a skewed `completed_at` could clip a window boundary event by the skew
+amount. The same fix pattern (raw `NOW()` update or a
+`completed_at = NOW()` statement) applies; recommended as a small
+follow-up commit rather than folded into this review pass, so the branch
+delta stays fixed while verification is referenced.
+
+## Follow-up: storage stream errors reported as HTTP 404
+
+`tenant-media.controller.ts` `serveFile` maps every `createReadStream`
+error to a 404 JSON body before headers are sent (and destroys the
+response after). Observed live once: a media-bytes spec received a 404
+adjacent to an `EIO` on a 97%-full volume.
+
+- **Classification:** `ENOENT` (object genuinely absent) is correctly a
+  404 — the object key is the read capability, so a uniform 404 for
+  missing objects is the right posture. `EIO`, `EMFILE`, `EACCES`,
+  `ENOSPC` and friends are storage/infrastructure faults misreported as a
+  domain "not found": they should be 503/500 so availability incidents
+  are distinguishable from absent objects.
+- **Monitoring:** the handler swallows the error object entirely — no
+  log, no metric. A disk-fault storm on this route is invisible except as
+  ordinary-looking 404s. Logging the error class (not the key or path)
+  and a counter labeled by error class would make storage faults
+  observable without leaking object-key existence.
+- **Security:** `pathFor` bounds keys to the storage root (`..`,
+  absolute, backslash rejected) and content-length comes from the
+  database asset row, so there is no traversal or metadata-forgery
+  vector. The main security-adjacent gap is integrity: `content-length`
+  advertises `byteSize` while a corrupted object may stream short —
+  clients detect truncation, but nothing server-side records it.
+  Preserving the uniform-404 posture for ENOENT is correct; emitting
+  503 for infrastructure faults does not leak anything the capability
+  model protects.
+
+Recommended follow-up (not implemented here): branch on `err.code` —
+`ENOENT`/`ENOTDIR` → 404, everything else → 503 with a logged error class
+and a `media_stream_errors_total` counter; keep `response.destroy()` for
+post-header failures unchanged.
