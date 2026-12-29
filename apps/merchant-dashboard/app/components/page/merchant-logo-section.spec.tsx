@@ -64,9 +64,9 @@ describe('MerchantLogoSection', () => {
 
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('MP');
-    expect(container.textContent).toContain('No logo is set');
-    expect(container.textContent).toContain('Upload logo');
-    expect(container.textContent).not.toContain('Remove logo');
+    expect(container.textContent).toContain('Not set. Your store initials stand in.');
+    expect(container.textContent).toContain('Upload');
+    expect(container.textContent).not.toContain('Remove');
   });
 
   it('renders the active logo image with brand alt text when set', () => {
@@ -76,23 +76,23 @@ describe('MerchantLogoSection', () => {
     expect(img).not.toBeNull();
     expect(img?.getAttribute('src')).toBe('https://media.example.test/tenant/t1/logo/a1');
     expect(img?.getAttribute('alt')).toBe('Mekina Parts logo');
-    expect(container.textContent).toContain('Replace logo');
-    expect(container.textContent).toContain('Remove logo');
+    expect(container.textContent).toContain('Replace');
+    expect(container.textContent).toContain('Remove');
   });
 
   it('hides management actions for actors without act permission', () => {
     const container = renderSection({ logoUrl: null, canAct: false });
 
     const buttons = Array.from(container.querySelectorAll('button')).map((b) => b.textContent);
-    expect(buttons).not.toContain('Upload logo');
-    expect(buttons).not.toContain('Replace logo');
+    expect(buttons).not.toContain('Upload');
+    expect(buttons).not.toContain('Replace');
   });
 
   it('keeps the upload confirmation disabled until a file and reason exist', async () => {
     const container = renderSection({ logoUrl: null });
 
     const uploadButton = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Upload logo',
+      (b) => b.textContent === 'Upload',
     );
     expect(uploadButton).toBeTruthy();
     await act(async () => {
@@ -123,7 +123,7 @@ describe('MerchantLogoSection', () => {
     const container = renderSection({ logoUrl: 'https://media.example.test/x' });
 
     const removeButton = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Remove logo',
+      (b) => b.textContent === 'Remove',
     );
     await act(async () => {
       removeButton!.click();
