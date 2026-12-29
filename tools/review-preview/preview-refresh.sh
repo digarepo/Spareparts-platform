@@ -32,7 +32,7 @@ echo "== injecting review artifacts into the fresh build =="
 COMMIT="$(git rev-parse HEAD)"
 SHORT="$(git rev-parse --short HEAD)"
 STAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-DIRTY="$(git status --porcelain | grep -v '^??' | wc -l | tr -d ' ')"
+DIRTY="$(git status --porcelain | { grep -v '^??' || true; } | wc -l | tr -d ' ')"
 
 mkdir -p "$OUT/__review"
 COMMIT="$COMMIT" SHORT="$SHORT" STAMP="$STAMP" DIRTY="$DIRTY" node -e '
