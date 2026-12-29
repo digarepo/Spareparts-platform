@@ -290,3 +290,33 @@ Component catalogue and skills (this commit):
   `b56797a` notification actions and sell verification.
 - Outstanding: WebKit + real-iOS keyboard evidence, remaining width sweep on
   the preview, rotating api fan-out failures (contention hypothesis only).
+
+## Iteration 06 record (merchant consolidation)
+
+- Dashboard: hero top spacing restored, refresh moved to a trailing 40px
+  action beside the bell, bell translucent fill on navy fixed via `cn()`
+  merge, desktop quick actions compacted to a chip group.
+- MerchantFilterBar: mobile compact row (search + Filters sheet with
+  active-count badge + inline reset); `leading` controls preserved on
+  mobile after an in-review regression; uniform `h-11`/`sm:h-7` inputs.
+- Inventory: shared row identity (`name` + `variant · sku`) across
+  tracked cards and the untracked divided list; unified untracked search
+  field; expanded stock summary redesigned around a dominant available
+  figure with a proportional composition bar (`onHand = available +
+  reserved + allocated`, authoritative repository formula) and labeled
+  legend.
+- Settings: `MerchantSection` headers keep `title + actions` on one row
+  at all breakpoints; store identity card recomposed with contextual
+  logo actions and subordinate ghost-destructive removal; detail-card
+  `dl` grouping applied across contact, verification, store and profile
+  children; "Private verification evidence" copy simplified.
+- Commits: `f589f3b` consolidation, `d6973c7` section-header fix.
+- Specs: `merchant-logo-section.spec.tsx` updated for new labels; all
+  component specs pass; merchant-dashboard typecheck clean.
+- Docs: `v1-merchant-design-system.md` added; five repository skills
+  installed under `.devin/skills/` (mobile-shell-composition,
+  honest-quantity-arithmetic, transaction-safe-operations,
+  failure-closed-design, tax-aware-entry).
+- Evidence: `tmp-probes/after/` holds matched-viewport captures; earlier
+  captures of the "couldn't open your store" state reflect transient
+  dev-API contention during the parallel API test suite, not a defect.

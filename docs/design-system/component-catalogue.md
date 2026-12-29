@@ -53,12 +53,45 @@ page action. No visible "Dashboard" heading on mobile; the screen is the
 answer.
 
 ### InventoryMobileCardList `components/inventory/inventory-mobile-card-list.tsx`
-Compact rows with expansion. Collapsed: product name, variant, available
-count prominent. Expanded: full reconciliation strip (on hand equals
-available plus reserved plus allocated), then visible Sell, Receive, Count
-actions. Untracked variants collapse behind a count. Quantity arithmetic
-must always reconcile visibly; hidden divergence is how operators lose
-trust.
+Compact rows with expansion. Collapsed: product name, `variant · sku`
+secondary line, dominant available count, visible Sell, Receive, Count
+actions, full-width Details disclosure. Expanded stock summary: dominant
+"Available to sell" figure, trailing "on hand" total, proportional
+composition bar (available / reserved / allocated summing to on hand,
+per the authoritative repository formula) with a labeled dot legend,
+then count history and recent movements. Untracked variants share the
+same row identity and SKU presentation inside a divided `rounded-xl`
+list. Quantity arithmetic must always reconcile visibly; hidden
+divergence is how operators lose trust.
+
+### MerchantFilterBar `components/filter-bar/merchant-filter-bar.tsx`
+The single URL-backed list-filter surface (`q`, select keys, date-range
+`<key>_from`/`<key>_to`). Mobile renders `leading` controls on their own
+row, then one compact row: icon search plus a `Filters` button with an
+active-count badge opening a bottom `Sheet` (Reset / Done); an inline
+`X` reset appears when filters are active. Desktop renders the labelled
+control grid plus ghost Reset. All controls are `h-11` mobile /
+`sm:h-7` desktop; selects keep `aria-label` since `<label htmlFor>`
+cannot associate with a button trigger.
+
+### MerchantSection `components/page/merchant-section.tsx`
+Accessible page section: `title + actions` share one header row at every
+breakpoint (`items-start justify-between`), description sits under the
+title. Section-level actions never stack alone beneath the heading.
+
+### MerchantLogoSection `components/page/merchant-logo-section.tsx`
+Store identity composition: circular logo (or initials fallback), store
+name, description and Edit grouped in one card; Upload/Replace and
+Remove are contextual controls beneath the identity block. Removal is a
+ghost-destructive subordinate action protected by the governed reason
+dialog; upload and removal share the reason-required confirmation path.
+
+### MobileNotificationBell `components/layout/mobile-notification-bell.tsx`
+`size-10` circular bell, `lg:hidden`; unread badge is `bg-notification`
+with `tabular-nums` capped at 99+. On dark hero surfaces callers pass
+`border-transparent bg-white/15` plus a near-white foreground through
+`cn()` — the merge is required because plain concatenation lets `bg-card`
+win depending on stylesheet order.
 
 ### Physical inventory workflows `components/inventory/physical-inventory-workflows.tsx`
 Guided Receive and Count workspaces as dedicated routes, not dialogs:
