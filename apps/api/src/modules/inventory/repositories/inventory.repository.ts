@@ -1002,12 +1002,12 @@ export class InventoryRepository {
           SELECT count(*)::int AS total FROM inventory_items WHERE ${whereSql}
         `;
         total = totals[0]?.total ?? 0;
-        const orderedIds = pageIds.map((row) => row.id);
+        const orderedIds = (pageIds as Array<{ id: string }>).map((row: { id: string }) => row.id);
         const unordered = orderedIds.length
           ? await client.inventoryItem.findMany({ where: { id: { in: orderedIds } } })
           : [];
         const byId = new Map(unordered.map((row: any) => [row.id, row]));
-        rows = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+        rows = orderedIds.map((id: string) => byId.get(id)).filter(Boolean);
       } else {
         rows = await client.inventoryItem.findMany({
           where,

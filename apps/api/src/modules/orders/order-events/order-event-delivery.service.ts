@@ -319,21 +319,23 @@ export class OrderEventDeliveryService {
         const claimed: ClaimedDelivery[] = [];
         for (const row of rows) {
           const claimToken = ulid();
-          const now = new Date();
-          const expires = new Date(now.getTime() + leaseMs);
-          await tx.orderEventDelivery.update({
-            where: { id: String(row.id) },
-            data: {
-              status: 'claimed',
-              claimedBy: input.workerId,
-              claimToken,
-              claimedAt: now,
-              claimExpiresAt: expires,
-              lastAttemptAt: now,
-              attempts: { increment: 1 },
-              updatedAt: now,
-            },
-          });
+          // Lease timestamps are written in the same clock authority that the
+          // expiry scans predicate against: the database. Distributed workers
+          // cannot rely on synchronized host clocks, and a host clock ahead of
+          // the database would reclaim live claims while a host clock behind
+          // it would strand expired ones.
+          await tx.$executeRaw`
+            UPDATE order_event_deliveries
+            SET status = 'claimed',
+                claimed_by = ${input.workerId},
+                claim_token = ${claimToken},
+                claimed_at = NOW(),
+                claim_expires_at = NOW() + ${leaseMs} * INTERVAL '1 millisecond',
+                last_attempt_at = NOW(),
+                attempts = attempts + 1,
+                updated_at = NOW()
+            WHERE id = ${String(row.id)}
+          `;
           claimed.push({
             id: String(row.id),
             eventId: String(row.eventId),
@@ -399,10 +401,11 @@ export class OrderEventDeliveryService {
           });
         }
 
-        await tx.orderEvent.update({
-          where: { id: String(event.id) },
-          data: { fanoutCompletedAt: new Date() },
-        });
+        await tx.$executeRaw`
+          UPDATE order_events
+          SET fanout_completed_at = NOW()
+          WHERE id = ${String(event.id)}
+        `;
         return String(event.id);
       },
     ).catch((error: unknown) => {
@@ -683,21 +686,37 @@ export class OrderEventDeliveryService {
           deliveryId: claim.id,
           reminderStage: claim.reminderStage,
         });
-        await this.completeClaim(tx, claim, {
+        const completedAt = await this.completeClaim(tx, claim, {
           status: 'delivered',
           outcome: 'inbox_persisted',
         });
 
-        const latencyMs = Math.max(0, Date.now() - claim.eventOccurredAt.getTime());
+        // Commit-to-inbox latency is measured inside the database clock
+        // domain: completed_at (the transaction timestamp just written)
+        // minus occurred_at (also NOW()-written). It approximates the
+        // event-commit-to-inbox-commit interval to within transaction
+        // duration. A negative value would mean occurred_at postdates the
+        // completion transaction start — an anomaly that must surface,
+        // not be silently clamped to zero.
+        const latencyMs = completedAt.getTime() - claim.eventOccurredAt.getTime();
+        if (latencyMs < 0) {
+          this.logger.warn('order event inbox latency is negative despite shared clock domain', {
+            deliveryId: claim.id,
+            eventId: claim.eventId,
+            latencyMs,
+          });
+        }
         safeObserve(
           'order_event_worker_metrics',
           () => {
             this.metrics.incrementCounter('order_event_delivery_completed_total', {
               result: 'delivered',
             });
-            this.metrics.observeLatency('order_event_to_inbox_duration_ms', latencyMs, {
-              stage: claim.reminderStage,
-            });
+            if (latencyMs >= 0) {
+              this.metrics.observeLatency('order_event_to_inbox_duration_ms', latencyMs, {
+                stage: claim.reminderStage,
+              });
+            }
           },
           this.logger,
         );
@@ -776,15 +795,19 @@ export class OrderEventDeliveryService {
           });
           return { kind: 'completed' as const };
         }
-        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const sendsToday = await tx.orderEventDelivery.count({
-          where: {
-            tenantId: claim.tenantId,
-            channel: 'sms',
-            outcome: 'sms_accepted',
-            completedAt: { gte: since },
-          },
-        });
+        // The daily-cap window is anchored in the database clock: the
+        // completed_at it compares against is NOW()-written.
+        const sendsTodayRows = await tx.$queryRaw<Array<{ count: bigint | number }>>(
+          Prisma.sql`
+            SELECT count(*)::int AS count
+            FROM order_event_deliveries
+            WHERE tenant_id = ${claim.tenantId}
+              AND channel = 'sms'
+              AND outcome = 'sms_accepted'
+              AND completed_at >= NOW() - INTERVAL '24 hours'
+          `,
+        );
+        const sendsToday = Number(sendsTodayRows[0]?.count ?? 0);
         if (sendsToday >= this.smsConfig.tenantDailyLimit) {
           await this.completeClaim(tx, claim, {
             status: 'suppressed',
@@ -995,8 +1018,11 @@ export class OrderEventDeliveryService {
     tx: Prisma.TransactionClient,
     claim: ClaimedDelivery,
     input: { status: 'delivered' | 'suppressed'; outcome: string },
-  ): Promise<void> {
-    await this.completeClaimWithProviderRef(tx, claim, { ...input, providerMessageRef: null });
+  ): Promise<Date> {
+    return this.completeClaimWithProviderRef(tx, claim, {
+      ...input,
+      providerMessageRef: null,
+    });
   }
 
   private async completeClaimWithProviderRef(
@@ -1007,18 +1033,30 @@ export class OrderEventDeliveryService {
       outcome: string;
       providerMessageRef: string | null;
     },
-  ): Promise<void> {
-    const completed = await tx.orderEventDelivery.updateMany({
-      where: { id: claim.id, status: 'claimed', claimToken: claim.claimToken },
-      data: {
-        status: input.status,
-        outcome: input.outcome,
-        completedAt: new Date(),
-        providerMessageRef: input.providerMessageRef,
-        updatedAt: new Date(),
-      },
-    });
-    if (completed.count !== 1) throw new ClaimFencedError();
+  ): Promise<Date> {
+    // completed_at is written by the same clock authority that evaluates it:
+    // occurred_at is NOW()-written, the 24h latency window predicates on
+    // NOW(), and the p95 percentile subtracts occurred_at from completed_at.
+    // A host-clock value reintroduces the skew-bound bias the occurred_at
+    // correction removed. NOW() (transaction_timestamp) is deliberately
+    // chosen over statement_timestamp/clock_timestamp: every predicate in
+    // this system evaluates NOW(), so identical semantics keep write and
+    // read in the same domain; inside this short completion transaction
+    // the three functions differ only by transaction duration.
+    const rows = await tx.$queryRaw<Array<{ completed_at: Date }>>(Prisma.sql`
+      UPDATE order_event_deliveries
+      SET status = ${input.status},
+          outcome = ${input.outcome},
+          completed_at = NOW(),
+          provider_message_ref = ${input.providerMessageRef},
+          updated_at = NOW()
+      WHERE id = ${claim.id}
+        AND status = 'claimed'
+        AND claim_token = ${claim.claimToken}
+      RETURNING completed_at
+    `);
+    if (rows.length !== 1) throw new ClaimFencedError();
+    return rows[0]!.completed_at;
   }
 
   private async recordAttemptFailure(
@@ -1034,22 +1072,28 @@ export class OrderEventDeliveryService {
       await this.withSystemContext(async () =>
         AuthContextManager.withRlsTransaction(this.prisma.db, async (txUnknown) => {
           const tx = txUnknown as Prisma.TransactionClient;
-          const updated = await tx.orderEventDelivery.updateMany({
-            where: { id: claim.id, status: 'claimed', claimToken: claim.claimToken },
-            data: {
-              status: dead ? 'dead' : 'pending',
-              nextAttemptAt: dead ? claim.eventOccurredAt : nextAttemptAt,
-              completedAt: dead ? new Date() : null,
-              outcome: dead ? 'dead_lettered' : 'transient_failure',
-              diagnosticRef: errorRef,
-              claimedBy: null,
-              claimToken: null,
-              claimedAt: null,
-              claimExpiresAt: null,
-              updatedAt: new Date(),
-            },
-          });
-          if (updated.count !== 1) throw new ClaimFencedError();
+          // completed_at and updated_at use NOW() — the same authority as
+          // every scan predicate and the latency metrics. next_attempt_at
+          // stays a host-computed soft schedule: retry delays are seconds
+          // to minutes, so sub-second clock skew is immaterial there and
+          // the value is never compared for correctness beyond due-ness.
+          const updated = await tx.$executeRaw`
+            UPDATE order_event_deliveries
+            SET status = ${dead ? 'dead' : 'pending'},
+                next_attempt_at = ${dead ? claim.eventOccurredAt : nextAttemptAt},
+                completed_at = CASE WHEN ${dead} THEN NOW() ELSE NULL END,
+                outcome = ${dead ? 'dead_lettered' : 'transient_failure'},
+                diagnostic_ref = ${errorRef},
+                claimed_by = NULL,
+                claim_token = NULL,
+                claimed_at = NULL,
+                claim_expires_at = NULL,
+                updated_at = NOW()
+            WHERE id = ${claim.id}
+              AND status = 'claimed'
+              AND claim_token = ${claim.claimToken}
+          `;
+          if (updated !== 1) throw new ClaimFencedError();
         }),
       );
     } catch (failureError) {

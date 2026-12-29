@@ -669,6 +669,9 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
       const first = await request(app.getHttpServer())
         .post('/auth/refresh')
         .send({ refreshToken: tokenA });
+      // The rotation is a fixture precondition: without it A's session is
+      // still active and the final replay succeeds for the wrong reason.
+      expect(first.status).toBe(200);
       const tokenB = first.body.refreshToken as string;
 
       // Logout via B revokes the whole token family — no active successor.
@@ -676,6 +679,14 @@ describe('Auth HTTP pre-auth boundary (real path)', () => {
         .post('/auth/logout')
         .send({ refreshToken: tokenB });
       expect(logout.status).toBe(204);
+
+      // The 204 contract is deliberately a no-op on invalid tokens, so it is
+      // not revocation evidence on its own. Replaying B proves the successor
+      // session is dead before the test relies on that fact.
+      const replayB = await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: tokenB });
+      expect(replayB.status).toBe(401);
 
       // A's grace cannot apply: its successor (B's session) is revoked.
       const res = await request(app.getHttpServer())

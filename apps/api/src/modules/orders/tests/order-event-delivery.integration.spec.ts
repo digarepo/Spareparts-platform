@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { createPrismaClient } from '@spareparts/db/client';
 import { ulid } from 'ulid';
@@ -137,6 +137,83 @@ describe('order event delivery worker integration', () => {
   }
 
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Lease expiry is a written precondition, not elapsed wall-clock time: the
+  // recovery paths under test must observe an already-expired lease no matter
+  // how the host schedules the next operation. Writing the timestamp into the
+  // past exercises the same expired-lease comparisons deterministically.
+  // Deterministic contention barrier: instead of hoping a fixed wall-clock
+  // pause lets the competing claim reach its row-lock wait, observe the
+  // database's own session state. The barrier proves the lock ordering the
+  // test exists to exercise, on any host speed.
+  const waitForLockWaiter = async () => {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const rows = await admin.$queryRaw<Array<{ count: number }>>`
+        SELECT count(*)::int AS count
+        FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock'
+          AND state = 'active'
+          AND pid <> pg_backend_pid()
+      `;
+      if (Number(rows[0]?.count ?? 0) > 0) return;
+      await pause(25);
+    }
+    throw new Error('competing claim never reached its row-lock wait');
+  };
+
+  const expireLeaseNow = async (deliveryId: string) => {
+    // Written in database time deliberately: lease writes and expiry scans
+    // both use the database clock authority, so the expired precondition must
+    // be established in that same domain rather than the test host's clock.
+    await admin.$executeRaw`
+      UPDATE order_event_deliveries
+      SET claim_expires_at = NOW() - INTERVAL '60 seconds'
+      WHERE id = ${deliveryId}
+    `;
+  };
+
+  const dbNow = async () => {
+    const rows = await admin.$queryRaw<Array<{ now: Date }>>`SELECT NOW() AS now`;
+    return rows[0]!.now;
+  };
+
+  it('writes delivery completion in the database clock authority under a skewed host clock', async () => {
+    const fixture = await seedOrderWithEvent(admin, repository);
+    await seedAuthorizedOrderStaff(admin, fixture.tenantId);
+    expect(await service.fanoutPendingEvents(10)).toBe(1);
+    const [claim] = await service.claimDueDeliveries({
+      workerId: `skew-worker-${ulid()}`,
+      batchSize: 10,
+      leaseMs: 30_000,
+    });
+    if (!claim) throw new Error('expected initial delivery claim');
+
+    // Simulate the application host clock running ten minutes ahead of the
+    // database — the disagreement class that produced clock-domain defects.
+    // Only Date is faked; real timers keep the pg driver functional.
+    const dbNowBefore = await dbNow();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(Date.now() + 10 * 60 * 1000));
+    let outcome: string | undefined;
+    try {
+      outcome = await service.processClaim(claim);
+    } finally {
+      vi.useRealTimers();
+    }
+    const dbNowAfter = await dbNow();
+    expect(outcome).toBe('delivered');
+
+    const row = await admin.orderEventDelivery.findFirstOrThrow({ where: { id: claim.id } });
+    // completed_at must sit inside the database-time bracket spanning the
+    // operation. A host-clock write would land ~10 minutes outside it.
+    expect(row.completedAt).toBeInstanceOf(Date);
+    expect(row.completedAt!.getTime()).toBeGreaterThanOrEqual(dbNowBefore.getTime());
+    expect(row.completedAt!.getTime()).toBeLessThanOrEqual(dbNowAfter.getTime());
+    // Latency-domain consistency: completed_at cannot precede the
+    // NOW()-written occurred_at it is subtracted from in the metrics.
+    const event = await admin.orderEvent.findUniqueOrThrow({ where: { id: claim.eventId } });
+    expect(row.completedAt!.getTime()).toBeGreaterThanOrEqual(event.occurredAt.getTime());
+  });
 
   it('suppresses pending deliveries without sending when staff authorization is revoked', async () => {
     const fixture = await seedOrderWithEvent(admin, repository);
@@ -252,7 +329,7 @@ describe('order event delivery worker integration', () => {
 
     await lockAcquired;
     const processing = service.processClaim(claim);
-    await pause(100);
+    await waitForLockWaiter();
     releaseLock();
     const [outcome] = await Promise.all([processing, confirmation]);
 
@@ -272,10 +349,10 @@ describe('order event delivery worker integration', () => {
     const firstClaims = await service.claimDueDeliveries({
       workerId: `stale-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(firstClaims).toHaveLength(1);
-    await pause(5);
+    await expireLeaseNow(firstClaims[0]!.id);
 
     const result = await service.runWorkerPass({
       workerId: `recovery-worker-${ulid()}`,
@@ -303,7 +380,7 @@ describe('order event delivery worker integration', () => {
     const [claim] = await service.claimDueDeliveries({
       workerId: `ambiguous-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(claim).toBeDefined();
     if (!claim) throw new Error('expected initial delivery claim');
@@ -318,7 +395,7 @@ describe('order event delivery worker integration', () => {
         reminderStage: 'initial',
       }),
     );
-    await pause(5);
+    await expireLeaseNow(claim.id);
     const result = await service.runWorkerPass({
       workerId: `recovery-worker-${ulid()}`,
       batchSize: 10,
@@ -398,11 +475,11 @@ describe('order event delivery worker integration', () => {
       const claims = await service.claimDueDeliveries({
         workerId: `crashing-worker-${cycle}-${ulid()}`,
         batchSize: 10,
-        leaseMs: 1,
+        leaseMs: 30_000,
       });
       expect(claims.map((claim) => claim.id)).toEqual([initial.id]);
       expect(claims[0]?.attempts).toBe(cycle + 1);
-      await pause(5);
+      await expireLeaseNow(initial.id);
     }
 
     const recoveryClaims = await service.claimDueDeliveries({
@@ -465,11 +542,11 @@ describe('order event delivery worker integration', () => {
     const [staleClaim] = await service.claimDueDeliveries({
       workerId: `stale-worker-${ulid()}`,
       batchSize: 10,
-      leaseMs: 1,
+      leaseMs: 30_000,
     });
     expect(staleClaim).toBeDefined();
     if (!staleClaim) throw new Error('expected stale claim');
-    await pause(5);
+    await expireLeaseNow(staleClaim.id);
     const [recoveryClaim] = await service.claimDueDeliveries({
       workerId: `recovery-worker-${ulid()}`,
       batchSize: 10,

@@ -18,6 +18,13 @@ const REDIS_KEY_PREFIX = process.env.REDIS_KEY_PREFIX || 'test:idempotency:';
 process.env.ORDER_EVENT_DELIVERY_WORKER_ENABLED = 'false';
 process.env.ORDER_CONFIRMATION_POLICY_MODE = 'off';
 
+// The application under test must write into the same logical Redis database
+// the harness cleans. Without this override the app resolves REDIS_DB=0 from
+// the repository .env while cleanup scans the test database — keys leak
+// across files and runs, and idempotency/rate-limit state contaminates
+// later assertions. Set before any application module can boot.
+process.env.REDIS_DB = String(REDIS_TEST_DB);
+
 // Integration suites intentionally exercise many requests through shared
 // loopback actors. Keep abuse controls enabled, but use high operational
 // ceilings unless a test explicitly overrides them.
@@ -118,7 +125,10 @@ async function cleanupRedis(): Promise<void> {
 
   try {
     const keys = new Set<string>();
-    for (const pattern of [`${REDIS_KEY_PREFIX}*`, 'spareparts:*:ratelimit:*']) {
+    // Canonical runtime keys are `spareparts:<environment>:<feature>:...`;
+    // the legacy prefix covers direct fixture writes through the harness
+    // client. Both patterns stay inside the test-exclusive logical database.
+    for (const pattern of [`${REDIS_KEY_PREFIX}*`, 'spareparts:*']) {
       for (const key of await redis.keys(pattern)) keys.add(key);
     }
     if (keys.size > 0) {
@@ -209,6 +219,33 @@ const CLEANUP_TABLES = [
   'TenantMembership',
   'User',
   'Tenant',
+  // Mutable operational and test-written audit state. These are never
+  // reference data: every row originates from test activity, and residue
+  // leaks across files when left behind. The only public tables deliberately
+  // absent from this list are CartStatus and OrderStatus, which are
+  // provisioned lookup definitions, and the migration ledger itself.
+  'merchant_order_views',
+  'notification_events',
+  'order_confirmation_decisions',
+  'tenant_confirmation_preferences',
+  'order_payment_collections',
+  'search_projection_queue',
+  'shipment_item_returns',
+  'tenant_compliance_documents',
+  'tenant_governance_flags',
+  'tenant_governance_events',
+  'staff_governance_events',
+  'staff_invitation_tokens',
+  'staff_profiles',
+  'mfa_enrollments',
+  'mfa_recovery_codes',
+  'password_histories',
+  'admin_audit_saved_views',
+  'supervisor_access_log',
+  'policy_deployment_snapshots',
+  'CatalogMutationAudit',
+  'OrderTransitionAudit',
+  'TenantSettingsAudit',
 ] as const;
 
 /**

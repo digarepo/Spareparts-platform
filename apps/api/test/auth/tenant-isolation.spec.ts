@@ -173,6 +173,87 @@ describe('Tenant isolation (real RLS, restricted role)', () => {
     }
   });
 
+  it('rejects an interactive transaction invoked without an auth context', async () => {
+    await expect(
+      prisma.db.$transaction(async (tx) => tx.account.findMany()),
+    ).rejects.toThrow('interactive transaction requires an established authentication context');
+  });
+
+  it('binds tenant variables inside an interactive transaction and isolates concurrent tenants', async () => {
+    const where = { id: { in: [ACCOUNT_A, ACCOUNT_B] } };
+    const run = (tenantId: string, accountId: string) =>
+      AuthContextManager.withContext(tenantContext(tenantId, accountId), () =>
+        prisma.db.$transaction(async (tx) => {
+          const vars = await tx.$queryRaw<
+            Array<{ actor: string; tenant: string; account: string }>
+          >`SELECT
+              coalesce(current_setting('app.actor_kind', true), '') AS actor,
+              coalesce(current_setting('app.tenant_id', true), '') AS tenant,
+              coalesce(current_setting('app.account_id', true), '') AS account`;
+          const rows = await tx.account.findMany({ where });
+          return { vars: vars[0], ids: rows.map((row) => row.id) };
+        }),
+      );
+    const [a, b] = await Promise.all([
+      run(TENANT_A, ACCOUNT_A),
+      run(TENANT_B, ACCOUNT_B),
+    ]);
+    expect(a.vars).toEqual({ actor: 'tenant', tenant: TENANT_A, account: ACCOUNT_A });
+    expect(a.ids).toEqual([ACCOUNT_A]);
+    expect(b.vars).toEqual({ actor: 'tenant', tenant: TENANT_B, account: ACCOUNT_B });
+    expect(b.ids).toEqual([ACCOUNT_B]);
+  });
+
+  it('rolls back writes atomically when an interactive transaction fails mid-callback', async () => {
+    // Atomicity is the reason interactive transactions bind context on the
+    // transaction client: with per-operation wrapper transactions this
+    // UPDATE would have committed independently of the later failure.
+    await expect(
+      AuthContextManager.withContext(tenantContext(TENANT_A, ACCOUNT_A), () =>
+        prisma.db.$transaction(async (tx) => {
+          await tx.account.update({
+            where: { id: ACCOUNT_A },
+            data: { accountStatusCode: 'suspended' },
+          });
+          throw new Error('MID_TX_FAILURE');
+        }),
+      ),
+    ).rejects.toThrow('MID_TX_FAILURE');
+    const unchanged = await seed.account.findUniqueOrThrow({ where: { id: ACCOUNT_A } });
+    expect(unchanged.accountStatusCode).toBe('active');
+  });
+
+  it('supports a nested transaction (savepoint) inside a bound interactive transaction', async () => {
+    const result = await AuthContextManager.withContext(
+      tenantContext(TENANT_A, ACCOUNT_A),
+      () =>
+        prisma.db.$transaction(async (tx) => {
+          const inner = await tx.$transaction((innerTx) =>
+            innerTx.account.findMany({ where: { id: { in: [ACCOUNT_A, ACCOUNT_B] } } }),
+          );
+          return inner.map((row) => row.id);
+        }),
+    );
+    expect(result).toEqual([ACCOUNT_A]);
+  });
+
+  it('applies internal-system variables inside a worker-context interactive transaction', async () => {
+    const vars = await AuthContextManager.withInternalContext(
+      'cron',
+      'order-event-worker',
+      'regression coverage',
+      () =>
+        prisma.db.$transaction(async (tx) => {
+          const rows = await tx.$queryRaw<Array<{ actor: string; account: string }>>`
+            SELECT
+              coalesce(current_setting('app.actor_kind', true), '') AS actor,
+              coalesce(current_setting('app.account_id', true), '') AS account`;
+          return rows[0];
+        }),
+    );
+    expect(vars).toEqual({ actor: 'platform', account: 'order-event-worker' });
+  });
+
   it('denies all access without an auth context (fail-closed)', async () => {
     await expect(prisma.db.account.findMany()).rejects.toSatisfy(
       (e) => (e as { meta?: { reason?: string } }).meta?.reason === 'AUTH_CONTEXT_REQUIRED',

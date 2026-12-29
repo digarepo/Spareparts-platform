@@ -126,20 +126,36 @@ export class OrderRepository {
       previousStatus: input.previousStatus,
       newStatus: input.newStatus,
     });
-    await client.orderEvent.create({
-      data: {
-        id: this.generateULID(),
-        tenantId: input.tenantId,
-        aggregateType: 'order',
-        aggregateId: input.orderId,
-        aggregateVersion: input.aggregateVersion,
-        transitionId: input.transitionId,
-        eventType: input.eventType,
-        schemaVersion: ORDER_EVENT_SCHEMA_VERSION,
+    // occurred_at is written in the same clock authority that evaluates it:
+    // delivery due-times anchor to it, due scans predicate on NOW(), and
+    // latency metrics subtract it from NOW()-written completions. A
+    // host-clock value can strand fresh deliveries behind a lagging
+    // database clock or skew percentile evidence across clock domains.
+    await client.$executeRaw`
+      INSERT INTO order_events (
+        id,
+        tenant_id,
+        aggregate_type,
+        aggregate_id,
+        aggregate_version,
+        transition_id,
+        event_type,
+        schema_version,
         payload,
-        occurredAt: new Date(),
-      },
-    });
+        occurred_at
+      ) VALUES (
+        ${this.generateULID()},
+        ${input.tenantId},
+        'order',
+        ${input.orderId},
+        ${input.aggregateVersion},
+        ${input.transitionId},
+        ${input.eventType},
+        ${ORDER_EVENT_SCHEMA_VERSION},
+        ${JSON.stringify(payload)}::jsonb,
+        NOW()
+      )
+    `;
   }
 
   private async createOrderFromCartInTransaction(
