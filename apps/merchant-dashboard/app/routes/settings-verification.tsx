@@ -100,18 +100,22 @@ export default function SettingsVerificationRoute() {
               ) : undefined
             }
           >
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <DetailItem label="Legal business name" value={settings.legalName ?? 'Not set'} />
-              <DetailItem
-                label="Business form"
-                value={settings.businessForm ? businessFormLabel(settings.businessForm) : 'Not set'}
-              />
-              <DetailItem label="TIN" value={settings.tinNumber ?? 'Not set'} />
-              <DetailItem
-                label="Commercial registration number"
-                value={settings.commercialRegistrationNumber ?? 'Not set'}
-              />
-            </dl>
+            <div className="rounded-xl border bg-card p-4 sm:p-5">
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <DetailItem label="Legal business name" value={settings.legalName ?? 'Not set'} />
+                <DetailItem
+                  label="Business form"
+                  value={
+                    settings.businessForm ? businessFormLabel(settings.businessForm) : 'Not set'
+                  }
+                />
+                <DetailItem label="TIN" value={settings.tinNumber ?? 'Not set'} />
+                <DetailItem
+                  label="Commercial registration number"
+                  value={settings.commercialRegistrationNumber ?? 'Not set'}
+                />
+              </dl>
+            </div>
           </MerchantSection>
 
           <MerchantSection
@@ -125,36 +129,38 @@ export default function SettingsVerificationRoute() {
               ) : undefined
             }
           >
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <DetailItem
-                label="License number"
-                value={settings.businessLicenseNumber ?? 'Not set'}
-              />
-              <DetailItem
-                label="License valid until"
-                value={
-                  settings.licenseRenewedUntil
-                    ? formatDate(settings.licenseRenewedUntil)
-                    : 'Not set'
-                }
-              />
-              <DetailItem
-                label="Verification status"
-                value={
-                  <Badge variant={verificationVariant(settings.verificationStatus)}>
-                    {VERIFICATION_LABELS[settings.verificationStatus] ??
-                      formatStatusLabel(settings.verificationStatus)}
-                  </Badge>
-                }
-              />
-            </dl>
-            {settings.verificationStatus !== 'verified' ? (
-              <FieldDescription className="mt-3">
-                Complete your legal identity and license details accurately. Platform verification
-                confirms your business is licensed in Ethiopia before customers see a verified
-                badge.
-              </FieldDescription>
-            ) : null}
+            <div className="rounded-xl border bg-card p-4 sm:p-5">
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <DetailItem
+                  label="License number"
+                  value={settings.businessLicenseNumber ?? 'Not set'}
+                />
+                <DetailItem
+                  label="License valid until"
+                  value={
+                    settings.licenseRenewedUntil
+                      ? formatDate(settings.licenseRenewedUntil)
+                      : 'Not set'
+                  }
+                />
+                <DetailItem
+                  label="Verification status"
+                  value={
+                    <Badge variant={verificationVariant(settings.verificationStatus)}>
+                      {VERIFICATION_LABELS[settings.verificationStatus] ??
+                        formatStatusLabel(settings.verificationStatus)}
+                    </Badge>
+                  }
+                />
+              </dl>
+              {settings.verificationStatus !== 'verified' ? (
+                <FieldDescription className="mt-3">
+                  Complete your legal identity and license details accurately. Platform verification
+                  confirms your business is licensed in Ethiopia before customers see a verified
+                  badge.
+                </FieldDescription>
+              ) : null}
+            </div>
           </MerchantSection>
         </>
       ) : null}

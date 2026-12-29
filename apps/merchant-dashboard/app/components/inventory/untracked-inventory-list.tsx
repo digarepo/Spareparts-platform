@@ -43,16 +43,21 @@ export function UntrackedInventoryList({
   const { containerProps: pagedResultsProps } = usePagedResultsFocus(pageIndex ?? 0);
   if (isPending && items.length === 0) {
     return (
-      <p className="rounded-lg border px-3 py-4 text-xs text-muted-foreground">
-        Loading untracked variants…
-      </p>
+      <div className="flex flex-col gap-2.5" aria-label="Untracked variants loading">
+        {[0, 1].map((index) => (
+          <div
+            key={index}
+            className="h-16 animate-pulse rounded-xl border border-border bg-muted/40"
+          />
+        ))}
+      </div>
     );
   }
 
   if (error && items.length === 0) {
     const view = describeAdminError(error);
     return (
-      <div className="rounded-lg border px-3 py-4 text-xs" role="status">
+      <div className="rounded-xl border border-border bg-card px-3 py-4 text-xs" role="status">
         <div className="flex items-start gap-2">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 text-muted-foreground" />
           <div className="space-y-1">
@@ -82,7 +87,7 @@ export function UntrackedInventoryList({
 
   if (items.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+      <div className="rounded-xl border border-dashed border-border bg-card px-3 py-4 text-xs text-muted-foreground">
         <div className="flex items-start gap-2">
           <SearchX aria-hidden="true" className="mt-0.5 size-4" />
           <p>All catalog variants currently have inventory records.</p>
@@ -94,18 +99,20 @@ export function UntrackedInventoryList({
   return (
     <div className="space-y-2">
       <div {...pagedResultsProps} className="outline-none">
-      <ul className="divide-y rounded-lg border" aria-label="Variants not tracked in inventory">
+      <ul className="divide-y rounded-xl border border-border bg-card" aria-label="Variants not tracked in inventory">
         {items.map((item) => (
           <li
             className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
             key={item.catalogVariantId}
           >
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-foreground">{item.productName}</p>
-              <p className="truncate text-xs text-muted-foreground">{item.variantName}</p>
-              <code className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                {item.sku}
-              </code>
+              <p className="line-clamp-2 break-words text-sm font-medium text-foreground">
+                {item.productName}
+              </p>
+              <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">
+                {item.variantName}
+                {` · ${item.sku}`}
+              </p>
             </div>
             {canInitialize ? (
               <MerchantButton

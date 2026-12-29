@@ -164,7 +164,7 @@ export default function SettingsRoute() {
               label="License documents"
               summary={
                 activeDocumentCount === null
-                  ? 'Private verification evidence'
+                  ? 'Verification documents'
                   : activeDocumentCount === 0
                     ? 'No documents uploaded yet'
                     : `${activeDocumentCount} active ${

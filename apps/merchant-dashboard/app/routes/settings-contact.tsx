@@ -89,14 +89,16 @@ export default function SettingsContactRoute() {
             ) : undefined
           }
         >
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <DetailItem label="Contact email" value={settings.contactEmail ?? 'Not set'} />
-            <DetailItem label="Contact phone" value={settings.contactPhone ?? 'Not set'} />
-            <DetailItem label="Address" value={settings.addressLine ?? 'Not set'} />
-            <DetailItem label="City" value={settings.city ?? 'Not set'} />
-            <DetailItem label="Subcity or woreda" value={settings.subcity ?? 'Not set'} />
-            <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
-          </dl>
+          <div className="rounded-xl border bg-card p-4 sm:p-5">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Contact email" value={settings.contactEmail ?? 'Not set'} />
+              <DetailItem label="Contact phone" value={settings.contactPhone ?? 'Not set'} />
+              <DetailItem label="Address" value={settings.addressLine ?? 'Not set'} />
+              <DetailItem label="City" value={settings.city ?? 'Not set'} />
+              <DetailItem label="Subcity or woreda" value={settings.subcity ?? 'Not set'} />
+              <DetailItem label="Last updated" value={formatDateTime(settings.updatedAt)} />
+            </dl>
+          </div>
         </MerchantSection>
       ) : null}
       {editorDialog}

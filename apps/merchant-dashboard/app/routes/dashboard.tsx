@@ -137,7 +137,7 @@ export default function DashboardRoute() {
     void queryClient.invalidateQueries({ queryKey: merchantQueryKeys.dashboard() });
 
   return (
-    <MerchantPage className="max-lg:gap-4 max-lg:px-4 max-lg:pt-0">
+    <MerchantPage className="max-lg:gap-4 max-lg:px-4 max-lg:pt-4">
       {/* The visible heading, freshness line, full-width refresh and divider
           are desktop composition. Mobile keeps an accessible heading while the
           hero owns the first screen. */}

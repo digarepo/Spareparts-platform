@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { PaginationState } from '@tanstack/react-table';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Field, FieldDescription, FieldLabel } from '@spareparts/ui/components/ui/field';
 import { Input } from '@spareparts/ui/components/ui/input';
@@ -575,14 +575,21 @@ export default function InventoryRoute() {
             <label htmlFor="untracked-search" className="sr-only">
               Search untracked variants
             </label>
-            <Input
-              id="untracked-search"
-              inputMode="search"
-              value={untrackedSearchInput}
-              onChange={(event) => setUntrackedSearchInput(event.target.value)}
-              placeholder="Search untracked variants"
-              autoComplete="off"
-            />
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="untracked-search"
+                inputMode="search"
+                className="h-11 pl-9 sm:h-7"
+                value={untrackedSearchInput}
+                onChange={(event) => setUntrackedSearchInput(event.target.value)}
+                placeholder="Search untracked variants"
+                autoComplete="off"
+              />
+            </div>
           </div>
         </div>
         <UntrackedInventoryList

@@ -81,32 +81,66 @@ function InventoryMobileCardDetails({
   const verification = item.physicalVerification;
   const { onHand, reserved, allocated, available } = item.quantities;
 
+  const barTotal = available + reserved + allocated;
+  const segments = [
+    { label: 'Available', value: available, className: 'bg-primary' },
+    { label: 'Reserved', value: reserved, className: 'bg-amber-500/70' },
+    { label: 'Allocated', value: allocated, className: 'bg-muted-foreground/40' },
+  ];
+
   return (
     <div className="mt-3 border-t border-border pt-3">
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-4">
+      <div className="flex items-end justify-between gap-3">
         <div>
-          <dt className="text-muted-foreground">On hand</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums">
-            {onHand.toLocaleString()} {onHand === 1 ? 'unit' : 'units'}
-          </dd>
+          <p className="text-xs text-muted-foreground">Available to sell</p>
+          <p className="mt-0.5 text-2xl font-semibold leading-none tabular-nums">
+            {available.toLocaleString()}
+            <span className="ml-1 text-xs font-normal text-muted-foreground">
+              {available === 1 ? 'unit' : 'units'}
+            </span>
+          </p>
         </div>
-        <div>
+        <p className="text-right text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground tabular-nums">
+            {onHand.toLocaleString()}
+          </span>{' '}
+          on hand
+        </p>
+      </div>
+      {barTotal > 0 ? (
+        <div
+          aria-hidden="true"
+          className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted"
+        >
+          {segments.map((segment) =>
+            segment.value > 0 ? (
+              <div
+                key={segment.label}
+                className={segment.className}
+                style={{ width: `${(segment.value / barTotal) * 100}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+      ) : null}
+      <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
           <dt className="text-muted-foreground">Available</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums">
-            {available.toLocaleString()} {available === 1 ? 'unit' : 'units'}
-          </dd>
+          <dd className="font-medium tabular-nums">{available.toLocaleString()}</dd>
         </div>
-        <div>
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2 rounded-full bg-amber-500/70" />
           <dt className="text-muted-foreground">Reserved</dt>
-          <dd className="mt-0.5 tabular-nums text-muted-foreground">
-            {reserved.toLocaleString()} {reserved === 1 ? 'unit' : 'units'}
-          </dd>
+          <dd className="font-medium tabular-nums">{reserved.toLocaleString()}</dd>
         </div>
-        <div>
+        <div className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full bg-muted-foreground/40"
+          />
           <dt className="text-muted-foreground">Allocated</dt>
-          <dd className="mt-0.5 tabular-nums text-muted-foreground">
-            {allocated.toLocaleString()} {allocated === 1 ? 'unit' : 'units'}
-          </dd>
+          <dd className="font-medium tabular-nums">{allocated.toLocaleString()}</dd>
         </div>
       </dl>
       <p className="mt-1.5 text-xs text-muted-foreground">

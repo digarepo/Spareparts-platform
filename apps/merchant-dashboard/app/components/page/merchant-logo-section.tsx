@@ -72,11 +72,14 @@ export function MerchantLogoSection({
   logoUrl,
   storeName,
   canAct,
+  editAction,
   children,
 }: {
   logoUrl: string | null;
   storeName: string;
   canAct: boolean;
+  /** Identity editing action rendered inside the identity row. */
+  editAction?: ReactNode;
   /** Identity fields rendered beside the preview, typically a compact dl. */
   children?: ReactNode;
 }) {
@@ -142,32 +145,57 @@ export function MerchantLogoSection({
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
-        <MerchantLogoPreview logoUrl={logoUrl} storeName={storeName} />
-        <div className="min-w-0 flex-1 space-y-4">
-          {children}
-          {canAct && !mode ? (
-            <div>
-              <MerchantButton
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setMode('upload');
-                  setReason('');
-                }}
-              >
-                {logoUrl ? 'Replace logo' : 'Upload logo'}
-              </MerchantButton>
-              {!logoUrl ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  No logo is set. Your store initials stand in until you upload one.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      {/* Store identity group: the logo, the identity fields, and the
+          editing action form one visual unit. */}
+      <div className="flex items-start gap-4">
+        <MerchantLogoPreview
+          logoUrl={logoUrl}
+          storeName={storeName}
+          className="size-14 flex-none sm:size-16"
+        />
+        <div className="min-w-0 flex-1">{children}</div>
+        {editAction ? <div className="flex-none">{editAction}</div> : null}
       </div>
+
+      {/* Logo management is contextual and subordinate: small actions
+          beside the identity group, removal de-emphasized but still
+          reason-protected below. */}
+      {canAct && !mode ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
+          <span className="text-xs font-medium text-muted-foreground">Logo</span>
+          <MerchantButton
+            variant="outline"
+            size="sm"
+            className="min-h-9 sm:min-h-7"
+            disabled={busy}
+            onClick={() => {
+              setMode('upload');
+              setReason('');
+            }}
+          >
+            {logoUrl ? 'Replace' : 'Upload'}
+          </MerchantButton>
+          {logoUrl ? (
+            <MerchantButton
+              variant="ghost"
+              size="sm"
+              className="min-h-9 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-7"
+              disabled={busy}
+              onClick={() => {
+                setMode('remove');
+                setReason('');
+              }}
+            >
+              Remove
+            </MerchantButton>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Not set. Your store initials stand in.
+            </span>
+          )}
+        </div>
+      ) : null}
 
       {mode === 'upload' ? (
         <form
@@ -234,24 +262,6 @@ export function MerchantLogoSection({
             </MerchantButton>
           </div>
         </form>
-      ) : null}
-
-      {logoUrl && canAct && !mode ? (
-        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-muted-foreground">
-            Removing the logo shows your store initials instead.
-          </p>
-          <MerchantButton
-            variant="destructive"
-            disabled={busy}
-            onClick={() => {
-              setMode('remove');
-              setReason('');
-            }}
-          >
-            Remove logo
-          </MerchantButton>
-        </div>
       ) : null}
 
       {mode === 'remove' ? (

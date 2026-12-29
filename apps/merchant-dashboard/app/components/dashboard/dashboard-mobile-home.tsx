@@ -72,11 +72,11 @@ function QuickAction({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card px-2 py-3.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70"
+      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card px-2 py-3.5 text-[0.8125rem] font-medium outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 lg:min-h-10 lg:w-auto lg:flex-none lg:flex-row lg:gap-2.5 lg:rounded-lg lg:px-3.5 lg:py-2"
     >
       <span
         aria-hidden="true"
-        className={`flex size-10 items-center justify-center rounded-xl ${
+        className={`flex size-10 items-center justify-center rounded-xl lg:size-8 lg:rounded-lg ${
           primary
             ? 'bg-brand-gold text-brand-gold-foreground'
             : 'bg-secondary text-secondary-foreground'
@@ -190,26 +190,31 @@ export function MerchantDashboardHome({
         aria-label="Sales today"
         className="overflow-hidden rounded-2xl bg-gradient-to-br from-[oklch(0.29_0.06_252)] to-[oklch(0.38_0.08_250)] p-5 text-[oklch(0.97_0.004_248)]"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <p className="text-xs text-[oklch(0.97_0.004_248)]/80">Sales today</p>
-          {onRefresh ? (
-            <button
-              type="button"
-              aria-label={refreshing ? 'Refreshing dashboard' : 'Refresh dashboard'}
-              onClick={onRefresh}
-              disabled={refreshing}
-              className="-my-1.5 flex min-h-8 min-w-8 flex-none items-center justify-center rounded-full text-[oklch(0.97_0.004_248)]/90 outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50 lg:hidden"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={refreshing ? 'size-4 animate-spin' : 'size-4'}
-              />
-            </button>
-          ) : null}
-          {/* Notification access composes into the hero rather than owning a
-              shell strip: reserved trailing position, collision-free because
-              the hero is the first element on the screen. */}
-          <MobileNotificationBell className="-my-1.5 ml-auto border-transparent bg-white/10 text-[oklch(0.97_0.004_248)] shadow-none" />
+          {/* Trailing action cluster: refresh and notifications share one
+              predictable location with matching 40px targets, clear of the
+              period label. */}
+          <div className="-my-2 ml-auto flex items-center gap-1.5">
+            {onRefresh ? (
+              <button
+                type="button"
+                aria-label={refreshing ? 'Refreshing dashboard' : 'Refresh dashboard'}
+                onClick={onRefresh}
+                disabled={refreshing}
+                className="flex size-10 flex-none items-center justify-center rounded-full bg-white/10 text-[oklch(0.97_0.004_248)] outline-none focus-visible:ring-1 focus-visible:ring-white active:opacity-70 disabled:opacity-50 lg:hidden"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={refreshing ? 'size-[18px] animate-spin' : 'size-[18px]'}
+                />
+              </button>
+            ) : null}
+            {/* Notification access composes into the hero rather than owning a
+                shell strip: reserved trailing position, collision-free because
+                the hero is the first element on the screen. */}
+            <MobileNotificationBell className="border-transparent bg-white/15 text-[oklch(0.97_0.004_248)] shadow-none" />
+          </div>
         </div>
         <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
           {todayRevenue
@@ -233,8 +238,10 @@ export function MerchantDashboardHome({
         <SalesHeroSparkline currency={todayRevenue?.currency} />
       </section>
 
-      {/* Quick actions: the merchant's frequent daily operations. */}
-      <div className="grid grid-cols-3 gap-2 [grid-template-columns:repeat(3,minmax(0,1fr))]">
+      {/* Quick actions: the merchant's frequent daily operations. Mobile
+          keeps the three-card grid; desktop composes them as a compact
+          action row so they don't consume a full-height card band. */}
+      <div className="grid grid-cols-3 gap-2 [grid-template-columns:repeat(3,minmax(0,1fr))] lg:flex lg:flex-wrap">
         <QuickAction
           icon={<Plus aria-hidden="true" className="size-5" />}
           label="Record sale"

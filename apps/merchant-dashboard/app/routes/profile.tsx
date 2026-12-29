@@ -237,46 +237,52 @@ export default function ProfileRoute() {
           </section>
 
           <MerchantSection title="Contact details">
-            <dl className="grid gap-4">
-              <DetailItem
-                label="Email"
-                value={
-                  <span>
-                    {profile.email}
-                    <FieldDescription className="mt-1">
-                      Your sign-in identifier. It cannot be changed here.
-                    </FieldDescription>
-                  </span>
-                }
-              />
-              <DetailItem label="Phone" value={profile.phone ?? 'No phone number yet'} />
-            </dl>
+            <div className="rounded-xl border bg-card p-4 sm:p-5">
+              <dl className="grid gap-4">
+                <DetailItem
+                  label="Email"
+                  value={
+                    <span>
+                      {profile.email}
+                      <FieldDescription className="mt-1">
+                        Your sign-in identifier. It cannot be changed here.
+                      </FieldDescription>
+                    </span>
+                  }
+                />
+                <DetailItem label="Phone" value={profile.phone ?? 'No phone number yet'} />
+              </dl>
+            </div>
           </MerchantSection>
 
           <MerchantSection title="Role and access">
-            <div className="flex flex-wrap gap-2">
-              {profile.roles.map((role) => (
-                <Badge key={role.code} variant="neutral">
-                  {role.name}
-                </Badge>
-              ))}
+            <div className="rounded-xl border bg-card p-4 sm:p-5">
+              <div className="flex flex-wrap gap-2">
+                {profile.roles.map((role) => (
+                  <Badge key={role.code} variant="neutral">
+                    {role.name}
+                  </Badge>
+                ))}
+              </div>
+              <FieldDescription className="mt-3">
+                Roles are managed by your store administrator.
+              </FieldDescription>
             </div>
-            <FieldDescription className="mt-3">
-              Roles are managed by your store administrator.
-            </FieldDescription>
           </MerchantSection>
 
           <MerchantSection title="Security">
-            <dl className="grid gap-4">
-              <DetailItem
-                label="Most recent sign in"
-                value={
-                  profile.lastLoginAt
-                    ? formatDateTime(profile.lastLoginAt)
-                    : 'No recorded sign in'
-                }
-              />
-            </dl>
+            <div className="rounded-xl border bg-card p-4 sm:p-5">
+              <dl className="grid gap-4">
+                <DetailItem
+                  label="Most recent sign in"
+                  value={
+                    profile.lastLoginAt
+                      ? formatDateTime(profile.lastLoginAt)
+                      : 'No recorded sign in'
+                  }
+                />
+              </dl>
+            </div>
           </MerchantSection>
         </>
       ) : null}

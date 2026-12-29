@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { Bell } from 'lucide-react';
+import { cn } from '@spareparts/ui/lib/utils';
 
 import { useMerchantAuth } from '../../lib/auth';
 import { can } from '../../lib/auth/permissions';
@@ -69,7 +70,10 @@ export function MobileNotificationBell({ className }: { className?: string }) {
       type="button"
       aria-label={label}
       onClick={() => navigate('/notifications')}
-      className={`relative flex size-10 flex-none items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 lg:hidden ${className ?? ''}`}
+      className={cn(
+        'relative flex size-10 flex-none items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring active:opacity-70 lg:hidden',
+        className,
+      )}
     >
       <Bell
         aria-hidden="true"

@@ -56,7 +56,6 @@ export default function SettingsStoreRoute() {
           </Link>
         }
         title="Store profile and logo"
-        description="The customer-facing store presentation shown on your public merchant profile."
       />
       {query.isPending && !settings ? (
         <div className="rounded-xl border bg-card p-6 text-xs text-muted-foreground" role="status">
@@ -79,21 +78,23 @@ export default function SettingsStoreRoute() {
         </div>
       ) : null}
       {settings ? (
-        <MerchantSection
-          title="Store identity"
-          description="How your store appears to customers, and the brand mark shown across your merchant workspace."
-          actions={
-            canAct ? (
-              <MerchantButton variant="outline" onClick={() => openDialog('identity')}>
-                Edit
-              </MerchantButton>
-            ) : undefined
-          }
-        >
+        <MerchantSection title="Store identity">
           <MerchantLogoSection
             logoUrl={settings.logoUrl}
             storeName={settings.name}
             canAct={canAct}
+            editAction={
+              canAct ? (
+                <MerchantButton
+                  variant="outline"
+                  size="sm"
+                  className="min-h-9 sm:min-h-7"
+                  onClick={() => openDialog('identity')}
+                >
+                  Edit
+                </MerchantButton>
+              ) : undefined
+            }
           >
             <dl className="grid gap-3">
               <DetailItem label="Store name" value={settings.name} />
