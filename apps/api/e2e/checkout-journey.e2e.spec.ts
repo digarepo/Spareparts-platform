@@ -602,4 +602,99 @@ describe('Guest checkout journey E2E', () => {
     const tenantIds = checkout.body.orders.map((order: any) => order.items[0].tenantId).sort();
     expect(tenantIds).toEqual([first.tenantId, second.tenantId].sort());
   });
+
+  it('converges a partial multi-merchant conversion on retry without duplicating orders', async () => {
+    // Multi-cart checkout converts one cart per tenant in a sequential loop
+    // of independent transactions, so a mid-loop failure leaves a committed
+    // subset. The documented contract is convergent retry: the failed cart
+    // converts on retry while the committed cart is never replayed into a
+    // duplicate order. This test forces the split outcome deterministically
+    // by exhausting the second merchant's stock between quote and checkout.
+    const first = await seedPurchasableVariant(1250, 5);
+    const second = await seedPurchasableVariant(1250, 5);
+    const token = await createGuestSession();
+
+    await request(server)
+      .put('/carts/lines')
+      .set('x-cart-session', token)
+      .send({
+        lines: [
+          { variantId: first.variantId, quantity: 1 },
+          { variantId: second.variantId, quantity: 1 },
+        ],
+      })
+      .expect(200);
+
+    const quote = await getCheckoutQuote(token);
+    expect(quote.carts).toHaveLength(2);
+
+    // Exhaust the second merchant's availability behind the reviewer's back:
+    // the atomic reservation guard then fails for that tenant mid-loop.
+    await prisma.inventoryItem.update({
+      where: { id: second.inventoryId },
+      data: { onHandQuantity: 0 },
+    });
+
+    const idempotencyKey = `e2e-partial-${ulid()}`;
+    await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: quote.quoteFingerprint,
+      })
+      .expect((res) => {
+        expect(res.status).toBeGreaterThanOrEqual(400);
+      });
+
+    // The conversion loop is per-tenant and unordered: the failing cart may
+    // run first (zero survivors) or second (one survivor). Assert the subset
+    // contract — at most one order committed, and only carts whose tenant
+    // still has stock could have converted.
+    const survivingOrders = await prisma.order.findMany({
+      where: { tenantId: { in: [first.tenantId, second.tenantId] } },
+      select: { id: true, tenantId: true, status: true },
+    });
+    expect(survivingOrders.length).toBeLessThanOrEqual(1);
+    expect(survivingOrders.every((o) => o.tenantId === first.tenantId)).toBe(true);
+
+    // Restore availability and retry with the same bulk idempotency key after
+    // re-reviewing the drifted quote (now a single remaining cart).
+    await prisma.inventoryItem.update({
+      where: { id: second.inventoryId },
+      data: { onHandQuantity: 5 },
+    });
+    const retryQuote = await getCheckoutQuote(token);
+    expect(retryQuote.carts).toHaveLength(2 - survivingOrders.length);
+    expect(retryQuote.carts.map((c: any) => c.tenantId)).toContain(second.tenantId);
+
+    const retry = await request(server)
+      .post('/checkout')
+      .set('x-cart-session', token)
+      .set('idempotency-key', idempotencyKey)
+      .send({
+        shippingAddress: address,
+        billingAddress: address,
+        paymentMethodId: 'cash_on_delivery',
+        quoteFingerprint: retryQuote.quoteFingerprint,
+      })
+      .expect(201);
+
+    expect(retry.body.orders).toHaveLength(2 - survivingOrders.length);
+    const allOrders = await prisma.order.findMany({
+      where: { tenantId: { in: [first.tenantId, second.tenantId] } },
+      select: { id: true, tenantId: true },
+    });
+    expect(allOrders).toHaveLength(2);
+    expect(new Set(allOrders.map((o) => o.tenantId))).toEqual(
+      new Set([first.tenantId, second.tenantId]),
+    );
+    for (const survivor of survivingOrders) {
+      expect(allOrders.map((o) => o.id)).toContain(survivor.id);
+      expect(retry.body.orders.map((o: any) => o.id)).not.toContain(survivor.id);
+    }
+  });
 });

@@ -187,4 +187,44 @@ describe('ChapaPaymentProvider', () => {
       'webhook verification is not configured',
     );
   });
+
+  it('accepts the brief-name environment aliases when canonical names are unset', async () => {
+    // CHAPA_SECRET_KEY, CHAPA_BASE_URL and CHAPA_ENV are supported aliases.
+    // The canonical CHAPA_PRIVATE_KEY / CHAPA_API_BASE_URL / CHAPA_ENVIRONMENT
+    // names continue to take precedence where both are present.
+    delete process.env.CHAPA_PRIVATE_KEY;
+    delete process.env.CHAPA_ENVIRONMENT;
+    process.env.CHAPA_SECRET_KEY = PRIVATE_KEY;
+    process.env.CHAPA_ENV = 'test';
+    process.env.CHAPA_BASE_URL = 'https://chapa-alias.example/v2';
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () =>
+        JSON.stringify({
+          status: 'success',
+          data: { checkout_url: 'https://checkout.chapa.global/pay/aliasref123' },
+        }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await provider.createPaymentIntent({
+      paymentId: '01HGW3H9Q0K5XN8Y7Z3HGW3H9Q',
+      paymentAttemptId: '01HGW3H9Q0K5XN8Y7Z3HGW3H9R',
+      orderId: '01HGW3H9Q0K5XN8Y7Z3HGW3H9S',
+      amount: { amountMinor: 130_000, currency: 'ETB' },
+      method: 'mobile_money',
+      returnUrl: 'https://storefront.example/checkout/return',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://chapa-alias.example/v2/payments/hosted',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(result.clientAction).toEqual({
+      type: 'redirect',
+      url: 'https://checkout.chapa.global/pay/aliasref123',
+    });
+    expect(result.providerPayload).toMatchObject({ environment: 'test' });
+  });
 });

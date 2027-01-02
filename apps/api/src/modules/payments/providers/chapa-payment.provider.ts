@@ -48,8 +48,8 @@ export class ChapaPaymentProvider implements PaymentProviderPort {
     this.privateKey();
     this.webhookSecret();
     this.validateHttpsUrl(
-      process.env.CHAPA_API_BASE_URL ?? CHAPA_DEFAULT_BASE_URL,
-      'CHAPA_API_BASE_URL',
+      chapaBaseUrl(),
+      'CHAPA_API_BASE_URL/CHAPA_BASE_URL',
     );
     if (process.env.CHAPA_CALLBACK_URL) {
       this.validateHttpsUrl(process.env.CHAPA_CALLBACK_URL, 'CHAPA_CALLBACK_URL');
@@ -288,7 +288,7 @@ export class ChapaPaymentProvider implements PaymentProviderPort {
       body?: Record<string, unknown>;
     },
   ): Promise<T & { status?: unknown; message?: unknown }> {
-    const baseUrl = (process.env.CHAPA_API_BASE_URL ?? CHAPA_DEFAULT_BASE_URL).replace(/\/$/, '');
+    const baseUrl = chapaBaseUrl().replace(/\/$/, '');
     const response = await fetch(`${baseUrl}${path}`, {
       method: input.method,
       headers: {
@@ -316,7 +316,7 @@ export class ChapaPaymentProvider implements PaymentProviderPort {
 
   /** Returns the server-side private key after environment-mode validation. */
   private privateKey(): string {
-    const key = process.env.CHAPA_PRIVATE_KEY;
+    const key = process.env.CHAPA_PRIVATE_KEY ?? process.env.CHAPA_SECRET_KEY;
     if (!key) {
       throw new ServiceUnavailableException('Chapa payment provider is not configured');
     }
@@ -341,10 +341,10 @@ export class ChapaPaymentProvider implements PaymentProviderPort {
 
   /** Resolves the explicit Chapa environment. Defaults outside production to test. */
   private environment(): 'test' | 'live' {
-    const configured = process.env.CHAPA_ENVIRONMENT;
+    const configured = process.env.CHAPA_ENVIRONMENT ?? process.env.CHAPA_ENV;
     if (configured === 'live' || configured === 'test') return configured;
     if (configured) {
-      throw new ServiceUnavailableException('CHAPA_ENVIRONMENT must be either test or live');
+      throw new ServiceUnavailableException('CHAPA_ENVIRONMENT/CHAPA_ENV must be either test or live');
     }
     return process.env.NODE_ENV === 'production' ? 'live' : 'test';
   }
@@ -416,4 +416,11 @@ function ulidField(value: unknown): string | undefined {
 
 function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+/** Resolves the Chapa API base URL; CHAPA_API_BASE_URL takes precedence over the brief-name alias CHAPA_BASE_URL. */
+function chapaBaseUrl(): string {
+  return (
+    process.env.CHAPA_API_BASE_URL ?? process.env.CHAPA_BASE_URL ?? CHAPA_DEFAULT_BASE_URL
+  );
 }

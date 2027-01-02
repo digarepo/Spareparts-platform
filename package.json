@@ -22,7 +22,7 @@
     "lint": "eslint .",
     "lint:eslint": "npm run lint --",
     "lint:fix": "eslint . --fix",
-    "test:lint": "node --test tooling/eslint.test.mjs",
+    "test:lint": "node --test tooling/eslint.test.mjs tooling/dockerfile-contract.test.mjs",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "clean": "git clean -fdX -e '!'",
